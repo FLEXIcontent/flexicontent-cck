@@ -65,6 +65,7 @@ jobs:
           php -d error_reporting=-1 tests/options-rule-sync.php
           php -d error_reporting=-1 tests/cache-path.php
           php -d error_reporting=-1 tests/category-permissions-asset.php
+          php -d error_reporting=-1 tests/task-paths-moved-site.php
           php -d error_reporting=-1 tests/cache-invalidation.php
           php -d error_reporting=-1 tests/extra-votes-without-rating.php
           php -d error_reporting=-1 tests/plain-page-item-data.php
