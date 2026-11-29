@@ -184,6 +184,7 @@ namespace {
 
 	$large = flexicontent_db::WHOLE_WORD_SCAN_MAX_BYTES + 1;
 	$same(33554432, flexicontent_db::WHOLE_WORD_SCAN_MAX_BYTES, 'the largest table that is read for a short word: 32 MB');
+	$same(100000, flexicontent_db::WHOLE_WORD_TEXT_MAX_CHARS, 'the start of a text that is read for a short word: MySQL stops a regular expression on a longer text');
 
 	// A letter of a short word stands for itself and its accented forms, with the marks that may follow it (\ doubled by the stub)
 	$M = '\\\\p{M}*';
@@ -206,7 +207,7 @@ namespace {
 
 	// The whole-word condition of a pattern, as it is quoted by the stub (\ doubled)
 	$whole = function ($pattern, $column = 'ie.search_index') {
-		return $column . " REGEXP '(?<![[:alnum:]\\\\p{M}_])" . $pattern . "(?![[:alnum:]\\\\p{M}_])'";
+		return 'LEFT(' . $column . ", 100000) REGEXP '(?<![[:alnum:]\\\\p{M}_])" . $pattern . "(?![[:alnum:]\\\\p{M}_])'";
 	};
 	$match = function ($text, $column = 'ie.search_index', $mode = 'IN BOOLEAN MODE') {
 		return 'MATCH (' . $column . ") AGAINST ('" . $text . "' " . $mode . ')';

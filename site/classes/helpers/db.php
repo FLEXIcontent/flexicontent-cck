@@ -563,6 +563,11 @@ class flexicontent_db
 	const WHOLE_WORD_SCAN_MAX_BYTES = 33554432;
 
 	/**
+	 * The number of characters at the start of an index text in which a short word is looked up, see getWholeWordCondition()
+	 */
+	const WHOLE_WORD_TEXT_MAX_CHARS = 100000;
+
+	/**
 	 * The letters that the collation of the search index (utf8mb4_unicode_ci) compares as equal to a base letter.
 	 * REGEXP does not use the collation for this, so getWholeWordCondition() lists them. Lower case only: REGEXP ignores case.
 	 * Latin with Vietnamese, Greek with tonos, Cyrillic
@@ -585,6 +590,11 @@ class flexicontent_db
 	 *
 	 * The index ignores accents and REGEXP does not, so a letter stands for itself and its accented forms: "ete" and
 	 * "été" both become [eèé...]t[eèé...] and find each other, see $accent_folds.
+	 *
+	 * The word is looked up in the first WHOLE_WORD_TEXT_MAX_CHARS characters of the text (about 15,000 words).
+	 * MySQL stops a regular expression that works too long on one text with the SQL error "Timeout exceeded in regular
+	 * expression match" (regexp_time_limit, a setting of the server): with its default that is a text of 600,000 characters,
+	 * or of 200,000 characters in which nearly every word starts like the searched word. MariaDB has no such limit.
 	 *
 	 * @param   string        $column  The column to search, e.g. ie.search_index
 	 * @param   string|array  $words   A plain word (letters, digits, marks and "_" only), or the words of a phrase
@@ -625,7 +635,8 @@ class flexicontent_db
 			$patterns[] = $pattern;
 		}
 
-		return $column . ' REGEXP ' . $db->quote('(?<![[:alnum:]\p{M}_])' . implode('[^[:alnum:]\p{M}_]+', $patterns) . '(?![[:alnum:]\p{M}_])');
+		return 'LEFT(' . $column . ', ' . self::WHOLE_WORD_TEXT_MAX_CHARS . ') REGEXP '
+			. $db->quote('(?<![[:alnum:]\p{M}_])' . implode('[^[:alnum:]\p{M}_]+', $patterns) . '(?![[:alnum:]\p{M}_])');
 	}
 
 	/**

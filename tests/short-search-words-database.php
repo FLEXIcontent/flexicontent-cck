@@ -256,6 +256,18 @@ namespace {
 			}
 		}
 
+		/**
+		 * A very long text: MySQL stops a regular expression that works too long on one text with an SQL error
+		 * ("Timeout exceeded in regular expression match"), so the word is looked up in the start of the text.
+		 * 1: more than a million characters, the word at the start. 2: 300,000 characters in which every word starts
+		 * like the searched word, the word at the end. 3: the word after 70,000 characters
+		 */
+		$db->setQuery('CREATE TABLE #__flexicontent_long_texts (id INT PRIMARY KEY, search_index MEDIUMTEXT NOT NULL) ENGINE=MyISAM DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci')->execute();
+		$db->setQuery("INSERT INTO #__flexicontent_long_texts VALUES (1, CONCAT('un ', REPEAT('unicorn denim ', 80000))),"
+			. " (2, CONCAT(REPEAT('u ', 150000), 'un')), (3, CONCAT(REPEAT('unicorn denim ', 5000), 'un'))")->execute();
+		$same(array(1, 3), $ids('flexicontent_long_texts', flexicontent_db::getWholeWordCondition('search_index', 'un')), 'very long texts: the start of the text is searched, without an SQL error');
+		$same(array(), $ids('flexicontent_long_texts', flexicontent_db::getWholeWordCondition('search_index', array('un', 'de'))), 'very long texts: a phrase');
+
 		// Natural language: the database leaves the short word out, and that is reported
 		$result = $search('flexicontent_items_ext', 'natural', 'tonight un');
 		$same(array(array(1, 2, 3, 15), array('un')), array($ids('flexicontent_items_ext', $result['match']), $result['skippedwords']), 'natural language mode');
@@ -295,7 +307,7 @@ namespace {
 	}
 	finally
 	{
-		foreach (array_keys($tables) as $table)
+		foreach (array_merge(array_keys($tables), array('flexicontent_long_texts')) as $table)
 		{
 			$db->setQuery('DROP TABLE IF EXISTS #__' . $table)->execute();
 		}

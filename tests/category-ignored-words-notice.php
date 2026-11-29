@@ -263,7 +263,7 @@ namespace {
 		return array($sql, $app->request);
 	};
 	// The whole-word condition of a short word, flexicontent_db::getWholeWordCondition()
-	$whole = function ($pattern) { return "REGEXP '(?<![[:alnum:]\\\\p{M}_])" . $pattern . "(?![[:alnum:]\\\\p{M}_])'"; };
+	$whole = function ($pattern) { return "LEFT(ie.search_index, 100000) REGEXP '(?<![[:alnum:]\\\\p{M}_])" . $pattern . "(?![[:alnum:]\\\\p{M}_])'"; };
 	$u_n = '[uùúûüũūŭůűųưǔụủứừửữự]\\\\p{M}*[nñńņňǹ]\\\\p{M}*';
 	$d_e = '[dď]\\\\p{M}*[eèéêëēĕėęěẹẻẽếềểễệ]\\\\p{M}*';
 	$un = $whole($u_n);
@@ -281,25 +281,25 @@ namespace {
 	// [text, search phrase, words that are missing or too common, short words that were not searched,
 	//  short words that were searched as the start of a word, a part of the SQL]
 	$cases = array(
-		'all: short word next to a longer word is searched' => array('tonight un', 'all', array(), array(), array(), "AGAINST ('+tonight*' IN BOOLEAN MODE) AND ie.search_index " . $un),
-		'all: short word first'                             => array('un tonight', 'all', array(), array(), array(), "AGAINST ('+tonight*' IN BOOLEAN MODE) AND ie.search_index " . $un),
-		'all: only short words are searched'                => array('un de', 'all', array(), array(), array(), '(ie.search_index ' . $un . ' AND ie.search_index ' . $de . ')'),
-		'all: one short word is searched'                   => array('un', 'all', array(), array(), array(), ' AND  ie.search_index ' . $un),
-		'all: a repeated short word is searched once'       => array('un un', 'all', array(), array(), array(), ' AND  ie.search_index ' . $un . ' '),
-		'all: short word that starts no indexed word is required' => array('tonight zq', 'all', array(), array(), array(), "AGAINST ('+tonight*' IN BOOLEAN MODE) AND ie.search_index " . $zq),
-		'all: only a short word that starts no indexed word' => array('zq', 'all', array(), array(), array(), ' AND  ie.search_index ' . $zq),
+		'all: short word next to a longer word is searched' => array('tonight un', 'all', array(), array(), array(), "AGAINST ('+tonight*' IN BOOLEAN MODE) AND " . $un),
+		'all: short word first'                             => array('un tonight', 'all', array(), array(), array(), "AGAINST ('+tonight*' IN BOOLEAN MODE) AND " . $un),
+		'all: only short words are searched'                => array('un de', 'all', array(), array(), array(), '(' . $un . ' AND ' . $de . ')'),
+		'all: one short word is searched'                   => array('un', 'all', array(), array(), array(), ' AND  ' . $un),
+		'all: a repeated short word is searched once'       => array('un un', 'all', array(), array(), array(), ' AND  ' . $un . ' '),
+		'all: short word that starts no indexed word is required' => array('tonight zq', 'all', array(), array(), array(), "AGAINST ('+tonight*' IN BOOLEAN MODE) AND " . $zq),
+		'all: only a short word that starts no indexed word' => array('zq', 'all', array(), array(), array(), ' AND  ' . $zq),
 		'all: stop word'                                    => array('tonight about', 'all', array('about'), array(), array(), "AGAINST ('+tonight*' IN BOOLEAN MODE)"),
 		'all: only a stop word'                             => array('about', 'all', array('about'), array(), array(), ' AND 0 = 1 '),
-		'all: missing word and short word'                  => array('zzzzqqqq zq tonight', 'all', array('zzzzqqqq'), array(), array(), "AGAINST ('+tonight*' IN BOOLEAN MODE) AND ie.search_index " . $zq),
+		'all: missing word and short word'                  => array('zzzzqqqq zq tonight', 'all', array('zzzzqqqq'), array(), array(), "AGAINST ('+tonight*' IN BOOLEAN MODE) AND " . $zq),
 		'all: every word is searched'                       => array('tonight dente', 'all', array(), array(), array(), "AGAINST ('+tonight* +dente*' IN BOOLEAN MODE)"),
-		'all: quoted phrase with a short word'              => array('"tonight" un', 'all', array(), array(), array(), 'ie.search_index ' . $un . ' AND MATCH'),
-		'any: short word is searched'                       => array('tonight un', 'any', array(), array(), array(), '(ie.search_index ' . $un . " OR MATCH (ie.search_index) AGAINST ('tonight*' IN BOOLEAN MODE))"),
-		'any: only short words are searched'                => array('un de', 'any', array(), array(), array(), '(ie.search_index ' . $un . ' OR ie.search_index ' . $de . ')'),
+		'all: quoted phrase with a short word'              => array('"tonight" un', 'all', array(), array(), array(), '' . $un . ' AND MATCH'),
+		'any: short word is searched'                       => array('tonight un', 'any', array(), array(), array(), '(' . $un . " OR MATCH (ie.search_index) AGAINST ('tonight*' IN BOOLEAN MODE))"),
+		'any: only short words are searched'                => array('un de', 'any', array(), array(), array(), '(' . $un . ' OR ' . $de . ')'),
 		'any: stop word'                                    => array('tonight about', 'any', array('about'), array(), array(), "AGAINST ('tonight*' IN BOOLEAN MODE)"),
 		'any: every word is searched'                       => array('tonight dente', 'any', array(), array(), array(), "AGAINST ('tonight* dente*' IN BOOLEAN MODE)"),
 		'exact: the phrase is matched as a whole'           => array('tonight un', 'exact', array(), array(), array(), "LIKE '%tonight un%'"),
 		'exact: stop word inside the phrase'                => array('tonight about', 'exact', array(), array(), array(), "LIKE '%tonight about%'"),
-		'exact: only short words are searched'              => array('un de', 'exact', array(), array(), array(), ' AND  ie.search_index ' . $un_de),
+		'exact: only short words are searched'              => array('un de', 'exact', array(), array(), array(), ' AND  ' . $un_de),
 		'exact: only a stop word'                           => array('about', 'exact', array('about'), array(), array(), ' AND 0 = 1 '),
 		'natural: the database leaves short words out'      => array('tonight un', 'natural', array(), array('un'), array(), 'IN NATURAL LANGUAGE MODE'),
 		'natural: only a short word'                        => array('un', 'natural', array(), array('un'), array(), ' AND 0 = 1 '),
@@ -312,7 +312,7 @@ namespace {
 		'large, all: only short words'                      => array('un de', 'all', array(), array(), array('un', 'de'), "AGAINST ('+un* +de*' IN BOOLEAN MODE)"),
 		'large, all: one short word'                        => array('vin', 'all', array(), array(), array('vin'), "AGAINST ('+vin*' IN BOOLEAN MODE)"),
 		'large, all: a repeated short word is reported once' => array('un un', 'all', array(), array(), array('un'), "AGAINST ('+un*' IN BOOLEAN MODE)"),
-		'large, all: next to a longer word it is searched'  => array('tonight un', 'all', array(), array(), array(), "AGAINST ('+tonight*' IN BOOLEAN MODE) AND ie.search_index " . $un),
+		'large, all: next to a longer word it is searched'  => array('tonight un', 'all', array(), array(), array(), "AGAINST ('+tonight*' IN BOOLEAN MODE) AND " . $un),
 		'large, any: short word only finds longer words'    => array('tonight un', 'any', array(), array(), array('un'), "AGAINST ('tonight* un*' IN BOOLEAN MODE)"),
 		'large, exact: only short words'                    => array('un de', 'exact', array(), array('un', 'de'), array(), ' AND 0 = 1 '),
 		'large, natural'                                    => array('tonight un', 'natural', array(), array('un'), array(), 'IN NATURAL LANGUAGE MODE'),
