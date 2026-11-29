@@ -430,6 +430,21 @@ class FlexicontentViewFileselement extends FlexicontentViewBaseRecords
 
 			function fc_fileselement_assign_files()
 			{
+				// Editor button: there is no field in the parent window. Insert a download link for every ticked file
+				if (typeof window.jSelectFcfiles === 'function')
+				{
+					const links = [...document.querySelectorAll('input[name=\"cid[]\"]:checked')]
+						.map(input => input.closest('tr')?.querySelector('a.select-link[data-function=\"jSelectFcfile\"]'))
+						.filter(Boolean);
+					if (!links.length)
+					{
+						FlexiForm.alert(" . json_encode(\Joomla\CMS\Language\Text::sprintf('FLEXI_SELECT_LIST_ITEMS_TO', \Joomla\CMS\Language\Text::_('FLEXI_INSERT')), JSON_HEX_TAG | JSON_HEX_AMP) . ");
+						return;
+					}
+					window.jSelectFcfiles(links.map(link => ({title: link.dataset.title, link: link.dataset.uri, lang: link.dataset.language})));
+					return;
+				}
+
 				const inputs = [...document.querySelectorAll('input[name=\"cid[]\"]:checked')]
 					.filter(input => input.closest('tr')?.querySelector('.fc_set_file_assignment:not(.striketext)'));
 				if (!inputs.length)
