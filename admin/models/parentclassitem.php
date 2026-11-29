@@ -183,6 +183,32 @@ class ParentClassItem extends FCModelAdmin
 	var $_translations = null;
 
 	/**
+	 * Refuse the save when a required custom field is left empty. Set by the save task of the item form only,
+	 * other saves (CSV import, batch, single field updates) do not come from a form that asked for these fields
+	 *
+	 * @var bool
+	 */
+	public $checkRequiredFields = false;
+
+	/**
+	 * Labels of the required custom fields that the last refused save left empty
+	 *
+	 * @var array
+	 */
+	public $missingRequiredFields = array();
+
+	/**
+	 * Field types that are checked by checkRequiredFields: after onBeforeSaveField() they have no value when their form inputs were left empty
+	 *
+	 * @var array
+	 */
+	protected static $requiredCheckTypes = array(
+		'text', 'textselect', 'textarea', 'color', 'date',
+		'select', 'selectmultiple', 'radio', 'radioimage', 'checkbox', 'checkboximage',
+		'email', 'weblink', 'phonenumbers', 'termlist', 'sharedmedia',
+	);
+
+	/**
 	 * Constructor
 	 *
 	 * @since 3.3.0
@@ -2904,6 +2930,58 @@ class ParentClassItem extends FCModelAdmin
 	}
 
 	/**
+	 * Check if a field is required and has no value to save (the field's 'postdata' as left by onBeforeSaveField())
+	 *
+	 * Only fields that the item form shows on its own and can be judged here are checked. Skipped: core fields, field types
+	 * not listed in $requiredCheckTypes, fields used inside a field group, fields shown on a condition ('showon'),
+	 * cascaded (dependent) selections, automatic values and automatic dates. Such a field is saved as before.
+	 *
+	 * @param   object  $field  The field with its 'parameters' and 'postdata'
+	 *
+	 * @return  boolean
+	 */
+	protected function isRequiredFieldEmpty($field)
+	{
+		$params = $field->parameters;
+
+		if ($field->iscore || !in_array($field->field_type, static::$requiredCheckTypes, true) || !(int) $params->get('required', 0))
+		{
+			return false;
+		}
+
+		if ((int) $params->get('use_ingroup', 0) || trim((string) $params->get('showon', '')) !== ''
+			|| (int) $params->get('cascade_after', 0) || (int) $params->get('auto_value', 0)
+			|| ($field->field_type === 'date' && (int) $params->get('date_source', 0)))
+		{
+			return false;
+		}
+
+		return !$this->hasFieldValue($field->postdata);
+	}
+
+
+	/**
+	 * Check if field values (or the properties of a value) contain anything that is not an empty string
+	 *
+	 * @param   mixed  $values
+	 *
+	 * @return  boolean
+	 */
+	protected function hasFieldValue($values)
+	{
+		foreach ((array) $values as $value)
+		{
+			if (is_array($value) || is_object($value) ? $this->hasFieldValue($value) : strlen(trim((string) $value)))
+			{
+				return true;
+			}
+		}
+
+		return false;
+	}
+
+
+	/**
 	 * Method to save field values of the item in field versioning DB table or in ..._fields_item_relations DB table
 	 *
 	 * @access	public
@@ -3012,6 +3090,7 @@ class ParentClassItem extends FCModelAdmin
 		$core_via_post = array('title'=>1, 'text'=>1);
 
 		$postdata = array();
+		$kept_dbvals = array();  // Fields that the form does not let this user edit, their stored value is kept
 
 		// Save main category id of the item
 		$this->_update_mcats($data, $item, true);
@@ -3032,6 +3111,7 @@ class ParentClassItem extends FCModelAdmin
 			{
 				$postdata[$field->name] = $field->value;
 				$maintain_dbval = true;
+				$kept_dbvals[$field->name] = true;
 			}
 
 			else if ($field->iscore)
@@ -3161,6 +3241,36 @@ class ParentClassItem extends FCModelAdmin
 
 		// Update multi-category data, in case category was modified
 		$this->_update_mcats($data, $item);
+
+
+		// ***
+		// *** Item form only: refuse the save if a required custom field was left empty (the browser checks this too, but it can be bypassed)
+		// *** Not checked when the type of an existing item changes, because the form had the fields of the previous type
+		// ***
+
+		$this->missingRequiredFields = array();
+
+		if ($this->checkRequiredFields && ($isNew || (int) $old_item->type_id === (int) $item->type_id))
+		{
+			foreach ($fields as $field)
+			{
+				if (empty($kept_dbvals[$field->name]) && $this->isRequiredFieldEmpty($field))
+				{
+					$this->missingRequiredFields[] = \Joomla\CMS\Language\Text::_($field->label);
+				}
+			}
+
+			foreach ($this->missingRequiredFields as $label)
+			{
+				// Same message as for a required core field, e.g. the title
+				$app->enqueueMessage(\Joomla\CMS\Language\Text::sprintf('JLIB_FORM_VALIDATE_FIELD_REQUIRED', $label), 'error');
+			}
+
+			if ($this->missingRequiredFields)
+			{
+				return 'abort';
+			}
+		}
 
 
 		if ( $print_logging_info ) @$fc_run_times['fields_value_preparation'] = round(1000000 * 10 * (microtime(true) - $start_microtime)) / 10;
