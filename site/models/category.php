@@ -161,6 +161,14 @@ class FlexicontentModelCategory extends \Joomla\CMS\MVC\Model\BaseDatabaseModel 
 
 
 	/**
+	 * The words of the text filter that were not searched, see flexicontent_db::getIgnoredSearchWords()
+	 *
+	 * @var array
+	 */
+	var $_ignored_words = null;
+
+
+	/**
 	 * Array of supported state conditions of the record
 	 */
 	var $supported_conditions = array(
@@ -1398,6 +1406,7 @@ class FlexicontentModelCategory extends \Joomla\CMS\MVC\Model\BaseDatabaseModel 
 			$isprefix = $phrase !== 'exact';
 			$stopwords = array();
 			$shortwords = array();
+			$kept_words = array();
 
 			/*
 			 * LIKE %word% search (needed by languages without spaces),
@@ -1434,6 +1443,8 @@ class FlexicontentModelCategory extends \Joomla\CMS\MVC\Model\BaseDatabaseModel 
 				// Abort if all words are stop-words or too short, we could try to execute a query that only contains a LIKE %...% , but it would be too slow
 				if (empty($words))
 				{
+					$this->_setIgnoredWords($phrase, array(), $stopwords, $shortwords, $si_tbl);
+
 					return ' AND 0 = 1 ';
 				}
 
@@ -1506,6 +1517,9 @@ class FlexicontentModelCategory extends \Joomla\CMS\MVC\Model\BaseDatabaseModel 
 					$_index_relev = ' MATCH ('.$ts.'.search_index) AGAINST ('.$quoted_text.' IN BOOLEAN MODE) ';
 					break;
 				}
+
+				// The words that are left for the index: a too short one only finds the longer words that start with it
+				$kept_words = $words;
 			}
 
 			// Title relevance clause, Search index relevance clause ... (currently search index relevance not DONE)
@@ -1520,14 +1534,44 @@ class FlexicontentModelCategory extends \Joomla\CMS\MVC\Model\BaseDatabaseModel 
 			}
 
 			// Indicate ignored words
-			$app->input->set('ignoredwords', implode(' ', $stopwords));
-			$app->input->set('shortwords', implode(' ', $shortwords));
+			$this->_setIgnoredWords($phrase, $kept_words, $stopwords, $shortwords, $si_tbl);
 
 			// Construct TEXT SEARCH limitation clause
 			$text_search = ' AND '. $_index_match;
 		}
 
 		return $text_search;
+	}
+
+
+	/**
+	 * Remember the words of the text filter that were not searched, for the notice of the filter form
+	 *
+	 * @param   string  $phrase      The search phrase: all, any, exact ...
+	 * @param   array   $words       The words that are left for the boolean expression
+	 * @param   array   $stopwords   The words that the index does not hold: missing or too common
+	 * @param   array   $shortwords  The words that the index does not hold: too short
+	 * @param   string  $si_tbl      The table (without prefix) that is searched
+	 */
+	protected function _setIgnoredWords($phrase, $words, $stopwords, $shortwords, $si_tbl)
+	{
+		$this->_ignored_words = flexicontent_db::getIgnoredSearchWords($phrase, $words, $stopwords, $shortwords, $si_tbl);
+
+		$app = \Joomla\CMS\Factory::getApplication();
+		$app->input->set('ignoredwords', implode(' ', $this->_ignored_words['stopwords']));
+		$app->input->set('shortwords', implode(' ', $this->_ignored_words['shortwords']));
+	}
+
+
+	/**
+	 * The words of the text filter that were not searched, known after the items have been loaded
+	 *
+	 * @return  array  'stopwords': words that are missing or too common, 'shortwords': words too short for the search index,
+	 *                 'min_word_len': the shortest word of the search index. Both lists are empty when every word was searched
+	 */
+	function getIgnoredWords()
+	{
+		return $this->_ignored_words ?: array('stopwords' => array(), 'shortwords' => array(), 'min_word_len' => 0);
 	}
 
 

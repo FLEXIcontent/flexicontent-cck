@@ -1319,6 +1319,35 @@ class flexicontent_html
 
 
 	/**
+	 * The notice about the words of a text search that were not searched, as HTML (the words are escaped)
+	 *
+	 * @param   array|string  $stopwords     The words that are missing or too common, an array or a text with spaces
+	 * @param   array|string  $shortwords    The words that are too short for the search index
+	 * @param   int           $min_word_len  The shortest word of the search index
+	 *
+	 * @return  string  Empty when there is no such word
+	 */
+	static function ignoredWordsNotice($stopwords, $shortwords, $min_word_len)
+	{
+		$stopwords  = trim(is_array($stopwords) ? implode(' ', $stopwords) : (string) $stopwords);
+		$shortwords = trim(is_array($shortwords) ? implode(' ', $shortwords) : (string) $shortwords);
+		$lines = array();
+
+		if ($stopwords !== '')
+		{
+			$lines[] = \Joomla\CMS\Language\Text::_('FLEXI_WORDS_IGNORED_MISSING_COMMON') . ': <b>' . htmlspecialchars($stopwords, ENT_QUOTES, 'UTF-8') . '</b>';
+		}
+
+		if ($shortwords !== '')
+		{
+			$lines[] = \Joomla\CMS\Language\Text::sprintf('FLEXI_WORDS_IGNORED_TOO_SHORT', (int) $min_word_len) . ': <b>' . htmlspecialchars($shortwords, ENT_QUOTES, 'UTF-8') . '</b>';
+		}
+
+		return implode(' <br/> ', $lines);
+	}
+
+
+	/**
 	 * Utility function to add JQuery to current Document
 	 *
 	 * @param 	string 		$text

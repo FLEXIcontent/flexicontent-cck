@@ -584,8 +584,7 @@ class flexicontent_db
 
 		foreach ($words as $word)
 		{
-			// Only a plain word. Any other text (mid-century, O'Neill) is split by the database at its punctuation
-			if (preg_match('/^[\p{L}\p{M}\p{N}_]+$/u', (string) $word) && StringHelper::strlen($word) < $min_word_len)
+			if (self::isTooShortWord($word, $min_word_len))
 			{
 				$short[$word] = '(MATCH (' . $column . ') AGAINST (' . $db->quote('+' . $word . '*') . ' IN BOOLEAN MODE)'
 					. ' OR ' . self::getWordStartCondition($column, $word) . ')';
@@ -604,6 +603,60 @@ class flexicontent_db
 		$words = $long;
 
 		return array_values($short);
+	}
+
+	/**
+	 * Whether a word of a search text is too short for the FULLTEXT index.
+	 * Only a plain word. Any other text (mid-century, O'Neill) is split by the database at its punctuation
+	 */
+	static function isTooShortWord($word, $min_word_len)
+	{
+		return preg_match('/^[\p{L}\p{M}\p{N}_]+$/u', (string) $word) && StringHelper::strlen($word) < $min_word_len;
+	}
+
+	/**
+	 * The words of a text search on the FULLTEXT index that were not searched, to tell the visitor about them.
+	 *
+	 * - A word that removeInvalidWords() did not find in the index is left out of the search: it is too short,
+	 *   or it is in no item or too common (a stop word).
+	 * - A too short word that is still in the boolean expression is not searched either: "un*" only finds
+	 *   the longer words that start with it. It is searched when getShortWordConditions() has given it
+	 *   a condition of its own and has taken it out of the words ("all words" next to a longer word).
+	 * - The exact phrase is matched as a whole with LIKE, which also requires its short and common words.
+	 *   Only when none of its words is in the index nothing is searched.
+	 *
+	 * @param   string  $phrase      The search phrase: all, any, exact, natural ...
+	 * @param   array   $words       The words that are left for the boolean expression, empty when nothing is searched
+	 * @param   array   $stopwords   The words that removeInvalidWords() found to be missing or too common
+	 * @param   array   $shortwords  The words that removeInvalidWords() found to be too short
+	 * @param   string  $tbl         The table (without prefix) that is searched
+	 *
+	 * @return  array   'stopwords' and 'shortwords': the words that were not searched, 'min_word_len': the shortest word of the index
+	 */
+	static function getIgnoredSearchWords($phrase, $words, $stopwords, $shortwords, $tbl = 'flexicontent_items_ext')
+	{
+		$min_word_len = self::getMinWordLen($tbl);
+
+		if ($phrase === 'exact' && $words)
+		{
+			$stopwords = $shortwords = array();
+		}
+		else
+		{
+			foreach ($words as $word)
+			{
+				if (self::isTooShortWord($word, $min_word_len))
+				{
+					$shortwords[] = $word;
+				}
+			}
+		}
+
+		return array(
+			'stopwords'    => array_values(array_unique($stopwords)),
+			'shortwords'   => array_values(array_unique($shortwords)),
+			'min_word_len' => $min_word_len,
+		);
 	}
 
 	/**
