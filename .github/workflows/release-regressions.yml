@@ -54,8 +54,8 @@ jobs:
           php -d error_reporting=-1 tests/strict-mode-records.php
           php -d error_reporting=-1 tests/sql-mode-untouched.php
           php -d error_reporting=-1 tests/category-csv.php
-          php -d error_reporting=-1 tests/category-permissions-asset.php
           php -d error_reporting=-1 tests/cache-path.php
+          php -d error_reporting=-1 tests/category-permissions-asset.php
           php -d error_reporting=-1 tests/cache-invalidation.php
           php -d error_reporting=-1 tests/extra-votes-without-rating.php
           php -d error_reporting=-1 tests/plain-page-item-data.php
