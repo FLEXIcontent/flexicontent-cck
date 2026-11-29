@@ -196,6 +196,35 @@ const source = file => fs.readFileSync(path.join(root, file), 'utf8');
       assert.equal(await page.locator('label .fc-field-invalid').count(), 1);
     }
   });
+  await test('Validation summary names the field of an unfinished upload', async page => {
+    await page.evaluate(() => {
+      Joomla.Text._ = key => key === 'JLIB_FORM_FIELD_INVALID' ? 'Invalid field:&#160' : key;
+      window.rendered = 0;
+      Joomla.renderMessages = messages => {
+        window.rendered++;
+        document.getElementById('system-message-container').innerHTML = messages.error.join('');
+      };
+    });
+    await form(page, `<div class="control-group"><label id="label_fcfield_31">Brochure<span class="fc-field-invalid">old note</span></label>
+      <div class="container_fcfield" id="container_fcfield_31"><div class="fc_uploader_status_box">
+        <input type="text" id="custom_brochure_status" class="validate-fcuploader" style="display:none" value="done" data-error-mssg="Please wait">
+      </div></div></div>
+      <div><input type="text" id="orphan_status" class="validate-fcuploader" style="display:none" value="done"></div>`);
+    await validate(page);
+    const save = () => page.evaluate(() => document.formvalidator.isValid(document.forms.adminForm));
+    assert.equal(await save(), false);
+    const links = page.locator('#system-message-container a');
+    assert.deepEqual(await links.allTextContents(), ['Invalid field: Brochure: Please wait']);
+    assert.equal(await links.getAttribute('href'), '#custom_brochure_status');
+    // The uploader changes the attribute while the queue runs: the summary must show the current text
+    await page.evaluate(() => { document.getElementById('custom_brochure_status').dataset.errorMssg = 'Upload not finished'; });
+    assert.equal(await save(), false);
+    assert.deepEqual(await links.allTextContents(), ['Invalid field: Brochure: Upload not finished']);
+    // An invalid control without any label or message gives no empty error box
+    await page.evaluate(() => { document.getElementById('custom_brochure_status').value = ''; window.rendered = 0; document.getElementById('system-message-container').replaceChildren(); });
+    assert.equal(await save(), false);
+    assert.equal(await page.evaluate(() => window.rendered), 0);
+  });
   await test('Native field groups keep paired values and restore an empty last row', async page => {
     const row = (index, left, right) => `<li class="fc-fieldgroup-collapsed" style="min-height:65px">
       <button type="button" class="fcfield-drag-handle">Drag</button>
