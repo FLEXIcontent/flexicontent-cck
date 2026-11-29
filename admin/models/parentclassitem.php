@@ -2667,6 +2667,13 @@ class ParentClassItem extends FCModelAdmin
 			// Save -both- item CORE data AND custom fields, rebinding the CORE ITEM DATA since the onBeforeSaveField may have modified them
 			if ( $print_logging_info ) $start_microtime = microtime(true);
 			if( !$this->applyCurrentVersion($item, $data, $createonly=false) ) return false;
+
+			// The item, its tags and its categories are stored now: index the core fields again, they are read from the database
+			if ($task != 'apply_type' && !empty($item->fields) && is_array($item->fields))
+			{
+				$this->reindexCoreFields($item);
+			}
+
 			if ( $print_logging_info ) @$fc_run_times['item_store_core'] += round(1000000 * 10 * (microtime(true) - $start_microtime)) / 10;
 			//echo "<pre>"; var_dump($data); exit();
 
@@ -3628,6 +3635,88 @@ class ParentClassItem extends FCModelAdmin
 		}
 
 		return true;
+	}
+
+
+	/**
+	 * Index the core fields of an item again, after the item was stored
+	 *
+	 * The index text of a core field (title, description with meta keywords, categories, tags, dates ...) is always
+	 * read from the database, see FlexicontentFields::createIndexRecords(). saveFields() builds the search indexes
+	 * before the item, its tags and its categories are stored, so the indexes of an existing item held the previous
+	 * title and description until the next save, and those of a new item had no categories and no tags.
+	 *
+	 * The text of the other fields is used as saveFields() built it from the posted values.
+	 *
+	 * @param   object  $item  The stored item, with the fields that saveFields() has set
+	 *
+	 * @return  void
+	 */
+	protected function reindexCoreFields(&$item)
+	{
+		$db      = $this->_db;
+		$item_id = (int) $item->id;
+
+		$filterables = FlexicontentFields::getSearchFields('id', $indexer='advanced', null, null, $_load_params=false, 0, $search_type='filter');
+		$searchindex = array();
+		$basic_index = array();
+		$queries     = array();
+
+		foreach ($item->fields as $field)
+		{
+			if ($field->iscore)
+			{
+				// The handlers do not clear the text of a field that has no values any more, e.g. the last tag was removed
+				if (isset($field->search) && is_array($field->search))
+				{
+					unset($field->search[$item_id]);
+				}
+
+				FLEXIUtilities::call_FC_Field_Func('core', 'onIndexAdvSearch', array( &$field, &$field->postdata, &$item ));
+				FLEXIUtilities::call_FC_Field_Func('core', 'onIndexSearch', array( &$field, &$field->postdata, &$item ));
+
+				// Replace the advanced index records of this field only
+				$queries[] = 'DELETE FROM #__flexicontent_advsearch_index WHERE item_id = ' . $item_id . ' AND field_id = ' . (int) $field->id;
+
+				if (isset($filterables[$field->id]))
+				{
+					$queries[] = 'DELETE FROM #__flexicontent_advsearch_index_field_' . (int) $field->id . ' WHERE item_id = ' . $item_id;
+				}
+
+				if (!empty($field->ai_query_vals))
+				{
+					$queries[] = 'INSERT INTO #__flexicontent_advsearch_index'
+						. ' (field_id,item_id,extraid,search_index,value_id) VALUES '
+						. implode(',', $field->ai_query_vals);
+
+					if (isset($filterables[$field->id]))
+					{
+						$queries[] = 'INSERT INTO #__flexicontent_advsearch_index_field_' . (int) $field->id
+							. ' (field_id,item_id,extraid,search_index,value_id) VALUES '
+							. implode(',', $field->ai_query_vals);
+					}
+				}
+			}
+
+			if (isset($field->search[$item_id]) && strlen($field->search[$item_id]))
+			{
+				$searchindex[] = $field->search[$item_id];
+				$basic_index[$item_id][$field->id] = $field->search[$item_id];
+			}
+		}
+
+		flexicontent_db::replaceBasicSearchIndex(array($item_id), $basic_index);
+
+		$search_prefix = $this->_cparams->get('add_search_prefix') ? 'vvv' : '';   // SEARCH WORD Prefix
+		$item->search_index = implode(' | ', $searchindex);
+		if ($search_prefix && $item->search_index) $item->search_index = preg_replace('/(\b[^\s,\.]+\b)/u', $search_prefix.'$0', trim($item->search_index));
+
+		$queries[] = 'UPDATE #__flexicontent_items_ext SET search_index = ' . $db->Quote($item->search_index) . ' WHERE item_id = ' . $item_id;
+
+		foreach ($queries as $query)
+		{
+			$db->setQuery($query)->execute();
+		}
 	}
 
 
