@@ -467,85 +467,23 @@ class FlexicontentModelFavourites extends \Joomla\CMS\MVC\Model\BaseDatabaseMode
 		if( strlen($text) )
 		{
 			$ts = 'ie';
-			$escaped_text = $db->escape($text, true);
-			$quoted_text = $db->Quote( $escaped_text, false );
 
 			if ($quoted_terms !== null)
 			{
 				$_text_match = flexicontent_db::getQuotedFulltextCondition($ts . '.search_index', $quoted_terms, $phrase, $search_prefix);
 			}
-			else switch ($phrase)
+			else
 			{
-				case 'natural':
-					$_text_match = ' MATCH ('.$ts.'.search_index) AGAINST ('.$quoted_text.') ';
-					break;
+				// The rules of the category text filter and of the search view, see flexicontent_db::getFulltextSearch():
+				// a word too short for the index is searched as a whole word
+				$search = flexicontent_db::getFulltextSearch($phrase, $text, $words, $ts . '.search_index', $si_tbl, $search_prefix);
 
-				case 'natural_expanded':
-					$_text_match = ' MATCH ('.$ts.'.search_index) AGAINST ('.$quoted_text.' WITH QUERY EXPANSION) ';
-					break;
+				$jinput->set('ignoredwords', implode(' ', $search['stopwords']));
+				$jinput->set('shortwords', implode(' ', $search['skippedwords']));
+				$jinput->set('prefixwords', implode(' ', $search['prefixwords']));
 
-				case 'exact':
-					$stopwords = array();
-					$shortwords = array();
-
-					if (!$search_prefix)
-					{
-						$words = flexicontent_db::removeInvalidWords($words, $stopwords, $shortwords, $si_tbl, 'search_index', $isprefix=0);
-					}
-
-					// All words are stop-words or too short, we could try to execute a query that only contains a LIKE %...% , but it would be too slow
-					if (empty($words))
-					{
-						$jinput->set('ignoredwords', implode(' ', $stopwords));
-						$jinput->set('shortwords', implode(' ', $shortwords));
-						$_text_match = ' 0=1 ';
-					}
-
-					// Speed optimization ... 2-level searching: first require ALL words, then require exact text
-					else
-					{
-						$newtext = '+' . implode( ' +', $words );
-						$quoted_text = $db->escape($newtext);
-						$quoted_text = $db->Quote( $quoted_text, false );
-						$exact_text  = $db->Quote( '%'. $escaped_text .'%', false );
-						$_text_match = ' MATCH ('.$ts.'.search_index) AGAINST ('.$quoted_text.' IN BOOLEAN MODE) AND '.$ts.'.search_index LIKE '.$exact_text;
-					}
-					break;
-
-				case 'all':
-					$stopwords = array();
-					$shortwords = array();
-
-					if (!$search_prefix)
-					{
-						$words = flexicontent_db::removeInvalidWords($words, $stopwords, $shortwords, $si_tbl, 'search_index', $isprefix=1);
-					}
-					$jinput->set('ignoredwords', implode(' ', $stopwords));
-					$jinput->set('shortwords', implode(' ', $shortwords));
-
-					$newtext = '+' . implode( '* +', $words ) . '*';
-					$quoted_text = $db->escape($newtext);
-					$quoted_text = $db->Quote( $quoted_text, false );
-					$_text_match = empty($words) ? ' 0=1 ' : ' MATCH ('.$ts.'.search_index) AGAINST ('.$quoted_text.' IN BOOLEAN MODE) ';
-					break;
-
-				case 'any':
-				default:
-					$stopwords = array();
-					$shortwords = array();
-
-					if (!$search_prefix)
-					{
-						$words = flexicontent_db::removeInvalidWords($words, $stopwords, $shortwords, $si_tbl, 'search_index', $isprefix=1);
-					}
-					$jinput->set('ignoredwords', implode(' ', $stopwords));
-					$jinput->set('shortwords', implode(' ', $shortwords));
-
-					$newtext = implode( '* ', $words ) . '*';
-					$quoted_text = $db->escape($newtext);
-					$quoted_text = $db->Quote( $quoted_text, false );
-					$_text_match = empty($words) ? ' 0=1 ' : ' MATCH ('.$ts.'.search_index) AGAINST ('.$quoted_text.' IN BOOLEAN MODE) ';
-					break;
+				// No word can be searched: all words are missing or too common, or too short to be searched here
+				$_text_match = $search['match'] !== '' ? $search['match'] : ' 0=1 ';
 			}
 
 			$where .= ' AND '. $_text_match;
