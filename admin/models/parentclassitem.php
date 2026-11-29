@@ -2667,15 +2667,14 @@ class ParentClassItem extends FCModelAdmin
 			// Save -both- item CORE data AND custom fields, rebinding the CORE ITEM DATA since the onBeforeSaveField may have modified them
 			if ( $print_logging_info ) $start_microtime = microtime(true);
 			if( !$this->applyCurrentVersion($item, $data, $createonly=false) ) return false;
+			if ( $print_logging_info ) @$fc_run_times['item_store_core'] += round(1000000 * 10 * (microtime(true) - $start_microtime)) / 10;
+			//echo "<pre>"; var_dump($data); exit();
 
 			// The item, its tags and its categories are stored now: index the core fields again, they are read from the database
 			if ($task != 'apply_type' && !empty($item->fields) && is_array($item->fields))
 			{
 				$this->reindexCoreFields($item);
 			}
-
-			if ( $print_logging_info ) @$fc_run_times['item_store_core'] += round(1000000 * 10 * (microtime(true) - $start_microtime)) / 10;
-			//echo "<pre>"; var_dump($data); exit();
 
 
 			// Update Joomla Featured FLAG
