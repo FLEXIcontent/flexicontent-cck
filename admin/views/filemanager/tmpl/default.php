@@ -75,11 +75,12 @@ if (!empty($editor))
 if (version_compare(\Joomla\CMS\Version::MAJOR_VERSION, '4', 'ge'))
 {
 	$wa  = \Joomla\CMS\Factory::getApplication()->getDocument()->getWebAssetManager();
-	$wa->registerAndUseScript('clipboard_js', Uri::base() . 'components/com_flexicontent/assets/js/clipboard_v2.0.11.min.js');
+	// The file is in the administrator component; this layout is also used by the site's file picker
+	$wa->registerAndUseScript('clipboard_js', Uri::root() . 'administrator/components/com_flexicontent/assets/js/clipboard_v2.0.11.min.js');
 }
 else
 {
-	HTMLHelper::_('script', Uri::base() . 'components/com_flexicontent/assets/js/clipboard_v2.0.11.min.js', ['version' => 'auto', 'relative' => false]);
+	HTMLHelper::_('script', Uri::root() . 'administrator/components/com_flexicontent/assets/js/clipboard_v2.0.11.min.js', ['version' => 'auto', 'relative' => false]);
 }
 HTMLHelper::_('bootstrap.modal', 'modal');
 
