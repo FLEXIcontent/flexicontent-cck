@@ -291,7 +291,9 @@ class plgFlexicontent_fieldsDate extends FCField
 				if ($value)
 				{
 					try {
-						$timestamp = '<span class="alert alert-info fc-small fc-iblock fcfield_timestamp_value_existing">'. \Joomla\CMS\HTML\HTMLHelper::_('date', $value, $dateformat, $timezone ).$tz_info.'</span> ';
+						// The form formats are strftime-style (%Y-%m-%d %H:%M); HTMLHelper date() expects a PHP date() format
+						$ts_format = str_replace('%', '', strtr($dateformat . $timeformat, array('%M' => 'i', '%S' => 's', '%e' => 'j', '%b' => 'M', '%B' => 'F')));
+						$timestamp = '<span class="alert alert-info fc-small fc-iblock fcfield_timestamp_value_existing">'. \Joomla\CMS\HTML\HTMLHelper::_('date', $value, $ts_format, $timezone ).$tz_info.'</span> ';
 					} catch ( Exception $e ) {
 						$timestamp = '';
 					}
