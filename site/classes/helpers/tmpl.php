@@ -532,7 +532,8 @@ class flexicontent_tmpl
 		$layout->path = Path::clean(JPATH_SITE.DS.'components'.DS.'com_flexicontent'.DS.'templates'.DS. $layout->name .DS. $layout->type .'.xml');
 		if ( !$layout->path || !file_exists($layout->path) )
 		{
-			return $layout_data;
+			// No layout parameters (like the return value at the end, not wrapped in the fieldset name: the caller merges this into the record's parameters)
+			return $layout_data[$layout->fset];
 		}
 
 		// Attempt to parse the XML file
@@ -540,7 +541,7 @@ class flexicontent_tmpl
 		if (!$xml)
 		{
 			Factory::getApplication()->enqueueMessage('Error parsing layout file of "' . $layout->name . '". Layout parameters were not saved', 'warning');
-			return $layout_data;
+			return $layout_data[$layout->fset];
 		}
 
 		// Create form object and load the relevant xml file
