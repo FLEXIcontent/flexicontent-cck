@@ -1057,6 +1057,14 @@ class plgSearchFlexiadvsearch extends \Joomla\CMS\Plugin\CMSPlugin
 		if (strlen($text))
 		{
 			$ts = !$txtmode ? 'ie' : 'ts';
+			$escaped_text_np = $db->escape($text_np, true);
+			$quoted_text_np  = $db->Quote($escaped_text_np, false);
+
+			$escaped_text = $db->escape($text, true);
+			$quoted_text  = $db->Quote($escaped_text, false);
+			$exact_text   = $db->Quote('%' . $escaped_text . '%', false);
+
+			$isprefix = $phrase !== 'exact';
 			$stopwords = array();
 			$shortwords = array();
 			$prefixwords = array();
