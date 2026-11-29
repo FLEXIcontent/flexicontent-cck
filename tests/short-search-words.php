@@ -298,7 +298,10 @@ namespace {
 		'prefix, all: UK alone'                       => array('all', 'vvvUK', $ext, 'vvv', ' ' . $match('+vvvUK') . ' '),
 		'prefix, all: short word is required as a whole word' => array('all', 'vvvtonight vvvun', $ext, 'vvv', ' ' . $match('+vvvtonight* +vvvun') . ' '),
 		'prefix, all: short words only'               => array('all', 'vvvun vvvde', $ext, 'vvv', ' ' . $match('+vvvun +vvvde') . ' '),
-		'prefix, any'                                 => array('any', 'vvvun vvvtonight', $ext, 'vvv', ' ' . $match('vvvun vvvtonight*') . ' '),
+		'prefix, any'                                 => array('any', 'vvvun vvvtonight', $ext, 'vvv', ' ' . $match('vvvun vvvtonight*') . ' ', array(), array(), array(), 2),
+		'prefix, any: UK delivery'                    => array('any', 'vvvUK vvvdelivery', $ext, 'vvv', ' ' . $match('vvvUK vvvdelivery*') . ' ', array(), array(), array(), 2),
+		'prefix, any: no short word'                  => array('any', 'vvvtonight vvvdente', $ext, 'vvv', ' ' . $match('vvvtonight* vvvdente*') . ' '),
+		'prefix, any: one short word'                 => array('any', 'vvvUK', $ext, 'vvv', ' ' . $match('vvvUK') . ' '),
 		'prefix, exact'                               => array('exact', 'vvvtonight vvvun', $ext, 'vvv', ' ' . $match('+vvvtonight +vvvun') . ' AND ie.search_index LIKE \'%vvvtonight vvvun%\''),
 		'prefix, natural'                             => array('natural', 'vvvtonight vvvun', $ext, 'vvv', ' ' . $match('vvvtonight vvvun', $col, 'IN NATURAL LANGUAGE MODE') . ' '),
 	);
@@ -367,9 +370,22 @@ namespace {
 	$same(' (' . $match('+tonight* +zzzzqqqq*', 'ts.search_index') . ' AND ' . $whole($U . $N, 'ts.search_index') . ') ', $search['match'], 'advanced index (condition)');
 	$same(array(array(), array()), array($search['stopwords'], $db->asked), 'advanced index (no word is looked up)');
 
-	// The title relevance is not changed by short words
-	$same(' ' . $match('tonight* un*', 'i.title') . ' ', flexicontent_db::getTitleRelevance('all', 'tonight un', array('tonight', 'un')), 'title relevance, all words');
-	$same(' ' . $match('tonight* un*', 'i.title') . ' ', flexicontent_db::getTitleRelevance('any', 'tonight un', array('tonight', 'un')), 'title relevance, any word');
+	// With the search prefix the words to count are asked from the index, a short word as a whole word
+	$search = flexicontent_db::getFulltextSearch('any', 'vvvUK vvvdelivery', array('vvvUK', 'vvvdelivery'), $col, $ext, 'vvv');
+	$same(array('(' . $match('vvvUK') . ' > 0)', '(' . $match('vvvdelivery*') . ' > 0)'), $search['hits'], 'any, search prefix: the searched words that a row has');
+
+	/**
+	 * The title relevance. The index of the titles does not hold a short word either: as "uk*" it would count the title
+	 * "Ukraine delivery" twice and the title "UK delivery" once. A short word counts when the title has the word itself
+	 */
+	$title_uk = '(' . $whole($U . $K, 'i.title') . ')';
+	$title_un = '(' . $whole($U . $N, 'i.title') . ')';
+	$same(' (' . $match('delivery*', 'i.title') . ' + ' . $title_uk . ') ', flexicontent_db::getTitleRelevance('any', 'UK delivery', array('UK', 'delivery')), 'title relevance, any word: UK delivery');
+	$same(' (' . $match('delivery*', 'i.title') . ' + ' . $title_uk . ') ', flexicontent_db::getTitleRelevance('all', 'delivery UK', array('delivery', 'UK')), 'title relevance, all words: delivery UK');
+	$same(' (' . $title_uk . ') ', flexicontent_db::getTitleRelevance('all', 'UK', array('UK')), 'title relevance: UK alone');
+	$same(' (' . $match('tonight*', 'i.title') . ' + ' . $title_un . ') ', flexicontent_db::getTitleRelevance('all', 'tonight un', array('tonight', 'un')), 'title relevance, all words');
+	$same(' (' . $match('tonight*', 'i.title') . ' + ' . $title_un . ') ', flexicontent_db::getTitleRelevance('any', 'tonight un', array('tonight', 'un')), 'title relevance, any word');
+	$same(' ' . $match('Ukraine* delivery*', 'i.title') . ' ', flexicontent_db::getTitleRelevance('any', 'Ukraine delivery', array('Ukraine', 'delivery')), 'title relevance without a short word is not changed');
 	$same(' ' . $match('tonight un', 'i.title') . ' ', flexicontent_db::getTitleRelevance('exact', 'tonight un', array('tonight', 'un')), 'title relevance, exact phrase');
 	$same(' ' . $match('tonight un', 'i.title', 'IN NATURAL LANGUAGE MODE') . ' ', flexicontent_db::getTitleRelevance('natural', 'tonight un', array('tonight', 'un')), 'title relevance, natural');
 	$same(' ' . $match('tonight un', 'i.title', 'WITH QUERY EXPANSION') . ' ', flexicontent_db::getTitleRelevance('natural_expanded', 'tonight un', array('tonight', 'un')), 'title relevance, natural expanded');
@@ -486,8 +502,24 @@ namespace {
 	$same(array('rel_words', 'rel_title', 'rel_index'), array_keys($relevance), 'search view: order of the relevance columns');
 	$same('MAX((' . $match('tonight*') . ' > 0)) + MAX((' . $un . '))', $relevance['rel_words'], 'search view: number of searched words, best row of the item');
 
+	// The same order with "Small / common words searchable": the word count comes first there too
+	list(, $relevance) = $build('category', 'UK delivery', 'any', array('filter_word_relevance_order' => 2, 'add_search_prefix' => 1));
+	$same(array('rel_words', 'rel_title', 'rel_index'), array_keys($relevance), 'category view, search prefix: order of the relevance columns');
+	$same('(' . $match('vvvUK') . ' > 0) + (' . $match('vvvdelivery*') . ' > 0)', $relevance['rel_words'], 'category view, search prefix: number of searched words');
+	$same(' (' . $match('delivery*', 'i.title') . ' + ' . $title_uk . ') ', $relevance['rel_title'], 'category view, search prefix: the titles have no prefix');
+
+	list(, $relevance) = $build('search', 'UK delivery', 'any', array('filter_word_relevance_order' => 2, 'add_search_prefix' => 1));
+	$same('MAX((' . $match('vvvUK') . ' > 0)) + MAX((' . $match('vvvdelivery*') . ' > 0))', $relevance['rel_words'], 'search view, search prefix: number of searched words');
+
 	foreach (array('category', 'search') as $view)
 	{
+		// "Most relevant first: Title": the title with the word "UK" itself counts more than the title with "Ukraine"
+		list(, $relevance) = $build($view, 'UK delivery', 'any', array('filter_word_relevance_order' => 1));
+		$same(array('rel_title' => ' (' . $match('delivery*', 'i.title') . ' + ' . $title_uk . ') '), $relevance, $view . ' view: title relevance of UK delivery');
+
+		list(, $relevance) = $build($view, 'tonight dente', 'any', array('filter_word_relevance_order' => 2, 'add_search_prefix' => 1));
+		$same(array('rel_title', 'rel_index'), array_keys($relevance), $view . ' view, search prefix: any word without a short word is not changed');
+
 		list(, $relevance) = $build($view, 'tonight un', 'any', array('filter_word_relevance_order' => 1));
 		$same(array('rel_title'), array_keys($relevance), $view . ' view: title relevance only is not changed');
 		list(, $relevance) = $build($view, 'tonight un', 'all', array('filter_word_relevance_order' => 2));

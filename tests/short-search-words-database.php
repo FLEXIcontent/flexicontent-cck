@@ -258,6 +258,26 @@ namespace {
 			$same(array(1, 2, 3, 7, 8, 15), array_values(array_intersect(array(1, 2, 3, 7, 8, 15), $listed)), $table . ', any word: every item with one of the words');
 		}
 
+		// "UK delivery": the item with both words (17) is listed before the item with "Ukraine delivery" (18), with and
+		// without the search prefix. The last sort key would list 18 first
+		foreach (array_keys($tables) as $table)
+		{
+			$result = $search($table, 'any', 'UK delivery');
+			$same(2, count($result['hits']), $table . ', any word: the words of UK delivery to count');
+			$same(array(17, 18), $ids($table, $result['match'], '(' . implode(' + ', $result['hits']) . ') DESC, id DESC'), $table . ', any word: UK delivery before Ukraine delivery');
+		}
+
+		// The relevance of the titles: the title index has no short words, "uk*" there counts "Ukraine"
+		$db->setQuery('CREATE TABLE #__flexicontent_titles (id INT PRIMARY KEY, title VARCHAR(255) NOT NULL, FULLTEXT KEY title (title)) ENGINE=MyISAM DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci')->execute();
+		$db->setQuery("INSERT INTO #__flexicontent_titles VALUES (1, 'Ukraine delivery times'), (2, 'UK delivery times'), (3, 'Opening times'), (4, 'The UK')")->execute();
+
+		foreach (array('any' => array('UK', 'delivery'), 'all' => array('delivery', 'UK')) as $phrase => $words)
+		{
+			$relevance = flexicontent_db::getTitleRelevance($phrase, implode(' ', $words), $words);
+			$listed = array_map('intval', $db->setQuery('SELECT i.id FROM #__flexicontent_titles AS i ORDER BY ' . $relevance . ' DESC, i.id')->loadColumn());
+			$same(array(2, 1, 4, 3), $listed, 'title relevance, ' . $phrase . ': the title with UK and delivery, then one of the words, then none');
+		}
+
 		// A quoted phrase next to a short word, and a quoted phrase of short words
 		foreach ($tables as $table => list($engine, $prefix))
 		{
@@ -322,7 +342,7 @@ namespace {
 	}
 	finally
 	{
-		foreach (array_merge(array_keys($tables), array('flexicontent_long_texts')) as $table)
+		foreach (array_merge(array_keys($tables), array('flexicontent_long_texts', 'flexicontent_titles')) as $table)
 		{
 			$db->setQuery('DROP TABLE IF EXISTS #__' . $table)->execute();
 		}

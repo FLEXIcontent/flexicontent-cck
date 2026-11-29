@@ -705,7 +705,8 @@ class flexicontent_db
 	 *
 	 * @return  array   'match': the condition, empty when nothing can be searched
 	 *                  'relev': the expression to order by relevance
-	 *                  'hits': any word, when short words have a condition of their own: one 0/1 expression per searched word
+	 *                  'hits': any word, when the text has a short word that is searched as a whole word: one 0/1 expression
+	 *                          per searched word
 	 *                  'stopwords': the longer words that were left out, missing or too common
 	 *                  'prefixwords': the short words that were searched as the start of a word
 	 *                  'skippedwords': the short words that were not searched
@@ -768,6 +769,16 @@ class flexicontent_db
 				}
 
 				$search['match'] = $match(implode(' ', $expression));
+
+				// Any word with a short word: the number of the searched words that a row has, as without the search prefix,
+				// so that the rows that have more of the words are listed first with and without it
+				if ($phrase === 'any' && $short && count(array_unique($expression)) > 1)
+				{
+					foreach (array_unique($expression) as $word)
+					{
+						$search['hits'][] = '(' . trim($match($word)) . ' > 0)';
+					}
+				}
 			}
 
 			$search['relev'] = $search['relev'] ?: $search['match'];
@@ -867,7 +878,11 @@ class flexicontent_db
 	}
 
 	/**
-	 * The expression to order the items of a text search by the relevance of their title, not changed by short words
+	 * The expression to order the items of a text search by the relevance of their title.
+	 *
+	 * All words and any word: a word that is too short for the index of the titles counts when the title has it as
+	 * a whole word. As the start of a word ("uk*") it would count the longer words of the index that start with it,
+	 * and list a title with "Ukraine" before a title with "UK".
 	 *
 	 * @param   string  $phrase    The search phrase: all, any, exact, natural, natural_expanded
 	 * @param   string  $text_np   The search text, without the search prefix
@@ -891,7 +906,30 @@ class flexicontent_db
 				return ' MATCH (i.title) AGAINST (' . $db->quote(implode(' ', $words_np)) . ' IN BOOLEAN MODE) ';
 
 			default:
-				return ' MATCH (i.title) AGAINST (' . $db->quote(implode('* ', $words_np) . '*') . ' IN BOOLEAN MODE) ';
+				$min   = self::getMinWordLen('flexicontent_items_tmp');
+				$long  = array();
+				$short = array();
+
+				foreach ($words_np as $word)
+				{
+					if (self::isTooShortWord($word, $min))
+					{
+						$short[(string) $word] = '(' . self::getWholeWordCondition('i.title', $word) . ')';
+					}
+					else
+					{
+						$long[] = $word;
+					}
+				}
+
+				if (!$short)
+				{
+					return ' MATCH (i.title) AGAINST (' . $db->quote(implode('* ', $words_np) . '*') . ' IN BOOLEAN MODE) ';
+				}
+
+				$parts = $long ? array('MATCH (i.title) AGAINST (' . $db->quote(implode('* ', $long) . '*') . ' IN BOOLEAN MODE)') : array();
+
+				return ' (' . implode(' + ', array_merge($parts, array_values($short))) . ') ';
 		}
 	}
 
