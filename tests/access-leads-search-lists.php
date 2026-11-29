@@ -152,6 +152,12 @@ namespace {
         public static $tables = array(); public static $direct = array();
         public static function getQuotedSearchTerms($text, $phrase) { return null; }
         public static function useLikeSearch($like_any, $text) { return false; }
+        public static function getFulltextSearch($phrase, $text, $words, $column, $tbl = 'flexicontent_items_ext', $prefix = '', $check_index = true) {
+            if ($check_index) self::$tables[] = $tbl;
+            $match = ' MATCH (' . $column . ") AGAINST ('+" . implode('* +', $words) . "*' IN BOOLEAN MODE) ";
+            return array('match' => $match, 'relev' => $match, 'hits' => array(), 'stopwords' => array(), 'prefixwords' => array(), 'skippedwords' => array());
+        }
+        public static function getTitleRelevance($phrase, $text_np, $words_np) { return " MATCH (i.title) AGAINST ('" . implode('* ', $words_np) . "*' IN BOOLEAN MODE) "; }
         public static function getBooleanSearchWords($words, $tbl = 'flexicontent_items_ext', $col = 'search_index', $required = false) {
             return array_values(array_filter($words, 'strlen'));
         }
