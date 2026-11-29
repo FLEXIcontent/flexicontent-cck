@@ -27,6 +27,7 @@ jobs:
           php -d error_reporting=-1 tests/item-comments-selector.php
           php -d error_reporting=-1 tests/manager-checkin-controls.php
           php -d error_reporting=-1 tests/favourites-controller.php
+          php -d error_reporting=-1 tests/favourites-toggle-label.php
           php -d error_reporting=-1 tests/gallery-options.php
           php -d error_reporting=-1 tests/date-timestamp-form-format.php
           php -d error_reporting=-1 tests/phone-country-roundtrip.php
