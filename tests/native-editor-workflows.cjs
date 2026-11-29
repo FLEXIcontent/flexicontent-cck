@@ -58,6 +58,32 @@ const source = file => fs.readFileSync(path.join(root, file), 'utf8');
     assert.equal(await save(), true);
   });
 
+  await test('The OpenStreetMap editor keeps the zoom stored with the address', async page => {
+    await form(page, ['stored', 'fresh', 'zero'].map((name, index) => `<div id="${name}_addressint_map" style="display:none"><div id="map_canvas_${name}"></div></div>
+      <input id="${name}_zoom" value="${['8', '', '0'][index]}">`).join(''));
+    await page.evaluate(() => {
+      // A minimal Leaflet double: the editor only needs the view it sets and the zoom it reads back
+      const layer = {addTo() { return this; }, on() { return this; }, setLatLng() { return this; }};
+      window.views = {};
+      window.L = {
+        map: id => ({id, handlers: {}, setView(center, zoom) { window.views[id] = zoom; this.zoom = zoom; return this; }, getZoom() { return this.zoom; },
+          on(name, handler) { this.handlers[name] = handler; window.maps = {...window.maps, [id]: this}; return this; }, remove() {}, invalidateSize() {}}),
+        tileLayer: () => layer, marker: () => layer, icon: () => ({}), Icon: {Default: function () {}},
+      };
+    });
+    await page.addScriptTag({content: source('plugins/flexicontent_fields/addressint/js/form_osm.js')});
+    await page.evaluate(() => {
+      fcfield_addrint.map_zoom.address = 12;
+      for (const name of ['stored', 'fresh', 'zero']) fcfield_addrint.engines.nominatim.initMap(name, 'address');
+    });
+    // An existing value opens at its own zoom and an unchanged save posts it back; a new value starts at the field default
+    assert.deepEqual(await page.evaluate(() => window.views), {map_canvas_stored: 8, map_canvas_fresh: 12, map_canvas_zero: 12});
+    assert.deepEqual(await page.evaluate(() => ['stored', 'fresh', 'zero'].map(name => document.getElementById(name + '_zoom').value)), ['8', '12', '12']);
+    // Zooming the map still updates the value that is saved
+    await page.evaluate(() => { const map = window.maps.map_canvas_stored; map.zoom = 15; map.handlers.zoomend(); });
+    assert.equal(await page.locator('#stored_zoom').inputValue(), '15');
+  });
+
   await test('Nominatim searches require submission, cache results and ignore stale responses', async page => {
     await form(page, '<div><input id="address_0_autocomplete"><div id="address_0_messages"></div></div>');
     const requests=[];let fail=false;
