@@ -25,6 +25,14 @@ namespace Joomla\CMS {
 	{
 		public static $container;
 		public static function getContainer() { return self::$container; }
+		public static function getApplication()
+		{
+			return new class {
+				public $input;
+				public function __construct() { $this->input = new class { public function get($name, $default = null, $filter = 'cmd') { return 'com_flexicontent'; } }; }
+				public function getUserState($key, $default = null) { return 3; }
+			};
+		}
 	}
 }
 namespace {
@@ -82,24 +90,46 @@ namespace {
 				$ids = array_map('intval', $db->setQuery("SELECT id FROM $table WHERE $where ORDER BY id")->loadColumn());
 				if ($ids !== $expected) throw new RuntimeException("$engine $query returned " . json_encode($ids));
 			}
-			// "All words" without quotes: a word shorter than the minimum word length is matched at the start of a word
-			if ($engine === 'InnoDB') $db->setQuery("INSERT INTO $table VALUES (9,'un bol de pho al-dente tonight'),(10,'under a moon tonight'),(11,'tonight alone'),(12,'étoile tonight')")->execute();
+			// Without quotes: a word shorter than the minimum word length is matched as a whole word, also its accented forms.
+			// Not the longer words that start with it (10, 13), and it is required whatever longer words the index holds
+			if ($engine === 'InnoDB') $db->setQuery("INSERT INTO $table VALUES (9,'un bol de pho al-dente tonight'),(10,'under a moon tonight'),(11,'tonight alone'),(12,'étoile tonight'),(13,'unicorn denim tonight'),(14,'où tonight')")->execute();
 			foreach ([
-				[['tonight', 'un'], [9, 10]],
-				[['un', 'tonight'], [9, 10]],
-				[['tonight', 'un', 'de'], [9]],
-				[['tonight', 'bo'], [9]],
-				[['tonight', 'zz'], []],
-				// The index ignores accents, REGEXP does not: the start of an indexed word is still found
-				[['tonight', 'et'], [12]],
-				[['tonight'], [9, 10, 11, 12]],
-			] as [$words, $expected])
+				['all', 'tonight un', [9]],
+				['all', 'un tonight', [9]],
+				['all', 'tonight un de', [9]],
+				['all', 'un de', [9]],
+				['all', 'tonight bo', []],
+				['all', 'tonight zz', []],
+				['all', 'tonight et', []],
+				['all', 'tonight ou', [14]],
+				['all', 'OÙ tonight', [14]],
+				['all', 'tonight', [9, 10, 11, 12, 13, 14]],
+				['any', 'tonight un', [9, 10, 11, 12, 13, 14]],
+				['any', 'zz un', [9]],
+				['any', 'zz', []],
+				['exact', 'un bol', [9]],
+				['exact', 'un de', []],
+			] as [$mode, $query, $expected])
 			{
-				$query = implode(' ', $words);
-				$conds = flexicontent_db::getShortWordConditions($words, 'search_index');
-				$where = 'MATCH (search_index) AGAINST (' . $db->quote('+' . implode('* +', $words) . '*') . ' IN BOOLEAN MODE)' . ($conds ? ' AND ' . implode(' AND ', $conds) : '');
-				$ids = array_map('intval', $db->setQuery("SELECT id FROM $table WHERE $where ORDER BY id")->loadColumn());
-				if ($ids !== $expected) throw new RuntimeException("$engine all words: $query returned " . json_encode($ids));
+				$words  = flexicontent_db::getBooleanSearchWords(preg_split('/\s\s*/u', $query));
+				$search = flexicontent_db::getFulltextSearch($mode, $query, $words, 'search_index');
+				$ids = $search['match'] === '' ? [] : array_map('intval', $db->setQuery("SELECT id FROM $table WHERE " . $search['match'] . " ORDER BY id")->loadColumn());
+				if ($ids !== $expected) throw new RuntimeException("$engine $mode: $query returned " . json_encode($ids));
+				if ($search['prefixwords'] || $search['skippedwords']) throw new RuntimeException("$engine $mode: $query did not search " . json_encode([$search['prefixwords'], $search['skippedwords']]));
+			}
+			// "Small / common words searchable": the index holds the short word with its prefix, it is required without the *
+			if ($engine === 'InnoDB') $db->setQuery("INSERT INTO $table VALUES (20,'vvvun vvvbol vvvde vvvpho vvvtonight'),(21,'vvvunicorn vvvdenim vvvtonight'),(22,'vvvtonight vvvalone')")->execute();
+			foreach ([
+				['all', 'vvvtonight vvvun', [20]],
+				['all', 'vvvun vvvde', [20]],
+				['all', 'vvvtonight vvvzz', []],
+				['any', 'vvvzz vvvun', [20]],
+				['all', 'vvvtonight vvvuni', [21]],
+			] as [$mode, $query, $expected])
+			{
+				$search = flexicontent_db::getFulltextSearch($mode, $query, explode(' ', $query), 'search_index', 'flexicontent_items_ext', 'vvv');
+				$ids = array_map('intval', $db->setQuery("SELECT id FROM $table WHERE " . $search['match'] . " ORDER BY id")->loadColumn());
+				if ($ids !== $expected) throw new RuntimeException("$engine with prefix, $mode: $query returned " . json_encode($ids));
 			}
 		}
 		echo "FULLTEXT list and selector regressions passed\n";

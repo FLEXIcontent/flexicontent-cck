@@ -5,11 +5,12 @@
  * Runs the real text search builder of the category model on a stub index, the real helpers that work out
  * and print the words, and the real shared filter box template.
  *
- * - "All words": a too short word next to a longer word is searched (REGEXP), so it is not reported.
- *   A text of short words only is not changed: "+un* +de*" only finds longer words, so the words are reported.
- * - "Any word" and the natural modes: a too short word only finds longer words that start with it, it is reported.
- * - "Exact phrase": the whole text is matched with LIKE, nothing is reported unless no word of it is in the index.
- * - A word that the index does not hold at all (missing, or too common) is left out of every search and is reported.
+ * - A too short word is searched as a whole word (REGEXP), so it is not reported: "all words", "any word" and
+ *   an exact phrase of short words.
+ * - It is reported when it was not searched as a whole word: the natural modes leave it out, and a search that would
+ *   have to read every row of a very large table searches the start of a word ("+un* +de*") as before.
+ * - "Exact phrase": the whole text is matched, nothing is reported unless no word of it can be searched.
+ * - A longer word that the index does not hold at all (missing, or too common) is left out of every search and is reported.
  */
 namespace Joomla\String {
 	class StringHelper
@@ -109,13 +110,24 @@ namespace {
 	 */
 	\Joomla\CMS\Factory::$db = new class {
 		public array $indexed = array('tonight', 'dente', 'under', 'dessert', 'sauce');
+		public int $data_length = 1000000;
 		private $query;
 		public function getPrefix() { return 'jos_'; }
 		public function escape($text, $extra = false) { return $extra ? addcslashes(addslashes($text), '%_') : addslashes($text); }
 		public function quote($text, $escape = true) { return "'" . ($escape ? addslashes($text) : $text) . "'"; }
 		public function setQuery($query, $offset = 0, $limit = 0) { $this->query = $query; return $this; }
 		public function loadObject() { return (object) array('Value' => 4); }
-		public function loadResult() { throw new RuntimeException('Unexpected query: ' . $this->query); }
+
+		// flexicontent_db::canScanWholeWords(): the size of the searched table
+		public function loadResult()
+		{
+			if (strpos($this->query, 'SELECT t.DATA_LENGTH FROM information_schema.TABLES') !== 0)
+			{
+				throw new RuntimeException('Unexpected query: ' . $this->query);
+			}
+
+			return $this->data_length;
+		}
 
 		public function loadAssocList($key = null, $column = null)
 		{
@@ -216,56 +228,79 @@ namespace {
 		return array($sql, $fixture->getIgnoredWords(), $app->request);
 	};
 
+	// The whole-word condition of a short word, flexicontent_db::getWholeWordCondition()
+	$whole = function ($pattern) { return "REGEXP '(?<![[:alnum:]\\\\p{M}_])" . $pattern . "(?![[:alnum:]\\\\p{M}_])'"; };
+	$u_n = '[uùúûüũūŭůűųưǔụủứừửữự]\\\\p{M}*[nñńņňǹ]\\\\p{M}*';
+	$d_e = '[dď]\\\\p{M}*[eèéêëēĕėęěẹẻẽếềểễệ]\\\\p{M}*';
+	$un = $whole($u_n);
+	$de = $whole($d_e);
+	$zq = $whole('[zźżž]\\\\p{M}*q');
+	$un_de = $whole($u_n . '[^[:alnum:]\\\\p{M}_]+' . $d_e);
+
 	// [text, search phrase, words reported as missing or too common, words reported as too short, a part of the SQL]
 	$cases = array(
-		'all: short word next to a longer word is searched' => array('tonight un', 'all', array(), array(), "REGEXP '(^|[^[:alnum:]_])un'"),
-		'all: short word first'                             => array('un tonight', 'all', array(), array(), "REGEXP '(^|[^[:alnum:]_])un'"),
-		'all: only short words'                             => array('un de', 'all', array(), array('un', 'de'), "AGAINST ('+un* +de*' IN BOOLEAN MODE)"),
-		'all: one short word'                               => array('un', 'all', array(), array('un'), "AGAINST ('+un*' IN BOOLEAN MODE)"),
-		'all: a repeated short word is reported once'       => array('un un', 'all', array(), array('un'), "AGAINST ('+un* +un*' IN BOOLEAN MODE)"),
-		'all: short word that starts no indexed word'       => array('tonight zq', 'all', array(), array('zq'), "AGAINST ('+tonight*' IN BOOLEAN MODE)"),
-		'all: only a short word that starts no indexed word' => array('zq', 'all', array(), array('zq'), ' AND 0 = 1 '),
+		'all: short word next to a longer word is searched' => array('tonight un', 'all', array(), array(), "AGAINST ('+tonight*' IN BOOLEAN MODE) AND ie.search_index " . $un),
+		'all: short word first'                             => array('un tonight', 'all', array(), array(), "AGAINST ('+tonight*' IN BOOLEAN MODE) AND ie.search_index " . $un),
+		'all: only short words are searched'                => array('un de', 'all', array(), array(), '(ie.search_index ' . $un . ' AND ie.search_index ' . $de . ')'),
+		'all: one short word is searched'                   => array('un', 'all', array(), array(), ' AND  ie.search_index ' . $un),
+		'all: a repeated short word is searched once'       => array('un un', 'all', array(), array(), ' AND  ie.search_index ' . $un . ' '),
+		'all: short word that starts no indexed word is required' => array('tonight zq', 'all', array(), array(), "AGAINST ('+tonight*' IN BOOLEAN MODE) AND ie.search_index " . $zq),
+		'all: only a short word that starts no indexed word' => array('zq', 'all', array(), array(), ' AND  ie.search_index ' . $zq),
 		'all: stop word'                                    => array('tonight about', 'all', array('about'), array(), "AGAINST ('+tonight*' IN BOOLEAN MODE)"),
 		'all: only a stop word'                             => array('about', 'all', array('about'), array(), ' AND 0 = 1 '),
-		'all: missing word and short word'                  => array('zzzzqqqq zq tonight', 'all', array('zzzzqqqq'), array('zq'), "AGAINST ('+tonight*' IN BOOLEAN MODE)"),
+		'all: missing word and short word'                  => array('zzzzqqqq zq tonight', 'all', array('zzzzqqqq'), array(), "AGAINST ('+tonight*' IN BOOLEAN MODE) AND ie.search_index " . $zq),
 		'all: every word is searched'                       => array('tonight dente', 'all', array(), array(), "AGAINST ('+tonight* +dente*' IN BOOLEAN MODE)"),
-		'all: quoted phrase with a short word (REGEXP)'     => array('"tonight" un', 'all', array(), array(), "REGEXP '(^|[^[:alnum:]_])un'"),
-		'any: short word only finds longer words'           => array('tonight un', 'any', array(), array('un'), "AGAINST ('tonight* un*' IN BOOLEAN MODE)"),
-		'any: only short words'                             => array('un de', 'any', array(), array('un', 'de'), "AGAINST ('un* de*' IN BOOLEAN MODE)"),
+		'all: quoted phrase with a short word'              => array('"tonight" un', 'all', array(), array(), 'ie.search_index ' . $un . ' AND MATCH'),
+		'any: short word is searched'                       => array('tonight un', 'any', array(), array(), '(ie.search_index ' . $un . " OR MATCH (ie.search_index) AGAINST ('tonight*' IN BOOLEAN MODE))"),
+		'any: only short words are searched'                => array('un de', 'any', array(), array(), '(ie.search_index ' . $un . ' OR ie.search_index ' . $de . ')'),
 		'any: stop word'                                    => array('tonight about', 'any', array('about'), array(), "AGAINST ('tonight*' IN BOOLEAN MODE)"),
 		'any: every word is searched'                       => array('tonight dente', 'any', array(), array(), "AGAINST ('tonight* dente*' IN BOOLEAN MODE)"),
 		'exact: the phrase is matched as a whole'           => array('tonight un', 'exact', array(), array(), "LIKE '%tonight un%'"),
 		'exact: stop word inside the phrase'                => array('tonight about', 'exact', array(), array(), "LIKE '%tonight about%'"),
-		'exact: only short words'                           => array('un de', 'exact', array(), array('un', 'de'), ' AND 0 = 1 '),
+		'exact: only short words are searched'              => array('un de', 'exact', array(), array(), ' AND  ie.search_index ' . $un_de),
 		'exact: only a stop word'                           => array('about', 'exact', array('about'), array(), ' AND 0 = 1 '),
 		'natural: the database leaves short words out'      => array('tonight un', 'natural', array(), array('un'), 'IN NATURAL LANGUAGE MODE'),
+		'natural: only a short word'                        => array('un', 'natural', array(), array('un'), ' AND 0 = 1 '),
 		'no text'                                           => array('', 'all', array(), array(), ''),
 	);
 
-	foreach ($cases as $what => $case)
+	// A table that is too large to be read for a short word: the start of a word as before, the words are reported
+	$large_cases = array(
+		'large, all: only short words'                      => array('un de', 'all', array(), array('un', 'de'), "AGAINST ('+un* +de*' IN BOOLEAN MODE)"),
+		'large, all: a repeated short word is reported once' => array('un un', 'all', array(), array('un'), "AGAINST ('+un*' IN BOOLEAN MODE)"),
+		'large, all: next to a longer word it is searched'  => array('tonight un', 'all', array(), array(), "AGAINST ('+tonight*' IN BOOLEAN MODE) AND ie.search_index " . $un),
+		'large, any: short word only finds longer words'    => array('tonight un', 'any', array(), array('un'), "AGAINST ('tonight* un*' IN BOOLEAN MODE)"),
+		'large, exact: only short words'                    => array('un de', 'exact', array(), array('un', 'de'), ' AND 0 = 1 '),
+		'large, natural'                                    => array('tonight un', 'natural', array(), array('un'), 'IN NATURAL LANGUAGE MODE'),
+	);
+
+	foreach (array(1000000 => $cases, flexicontent_db::WHOLE_WORD_SCAN_MAX_BYTES + 1 => $large_cases) as $data_length => $list)
 	{
-		list($sql, $ignored, $request) = $search($case[0], $case[1]);
+		\Joomla\CMS\Factory::$db->data_length = $data_length;
 
-		$same($case[2], $ignored['stopwords'], $what . ' (missing or too common)');
-		$same($case[3], $ignored['shortwords'], $what . ' (too short)');
-		$same(true, $case[4] === '' ? $sql === '' : strpos($sql, $case[4]) !== false, $what . ' (SQL): ' . $sql);
-
-		if ($case[0] !== '')
+		foreach ($list as $what => $case)
 		{
-			$same(4, $ignored['min_word_len'], $what . ' (minimum length)');
-			$same(implode(' ', $case[2]), $request['ignoredwords'], $what . ' (request value of the stop words)');
-			$same(implode(' ', $case[3]), $request['shortwords'], $what . ' (request value of the short words)');
+			list($sql, $ignored, $request) = $search($case[0], $case[1]);
+
+			$same($case[2], $ignored['stopwords'], $what . ' (missing or too common)');
+			$same($case[3], $ignored['shortwords'], $what . ' (too short)');
+			$same(true, $case[4] === '' ? $sql === '' : strpos($sql, $case[4]) !== false, $what . ' (SQL): ' . $sql);
+
+			if ($case[0] !== '')
+			{
+				$same(4, $ignored['min_word_len'], $what . ' (minimum length)');
+				$same(implode(' ', $case[2]), $request['ignoredwords'], $what . ' (request value of the stop words)');
+				$same(implode(' ', $case[3]), $request['shortwords'], $what . ' (request value of the short words)');
+			}
 		}
 	}
 
-	// "Small / common words searchable": every word has the prefix and is long enough for the index
+	\Joomla\CMS\Factory::$db->data_length = 1000000;
+
+	// "Small / common words searchable": every word has the prefix and is in the index, a short word as a whole word
 	list($sql, $ignored) = $search('un de', 'all', array('add_search_prefix' => 1));
 	$same(array(array(), array()), array($ignored['stopwords'], $ignored['shortwords']), 'prefixed words are searched');
-	$same(true, strpos($sql, "AGAINST ('+vvvun* +vvvde*' IN BOOLEAN MODE)") !== false, 'prefixed words (SQL): ' . $sql);
-
-	// The helper alone: the advanced index may be on a table with another minimum length, punctuation is not a plain word
-	$ignored = flexicontent_db::getIgnoredSearchWords('any', array('tonight', 'bol', 'c++', 'été'), array('about', 'about'), array('zq'));
-	$same(array('stopwords' => array('about'), 'shortwords' => array('zq', 'bol', 'été'), 'min_word_len' => 4), $ignored, 'helper');
+	$same(true, strpos($sql, "AGAINST ('+vvvun +vvvde' IN BOOLEAN MODE)") !== false, 'prefixed words (SQL): ' . $sql);
 
 	/**
 	 * The notice: the same language strings as the search view, the words escaped

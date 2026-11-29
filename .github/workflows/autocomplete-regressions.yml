@@ -43,3 +43,9 @@ jobs:
           FC_AUTOCOMPLETE_TEST_USER: autocomplete
           FC_AUTOCOMPLETE_TEST_PASSWORD: autocomplete-test
         run: php tests/basic-autocomplete.php
+      - name: Short words of a text search are found as whole words
+        env:
+          FC_AUTOCOMPLETE_TEST_DATABASE: autocomplete_test
+          FC_AUTOCOMPLETE_TEST_USER: autocomplete
+          FC_AUTOCOMPLETE_TEST_PASSWORD: autocomplete-test
+        run: php -d error_reporting=-1 tests/short-search-words-database.php

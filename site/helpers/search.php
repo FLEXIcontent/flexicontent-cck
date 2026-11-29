@@ -30,9 +30,9 @@ class FLEXIadvsearchHelper
 	static function santiseSearchWord(&$searchword, $searchphrase, $min=2)
 	{
 		$ignored = false;
+		$pruned  = array();
 		$lang = \Joomla\CMS\Factory::getApplication()->getLanguage();
 		$lang_tag = $lang->getTag();
-		$search_prefix = \Joomla\CMS\Component\ComponentHelper::getParams( 'com_flexicontent' )->get('add_search_prefix') ? 'vvv' : '';   // SEARCH WORD Prefix
 
 		$search_ignore = array();
 		$ignoreFile = LanguageHelper::getLanguagePath().DS.$lang_tag.DS.$lang_tag.'.ignore.php';
@@ -51,24 +51,18 @@ class FLEXIadvsearchHelper
 			$ignored = true;
 		}
 
-		// filter out search terms that are too small
-		foreach($aterms AS $aterm)
-		{
-			if (!$search_prefix && StringHelper::strlen( $aterm ) < $min)
-			{
-				$search_ignore[] = $aterm;
-			}
-		}
+		// A short search term is not removed here: the text search looks it up as a whole word, or it reports
+		// that it could not, see flexicontent_db::getFulltextSearch(). The category view does the same
 
 		// next is to remove ignored words from type 'all' or 'any' (not exact) searches with multiple words
-		if (count($aterms) > 1 && $searchphrase !== 'exact')
+		if (count($aterms) > 1 && $searchphrase !== 'exact' && array_intersect($aterms, $search_ignore))
 		{
-			$pruned = array_diff($aterms, $search_ignore);
-			$searchword = implode(' ', $pruned);
+			$pruned = array_values(array_intersect($aterms, $search_ignore));
+			$searchword = implode(' ', array_diff($aterms, $search_ignore));
 		}
 
-		// Set words that were removed due to being too short
-		\Joomla\CMS\Factory::getApplication()->input->set('shortwords_sanitize', implode(' ', $search_ignore));
+		// Set the words that were removed, to tell the visitor about them
+		\Joomla\CMS\Factory::getApplication()->input->set('shortwords_sanitize', implode(' ', $pruned));
 
 		return $ignored;
 	}

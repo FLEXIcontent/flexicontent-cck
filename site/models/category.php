@@ -161,7 +161,7 @@ class FlexicontentModelCategory extends \Joomla\CMS\MVC\Model\BaseDatabaseModel 
 
 
 	/**
-	 * The words of the text filter that were not searched, see flexicontent_db::getIgnoredSearchWords()
+	 * The words of the text filter that were not searched, see flexicontent_db::getFulltextSearch()
 	 *
 	 * @var array
 	 */
@@ -1396,17 +1396,9 @@ class FlexicontentModelCategory extends \Joomla\CMS\MVC\Model\BaseDatabaseModel 
 		if (strlen($text))
 		{
 			$ts = !$txtmode ? 'ie' : 'ts';
-			$escaped_text_np = $db->escape($text_np, true);
-			$quoted_text_np  = $db->Quote($escaped_text_np, false);
-
-			$escaped_text = $db->escape($text, true);
-			$quoted_text  = $db->Quote($escaped_text, false);
-			$exact_text   = $db->Quote('%' . $escaped_text . '%', false);
-
-			$isprefix = $phrase !== 'exact';
 			$stopwords = array();
 			$shortwords = array();
-			$kept_words = array();
+			$_words_relev = '';
 
 			/*
 			 * LIKE %word% search (needed by languages without spaces),
@@ -1435,91 +1427,30 @@ class FlexicontentModelCategory extends \Joomla\CMS\MVC\Model\BaseDatabaseModel 
 			 */
 			else
 			{
-				if (!$search_prefix)
-				{
-					$words = flexicontent_db::removeInvalidWords($words, $stopwords, $shortwords, $si_tbl, 'search_index', $isprefix);
-				}
+				// One set of rules for the category text filter and the search view, see flexicontent_db::getFulltextSearch()
+				$search = flexicontent_db::getFulltextSearch($phrase, $text, $words, $ts . '.search_index', $si_tbl, $search_prefix);
 
-				// Abort if all words are stop-words or too short, we could try to execute a query that only contains a LIKE %...% , but it would be too slow
-				if (empty($words))
+				$stopwords  = $search['stopwords'];
+				$shortwords = array_merge($search['skippedwords'], $search['prefixwords']);
+
+				// Abort if no word can be searched: all words are missing or too common, or too short to be searched here
+				if ($search['match'] === '')
 				{
-					$this->_setIgnoredWords($phrase, array(), $stopwords, $shortwords, $si_tbl);
+					$this->_setIgnoredWords($stopwords, $shortwords, $si_tbl);
 
 					return ' AND 0 = 1 ';
 				}
 
-				switch ($phrase)
-				{
-				case 'natural':
-					$_index_match = ' MATCH ('.$ts.'.search_index) AGAINST ('.$quoted_text.' IN NATURAL LANGUAGE MODE) ';
-					$_title_relev = ' MATCH (i.title) AGAINST ('.$quoted_text_np.' IN NATURAL LANGUAGE MODE) ';
-					$_index_relev = ' MATCH ('.$ts.'.search_index) AGAINST ('.$quoted_text.' IN NATURAL LANGUAGE MODE) ';
-					break;
+				$_index_match = $search['match'];
+				$_index_relev = $search['relev'];
+				$_title_relev = flexicontent_db::getTitleRelevance($phrase, $text_np, $words_np);
+				$_words_relev = $search['hits'] ? implode(' + ', $search['hits']) : '';
+			}
 
-				case 'natural_expanded':
-					$_index_match = ' MATCH ('.$ts.'.search_index) AGAINST ('.$quoted_text.' WITH QUERY EXPANSION) ';
-					$_title_relev = ' MATCH (i.title) AGAINST ('.$quoted_text_np.' WITH QUERY EXPANSION) ';
-					$_index_relev = ' MATCH ('.$ts.'.search_index) AGAINST ('.$quoted_text.' WITH QUERY EXPANSION) ';
-					break;
-
-				case 'exact':
-					// Speed optimization ... 2-level searching: first require ALL words via FULLTEXT index, then require exact text via LIKE %phrase%
-					$newtext = '+' . implode(' +', $words);
-					$escaped_text = $db->escape($newtext);
-					$quoted_text  = $db->Quote($escaped_text, false);
-
-					// Relevance by title, try to match (EXACT) words, via OR ignoring stop words and short words ...
-					$newtext_np = implode(' ', $words_np);
-					$escaped_text_np = $db->escape($newtext_np);
-					$quoted_text_np  = $db->Quote($escaped_text_np, false);
-
-					$_index_match = ' MATCH ('.$ts.'.search_index) AGAINST ('.$quoted_text.' IN BOOLEAN MODE) AND '.$ts.'.search_index LIKE '.$exact_text;
-					$_title_relev = ' MATCH (i.title) AGAINST ('.$quoted_text_np.' IN BOOLEAN MODE) ';
-					$_index_relev = ' MATCH ('.$ts.'.search_index) AGAINST ('.$quoted_text.' IN BOOLEAN MODE) ';
-					break;
-
-				case 'all':
-					// Words that are too short for the index can not be required in the boolean expression
-					$short_conds = flexicontent_db::getShortWordConditions($words, $ts . '.search_index', $si_tbl);
-
-					$newtext = '+' . implode( '* +', $words ) . '*';
-					$escaped_text = $db->escape($newtext);
-					$quoted_text  = $db->Quote($escaped_text, false);
-
-					// Relevance by title, try to match (PREFIXED) words, via OR ignoring stop words and short words ...
-					$newtext_np = implode( '* ', $words_np ) . '*';
-					$escaped_text_np = $db->escape($newtext_np);
-					$quoted_text_np  = $db->Quote($escaped_text_np, false);
-
-					$_index_match = ' MATCH ('.$ts.'.search_index) AGAINST ('.$quoted_text.' IN BOOLEAN MODE) ';
-					$_title_relev = ' MATCH (i.title) AGAINST ('.$quoted_text_np.' IN BOOLEAN MODE) ';
-					$_index_relev = ' MATCH ('.$ts.'.search_index) AGAINST ('.$quoted_text.' IN BOOLEAN MODE) ';
-
-					if ($short_conds)
-					{
-						$_index_match = ' (' . $_index_match . ' AND ' . implode(' AND ', $short_conds) . ') ';
-					}
-					break;
-
-				case 'any':
-				default:
-					$newtext = implode( '* ', $words ) . '*';
-					$escaped_text = $db->escape($newtext);
-					$quoted_text  = $db->Quote($escaped_text, false);
-
-					// Relevance by title, try to match (PREFIXED) words, via OR ignoring stop words and short words ...
-					$newtext_np = implode( '* ', $words_np ) . '*';
-					$escaped_text_np = $db->escape($newtext_np);
-					$quoted_text_np  = $db->Quote($escaped_text_np, false);
-
-					$_index_match = ' MATCH ('.$ts.'.search_index) AGAINST ('.$quoted_text.' IN BOOLEAN MODE) ';
-					$_title_relev = ' MATCH (i.title) AGAINST ('.$quoted_text_np.' IN BOOLEAN MODE) ';
-					$_index_relev = ' MATCH ('.$ts.'.search_index) AGAINST ('.$quoted_text.' IN BOOLEAN MODE) ';
-					break;
-				}
-
-				// The words that are left for the index: a too short one only finds the longer words that start with it
-				$kept_words = $words;
+			// Any word, with short words that are matched outside of the index: the items that have more of the searched words come first
+			if ($filter_word_relevance_order > 1 && $_words_relev !== '')
+			{
+				$select_relevance['rel_words'] = $_words_relev;
 			}
 
 			// Title relevance clause, Search index relevance clause ... (currently search index relevance not DONE)
@@ -1534,7 +1465,7 @@ class FlexicontentModelCategory extends \Joomla\CMS\MVC\Model\BaseDatabaseModel 
 			}
 
 			// Indicate ignored words
-			$this->_setIgnoredWords($phrase, $kept_words, $stopwords, $shortwords, $si_tbl);
+			$this->_setIgnoredWords($stopwords, $shortwords, $si_tbl);
 
 			// Construct TEXT SEARCH limitation clause
 			$text_search = ' AND '. $_index_match;
@@ -1547,15 +1478,17 @@ class FlexicontentModelCategory extends \Joomla\CMS\MVC\Model\BaseDatabaseModel 
 	/**
 	 * Remember the words of the text filter that were not searched, for the notice of the filter form
 	 *
-	 * @param   string  $phrase      The search phrase: all, any, exact ...
-	 * @param   array   $words       The words that are left for the boolean expression
-	 * @param   array   $stopwords   The words that the index does not hold: missing or too common
-	 * @param   array   $shortwords  The words that the index does not hold: too short
+	 * @param   array   $stopwords   The words that were left out of the search: missing or too common
+	 * @param   array   $shortwords  The short words that were not searched as whole words
 	 * @param   string  $si_tbl      The table (without prefix) that is searched
 	 */
-	protected function _setIgnoredWords($phrase, $words, $stopwords, $shortwords, $si_tbl)
+	protected function _setIgnoredWords($stopwords, $shortwords, $si_tbl)
 	{
-		$this->_ignored_words = flexicontent_db::getIgnoredSearchWords($phrase, $words, $stopwords, $shortwords, $si_tbl);
+		$this->_ignored_words = array(
+			'stopwords'    => array_values(array_unique($stopwords)),
+			'shortwords'   => array_values(array_unique($shortwords)),
+			'min_word_len' => flexicontent_db::getMinWordLen($si_tbl),
+		);
 
 		$app = \Joomla\CMS\Factory::getApplication();
 		$app->input->set('ignoredwords', implode(' ', $this->_ignored_words['stopwords']));

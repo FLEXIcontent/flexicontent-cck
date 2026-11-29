@@ -1057,16 +1057,9 @@ class plgSearchFlexiadvsearch extends \Joomla\CMS\Plugin\CMSPlugin
 		if (strlen($text))
 		{
 			$ts = !$txtmode ? 'ie' : 'ts';
-			$escaped_text_np = $db->escape($text_np, true);
-			$quoted_text_np  = $db->Quote($escaped_text_np, false);
-
-			$escaped_text = $db->escape($text, true);
-			$quoted_text  = $db->Quote($escaped_text, false);
-			$exact_text   = $db->Quote('%' . $escaped_text . '%', false);
-
-			$isprefix = $phrase !== 'exact';
 			$stopwords = array();
 			$shortwords = array();
+			$_words_relev = array();
 
 			/*
 			 * LIKE %word% search (needed by languages without spaces),
@@ -1090,14 +1083,12 @@ class plgSearchFlexiadvsearch extends \Joomla\CMS\Plugin\CMSPlugin
 				$_index_relev = $_index_match;
 			}
 
-			/*
-			 * FullText search
-			 */
-			else
+			// A Thai page in "all words" mode: its words are required without the *, and the typed text is also looked up in the title
+			elseif ($phrase === 'all' && in_array(\Joomla\CMS\Factory::getApplication()->getLanguage()->getTag(), array('th-TH')))
 			{
 				if (!$search_prefix)
 				{
-					$words = flexicontent_db::removeInvalidWords($words, $stopwords, $shortwords, $si_tbl, 'search_index', $isprefix);
+					$words = flexicontent_db::removeInvalidWords($words, $stopwords, $shortwords, $si_tbl, 'search_index', true);
 				}
 
 				// TODO: Check this if using advanced search index we do not have stop words or too short words
@@ -1113,99 +1104,47 @@ class plgSearchFlexiadvsearch extends \Joomla\CMS\Plugin\CMSPlugin
 					return ' AND 0 = 1 ';
 				}
 
-				switch ($phrase)
+				// TODO check if not using the * for THAI is appropriate & needed
+				$quoted_text    = $db->Quote($db->escape('+' . implode(' +', $words)), false);
+				$quoted_text_np = $db->Quote($db->escape(implode('* ', $words_np) . '*'), false);
+
+				// Text nLH (no-Language-Handler, aka NO SPACES added to guess and seperate words), LIKE value with its % wildcards, quoted as one value
+				$quoted_text_nLH = $db->Quote('%' . $db->escape(trim($original_text), true) . '%', false);
+
+				$_index_match = " (MATCH (".$ts.".search_index) AGAINST (".$quoted_text." IN BOOLEAN MODE) OR i.title LIKE ".$quoted_text_nLH.") ";
+				$_title_relev = " (MATCH (i.title) AGAINST (".$quoted_text_np." IN BOOLEAN MODE) OR i.title LIKE ".$quoted_text_nLH.") ";
+				$_index_relev = " (MATCH (".$ts.".search_index) AGAINST (".$quoted_text." IN BOOLEAN MODE) OR i.title LIKE ".$quoted_text_nLH.") ";
+			}
+
+			/*
+			 * FullText search
+			 */
+			else
+			{
+				// One set of rules for the category text filter and the search view, see flexicontent_db::getFulltextSearch()
+				// TODO: Check this if using advanced search index we do not have stop words or too short words
+				$search = flexicontent_db::getFulltextSearch($phrase, $text, $words, $ts . '.search_index', $si_tbl, $search_prefix, $si_tbl != 'flexicontent_advsearch_index');
+
+				$stopwords  = $search['stopwords'];
+				$shortwords = array_merge($search['skippedwords'], $search['prefixwords']);
+
+				// Abort if no word can be searched: all words are missing or too common, or too short to be searched here
+				if ($search['match'] === '')
 				{
-				case 'natural':
-					$_index_match = ' MATCH ('.$ts.'.search_index) AGAINST ('.$quoted_text.' IN NATURAL LANGUAGE MODE) ';
-					$_title_relev = ' MATCH (i.title) AGAINST ('.$quoted_text_np.' IN NATURAL LANGUAGE MODE) ';
-					$_index_relev = ' MATCH ('.$ts.'.search_index) AGAINST ('.$quoted_text.' IN NATURAL LANGUAGE MODE) ';
-					break;
+					$app->input->set('ignoredwords', implode(' ', $stopwords));
+					$app->input->set('shortwords', implode(' ', $shortwords));
 
-				case 'natural_expanded':
-					$_index_match = ' MATCH ('.$ts.'.search_index) AGAINST ('.$quoted_text.' WITH QUERY EXPANSION) ';
-					$_title_relev = ' MATCH (i.title) AGAINST ('.$quoted_text_np.' WITH QUERY EXPANSION) ';
-					$_index_relev = ' MATCH ('.$ts.'.search_index) AGAINST ('.$quoted_text.' WITH QUERY EXPANSION) ';
-					break;
+					return ' AND 0 = 1 ';
+				}
 
-				case 'exact':
-					// Speed optimization ... 2-level searching: first require ALL words via FULLTEXT index, then require exact text via LIKE %phrase%
-					$newtext = '+' . implode(' +', $words);
-					$escaped_text = $db->escape($newtext);
-					$quoted_text  = $db->Quote($escaped_text, false);
+				$_index_match = $search['match'];
+				$_index_relev = $search['relev'];
+				$_title_relev = flexicontent_db::getTitleRelevance($phrase, $text_np, $words_np);
 
-					// Relevance by title, try to match (EXACT) words, via OR ignoring stop words and short words ...
-					$newtext_np = implode(' ', $words_np);
-					$escaped_text_np = $db->escape($newtext_np);
-					$quoted_text_np  = $db->Quote($escaped_text_np, false);
-
-					$_index_match = ' MATCH ('.$ts.'.search_index) AGAINST ('.$quoted_text.' IN BOOLEAN MODE) AND '.$ts.'.search_index LIKE '.$exact_text;
-					$_title_relev = ' MATCH (i.title) AGAINST ('.$quoted_text_np.' IN BOOLEAN MODE) ';
-					$_index_relev = ' MATCH ('.$ts.'.search_index) AGAINST ('.$quoted_text.' IN BOOLEAN MODE) ';
-					break;
-
-				case 'all':
-					$nospace_languages = array('th-TH');
-
-					$is_nospace_language = in_array(\Joomla\CMS\Factory::getApplication()->getLanguage()->getTag(), $nospace_languages);
-
-					// Words that are too short for the index can not be required in the boolean expression
-					$short_conds = $is_nospace_language
-						? array()
-						: flexicontent_db::getShortWordConditions($words, $ts . '.search_index', $si_tbl);
-
-					// TODO check if not using the * for THAI is appropriate & needed
-					$newtext = $is_nospace_language
-						? '+' . implode( ' +', $words ) . ''  // This is worked for Thai language.
-						: '+' . implode( '* +', $words ) . '*';  // This is not worked for Thai language.
-
-					$escaped_text = $db->escape($newtext);
-					$quoted_text  = $db->Quote($escaped_text, false);
-
-					// Relevance by title, try to match (PREFIXED) words, via OR ignoring stop words and short words ...
-					$newtext_np = implode( '* ', $words_np ) . '*';
-					$escaped_text_np = $db->escape($newtext_np);
-					$quoted_text_np  = $db->Quote($escaped_text_np, false);
-
-					if ($is_nospace_language)
-					{
-						// Text nLH (no-Language-Handler, aka NO SPACES added to guess and seperate words)
-						$text_nLH = trim($original_text);  
-						$escaped_text_nLH = $db->escape($text_nLH, true);
-						// LIKE value with its % wildcards, quoted as one value
-						$quoted_text_nLH  = $db->Quote('%' . $escaped_text_nLH . '%', false);
-
-						$_index_match = " (MATCH (".$ts.".search_index) AGAINST (".$quoted_text." IN BOOLEAN MODE) OR i.title LIKE ".$quoted_text_nLH.") ";
-						$_title_relev = " (MATCH (i.title) AGAINST (".$quoted_text_np." IN BOOLEAN MODE) OR i.title LIKE ".$quoted_text_nLH.") ";
-						$_index_relev = " (MATCH (".$ts.".search_index) AGAINST (".$quoted_text." IN BOOLEAN MODE) OR i.title LIKE ".$quoted_text_nLH.") ";
-					}
-					else
-					{
-						$_index_match = ' MATCH ('.$ts.'.search_index) AGAINST ('.$quoted_text.' IN BOOLEAN MODE) ';
-						$_title_relev = ' MATCH (i.title) AGAINST ('.$quoted_text_np.' IN BOOLEAN MODE) ';
-						$_index_relev = ' MATCH ('.$ts.'.search_index) AGAINST ('.$quoted_text.' IN BOOLEAN MODE) ';
-					}
-
-					if ($short_conds)
-					{
-						$_index_match = ' (' . $_index_match . ' AND ' . implode(' AND ', $short_conds) . ') ';
-					}
-					break;
-
-				case 'any':
-				default:
-					$newtext = implode( '* ', $words ) . '*';
-					$escaped_text = $db->escape($newtext);
-					$quoted_text  = $db->Quote($escaped_text, false);
-
-					// Relevance by title, try to match (PREFIXED) words, via OR ignoring stop words and short words ...
-					$newtext_np = implode( '* ', $words_np ) . '*';
-					$escaped_text_np = $db->escape($newtext_np);
-					$quoted_text_np  = $db->Quote($escaped_text_np, false);
-
-					$_index_match = ' MATCH ('.$ts.'.search_index) AGAINST ('.$quoted_text.' IN BOOLEAN MODE) ';
-					$_title_relev = ' MATCH (i.title) AGAINST ('.$quoted_text_np.' IN BOOLEAN MODE) ';
-					$_index_relev = ' MATCH ('.$ts.'.search_index) AGAINST ('.$quoted_text.' IN BOOLEAN MODE) ';
-					break;
+				// The best matching row of the item for every searched word
+				foreach ($search['hits'] as $_hit)
+				{
+					$_words_relev[] = 'MAX(' . $_hit . ')';
 				}
 			}
 
@@ -1217,6 +1156,12 @@ class plgSearchFlexiadvsearch extends \Joomla\CMS\Plugin\CMSPlugin
 				{
 					$select_relevance['fld_' . $_field_type] = 'MAX(txtf.field_type = ' . $db->Quote($_field_type) . ')';
 				}
+			}
+
+			// Any word, with short words that are matched outside of the index: the items that have more of the searched words come first
+			if ($filter_word_relevance_order > 1 && $_words_relev)
+			{
+				$select_relevance['rel_words'] = implode(' + ', $_words_relev);
 			}
 
 			// Title relevance clause, Search index relevance clause (best matching row of the item, not an arbitrary one)
