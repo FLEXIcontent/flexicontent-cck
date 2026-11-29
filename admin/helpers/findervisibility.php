@@ -11,6 +11,41 @@ use Joomla\Registry\Registry;
 
 class FlexicontentFinderVisibility
 {
+	/**
+	 * FLEXIcontent updates the Smart Search index on a data change only when Joomla's "Content - Smart Search" plugin is
+	 * enabled. That plugin is Joomla's own switch for it: it passes the saves, state changes and deletions of the forms
+	 * and of the lists on to the Smart Search plugins. The changes that it does not see (batch tasks, access and category
+	 * state changes of the lists) follow the same switch, or the index would hold only a part of the changes
+	 *
+	 * @return  bool
+	 */
+	public static function indexingEnabled()
+	{
+		return PluginHelper::isEnabled('content', 'finder');
+	}
+
+	/**
+	 * Tell the Smart Search plugins about a change that Joomla's "Content - Smart Search" plugin does not see.
+	 * Every Smart Search event that FLEXIcontent triggers itself goes through here
+	 *
+	 * @param   string  $name       The event, e.g. onFinderAfterSave
+	 * @param   array   $arguments  The arguments of the event
+	 *
+	 * @return  bool  True when the event was sent to the Smart Search plugins
+	 */
+	public static function notify($name, array $arguments)
+	{
+		if (!self::indexingEnabled())
+		{
+			return false;
+		}
+
+		PluginHelper::importPlugin('finder');
+		Factory::getApplication()->triggerEvent($name, $arguments);
+
+		return true;
+	}
+
 	public static function accessLevel($article, $type, $path)
 	{
 		if (!isset($path->published)) return 0;

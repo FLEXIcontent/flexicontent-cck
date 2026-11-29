@@ -98,7 +98,10 @@ class FlexicontentModelTypes extends FCModelAdminList
 		if ($count)
 		{
 			require_once JPATH_ADMINISTRATOR . '/components/com_flexicontent/helpers/findervisibility.php';
-			FlexicontentFinderVisibility::refresh('type', $cid);
+			if (FlexicontentFinderVisibility::indexingEnabled())
+			{
+				FlexicontentFinderVisibility::refresh('type', $cid);
+			}
 		}
 		return $count;
 	}

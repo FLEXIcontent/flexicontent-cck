@@ -2305,12 +2305,17 @@ class flexicontent_db
 	/** Association writes bypass the article model's normal after-save notification. */
 	protected static function reindexAssociatedArticle($id)
 	{
+		require_once JPATH_ADMINISTRATOR . '/components/com_flexicontent/helpers/findervisibility.php';
+		if (!FlexicontentFinderVisibility::indexingEnabled())
+		{
+			return;
+		}
+
 		$app = \Joomla\CMS\Factory::getApplication();
 		$table = $app->bootComponent('com_content')->getMVCFactory()->createTable('Article', 'Administrator');
 		if ($table->load($id))
 		{
-			\Joomla\CMS\Plugin\PluginHelper::importPlugin('finder');
-			$app->triggerEvent('onFinderAfterSave', array('com_content.article', $table, false));
+			FlexicontentFinderVisibility::notify('onFinderAfterSave', array('com_content.article', $table, false));
 		}
 	}
 

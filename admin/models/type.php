@@ -390,7 +390,10 @@ class FlexicontentModelType extends FCModelAdmin
 		if (!empty($data['id']))
 		{
 			require_once JPATH_ADMINISTRATOR . '/components/com_flexicontent/helpers/findervisibility.php';
-			FlexicontentFinderVisibility::refresh('type', [$record->id]);
+			if (FlexicontentFinderVisibility::indexingEnabled())
+			{
+				FlexicontentFinderVisibility::refresh('type', [$record->id]);
+			}
 		}
 
 		// Only insert default relations if the type is new

@@ -155,8 +155,8 @@ class FlexicontentModelCategories extends FCModelAdminList
 		$count = parent::changestate($cid, $state);
 		if ($count)
 		{
-			\Joomla\CMS\Plugin\PluginHelper::importPlugin('finder');
-			\Joomla\CMS\Factory::getApplication()->triggerEvent('onFinderCategoryChangeState', array('com_content', $cid, $state));
+			require_once JPATH_ADMINISTRATOR . '/components/com_flexicontent/helpers/findervisibility.php';
+			FlexicontentFinderVisibility::notify('onFinderCategoryChangeState', array('com_content', $cid, $state));
 		}
 		return $count;
 	}

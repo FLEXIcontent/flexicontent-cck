@@ -2883,8 +2883,7 @@ if ($document !== null && method_exists($document, 'getWebAssetManager')) {
 			if ($event->getArgument('result') && ((int) $previous->parent_id !== (int) $table->parent_id
 				|| (int) $previous->access !== (int) $table->access || (int) $previous->published !== (int) $table->published))
 			{
-				\Joomla\CMS\Plugin\PluginHelper::importPlugin('finder');
-				Factory::getApplication()->triggerEvent('onFinderAfterSave', array('com_categories.category', $table, false));
+				FlexicontentFinderVisibility::notify('onFinderAfterSave', array('com_categories.category', $table, false));
 			}
 			return;
 		}
@@ -2901,8 +2900,7 @@ if ($document !== null && method_exists($document, 'getWebAssetManager')) {
 		$db->setQuery('UPDATE #__flexicontent_items_ext AS e JOIN #__content AS c ON c.id = e.item_id'
 			. ' SET e.language = c.language WHERE e.item_id = ' . (int) $table->id)->execute();
 
-		\Joomla\CMS\Plugin\PluginHelper::importPlugin('finder');
-		Factory::getApplication()->triggerEvent('onFinderAfterSave', array('com_content.article', $table, false));
+		FlexicontentFinderVisibility::notify('onFinderAfterSave', array('com_content.article', $table, false));
 	}
 
 

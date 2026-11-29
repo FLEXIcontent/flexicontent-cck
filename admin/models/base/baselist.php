@@ -1106,26 +1106,17 @@ abstract class FCModelAdminList extends \Joomla\CMS\MVC\Model\ListModel
 	 */
 	protected function _triggerFinderSaveEvent($name, $context, $table)
 	{
-		$app = \Joomla\CMS\Factory::getApplication();
-		\Joomla\CMS\Plugin\PluginHelper::importPlugin('finder');
+		require_once JPATH_ADMINISTRATOR . '/components/com_flexicontent/helpers/findervisibility.php';
 
 		$class = $name === 'onFinderBeforeSave'
 			? '\\Joomla\\CMS\\Event\\Finder\\BeforeSaveEvent'
 			: '\\Joomla\\CMS\\Event\\Finder\\AfterSaveEvent';
 
-		// Joomla 5 and later: typed events
-		if (class_exists($class))
-		{
-			$app->getDispatcher()->dispatch($name, new $class($name, array(
-				'context' => $context,
-				'subject' => $table,
-				'isNew'   => false,
-			)));
-
-			return;
-		}
-
-		$app->triggerEvent($name, array($context, $table, false));
+		// Joomla 5 and later: typed events, they take named arguments
+		FlexicontentFinderVisibility::notify($name, class_exists($class)
+			? array('context' => $context, 'subject' => $table, 'isNew' => false)
+			: array($context, $table, false)
+		);
 	}
 
 
