@@ -143,6 +143,10 @@ namespace {
             static function () use ($record) { (new FinderSwitchListModel)->_triggerFinderSaveEvent('onFinderAfterSave', 'com_content.article', $record(42)); },
             array('import finder', 'event onFinderAfterSave context,subject,isNew ["com_content.article","record#42",false]'),
         ),
+        'batch copy (a new record)' => array(
+            static function () use ($record) { (new FinderSwitchListModel)->_triggerFinderSaveEvent('onFinderAfterSave', 'com_content.article', $record(50), true); },
+            array('import finder', 'event onFinderAfterSave context,subject,isNew ["com_content.article","record#50",true]'),
+        ),
         'category publish / unpublish' => array(
             static function () { (new FinderSwitchCategories)->changestate(array(9, 10), 0); },
             array('import finder', 'event onFinderCategoryChangeState positional ["com_content",[9,10],0]'),
@@ -177,6 +181,13 @@ namespace {
         $check($own($run(false, $action)) === array(), $name . ': with the plugin disabled, the Smart Search plugins must not be loaded or called');
         $check($own($run(true, $action)) === $expected, $name . ': with the plugin enabled, the Smart Search plugins must be told');
     }
+
+    // A batch copy stores the new item without the content events of the item form: it tells Smart Search itself, as a new
+    // record, when the copy is complete
+    $check(
+        preg_match('/_triggerFinderSaveEvent\(\'onFinderAfterSave\', \'com_content\.article\', \$row, true\);\s*\$this->copiedIds\[\] = /', $methodSource('admin/models/items.php', 'copyitems')) === 1,
+        'A batch copy must be passed to Smart Search as a new record, after its fields, categories and tags are stored'
+    );
 
     // The type list and the type form write the links of the type's items directly: the same switch
     $typeActions = array(

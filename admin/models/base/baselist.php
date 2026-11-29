@@ -1096,15 +1096,16 @@ abstract class FCModelAdminList extends \Joomla\CMS\MVC\Model\ListModel
 
 
 	/**
-	 * Tell the Smart Search plugins that an existing record is saved, the way Joomla's "Content - Smart Search" plugin does
+	 * Tell the Smart Search plugins that a record is saved, the way Joomla's "Content - Smart Search" plugin does
 	 *
 	 * @param   string  $name     onFinderBeforeSave or onFinderAfterSave
 	 * @param   string  $context  The context the Smart Search plugins know the record by
 	 * @param   object  $table    The record
+	 * @param   bool    $isNew    True for a record that was just created
 	 *
 	 * @return  void
 	 */
-	protected function _triggerFinderSaveEvent($name, $context, $table)
+	protected function _triggerFinderSaveEvent($name, $context, $table, $isNew = false)
 	{
 		require_once JPATH_ADMINISTRATOR . '/components/com_flexicontent/helpers/findervisibility.php';
 
@@ -1114,8 +1115,8 @@ abstract class FCModelAdminList extends \Joomla\CMS\MVC\Model\ListModel
 
 		// Joomla 5 and later: typed events, they take named arguments
 		FlexicontentFinderVisibility::notify($name, class_exists($class)
-			? array('context' => $context, 'subject' => $table, 'isNew' => false)
-			: array($context, $table, false)
+			? array('context' => $context, 'subject' => $table, 'isNew' => (bool) $isNew)
+			: array($context, $table, (bool) $isNew)
 		);
 	}
 

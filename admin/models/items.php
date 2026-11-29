@@ -2411,6 +2411,10 @@ class FlexicontentModelItems extends FCModelAdminList
 						$assoc_data['associations'][$row->language]  = $row->id;  // Add new item itself
 						$assoc_data['associations'][$item->language] = $item->id; // Add current item (needed if association group is empty)
 					}
+				// The copy is complete (fields, categories, tags). A copy is stored without the content events of the item
+				// form, so Smart Search did not know the new item until its first form save
+				$this->_triggerFinderSaveEvent('onFinderAfterSave', 'com_content.article', $row, true);
+
 				$this->copiedIds[] = (int) $row->id;
 				$total_cnt++;
 			}
