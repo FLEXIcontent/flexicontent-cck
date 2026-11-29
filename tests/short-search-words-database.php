@@ -135,6 +135,8 @@ namespace {
 		14 => 'ETE dernier',
 		15 => 'tonight tonight tonight supper',
 		16 => "e\u{0301}te\u{0301} en mer",
+		17 => 'UK delivery of fresh pasta',
+		18 => 'Ukraine delivery of fresh pasta',
 	);
 
 	// [table, engine, search prefix]: the basic index of a site is MyISAM or InnoDB, the same for the index with prefixed words
@@ -185,6 +187,16 @@ namespace {
 		 *  with the prefix on InnoDB]. With the prefix the index answers: it holds "l'un" and "un_x" as one word, as for a longer word
 		 */
 		$cases = array(
+			// "UK delivery": the word "UK" itself (17), not "Ukraine delivery" (18). Any word: both have "delivery"
+			array('all', 'UK delivery', array(17), null, array(17)),
+			array('all', 'delivery uk', array(17), null, array(17)),
+			array('all', 'UK', array(17), null, array(17)),
+			array('all', 'uk', array(17), null, array(17)),
+			array('all', 'Ukraine delivery', array(18), null, array(18)),
+			array('all', 'delivery', array(17, 18), null, array(17, 18)),
+			array('any', 'UK delivery', array(17, 18), null, array(17, 18)),
+			array('any', 'UK', array(17), null, array(17)),
+			array('exact', 'UK delivery', array(17), null, array(17)),
 			// All words: both words as whole words. Not "unicorn denim" (2), not "brun réunion uné" (6), not "un_x de_y" (9)
 			array('all', 'un de', array(1, 7, 8), null, array(1, 7)),
 			array('all', 'de un', array(1, 7, 8), null, array(1, 7)),
@@ -285,6 +297,9 @@ namespace {
 		$db->large_tables = true;
 
 		foreach (array(
+			array('all', 'UK', array(18), array('UK')),
+			array('all', 'UK delivery', array(17), array()),
+			array('any', 'UK delivery', array(17, 18), array('UK')),
 			array('all', 'un de', array(2, 9), array('un', 'de')),
 			array('all', 'tonight un', array(1), array()),
 			array('all', 'tonight zq', array(), array()),

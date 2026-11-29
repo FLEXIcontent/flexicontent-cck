@@ -67,7 +67,7 @@
 				<option value="1">FLEXI_AUTOCOMPLETE_SIMPLE</option>
 				<option value="2">FLEXI_AUTOCOMPLETE_TAG_LIKE</option>
 			</field>
-			<field name="minchars" type="text" default="3" label="Word Min Length" description="Minimum character length that search words are allowed to have" />
+			<field name="minchars" type="text" default="2" label="Word Min Length" description="Minimum number of characters of the search text, a shorter text is not searched. With 2 a text such as: UK, can be searched" />
 			<field name="maxchars" type="text" default="200" label="Word Max Length" description="Maximum characters length that search words are allowed to have" />
 			
 			<field name="" type="separator" default="FLEXI_BUTTONS" label="" level="level2" />

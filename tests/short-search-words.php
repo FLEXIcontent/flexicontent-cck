@@ -88,7 +88,7 @@ namespace {
 	 * (3 characters). The index holds the words of $indexed, the tables have $data_length bytes of data
 	 */
 	\Joomla\CMS\Factory::$db = new class {
-		public array $indexed = array('tonight', 'dente', 'under', 'unicorn', 'denim', 'dessert', 'sauce', 'vinaigre', 'bol');
+		public array $indexed = array('tonight', 'dente', 'under', 'unicorn', 'denim', 'dessert', 'sauce', 'vinaigre', 'bol', 'delivery', 'ukraine');
 		public array $data_length = array();
 		public array $asked = array();
 		public int $size_queries = 0;
@@ -199,8 +199,9 @@ namespace {
 	$A = '[aàáâãäåāăąǎạảấầẩẫậắằẳẵặ]';
 	$H = '[hĥ]';
 	$Z = '[zźżž]';
+	$K = '[kķ]';
 
-	foreach (array('U', 'N', 'D', 'E', 'T', 'I', 'O', 'L', 'A', 'H', 'Z') as $letter)
+	foreach (array('U', 'N', 'D', 'E', 'T', 'I', 'O', 'L', 'A', 'H', 'Z', 'K') as $letter)
 	{
 		$$letter .= $M;
 	}
@@ -218,12 +219,15 @@ namespace {
 	$de  = $whole($D . $E);
 	$zq  = $whole($Z . 'q');
 	$vin = $whole('v' . $I . $N);
+	$uk  = $whole($U . $K);
 
 	/**
 	 * The whole-word condition
 	 */
 	$col = 'ie.search_index';
 	$same($un, flexicontent_db::getWholeWordCondition($col, 'un'), 'whole word');
+	$same($uk, flexicontent_db::getWholeWordCondition($col, 'UK'), 'whole word, upper case: "UK" and not "Ukraine"');
+	$same($uk, flexicontent_db::getWholeWordCondition($col, 'uk'), 'whole word, lower case');
 	$same($whole($E . $T . $E), flexicontent_db::getWholeWordCondition($col, 'ete'), 'a letter also finds its accented forms');
 	$same($whole($E . $T . $E), flexicontent_db::getWholeWordCondition($col, 'été'), 'an accented letter also finds the plain letter');
 	$same($whole($E . $T . $E), flexicontent_db::getWholeWordCondition($col, 'ÉTÉ'), 'upper case accented letters');
@@ -243,7 +247,11 @@ namespace {
 	$adv = 'flexicontent_advsearch_index';
 
 	$cases = array(
-		// All words
+		// All words: "UK delivery" requires the word "UK" itself, an item with "Ukraine delivery" does not have it
+		'all: UK delivery'                            => array('all', 'UK delivery', $ext, '', ' (' . $match('+delivery*') . ' AND ' . $uk . ') '),
+		'all: delivery UK'                            => array('all', 'delivery UK', $ext, '', ' (' . $match('+delivery*') . ' AND ' . $uk . ') '),
+		'all: UK alone'                               => array('all', 'UK', $ext, '', ' ' . $uk . ' '),
+		'all: Ukraine delivery, no short word'        => array('all', 'Ukraine delivery', $ext, '', ' ' . $match('+Ukraine* +delivery*') . ' '),
 		'all: short words only'                       => array('all', 'un de', $ext, '', ' (' . $un . ' AND ' . $de . ') '),
 		'all: one short word'                         => array('all', 'vin', $ext, '', ' ' . $vin . ' '),
 		'all: short word next to a longer word'       => array('all', 'tonight un', $ext, '', ' (' . $match('+tonight*') . ' AND ' . $un . ') '),
@@ -262,6 +270,8 @@ namespace {
 		'all: no words'                               => array('all', '', $ext, '', ''),
 
 		// Any word
+		'any: UK delivery'                            => array('any', 'UK delivery', $ext, '', ' (' . $uk . ' OR ' . $match('delivery*') . ') ', array(), array(), array(), 2),
+		'any: UK alone'                               => array('any', 'UK', $ext, '', ' ' . $uk . ' '),
 		'any: short word next to a longer word'       => array('any', 'tonight un', $ext, '', ' (' . $un . ' OR ' . $match('tonight*') . ') ', array(), array(), array(), 2),
 		'any: short words only'                       => array('any', 'un de', $ext, '', ' (' . $un . ' OR ' . $de . ') ', array(), array(), array(), 2),
 		'any: one short word'                         => array('any', 'vin', $ext, '', ' ' . $vin . ' '),
@@ -270,6 +280,7 @@ namespace {
 		'any: stop word and short word'               => array('any', 'about un', $ext, '', ' ' . $un . ' ', array(), array(), array('about')),
 
 		// Exact phrase: the longer words through the index, then the phrase as it was typed
+		'exact: UK delivery'                          => array('exact', 'UK delivery', $ext, '', ' ' . $match('+delivery') . ' AND ie.search_index LIKE \'%UK delivery%\''),
 		'exact: a longer word'                        => array('exact', 'tonight un', $ext, '', ' ' . $match('+tonight') . ' AND ie.search_index LIKE \'%tonight un%\''),
 		'exact: stop word inside the phrase'          => array('exact', 'tonight about', $ext, '', ' ' . $match('+tonight') . ' AND ie.search_index LIKE \'%tonight about%\''),
 		'exact: short words only'                     => array('exact', 'un de', $ext, '', ' ' . $whole($U . $N . $between . $D . $E) . ' '),
@@ -277,11 +288,14 @@ namespace {
 		'exact: only a stop word'                     => array('exact', 'about', $ext, '', '', array(), array(), array('about')),
 
 		// Natural language: the database leaves a short word out
+		'natural: UK delivery'                        => array('natural', 'UK delivery', $ext, '', ' ' . $match('UK delivery', $col, 'IN NATURAL LANGUAGE MODE') . ' ', array(), array('UK')),
 		'natural: short word next to a longer word'   => array('natural', 'tonight un', $ext, '', ' ' . $match('tonight un', $col, 'IN NATURAL LANGUAGE MODE') . ' ', array(), array('un')),
 		'natural: short words only'                   => array('natural', 'un de', $ext, '', '', array(), array('un', 'de')),
 		'natural expanded'                            => array('natural_expanded', 'tonight un', $ext, '', ' ' . $match('tonight un', $col, 'WITH QUERY EXPANSION') . ' ', array(), array('un')),
 
 		// "Small / common words searchable": the index holds the short word with its prefix
+		'prefix, all: UK delivery'                    => array('all', 'vvvUK vvvdelivery', $ext, 'vvv', ' ' . $match('+vvvUK +vvvdelivery*') . ' '),
+		'prefix, all: UK alone'                       => array('all', 'vvvUK', $ext, 'vvv', ' ' . $match('+vvvUK') . ' '),
 		'prefix, all: short word is required as a whole word' => array('all', 'vvvtonight vvvun', $ext, 'vvv', ' ' . $match('+vvvtonight* +vvvun') . ' '),
 		'prefix, all: short words only'               => array('all', 'vvvun vvvde', $ext, 'vvv', ' ' . $match('+vvvun +vvvde') . ' '),
 		'prefix, any'                                 => array('any', 'vvvun vvvtonight', $ext, 'vvv', ' ' . $match('vvvun vvvtonight*') . ' '),
@@ -291,6 +305,9 @@ namespace {
 
 	// A table that is too large to be read for a short word: the start of a word as before, and the visitor is told
 	$large_cases = array(
+		'large, all: UK alone finds the words that start with it' => array('all', 'UK', $ext, '', ' ' . $match('+UK*') . ' ', array('UK')),
+		'large, all: UK delivery, the index finds the rows first' => array('all', 'UK delivery', $ext, '', ' (' . $match('+delivery*') . ' AND ' . $uk . ') '),
+		'large, any: UK delivery'                     => array('any', 'UK delivery', $ext, '', ' ' . $match('delivery* UK*') . ' ', array('UK')),
 		'large, all: short words only'                => array('all', 'un de', $ext, '', ' ' . $match('+un* +de*') . ' ', array('un', 'de')),
 		'large, all: one short word'                  => array('all', 'vin', $ext, '', ' ' . $match('+vin*') . ' ', array('vin')),
 		'large, all: next to a longer word the index finds the rows' => array('all', 'tonight un', $ext, '', ' (' . $match('+tonight*') . ' AND ' . $un . ') '),
@@ -323,7 +340,7 @@ namespace {
 			$same(true, $search['relev'] !== '' || $search['match'] === '', $what . ' (relevance)');
 
 			// A short word is never looked up in the index: it could be dropped there, when no longer word starts with it
-			$same(array(), array_values(array_intersect($db->asked, array('un', 'de', 'zq', 'vin', 'été', 'vvvun', 'vvvde'))), $what . ' (short words are not looked up in the index)');
+			$same(array(), array_values(array_intersect($db->asked, array('un', 'de', 'zq', 'vin', 'été', 'vvvun', 'vvvde', 'UK', 'uk', 'vvvUK'))), $what . ' (short words are not looked up in the index)');
 			$same(true, $db->size_queries <= 1, $what . ' (the size of the table is asked once at most)');
 
 			if ($case[3] !== '')
@@ -403,6 +420,11 @@ namespace {
 
 	// [phrase, text, parameters, the condition, short words reported]
 	$view_cases = array(
+		'all: UK delivery'           => array('all', 'UK delivery', array(), ' AND  (' . $match('+delivery*') . ' AND ' . $uk . ') ', ''),
+		'all: UK'                    => array('all', 'UK', array(), ' AND  ' . $uk . ' ', ''),
+		'any: UK delivery'           => array('any', 'UK delivery', array(), ' AND  (' . $uk . ' OR ' . $match('delivery*') . ') ', ''),
+		'natural: UK delivery'       => array('natural', 'UK delivery', array(), ' AND  ' . $match('UK delivery', $col, 'IN NATURAL LANGUAGE MODE') . ' ', 'UK'),
+		'prefix, all: UK delivery'   => array('all', 'UK delivery', array('add_search_prefix' => 1), ' AND  ' . $match('+vvvUK +vvvdelivery*') . ' ', ''),
 		'all: un de'                 => array('all', 'un de', array(), ' AND  (' . $un . ' AND ' . $de . ') ', ''),
 		'all: tonight un'            => array('all', 'tonight un', array(), ' AND  (' . $match('+tonight*') . ' AND ' . $un . ') ', ''),
 		'all: tonight zq'            => array('all', 'tonight zq', array(), ' AND  (' . $match('+tonight*') . ' AND ' . $zq . ') ', ''),
@@ -423,6 +445,7 @@ namespace {
 	);
 
 	$large_view_cases = array(
+		'large, all: UK'             => array('all', 'UK', array(), ' AND  ' . $match('+UK*') . ' ', 'UK'),
 		'large, all: un de'          => array('all', 'un de', array(), ' AND  ' . $match('+un* +de*') . ' ', 'un de'),
 		'large, all: tonight un'     => array('all', 'tonight un', array(), ' AND  (' . $match('+tonight*') . ' AND ' . $un . ') ', ''),
 		'large, any: tonight un'     => array('any', 'tonight un', array(), ' AND  ' . $match('tonight* un*') . ' ', 'un'),
@@ -487,7 +510,7 @@ namespace {
 
 	foreach (array('all', 'any', 'exact') as $phrase)
 	{
-		foreach (array('un de', 'tonight un', 'vin', 'a b') as $text)
+		foreach (array('un de', 'tonight un', 'vin', 'a b', 'UK delivery', 'UK') as $text)
 		{
 			$app = \Joomla\CMS\Factory::$app = new AppFixture;
 			$word = $text;
@@ -497,10 +520,33 @@ namespace {
 		}
 	}
 
-	// The length of the search text is limited by the "Word Min Length" of the view, not by the index
+	/**
+	 * The length of the search text is limited by the "Word Min Length" of the menu item of the search view, not by the index.
+	 * 2 when the menu item has none, so that a text such as "UK" is searched. A stored value is used as it is
+	 */
 	$view = file_get_contents($root . '/site/views/search/view.html.php');
-	$same(true, strpos($view, "\$min = (int) \$params->get('minchars', 3);") !== false, 'search view: shortest search text');
+	$same(true, strpos($view, "\$min = (int) \$params->get('minchars', 2);") !== false, 'search view: shortest search text, 2 by default');
 	$same(false, strpos($view, "\$min_word_len ? \$min_word_len"), 'search view: the shortest word of the index is not a limit');
+	$same(true, strpos(file_get_contents($root . '/site/models/search.php'), "\$minchars = \$params->get('minchars', 2);") !== false, 'search model: the same default');
+	$same(1, preg_match('/<field name="minchars" type="text" default="2" /', file_get_contents($root . '/site/views/search/tmpl/default.xml')), 'search menu item: default of "Word Min Length"');
+	$same(false, strpos($view . file_get_contents($root . '/site/models/search.php'), "'minchars', 3"), 'no other default is left');
+
+	eval('use Joomla\String\StringHelper; final class SearchLimitFixture { ' . methodSource(file_get_contents($root . '/site/helpers/search.php'), 'limitSearchWord', 'public static') . ' }');
+
+	// [text, "Word Min Length": null when the menu item stores none, refused]
+	foreach (array(
+		array('UK', null, false), array('uk', null, false), array('UK delivery', null, false), array('U', null, true),
+		array('UK', '', false), array('U', '', true),
+		array('UK', '2', false), array('UK', '3', true), array('vin', '3', false), array('U', '1', false), array('UK', '0', false),
+	) as list($text, $stored, $refused))
+	{
+		// As the view reads it: Registry::get() gives the default for a value that is not set or empty
+		$min  = (int) ($stored === null || $stored === '' ? 2 : $stored);
+		$word = $text;
+		$what = 'search view: "' . $text . '" with ' . ($stored === null ? 'no stored minimum' : 'the stored minimum "' . $stored . '"');
+		$same($refused, SearchLimitFixture::limitSearchWord($word, $min, 200), $what . ($refused ? ' is refused' : ' is searched'));
+		$same($refused ? '' : $text, $word, $what . ' (text)');
+	}
 
 	echo 'PASS: ' . $checks . " checks, a word too short for the FULLTEXT index is searched as a whole word in both views\n";
 }

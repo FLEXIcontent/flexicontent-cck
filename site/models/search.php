@@ -134,7 +134,7 @@ class FLEXIcontentModelSearch extends \Joomla\CMS\MVC\Model\BaseDatabaseModel
 
 		//if ( !$app->getUserState( $option.'.min_word_len', 0 ) ) {  // Do not cache to allow configuration changes
 			$min_word_len = flexicontent_db::getMinWordLen();
-			$minchars = $params->get('minchars', 3);
+			$minchars = $params->get('minchars', 2);
 			$search_prefix = \Joomla\CMS\Component\ComponentHelper::getParams( 'com_flexicontent' )->get('add_search_prefix') ? 'vvv' : '';   // SEARCH WORD Prefix
 			$min_word_len = !$search_prefix && $min_word_len > $minchars  ?  $min_word_len : $minchars;
 			$app->setUserState($option.'.min_word_len', $min_word_len);

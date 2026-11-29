@@ -123,7 +123,7 @@ namespace {
 	 * The items also have the words "un", "de" (too short for the index) and "about" (a stop word of MyISAM)
 	 */
 	\Joomla\CMS\Factory::$db = new class {
-		public array $indexed = array('tonight', 'dente', 'under', 'dessert', 'sauce');
+		public array $indexed = array('tonight', 'dente', 'under', 'dessert', 'sauce', 'delivery', 'ukraine');
 		public int $data_length = 1000000;
 		private $query;
 		public function getPrefix() { return 'jos_'; }
@@ -269,6 +269,7 @@ namespace {
 	$un = $whole($u_n);
 	$de = $whole($d_e);
 	$zq = $whole('[zźżž]\\\\p{M}*q');
+	$uk = $whole('[uùúûüũūŭůűųưǔụủứừửữự]\\\\p{M}*[kķ]\\\\p{M}*');
 	$un_de = $whole($u_n . '[^[:alnum:]\\\\p{M}_]+' . $d_e);
 
 	$html_helper = file_get_contents($root . '/site/classes/helpers/html.php');
@@ -281,6 +282,10 @@ namespace {
 	// [text, search phrase, words that are missing or too common, short words that were not searched,
 	//  short words that were searched as the start of a word, a part of the SQL]
 	$cases = array(
+		'all: UK delivery, the word UK is searched'         => array('UK delivery', 'all', array(), array(), array(), "AGAINST ('+delivery*' IN BOOLEAN MODE) AND " . $uk),
+		'all: UK alone is searched'                         => array('UK', 'all', array(), array(), array(), ' AND  ' . $uk),
+		'any: UK delivery'                                  => array('UK delivery', 'any', array(), array(), array(), '(' . $uk . " OR MATCH (ie.search_index) AGAINST ('delivery*' IN BOOLEAN MODE))"),
+		'natural: UK delivery'                              => array('UK delivery', 'natural', array(), array('UK'), array(), 'IN NATURAL LANGUAGE MODE'),
 		'all: short word next to a longer word is searched' => array('tonight un', 'all', array(), array(), array(), "AGAINST ('+tonight*' IN BOOLEAN MODE) AND " . $un),
 		'all: short word first'                             => array('un tonight', 'all', array(), array(), array(), "AGAINST ('+tonight*' IN BOOLEAN MODE) AND " . $un),
 		'all: only short words are searched'                => array('un de', 'all', array(), array(), array(), '(' . $un . ' AND ' . $de . ')'),
@@ -311,6 +316,8 @@ namespace {
 	$large_cases = array(
 		'large, all: only short words'                      => array('un de', 'all', array(), array(), array('un', 'de'), "AGAINST ('+un* +de*' IN BOOLEAN MODE)"),
 		'large, all: one short word'                        => array('vin', 'all', array(), array(), array('vin'), "AGAINST ('+vin*' IN BOOLEAN MODE)"),
+		'large, all: UK alone'                              => array('UK', 'all', array(), array(), array('UK'), "AGAINST ('+UK*' IN BOOLEAN MODE)"),
+		'large, all: UK delivery is searched'               => array('UK delivery', 'all', array(), array(), array(), "AGAINST ('+delivery*' IN BOOLEAN MODE) AND " . $uk),
 		'large, all: a repeated short word is reported once' => array('un un', 'all', array(), array(), array('un'), "AGAINST ('+un*' IN BOOLEAN MODE)"),
 		'large, all: next to a longer word it is searched'  => array('tonight un', 'all', array(), array(), array(), "AGAINST ('+tonight*' IN BOOLEAN MODE) AND " . $un),
 		'large, any: short word only finds longer words'    => array('tonight un', 'any', array(), array(), array('un'), "AGAINST ('tonight* un*' IN BOOLEAN MODE)"),
@@ -330,6 +337,8 @@ namespace {
 		'exact: only a stop word'                      => 'Words ignored (missing or too common): about',
 		'large, all: only short words'                 => '‘un’, ‘de’ were searched as the start of a word.',
 		'large, all: one short word'                   => '‘vin’ was searched as the start of a word.',
+		'large, all: UK alone'                         => '‘UK’ was searched as the start of a word.',
+		'natural: UK delivery'                         => '‘UK’ is too short to search here. Try a longer word.',
 		'large, all: a repeated short word is reported once' => '‘un’ was searched as the start of a word.',
 		'large, any: short word only finds longer words' => '‘un’ was searched as the start of a word.',
 		'large, exact: only short words'               => '‘un’, ‘de’ are too short to search here. Try longer words.',
