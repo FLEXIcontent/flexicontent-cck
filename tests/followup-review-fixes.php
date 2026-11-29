@@ -209,6 +209,8 @@ namespace {
     $check(strpos($list, "isClient('site') && property_exists(\$table, \$this->state_col ?? '') && !\$user->authorise('core.manage', 'com_flexicontent')") !== false, 'record lists on the site: published or own records only');
     $check(strpos($list, '|| preg_match(\'/(?:^|\.)(?:password|otpKey|otep|authProvider|params)$/i\', $filter_order)') !== false, 'record lists: credential columns are not sort keys');
     $check(strpos($list, '(?:email|username|activation|registerDate|lastvisitDate)$/i\', $filter_order) && !in_array($filter_order, (array) $this->order_cols, true))') !== false, 'record lists: contact data columns are sort keys only of a list that names them');
+    $users = source('admin/models/users.php');
+    $check(strpos($users, "if (\$this->getState('filter_order') !== 'a.activation')") !== false && strpos($users, '$order = "CASE WHEN a.activation IN (\'\', \'0\') THEN 0 ELSE 1 END " . $dir . \', a.name ASC\';') !== false && strpos($users, "\$dir   = strtoupper((string) \$this->getState('filter_order_Dir')) === 'DESC' ? 'DESC' : 'ASC';") !== false, 'users list: the Activated column is ordered by the status it shows, not by the activation token');
     // Run the rule itself: a credential column never, a contact data column only in a list that names it
     $check(preg_match('/if \((!is_string\(\$filter_order\).*?order_cols, true\)\))\)\R/s', $list, $rule) === 1, 'record lists: the sort key rule can be read');
     $refused = static function ($filter_order, array $order_cols) use ($rule) { $list = new class { public $order_cols; public function refused($filter_order, $rule) { return eval('return ' . $rule . ';'); } }; $list->order_cols = $order_cols; return (bool) $list->refused($filter_order, $rule[1]); };
