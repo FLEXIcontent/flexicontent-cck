@@ -1059,6 +1059,7 @@ class plgSearchFlexiadvsearch extends \Joomla\CMS\Plugin\CMSPlugin
 			$ts = !$txtmode ? 'ie' : 'ts';
 			$stopwords = array();
 			$shortwords = array();
+			$prefixwords = array();
 			$_words_relev = array();
 
 			/*
@@ -1125,14 +1126,18 @@ class plgSearchFlexiadvsearch extends \Joomla\CMS\Plugin\CMSPlugin
 				// TODO: Check this if using advanced search index we do not have stop words or too short words
 				$search = flexicontent_db::getFulltextSearch($phrase, $text, $words, $ts . '.search_index', $si_tbl, $search_prefix, $si_tbl != 'flexicontent_advsearch_index');
 
-				$stopwords  = $search['stopwords'];
-				$shortwords = array_merge($search['skippedwords'], $search['prefixwords']);
+				// The words that were left out (missing or too common), that could not be searched (too short),
+				// and that were searched as the start of a word
+				$stopwords   = $search['stopwords'];
+				$shortwords  = $search['skippedwords'];
+				$prefixwords = $search['prefixwords'];
 
 				// Abort if no word can be searched: all words are missing or too common, or too short to be searched here
 				if ($search['match'] === '')
 				{
 					$app->input->set('ignoredwords', implode(' ', $stopwords));
 					$app->input->set('shortwords', implode(' ', $shortwords));
+					$app->input->set('prefixwords', implode(' ', $prefixwords));
 
 					return ' AND 0 = 1 ';
 				}
@@ -1178,6 +1183,7 @@ class plgSearchFlexiadvsearch extends \Joomla\CMS\Plugin\CMSPlugin
 			// Indicate ignored words
 			$app->input->set('ignoredwords', implode(' ', $stopwords));
 			$app->input->set('shortwords', implode(' ', $shortwords));
+			$app->input->set('prefixwords', implode(' ', $prefixwords));
 
 			// Construct TEXT SEARCH limitation clause
 			$text_search = ' AND '. $_index_match;

@@ -440,7 +440,9 @@ namespace {
 			{
 				list($sql[$view], $relevance, $request) = $build($view, $case[1], $case[0], $case[2]);
 				$same($case[3], $sql[$view], $view . ' view, ' . $what);
-				$same($case[4], $request['shortwords'] ?? null, $view . ' view, ' . $what . ' (short words that are reported)');
+				// The short words that were not searched, and those that were searched as the start of a word
+				$reported = isset($request['shortwords']) ? trim($request['shortwords'] . ' ' . $request['prefixwords']) : null;
+				$same($case[4], $reported, $view . ' view, ' . $what . ' (short words that are reported)');
 				$same(array(), $relevance, $view . ' view, ' . $what . ' (no relevance order)');
 			}
 

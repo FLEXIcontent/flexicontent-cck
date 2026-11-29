@@ -1397,7 +1397,8 @@ class FlexicontentModelCategory extends \Joomla\CMS\MVC\Model\BaseDatabaseModel 
 		{
 			$ts = !$txtmode ? 'ie' : 'ts';
 			$stopwords = array();
-			$shortwords = array();
+			$skippedwords = array();
+			$prefixwords = array();
 			$_words_relev = '';
 
 			/*
@@ -1430,13 +1431,14 @@ class FlexicontentModelCategory extends \Joomla\CMS\MVC\Model\BaseDatabaseModel 
 				// One set of rules for the category text filter and the search view, see flexicontent_db::getFulltextSearch()
 				$search = flexicontent_db::getFulltextSearch($phrase, $text, $words, $ts . '.search_index', $si_tbl, $search_prefix);
 
-				$stopwords  = $search['stopwords'];
-				$shortwords = array_merge($search['skippedwords'], $search['prefixwords']);
+				$stopwords    = $search['stopwords'];
+				$skippedwords = $search['skippedwords'];
+				$prefixwords  = $search['prefixwords'];
 
 				// Abort if no word can be searched: all words are missing or too common, or too short to be searched here
 				if ($search['match'] === '')
 				{
-					$this->_setIgnoredWords($stopwords, $shortwords, $si_tbl);
+					$this->_setIgnoredWords($stopwords, $skippedwords, $prefixwords);
 
 					return ' AND 0 = 1 ';
 				}
@@ -1465,7 +1467,7 @@ class FlexicontentModelCategory extends \Joomla\CMS\MVC\Model\BaseDatabaseModel 
 			}
 
 			// Indicate ignored words
-			$this->_setIgnoredWords($stopwords, $shortwords, $si_tbl);
+			$this->_setIgnoredWords($stopwords, $skippedwords, $prefixwords);
 
 			// Construct TEXT SEARCH limitation clause
 			$text_search = ' AND '. $_index_match;
@@ -1478,33 +1480,36 @@ class FlexicontentModelCategory extends \Joomla\CMS\MVC\Model\BaseDatabaseModel 
 	/**
 	 * Remember the words of the text filter that were not searched, for the notice of the filter form
 	 *
-	 * @param   array   $stopwords   The words that were left out of the search: missing or too common
-	 * @param   array   $shortwords  The short words that were not searched as whole words
-	 * @param   string  $si_tbl      The table (without prefix) that is searched
+	 * @param   array   $stopwords     The words that were left out of the search: missing or too common
+	 * @param   array   $skippedwords  The short words that could not be searched
+	 * @param   array   $prefixwords   The short words that were searched as the start of a word
 	 */
-	protected function _setIgnoredWords($stopwords, $shortwords, $si_tbl)
+	protected function _setIgnoredWords($stopwords, $skippedwords, $prefixwords)
 	{
 		$this->_ignored_words = array(
 			'stopwords'    => array_values(array_unique($stopwords)),
-			'shortwords'   => array_values(array_unique($shortwords)),
-			'min_word_len' => flexicontent_db::getMinWordLen($si_tbl),
+			'skippedwords' => array_values(array_unique($skippedwords)),
+			'prefixwords'  => array_values(array_unique($prefixwords)),
 		);
 
+		// The request values that the search view also sets
 		$app = \Joomla\CMS\Factory::getApplication();
 		$app->input->set('ignoredwords', implode(' ', $this->_ignored_words['stopwords']));
-		$app->input->set('shortwords', implode(' ', $this->_ignored_words['shortwords']));
+		$app->input->set('shortwords', implode(' ', $this->_ignored_words['skippedwords']));
+		$app->input->set('prefixwords', implode(' ', $this->_ignored_words['prefixwords']));
 	}
 
 
 	/**
-	 * The words of the text filter that were not searched, known after the items have been loaded
+	 * The words of the text filter that were not searched as they were typed, known after the items have been loaded
 	 *
-	 * @return  array  'stopwords': words that are missing or too common, 'shortwords': words too short for the search index,
-	 *                 'min_word_len': the shortest word of the search index. Both lists are empty when every word was searched
+	 * @return  array  'stopwords': words that are missing or too common, 'skippedwords': short words that could not be searched,
+	 *                 'prefixwords': short words that were searched as the start of a word.
+	 *                 The lists are empty when every word was searched
 	 */
 	function getIgnoredWords()
 	{
-		return $this->_ignored_words ?: array('stopwords' => array(), 'shortwords' => array(), 'min_word_len' => 0);
+		return $this->_ignored_words ?: array('stopwords' => array(), 'skippedwords' => array(), 'prefixwords' => array());
 	}
 
 

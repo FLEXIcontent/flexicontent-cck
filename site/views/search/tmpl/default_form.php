@@ -221,12 +221,12 @@ if ($disp_slide_filter)
 							<?php echo $this->lists['searchphrase']; ?>
 
 							<?php
-							$ignoredwords = $app->input->get('ignoredwords', '', 'string');
+							// The words that the search left out (missing or too common, with the words of the language's ignore list
+							// that the view took out of the text), could not search, or searched as the start of a word
+							$ignoredwords = $app->input->get('ignoredwords', '', 'string') . ' ' . $app->input->get('shortwords_sanitize', '', 'string');
 							$shortwords = $app->input->get('shortwords', '', 'string');
-							$shortwords_sanitize = $app->input->get('shortwords_sanitize', '', 'string');
-							$shortwords .= $shortwords_sanitize ? ' '.$shortwords_sanitize : '';
-							$min_word_len = $app->getUserState( $app->input->get('option', '', 'cmd').'.min_word_len', 0 );
-							$msg = flexicontent_html::ignoredWordsNotice($ignoredwords, $shortwords, $min_word_len);
+							$prefixwords = $app->input->get('prefixwords', '', 'string');
+							$msg = flexicontent_html::searchWordsNotice($ignoredwords, $shortwords, $prefixwords);
 							?>
 							<?php if ( $msg ) : ?><span class="fc-mssg fc-note"><?php echo $msg; ?></span><?php endif; ?>
 
