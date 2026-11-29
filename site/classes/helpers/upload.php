@@ -317,7 +317,7 @@ class flexicontent_upload
 		$ignored_exts = preg_split("/[\s]*,[\s]*/", strtolower($params->get('ignore_extensions') ?? ''));
 		$ignored_exts = array_flip($ignored_exts);
 
-		if (!self::isSafeFilename($file['name']) || (!isset($allowed_exts[$format]) && !isset($ignored_exts[$format])))
+		if ($format === '' || !self::isSafeFilename($file['name']) || (!isset($allowed_exts[$format]) && !isset($ignored_exts[$format])))
 		{
 			$err = 'FLEXI_WARNFILETYPE';
 			return false;

@@ -69,8 +69,13 @@ class flexicontent_remote
 	 *
 	 * @return  array
 	 */
-	public static function getTrustedHosts()
+	public static function getTrustedHosts($params = null)
 	{
+		if ($params !== null)
+		{
+			return self::normalizeHostList($params->get('remote_trusted_hosts', ''));
+		}
+
 		if (self::$trusted_hosts === null)
 		{
 			$list = '';
@@ -99,9 +104,9 @@ class flexicontent_remote
 	 *
 	 * @return  string  Empty when neither 'live_site' nor the site host of the component configuration is set: no host gets the exception then
 	 */
-	public static function getSiteHost()
+	public static function getSiteHost($params = null)
 	{
-		if (self::$site_host === null)
+		if (self::$site_host === null || $params !== null)
 		{
 			$host = '';
 
@@ -117,7 +122,8 @@ class flexicontent_remote
 
 					if ($host === '' && class_exists('\Joomla\CMS\Component\ComponentHelper'))
 					{
-						$host = self::cleanSiteHost(\Joomla\CMS\Component\ComponentHelper::getParams('com_flexicontent')->get('remote_site_host', ''));
+						$config = $params ?? \Joomla\CMS\Component\ComponentHelper::getParams('com_flexicontent');
+						$host = self::cleanSiteHost($config->get('remote_site_host', ''));
 					}
 				}
 				catch (\Throwable $e)
@@ -126,7 +132,9 @@ class flexicontent_remote
 				}
 			}
 
-			self::$site_host = self::idnToAscii(strtolower(trim($host, '.[]')));
+			$host = self::idnToAscii(strtolower(trim($host, '.[]')));
+			if ($params !== null) return $host;
+			self::$site_host = $host;
 		}
 
 		return self::$site_host;
@@ -634,9 +642,15 @@ class flexicontent_remote
 			return false;
 		}
 
+		// The site hostname identifies the web site. Other services on it need their own host:port entry.
+		$site_host = self::getSiteHost();
+		$trusted = ($host === $site_host && $port !== $default_port)
+			? in_array($host_literal . ':' . $port, self::getTrustedHosts(), true)
+			: self::isTrustedHost($host, $port);
+
 		// Automatic sizing is stricter than the download proxy policy. Require
 		// an explicit entry even for the site host, before resolving any address.
-		if ($listed_only && !self::isTrustedHost($host, $port))
+		if ($listed_only && !$trusted)
 		{
 			$error = 'Host is not in the trusted remote hosts list';
 
@@ -652,10 +666,9 @@ class flexicontent_remote
 			return false;
 		}
 
-		$is_site = $host === self::getSiteHost() && $host !== '' && self::isSiteResolution($ips);
-		$trusted = self::isTrustedHost($host, $port);
+		$is_site = $host === $site_host && $host !== '' && self::isSiteResolution($ips);
 
-		if ($port !== $default_port && !$trusted && !$is_site)
+		if ($port !== $default_port && !$trusted)
 		{
 			$error = 'Only the default HTTP / HTTPS ports are allowed for hosts that are not trusted';
 

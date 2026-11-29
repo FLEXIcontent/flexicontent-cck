@@ -712,7 +712,7 @@ class flexicontent_items extends _flexicontent_items
 	 *
 	 * @since   3.3
 	 */
-	public function store($updateNulls = true)
+	public function store($updateNulls = true, int $importId = 0)
 	{
 		$updateNulls = FLEXI_J40GE ? $updateNulls : false;
 		$k      = $this->_tbl_key;
@@ -814,7 +814,13 @@ class flexicontent_items extends _flexicontent_items
 		}
 		else
 		{
-			$ret = $this->_db->insertObject($this->_tbl, $record, $k);
+			// The CSV importer can request an unused primary key. Insert it once so
+			// relations, workflow and ACL assets all see the final article ID.
+			if ($importId > 0)
+			{
+				$record->$k = $importId;
+			}
+			$ret = $this->_db->insertObject($this->_tbl, $record, $importId > 0 ? null : $k);
 
 			// Get record ID, either this was given or we will get auto-increment ID of last INSERT operation
 			$this->$k = $record->$k;

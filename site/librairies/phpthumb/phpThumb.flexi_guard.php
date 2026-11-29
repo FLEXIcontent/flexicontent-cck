@@ -53,6 +53,72 @@ if (!function_exists('flexicontent_phpthumb_refusal'))
 	}
 
 
+	/** Validate integers or fixed-point numbers without PHP's exponent or whitespace coercions. */
+	function flexicontent_phpthumb_number($value, $min, $max, $decimal = false)
+	{
+		if (!is_string($value) || strlen($value) > 12) return false;
+		$pattern = $decimal ? '/^-?(?:[0-9]+(?:\.[0-9]+)?|\.[0-9]+)$/D' : '/^-?[0-9]+$/D';
+		return preg_match($pattern, $value) === 1 && (float) $value >= $min && (float) $value <= $max;
+	}
+
+	/** Bound the filters accepted in handwritten URLs, including when they reach the endpoint directly. */
+	function flexicontent_phpthumb_filter_refusal($filters, ?array $allowedNames = null)
+	{
+		$filters = (array) $filters;
+		if (count($filters) > 20) return 'too many filters';
+
+		$color = '/^(?:[0-9a-f]{3}|[0-9a-f]{6})$/iD';
+		$percent = [0, 100];
+		$amount = [-100, 100];
+		$edge = [0, 64];
+		$crop = [0, 2048, true];
+		$rules = [
+			'gray' => [], 'neg' => [], 'edge' => [[0, 5]], 'emb' => [[0, 5]], 'elip' => [],
+			'gblr' => [], 'sblr' => [], 'mean' => [],
+			'brit' => [[-255, 255]], 'cont' => [$amount], 'ds' => [$percent], 'sat' => [$amount],
+			'clr' => [$percent, $color], 'sep' => [$percent, $color], 'gam' => [[0.1, 10, true]],
+			'th' => [[0, 255]], 'rcd' => [[2, 256], [0, 1]],
+			'flip' => ['/^(?:x|y|xy|yx)$/iD'], 'wb' => [$color],
+			'lvl' => ['/^(?:\*|[RGBA]{1,4})$/iD', [0, 3], [0, 100, true]],
+			'bvl' => [$edge, $color, $color], 'fram' => [$edge, $edge, $color, $color, $color],
+			'drop' => [$edge, [0, 16], $color, [-360, 360], $percent],
+			'ric' => [[1, 64], [1, 64]], 'crop' => [$crop, $crop, $crop, $crop],
+			'bord' => [$edge, $edge, $edge, $color], 'blur' => [[0, 5, true]],
+			'smth' => [[0, 25]], 'usm' => [[0, 200], [0, 5, true], [0, 255]],
+			'rot' => [[-360, 360], $color], 'stc' => [$color, $percent, $percent],
+		];
+
+		$count = 0;
+		$rotated = false;
+		foreach ($filters as $filter)
+		{
+			if (!is_string($filter)) return 'filter is not a string';
+			$args = explode('|', $filter, 8);
+			$name = array_shift($args);
+			if ($allowedNames !== null && (!in_array($name, $allowedNames, true) || !isset($rules[$name]))) return 'unsupported legacy filter';
+			if (!isset($rules[$name])) continue;
+
+			if (++$count > 6) return 'too many legacy filters';
+			if (strlen($filter) > 96) return 'filter is too long';
+			if (count($args) > count($rules[$name])) return 'invalid filter arguments';
+			// Repeated rotations could enlarge an already expanded canvas.
+			if ($name === 'rot' && $rotated) return 'too many rotations';
+			if ($name === 'rot') $rotated = true;
+			if ($name === 'crop' && count($args) !== 4) return 'crop needs four offsets';
+			if (in_array($name, ['brit', 'cont', 'gam', 'rot', 'stc'], true) && !$args) return 'missing filter argument';
+			foreach ($args as $i => $arg)
+			{
+				// These filters use fixed defaults when a positional argument is left empty.
+				if ($arg === '' && in_array($name, ['usm', 'drop', 'bvl', 'fram', 'lvl', 'clr', 'sep', 'rcd'], true)) continue;
+				$rule = $rules[$name][$i];
+				if (is_array($rule) ? !flexicontent_phpthumb_number($arg, ...$rule) : !preg_match($rule, $arg))
+					return 'invalid filter argument';
+			}
+		}
+		return null;
+	}
+
+
 	/**
 	 * Check the parameters of a phpThumb request
 	 *
@@ -88,12 +154,9 @@ if (!function_exists('flexicontent_phpthumb_refusal'))
 		// Filters take file names too (mask, overlay, watermark image, font), as arguments separated by "|"
 		if (isset($get['fltr']))
 		{
+			if (($reason = flexicontent_phpthumb_filter_refusal($get['fltr'])) !== null) return $reason;
 			foreach ((array) $get['fltr'] as $filter)
 			{
-				if (!is_string($filter))
-				{
-					return 'filter is not a string';
-				}
 
 				foreach (explode('|', $filter) as $i => $argument)
 				{
@@ -104,21 +167,17 @@ if (!function_exists('flexicontent_phpthumb_refusal'))
 				}
 			}
 
-			if (count((array) $get['fltr']) > 20)
-			{
-				return 'too many filters';
-			}
 		}
 
 		// Sizes: larger output than any layout asks for only costs memory, CPU time and cache space
-		foreach (array('w', 'h', 'wp', 'hp', 'wl', 'hl', 'ws', 'hs', 'sw', 'sh') as $name)
+		foreach (array('w', 'h', 'wp', 'hp', 'wl', 'hl', 'ws', 'hs', 'sx', 'sy', 'sw', 'sh') as $name)
 		{
 			if (!isset($get[$name]))
 			{
 				continue;
 			}
 
-			if (!is_scalar($get[$name]) || (is_numeric($get[$name]) && (float) $get[$name] > 6000))
+			if (!is_scalar($get[$name]) || !flexicontent_phpthumb_number((string) $get[$name], 0, 6000, true))
 			{
 				return 'parameter "' . $name . '" is out of range';
 			}

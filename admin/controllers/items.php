@@ -148,7 +148,7 @@ class FlexicontentControllerItems extends FlexicontentControllerBaseAdmin
 		{
 			$record = $_id ? $record_model->getRecord($_id) : null;
 
-			if (!$record || empty($record->id) || !$record_model->canEdit($record))
+			if (!$record || (int) $record->id !== (int) $_id || !$record_model->canEdit($record))
 			{
 				$cid_noauth[] = $_id;
 				unset($cid[$i]);
@@ -230,7 +230,7 @@ class FlexicontentControllerItems extends FlexicontentControllerBaseAdmin
 		$model = $this->getModel($this->record_name);
 
 		// Make sure is is correct and then populate state
-		$model->setId($data['id']);
+		$model->setId($data['id'], null, $isnew && !empty($data['type_id']) ? (int) $data['type_id'] : null);
 		$model->getState();
 
 		// Load the record
@@ -418,7 +418,7 @@ class FlexicontentControllerItems extends FlexicontentControllerBaseAdmin
 		 */
 
 		// Per content type change category permissions
-		$current_type_id  = $model->get('type_id') ?: (int) @ $data['type_id'];
+		$current_type_id  = $isnew ? (int) $data['type_id'] : (int) $model->get('type_id');
 		$CanChangeFeatCat = $user->authorise('flexicontent.change.cat.feat', 'com_flexicontent.type.' . $current_type_id);
 		$CanChangeSecCat  = $user->authorise('flexicontent.change.cat.sec', 'com_flexicontent.type.' . $current_type_id);
 		$CanChangeCat     = $user->authorise('flexicontent.change.cat', 'com_flexicontent.type.' . $current_type_id);
@@ -431,31 +431,22 @@ class FlexicontentControllerItems extends FlexicontentControllerBaseAdmin
 		// Clear featured flag
 		if (!$CanChangeFeatCat) unset($data['featured']);
 
-		// Enforce featured categories if user is not allowed to changed
-		$featured_cats_parent = $params->get('featured_cats_parent', 0);
-		$featured_cats = array();
-
-		if ($featured_cats_parent && !$canchange_featcat)
+		$featured_parent = (int) $params->get('featured_cats_parent', 0);
+		$existing_cats = $isnew ? array() : (array) $model->get('categories');
+		$can_select_featured = $canchange_featcat && (int) $params->get('show_featcats' . $CFGsfx, 2) !== 0;
+		$wanted = $can_select_featured ? (array) ($data['featured_cid'] ?? array()) : $existing_cats;
+		$featured_tree = array();
+		$data['featured_cid'] = array();
+		if ($featured_parent && isset($GLOBALS['globalcats'][$featured_parent]))
 		{
-			$featured_tree = flexicontent_cats::getCategoriesTree($published_only = 1, $parent_id = $featured_cats_parent, $depth_limit = 0);
-			$disabled_cats = $params->get('featured_cats_parent_disable', 1) ? array($featured_cats_parent) : array();
-
-			$featured_cid = array();
-
-			if (!$isnew)
+			$featured_tree = flexicontent_cats::getCategoriesTree(0, $featured_parent, 0);
+			$featured_ids = array_keys($featured_tree);
+			if ($params->get('featured_cats_parent_disable', 1) && !in_array($featured_parent, $existing_cats))
 			{
-				foreach ($model->get('categories') as $item_cat)
-				{
-					if (isset($featured_tree[$item_cat]) && !isset($disabled_cats[$item_cat]))
-					{
-						$featured_cid[] = $item_cat;
-					}
-				}
+				$featured_ids = array_diff($featured_ids, array($featured_parent));
 			}
-
-			$data['featured_cid'] = $featured_cid;
+			$data['featured_cid'] = array_values(array_intersect(ArrayHelper::toInteger($wanted), $featured_ids));
 		}
-
 
 		/**
 		 * Enforce maintaining secondary categories if user is not allowed to change / set secondary cats
@@ -477,13 +468,12 @@ class FlexicontentControllerItems extends FlexicontentControllerBaseAdmin
 			// Filter featured cats out of secondary cats
 			else
 			{
-				$featured_cid_arr = isset($data['featured_cid']) ? array_flip($data['featured_cid']) : array();
 				$sec_cid = array();
 
 				// User cannot change secondary categories, reset them, excluding featured cats and existing (possibly changed) main category
 				foreach ($model->get('cats') as $item_cat)
 				{
-					if (!isset($featured_cid_arr[$item_cat]) && $item_cat != $model->get('catid'))
+					if (!isset($featured_tree[$item_cat]) && $item_cat != $model->get('catid'))
 					{
 						$sec_cid[] = $item_cat;
 					}
@@ -492,7 +482,12 @@ class FlexicontentControllerItems extends FlexicontentControllerBaseAdmin
 				$data['cid'] = $sec_cid;
 			}
 		}
-		//var_dump($data['cid']); exit;
+		elseif ($featured_tree)
+		{
+			// The regular selector excludes the featured subtree in the item form.
+			$data['cid'] = array_values(array_diff(ArrayHelper::toInteger((array) $data['cid']), array_keys($featured_tree)));
+		}
+		unset($data['categories']);
 
 
 		/**
@@ -501,9 +496,17 @@ class FlexicontentControllerItems extends FlexicontentControllerBaseAdmin
 		 * NOTE: data['catid'] has already been unset above in case that field is set to be hidden
 		 */
 
-		// A hidden menu selector posts no category. Validate the same fixed category that store() will assign.
-		if ($isSite && !empty($overridecatperms) && (int) ($submit_conf['maincat_show'] ?? 0) === 1
-			&& !empty($submit_conf['maincatid']))
+		$submit_conf = array();
+		$submit_menu = null;
+		if ($isnew && $isSite && $original_task !== 'save2copy')
+		{
+			$submit_menu = flexicontent_security::getItemSubmissionMenu($app, $current_type_id);
+			$submit_conf = flexicontent_security::getItemSubmitConfiguration($app, $submit_menu, $current_type_id, $data['submit_conf'] ?? null);
+		}
+
+		// The form omits a locked selector. Validate the category from its issued menu settings.
+		if (!empty($submit_conf['overridecatperms']) && (int) ($submit_conf['maincat_show'] ?? 0) === 1
+			&& !empty($submit_conf['maincatid']) && flexicontent_security::canUseSubmissionCategoryOverride($submit_menu, $user))
 		{
 			$data['catid'] = (int) $submit_conf['maincatid'];
 		}
@@ -719,13 +722,11 @@ class FlexicontentControllerItems extends FlexicontentControllerBaseAdmin
 			}
 		}
 
-		// Apply overrides only from the submission form for the validated type.
-		$submit_conf = array();
-		if ($isnew && $isSite && $original_task !== 'save2copy')
+		// Only the type validated for this submission can use the menu override.
+		if ($current_type_id !== (int) $type_id) $submit_conf = array();
+		if ($submit_conf)
 		{
-			$submit_menu = flexicontent_security::getItemSubmissionMenu($app, $type_id);
-			$submit_conf = flexicontent_security::getItemSubmitConfiguration($app, $submit_menu, $type_id, $validated_data['submit_conf'] ?? null);
-			$canCreateType = $canCreateType || ($submit_conf && isset($types[$type_id])
+			$canCreateType = $canCreateType || (isset($types[$type_id])
 				&& flexicontent_security::canOverrideItemSubmissionType($submit_menu, $user));
 			$canAdd = $canAdd || (!empty($submit_conf['overridecatperms'])
 				&& flexicontent_security::canUseSubmissionCategoryOverride($submit_menu, $user));
@@ -2082,7 +2083,7 @@ class FlexicontentControllerItems extends FlexicontentControllerBaseAdmin
 		{
 			$record = $record_model->getRecord($item_id);
 
-			if (!$record || !$record->id)
+			if (!$record || (int) $record->id !== (int) $item_id)
 			{
 				$failed[$item_id] = 'not found';
 				continue;
@@ -2667,20 +2668,41 @@ class FlexicontentControllerItems extends FlexicontentControllerBaseAdmin
 			return;
 		}
 
-		$item->checkin();
+		$ctrlTask = 'task=items.edit';
+		$editURL  = 'index.php?option=com_flexicontent&' . $ctrlTask . '&cid[]=' . $id;
 
-		if ($version)
+		// A refused or failed restore returns to the form like any other failed restore, and the item stays checked out
+		try
 		{
+			$restored = $version && $record_model->restore($version, $id);
+		}
+		catch (\Joomla\CMS\Access\Exception\NotAllowed $e)
+		{
+			$this->setRedirect($editURL, $e->getMessage(), 'error');
+
+			return;
+		}
+		catch (\Joomla\Database\Exception\ExecutionFailureException | \Joomla\Database\Exception\PrepareStatementFailureException | \Joomla\Database\Exception\ConnectionFailureException $e)
+		{
+			// The model has rolled back; the database error goes to the log, not to the user
+			\Joomla\CMS\Log\Log::addLogger(array('text_file' => 'flexicontent.restore_errors.php'), \Joomla\CMS\Log\Log::ALL, array('com_flexicontent.restore'));
+			\Joomla\CMS\Log\Log::add('Restoring version ' . $version . ' of item ' . $id . ' failed: ' . $e->getMessage(), \Joomla\CMS\Log\Log::ERROR, 'com_flexicontent.restore');
+			$this->setRedirect($editURL, \Joomla\CMS\Language\Text::sprintf('FLEXI_VERSION_RESTORE_FAILED', $version), 'error');
+
+			return;
+		}
+
+		if ($restored)
+		{
+			$item->checkin();
 			$msg = \Joomla\CMS\Language\Text::sprintf('FLEXI_VERSION_RESTORED', $version);
-			$record_model->restore($version, $id);
 		}
 		else
 		{
 			$msg = \Joomla\CMS\Language\Text::_('FLEXI_NOTHING_TO_RESTORE');
 		}
 
-		$ctrlTask = 'task=items.edit';
-		$this->setRedirect('index.php?option=com_flexicontent&' . $ctrlTask . '&cid[]=' . $id, $msg);
+		$this->setRedirect($editURL, $msg);
 	}
 
 

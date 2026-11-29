@@ -226,6 +226,17 @@ class ParentClassItem extends FCModelAdmin
 	}
 
 
+	public function getRecord($pk = null)
+	{
+		if (is_numeric($pk) && (int) $pk > 0 && ((int) $pk !== (int) $this->_id
+			|| (isset($this->_record->id) && (int) $this->_record->id !== (int) $pk)))
+		{
+			$this->setId((int) $pk, 0, 0, null);
+		}
+
+		return parent::getRecord($pk);
+	}
+
 	/**
 	 * Method to set the identifier
 	 *
@@ -242,7 +253,7 @@ class ParentClassItem extends FCModelAdmin
 		static $item_cids = array();
 
 		// Set record id and wipe data, if setting a different ID
-		if ($this->_id != $id)
+		if ($this->_id != $id || (isset($this->_record->id) && (int) $this->_record->id !== (int) $id))
 		{
 			$this->_id = (int) $id;
 			$this->_record = null;
@@ -319,7 +330,7 @@ class ParentClassItem extends FCModelAdmin
 	{
 		// Calculate component + type parameters
 		static $CTparams = array();
-		if (isset($CTparams[$this->_typeid]))
+		if (!$forced_typeid && isset($CTparams[$this->_typeid]))
 		{
 			$this->_cparams = $CTparams[$this->_typeid];
 			return $this->_cparams;
@@ -1890,7 +1901,7 @@ class ParentClassItem extends FCModelAdmin
 	 *
 	 * @since	3.3.0
 	 */
-	function store($data, $checkACL = true, ?array $batch_excluded_ids = null)
+	function store($data, $checkACL = true, ?array $batch_excluded_ids = null, int $importId = 0)
 	{
 		global $fc_run_times;
 		$start_microtime = microtime(true);
@@ -2546,7 +2557,7 @@ class ParentClassItem extends FCModelAdmin
 		// Only create the item not save the CUSTOM fields yet, no need to rebind this is already done above
 		if( $isNew )
 		{
-			if (!$this->applyCurrentVersion($item, $data, $createonly=true))
+			if (!$this->applyCurrentVersion($item, $data, true, null, $importId))
 			{
 				return false;
 			}
@@ -2938,10 +2949,8 @@ class ParentClassItem extends FCModelAdmin
 		}
 		if (empty($assoc_item_ids)) $assoc_item_ids = array();
 
-		// Association membership does not grant permission to edit the associated items (same rule as for the non-translatable
-		// tags and categories, #1381 / #1362): values of non-translatable fields are written only into associated items
-		// that the user may edit and that are not checked out by another user
-		if ($checkACL && $assoc_item_ids)
+		// Authorizing the source item never authorizes a direct update to a live translation.
+		if ($assoc_item_ids)
 		{
 			$assoc_item_ids = array_values(array_filter($assoc_item_ids, function ($assoc_item_id) use ($user)
 			{
@@ -3654,7 +3663,7 @@ class ParentClassItem extends FCModelAdmin
 	 * @return	boolean	True on success
 	 * @since	1.0
 	 */
-	function applyCurrentVersion(&$item, &$data, $createonly=false, ?array $batch_excluded_ids = null)
+	function applyCurrentVersion(&$item, &$data, $createonly=false, ?array $batch_excluded_ids = null, int $importId = 0)
 	{
 		$app     = \Joomla\CMS\Factory::getApplication();
 		$user    = \Joomla\CMS\Factory::getApplication()->getIdentity();
@@ -3674,7 +3683,7 @@ class ParentClassItem extends FCModelAdmin
 			return false;
 		}
 
-		if (!$item->store())
+		if (!$item->store(true, $importId))
 		{
 			$this->setError($item->getError());
 			return false;
@@ -3807,7 +3816,7 @@ class ParentClassItem extends FCModelAdmin
 
 		if (!$isNew && $this->useAssociations() && flexicontent_db::isCategoriesFieldUntranslatable())
 		{
-			$allowed_cats = $batch_excluded_ids !== null ? FlexicontentHelperPerm::getAllowedCats($user, array('core.create')) : null;
+			$allowed_cats = FlexicontentHelperPerm::getAllowedCats($user, array('core.create'));
 			flexicontent_db::propagateCategoriesToAssocs((int) $item->id, $allowed_cats, $batch_excluded_ids ?? array());
 		}
 
@@ -4271,48 +4280,137 @@ class ParentClassItem extends FCModelAdmin
 	 * @return int
 	 * @since 1.5
 	 */
-	// !!!!!!!!!!!!!!!!! INCOMPLETE !!!!!!!!!!!!!!!!!!!!!
 	function restore($version, $id)
 	{
-		// delete current field values
-		$query = 'DELETE FROM #__flexicontent_fields_item_relations WHERE item_id = '.(int)$id;
-		$this->_db->setQuery($query);
-		$this->_db->execute();
+		$id = (int) $id;
+		$version = (int) $version;
+		$db = $this->_db;
+		$db->transactionStart();
+		$previousValues = null;
 
-		// load field values from the version to restore
-		$query 	= 'SELECT item_id, field_id, value, valueorder, suborder, iscore'
-				. ' FROM #__flexicontent_items_versions as iv'
-				. ' LEFT JOIN #__flexicontent_fields as f ON iv.field_id=f.id'
-				. ' WHERE item_id = '. (int)$id
-				. ' AND version = '. (int)$version
-				;
-		$this->_db->setQuery($query);
-		$versionrecords = $this->_db->loadObjectList();
-
-		// restore the old values
-		foreach ($versionrecords as $versionrecord)
+		try
 		{
-			if (!(int)$versionrecord->iscore)
-			{
-				$this->_db->insertObject('#__flexicontent_fields_item_relations', $versionrecord);
-				flexicontent_db::setValues_commonDataTypes($versionrecord);
-			}
-		}
-		$query = "UPDATE #__content SET version='$version' WHERE id='$id';";
-		$this->_db->setQuery($query);
-		$this->_db->execute($query);
-		// handle the maintext not very elegant but functions properly
-		$row = $this->getTable();
-		$row->load($id);
+			// Serialize changes to this article and verify the snapshot before replacing live values.
+			$article = $db->setQuery('SELECT a.id, a.created_by, a.state, a.catid, e.type_id FROM #__content AS a'
+				. ' LEFT JOIN #__flexicontent_items_ext AS e ON e.item_id = a.id WHERE a.id = ' . $id . ' FOR UPDATE')->loadObject();
+			$records = $db->setQuery('SELECT iv.field_id, iv.item_id, iv.value, iv.valueorder, iv.suborder, f.iscore, f.valueseditable'
+				. ' FROM #__flexicontent_items_versions AS iv'
+				. ' JOIN #__flexicontent_fields AS f ON f.id = iv.field_id'
+				. ' WHERE iv.item_id = ' . $id . ' AND iv.version = ' . $version)->loadObjectList();
 
-		if (@$versionrecords[0]->value) {
-			// Search for the {readmore} tag and split the text up accordingly.
-			$row->text = $versionrecords[0]->value;
-			$this->splitText($row);
+			if (!$article || !$records)
+			{
+				$db->transactionRollback();
+				return false;
+			}
+
+			$user = \Joomla\CMS\Factory::getApplication()->getIdentity();
+			if (!$this->canEdit($article, $user) || (!in_array((int) $article->state, [-3, -4], true)
+				&& !$this->canEditState($article, $user) && !$user->authorise('flexicontent.autoapprovechanges', 'com_flexicontent')))
+			{
+				throw new \Joomla\CMS\Access\Exception\NotAllowed(\Joomla\CMS\Language\Text::_('FLEXI_ALERTNOTAUTH_TASK'), 403);
+			}
+			// Fields hidden in the back-end form keep their stored values, as a back-end save keeps them; like protected fields they are not deleted or reinserted
+			$hidden = $this->getBackendHiddenRestoreFields($id, $records);
+			$protected = $hidden + $this->getProtectedRestoreFields($id, $records, $user, $hidden);
+
+			// Legacy installations can still have a nontransactional field table.
+			// Keep the current values while the article lock is held so a failed write is recoverable there too.
+			$tableName = $db->replacePrefix('#__flexicontent_fields_item_relations');
+			$engine = $db->setQuery('SELECT ENGINE FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = '
+				. $db->quote($tableName))->loadResult();
+			if (strcasecmp((string) $engine, 'InnoDB') !== 0)
+			{
+				$previousValues = $db->setQuery('SELECT * FROM #__flexicontent_fields_item_relations WHERE item_id = ' . $id)->loadObjectList();
+			}
+
+			$db->setQuery('DELETE FROM #__flexicontent_fields_item_relations WHERE item_id = ' . $id
+				. ($protected ? ' AND field_id NOT IN (' . implode(',', array_keys($protected)) . ')' : ''))->execute();
+			foreach ($records as $record)
+			{
+				if (!(int) $record->iscore && !isset($protected[$record->field_id]))
+				{
+					unset($record->iscore, $record->valueseditable);
+					$db->insertObject('#__flexicontent_fields_item_relations', $record);
+					flexicontent_db::setValues_commonDataTypes($record);
+				}
+			}
+			$db->setQuery('UPDATE #__content SET version = ' . $version . ' WHERE id = ' . $id)->execute();
+			$db->transactionCommit();
+			return true;
 		}
-		//$row->store();
+		catch (\Throwable $e)
+		{
+			try
+			{
+				if ($previousValues !== null)
+				{
+					$db->setQuery('DELETE FROM #__flexicontent_fields_item_relations WHERE item_id = ' . $id)->execute();
+					foreach ($previousValues as $row)
+					{
+						$db->insertObject('#__flexicontent_fields_item_relations', $row);
+					}
+				}
+			}
+			finally
+			{
+				$db->transactionRollback();
+			}
+			throw $e;
+		}
 	}
 
+
+	/**
+	 * Fields that a save of the back-end item form keeps unchanged because the form hides them (see saveFields()):
+	 * form hidden in the back-end (2) or everywhere (3), or the backend_hidden option of the field.
+	 */
+	private function getBackendHiddenRestoreFields($id, $records)
+	{
+		$snapshotIds = array_unique(array_map('intval', array_column($records, 'field_id'))) ?: [0];
+		$fields = $this->_db->setQuery('SELECT f.id, f.formhidden, f.attribs FROM #__flexicontent_fields AS f WHERE f.iscore = 0'
+			. ' AND (f.id IN (' . implode(',', $snapshotIds) . ')'
+			. ' OR f.id IN (SELECT r.field_id FROM #__flexicontent_fields_item_relations AS r WHERE r.item_id = ' . (int) $id . '))')->loadObjectList();
+		$hidden = [];
+		foreach ($fields as $field)
+		{
+			$parameters = new \Joomla\Registry\Registry($field->attribs);
+			if (in_array((int) $field->formhidden, [2, 3], true) || $parameters->get('backend_hidden'))
+				$hidden[(int) $field->id] = true;
+		}
+		return $hidden;
+	}
+
+
+	/** Refuse a partial restore when a restricted field would change, including removal of a live-only value. Fields in $kept are not restored, so they cannot change. */
+	private function getProtectedRestoreFields($id, $records, $user, array $kept = [])
+	{
+		$live = $this->_db->setQuery('SELECT r.field_id, r.valueorder, r.suborder, r.value FROM #__flexicontent_fields_item_relations AS r'
+			. ' JOIN #__flexicontent_fields AS f ON f.id = r.field_id WHERE f.iscore = 0 AND f.valueseditable <> 0'
+			. ' AND r.item_id = ' . (int) $id)->loadObjectList();
+		$current = $snapshot = $protected = [];
+		foreach ($live as $row)
+		{
+			$current[$row->field_id][$row->valueorder . ':' . $row->suborder] = $row->value;
+		}
+		foreach ($records as $row)
+		{
+			if (!$row->iscore && $row->valueseditable)
+				$snapshot[$row->field_id][$row->valueorder . ':' . $row->suborder] = $row->value;
+		}
+		foreach (array_keys($current + $snapshot) as $fieldId)
+		{
+			if (isset($kept[$fieldId]) || $user->authorise('flexicontent.editfieldvalues', 'com_flexicontent.field.' . $fieldId)) continue;
+			$before = $current[$fieldId] ?? [];
+			$after = $snapshot[$fieldId] ?? [];
+			ksort($before);
+			ksort($after);
+			if ($before !== $after)
+				throw new \Joomla\CMS\Access\Exception\NotAllowed(\Joomla\CMS\Language\Text::_('FLEXI_ALERTNOTAUTH_TASK'), 403);
+			$protected[(int) $fieldId] = true;
+		}
+		return $protected;
+	}
 
 	/**
 	 * Method to fetch tags according to a given mask

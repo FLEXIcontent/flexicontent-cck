@@ -7,6 +7,13 @@ defined( '_JEXEC' ) or die( 'Restricted access' );
 
 class FlexicontentHelperPerm
 {
+	public static function canWriteTemplates()
+	{
+		$app = \Joomla\CMS\Factory::getApplication();
+		return $app->isClient('administrator') && self::getPerm()->CanTemplates
+			&& $app->getIdentity()->authorise('core.admin');
+	}
+
 	/*
 	 * Calculates global component PERMISSIONS of the current USER
 	 *

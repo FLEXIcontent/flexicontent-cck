@@ -165,7 +165,20 @@ namespace {
 
     // 2. A configured live_site keeps the exception, and request data does not change it
     list($target, $error) = $validate('http://intranet.example:8080/a.png', 'https://intranet.example/site', 'intranet.example', '10.0.0.5');
-    $check($target && $target['is_site'] === true && $target['url'] === 'http://intranet.example:8080/a.png', 'live_site host on the web server address keeps the exception: ' . $error);
+    $check($target === false && $error === $port_error, 'the site host alone does not grant access to an additional port');
+    foreach ([['intranet.example'], ['intranet.example:8081'], ['intranet.example:8080']] as $entries) {
+        list($target, $error) = $validate('http://intranet.example:8080/a.png', 'http://intranet.example:8080', '', '10.0.0.5', $entries);
+        $check((bool) $target === ($entries[0] === 'intranet.example:8080'), 'a site port requires its exact trusted entry: ' . $entries[0]);
+    }
+    list($target) = $validate('https://[::1]:8443/a.png', 'https://[::1]/', '', '::1', ['[::1]:8443']);
+    $check($target && $target['trusted'], 'an exact bracketed IPv6 site port is supported');
+    foreach ([['intranet.example'], ['intranet.example:8080']] as $entries) {
+        $validate('http://intranet.example/a.png', 'https://intranet.example/', '', '10.0.0.5', $entries);
+        $target = flexicontent_remote::validateUrl('http://intranet.example:8080/a.png', $error, true);
+        $check((bool) $target === ($entries[0] === 'intranet.example:8080'), 'automatic sizing uses the same additional port rule');
+    }
+    list($target, $error) = $validate('https://intranet.example/a.png', 'https://intranet.example/site', '', '10.0.0.5');
+    $check($target && $target['is_site'], 'standard HTTPS still accepts the configured site host');
     list($target, $error) = $validate('http://127.0.0.1:8080/a.png', 'https://intranet.example/site', '127.0.0.1', '127.0.0.1');
     $check($target === false && $error === $port_error, 'live_site set: SERVER_NAME does not replace it');
     list($target, $error) = $validate('http://intranet.example/a.png', 'https://intranet.example', 'intranet.example', '203.0.113.9');
@@ -245,7 +258,7 @@ namespace {
         list($target, $error) = $validate('http://xn--9ca.intranet.example:8081/a.png', '', '', '', array($e_acute . '.intranet.example:8080'));
         $check($target === false && $error === $port_error, 'IDN trusted hosts entry keeps its port');
         list($target, $error) = $validate('http://xn--9ca.intranet.example:8080/a.png', 'https://' . $e_acute . '.intranet.example/', '', '10.0.0.5');
-        $check($target && $target['is_site'] === true, 'IDN live_site host keeps the site-host exception: ' . $error);
+        $check($target === false && $error === $port_error, 'IDN site host requires a trusted entry for an additional port');
     }
 
     // Site host of the component configuration: used without live_site, taken once from a configuration administrator's backend request
@@ -285,7 +298,7 @@ namespace {
     // The stored host gives the exception, the host of the request still does not
     $params->set('remote_site_host', 'https://Intranet.Example:8080/site/');
     list($target, $error) = $validate('http://intranet.example:8080/a.png', '', 'evil.example', '10.0.0.5');
-    $check($target && $target['is_site'] === true, 'stored site host (typed as a URL) keeps the site-host exception: ' . $error);
+    $check($target === false && $error === $port_error, 'a stored site hostname supplies no additional trusted ports');
     list($target, $error) = $validate('http://10.0.0.5:9200/a.png', '', '10.0.0.5', '10.0.0.5');
     $check($target === false && $error === $port_error, 'request host is still not the site host when another host is stored');
     list($target, $error) = $validate('http://intranet.example:8080/a.png', 'https://www.example.org/', '', '10.0.0.5');

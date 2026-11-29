@@ -111,7 +111,7 @@ class FlexicontentControllerTemplates extends FlexicontentControllerBaseAdmin
 		$model->setId($type, $folder, $cfgname);
 
 		// Calculate access
-		$is_authorised = $this->canManage;
+		$is_authorised = FlexicontentHelperPerm::canWriteTemplates();
 
 		// Check access
 		if (!$is_authorised)

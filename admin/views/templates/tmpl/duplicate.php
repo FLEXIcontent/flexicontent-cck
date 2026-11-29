@@ -18,6 +18,10 @@
 
 defined('_JEXEC') or die('Restricted access');
 
+if (!FlexicontentHelperPerm::canWriteTemplates())
+{
+	throw new \RuntimeException(\Joomla\CMS\Language\Text::_('FLEXI_ALERTNOTAUTH_TASK'), 403);
+}
 $ctrl_task = FLEXI_J16GE ? 'task=templates.' : 'controller=templates&task=';
 ?>
 

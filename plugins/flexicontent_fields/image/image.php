@@ -2331,7 +2331,8 @@ class plgFlexicontent_fieldsImage extends FCField
 
 	private static function resolveMediaImage($path, $directory)
 	{
-		if ($directory === '' || !self::isSafeImagePath($path, $directory . '/')) return false;
+		if ($directory === '' || !self::isSafeImagePath($path, $directory . '/')
+			|| flexicontent_images::phpThumbProtectedSource(urldecode($path))) return false;
 
 		$root = realpath(JPATH_SITE . '/' . urldecode($directory));
 		$file = realpath(JPATH_SITE . '/' . urldecode($path));
@@ -2638,14 +2639,13 @@ class plgFlexicontent_fieldsImage extends FCField
 	{
 		if (empty($item->id))  return array();
 
-		if (!isset($item->fieldvalues))
+		$fieldvalues = $item->fieldvalues ?? null;
+		if ($fieldvalues === null)
 		{
-			$_fieldvalues = FlexicontentFields::getFieldValsById(null, array($item->id));
-			$item->fieldvalues = isset($_fieldvalues[$item->id])
-				? $_fieldvalues[$item->id]
-				: array();
+			$stored = FlexicontentFields::getFieldValsById(array($field->id), array($item->id));
+			$fieldvalues = $stored[$item->id] ?? array();
 		}
-		$db_values = !empty($item->fieldvalues[$field->id]) ? $item->fieldvalues[$field->id] : array();
+		$db_values = $fieldvalues[$field->id] ?? array();
 
 		$filenames = array();
 		foreach ($db_values as $v)
@@ -2846,6 +2846,12 @@ class plgFlexicontent_fieldsImage extends FCField
 			return array('', '', '', '', '');
 		}
 		if (($special_path !== '' || $image_source === -1) && !self::isSafeImagePath($special_path, true))
+		{
+			return array('', '', '', '', '');
+		}
+
+		if (empty($value['default_image']) && $image_source === -1
+			&& flexicontent_images::phpThumbProtectedSource(urldecode(dirname($special_path) . '/' . $original)))
 		{
 			return array('', '', '', '', '');
 		}

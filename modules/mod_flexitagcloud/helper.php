@@ -52,7 +52,7 @@ class modFlexiTagCloudHelper
 			. ' AND i.state IN ( 1, -5 )'
 			. ' AND ( i.publish_up IS NULL OR i.publish_up = '.$db->Quote($nullDate).' OR i.publish_up <= '.$_nowDate.' )'
 			. ' AND ( i.publish_down IS NULL OR i.publish_down = '.$db->Quote($nullDate).' OR i.publish_down >= '.$_nowDate.' )'
-			. ' AND c.published = 1'
+			. ' AND i.catid IN (' . flexicontent_security::viewableCategoryQuery($user, true, (bool) $show_noauth) . ')'
 			. ' AND tag.published = 1';
 
 		// access scope: the item, its main category and its type must all be viewable (same rule as the items module)

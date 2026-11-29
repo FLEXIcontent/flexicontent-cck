@@ -61,6 +61,8 @@ namespace {
     });
 
     define('_JEXEC', 1);
+    require_once __DIR__ . '/../site/classes/helpers/security.php';
+    require_once __DIR__ . '/../admin/helpers/findervisibility.php';
     define('JVERSION', '6.0.0');
     define('JPATH_ROOT', dirname(__DIR__));
     define('FLEXI_J16GE', true);
@@ -185,7 +187,7 @@ namespace {
     $finder = file_get_contents(JPATH_ROOT . '/plugins/finder/flexicontent/flexicontent.php');
     $finder_methods = '';
     foreach (array('onFinderAfterSave', 'onFinderBeforeSave', 'index', 'getListParameter', 'getUrl', 'translateState',
-        'getStateQuery', 'itemAccessChange', 'categoryAccessChange', 'typeAccessChange') as $name)
+        'getCategoryVisibility', 'getLinkAccess', 'getStateQuery', 'itemAccessChange', 'categoryAccessChange', 'typeAccessChange') as $name)
     {
         $finder_methods .= ' public ' . methodSource($finder, $name);
     }
@@ -204,6 +206,7 @@ namespace {
             protected $state_field = "state";
             public $params; public $db; public $indexer; public $calls = array(); public $items = array();
             public $old_access; public $old_cataccess; public $old_typeaccess;
+            private $categoryVisibility = array();
             public function __construct($db) {
                 $this->db = $db;
                 $this->params = new \ParamsFixture;
@@ -246,17 +249,23 @@ namespace {
     // Answers the state query of the adapter from the dummy records above
     $finder_db = \Joomla\CMS\Factory::$db;
     $finder_db->answer = static function ($kind, $sql) use (&$types, &$finder_items, &$old_type_access) {
+        if (strpos($sql, 'MIN(CASE WHEN p.published') !== false) {
+            preg_match('/c.id = (\d+)$/', $sql, $match);
+            $level = (int) $match[1] === 4 ? 2 : null;
+            return (object) array('published' => 1, 'lowest' => $level, 'highest' => $level);
+        }
         if (strpos($sql, 'FROM #__flexicontent_types') !== false)
         {
             return $kind === 'result' ? $old_type_access : $types;
         }
-        if (!preg_match('/WHERE (a\.id|c\.id|ie\.type_id) = (\d+)$/', $sql, $m)) throw new \RuntimeException('Unexpected query: ' . $sql);
-        $col  = array('a.id' => 'id', 'c.id' => 'catid', 'ie.type_id' => 'type_id')[$m[1]];
+        if (!preg_match('/WHERE (a\.id|parent\.id|t\.id) = (\d+)$/', $sql, $m)) throw new \RuntimeException('Unexpected query: ' . $sql);
+        $col  = array('a.id' => 'id', 'parent.id' => 'catid', 't.id' => 'type_id')[$m[1]];
         $rows = array();
         foreach ($finder_items as $row)
         {
             if ((int) $row->$col !== (int) $m[2]) continue;
             $row = clone $row;
+            $row->type_state = $types[$row->type_id]->published ?? 0;
             $row->type_access = isset($types[$row->type_id]) ? $types[$row->type_id]->access : null;
             $rows[] = $row;
         }
@@ -272,7 +281,7 @@ namespace {
     };
 
     $check($indexedAccess(101) === 2, 'finder: a public item of a Registered type is indexed as Registered');
-    $check($indexedAccess(102) === 3, 'finder: the item level is kept when it is the highest one');
+    $check($indexedAccess(102) === 0, 'finder: distinct non-public levels require both memberships');
     $check($indexedAccess(103) === 2, 'finder: a public item in a Registered category is indexed as Registered');
     $check($indexedAccess(104) === 1, 'finder: a public item of a public type in a public category stays public');
     $check($indexedAccess(105) === 1, 'finder: an item of an unknown type keeps the level of item and category');
@@ -290,8 +299,10 @@ namespace {
     $f->old_cataccess = 2;
     $f->onFinderAfterSave('com_categories.category', (object) array('id' => 3, 'access' => 1), false);
     $check($f->calls === array(
-        array('change', 101, 'access', 2), array('change', 102, 'access', 3),
-        array('change', 104, 'access', 1), array('change', 105, 'access', 1),
+        array('change', 101, 'access', 2), array('change', 101, 'state', 1),
+        array('change', 102, 'access', 0), array('change', 102, 'state', 1),
+        array('change', 104, 'access', 1), array('change', 104, 'state', 1),
+        array('change', 105, 'access', 1), array('change', 105, 'state', 0),
     ), 'finder: a category access change keeps the level of the type');
 
     // The type 7 goes from Public to Registered
@@ -300,7 +311,7 @@ namespace {
     $f->onFinderBeforeSave('com_flexicontent.type', (object) array('id' => 7, 'access' => 2), false);
     $check((int) $f->old_typeaccess === 1 && strpos(end($finder_db->queries), 'id = 7') !== false, 'finder: the access level of the type is read before save');
     $f->onFinderAfterSave('com_flexicontent.type', (object) array('id' => 7, 'access' => 2), false);
-    $check($f->calls === array(array('change', 101, 'access', 2), array('change', 102, 'access', 3)), 'finder: a type access change updates the links of its items only');
+    $check($f->calls === array(array('change', 101, 'access', 2), array('change', 102, 'access', 0)), 'finder: a type access change updates the links of its items only');
 
     // ... an unchanged level or a new type does nothing
     $f = new $fixtureClass($finder_db);
@@ -359,6 +370,8 @@ namespace {
     $levels_ok = 'txtf.access IN (0,1,5)';
 
     $r = $search(0, null);
+    $check(strpos($r->match, 'ancestor.published <> 1') !== false && strpos($r->match, 'ancestor.access NOT IN (0,1,5)') !== false,
+        'search: the main category and its ancestors must be published and accessible');
     $check(count($r->list) === 1, 'search: the basic index search returns its result');
     $check(count($r->checks) === 1 && strpos($r->checks[0], 'published = 1 AND issearch IN (1,2) AND access NOT IN (0,1,5)') !== false,
         'search: the basic index looks for text-searchable fields that the user may not view');

@@ -97,7 +97,7 @@ foreach ($values as $n => $value)
 			' . ($has_srcm_webp ? 'data-medium-webp="' . $_attr(\Joomla\CMS\Uri\Uri::root(true).'/'.$srcm_webp) . '"' : '') . '
 			' . ($has_srcl_webp ? 'data-large-webp="' . $_attr(\Joomla\CMS\Uri\Uri::root(true).'/'.$srcl_webp) . '"' : '') . '
 			data-title="' . $title_encoded . '"
-			data-description="' . $desc_encoded . '" itemprop="image"/>';
+			data-description="' . htmlspecialchars((string) $desc, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . '" itemprop="image"/>';
 
 	// Envelopper dans <picture> si WebP srcset disponible
 	if (!empty($srcset_webp_es))

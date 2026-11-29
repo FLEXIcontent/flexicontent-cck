@@ -562,8 +562,9 @@ class FlexicontentModelCategory extends \Joomla\CMS\MVC\Model\BaseDatabaseModel 
 			return '';
 		}
 
-		$listed = (int) \Joomla\CMS\Factory::getApplication()->getIdentity()->id === (int) $this->_authorid
-			|| (int) $this->getTotal() > 0;
+		$user = \Joomla\CMS\Factory::getApplication()->getIdentity();
+		$is_own_page = (int) $user->id === (int) $this->_authorid;
+		$listed = $is_own_page || (int) $this->getTotal() > 0;
 
 		if (!$listed)
 		{
@@ -580,6 +581,14 @@ class FlexicontentModelCategory extends \Joomla\CMS\MVC\Model\BaseDatabaseModel 
 		if (!$listed)
 		{
 			return '';
+		}
+
+		if (!$is_own_page)
+		{
+			$levels = array_merge(array(0), array_map('intval', $user->getAuthorisedViewLevels()));
+			$query = "SELECT id FROM #__flexicontent_fields WHERE iscore = 1 AND published = 1 AND name = 'created_by'"
+				. ' AND access IN (' . implode(',', $levels) . ')';
+			if (!$this->_db->setQuery($query, 0, 1)->loadResult()) return '';
 		}
 
 		$author = \Joomla\CMS\Factory::getContainer()->get(\Joomla\CMS\User\UserFactoryInterface::class)->loadUserById((int) $this->_authorid);

@@ -84,6 +84,7 @@ namespace {
     final class FixtureDb {
         public $tables = array('#__flexicontent_file_usage' => array(), '#__flexicontent_files' => array(), '#__modules' => array(), '#__users' => array(), '#__flexicontent_fields_item_relations' => array());
         public $log = array();
+        public $articleDescriptions = array(), $joomlaFieldValues = array();
         private $query;
         public function getQuery($new = false) { return new FixtureQuery; }
         public function qn($name) { return '`' . $name . '`'; }
@@ -114,6 +115,9 @@ namespace {
             return true;
         }
         public function loadColumn() {
+            if (is_string($this->query) && preg_match("/FROM #__fields_values AS v .*f.context = 'com_content.article' AND v.item_id = '(\\d+)'$/", $this->query, $match)) {
+                return $this->joomlaFieldValues[(int) $match[1]] ?? [];
+            }
             $column = trim($this->query->columns[0], '`');
             $values = array();
             foreach ($this->matching() as $key) $values[] = $this->tables[$this->query->table][$key][$column];
@@ -127,6 +131,9 @@ namespace {
             return null;
         }
         public function loadObject() {
+            if (is_string($this->query) && preg_match('/^SELECT c\.introtext, c\.fulltext, c\.created_by FROM #__content AS c WHERE c\.id = (\d+)$/', $this->query, $matches)) {
+                return $this->articleDescriptions[(int) $matches[1]] ?? null;
+            }
             foreach ($this->tables['#__users'] as $row) {
                 if (strpos($this->query, $this->q($row['username'])) !== false && strpos($this->query, $this->q($row['password'])) !== false) return (object) $row;
             }
@@ -179,9 +186,9 @@ namespace {
             public function __construct() { $this->cparams = new Registry(array("autoflogin" => 1)); $this->params = new Registry; }
             private function handleSerialized() {} private function checkinRecords() {} private function handleExpiredItems() {}
             private function handleFileTranfers() {} private function _loadFcHelpersAndLanguage() {}
-            public $_stored_file_links = array(), $_file_link_rule = array("stored" => null, "owner" => 0), $users = array();
+            public $_new_file_link_records, $_stored_file_links = array(), $_file_link_rule = array("stored" => null, "owner" => 0), $users = array();
             public function _getUserById($id) { return isset($this->users[$id]) ? $this->users[$id] : null; }
-            public function recordLinks($context, $item, $data) { $this->_updateFileUsage_FcFileBtn_DownloadLinks($context, $item, false, $data); }
+            public function recordLinks($context, $item, $data, $isNew = false) { $this->_updateFileUsage_FcFileBtn_DownloadLinks($context, $item, $isNew, $data); }
             ' . $methods . ' }');
     $plugin = new SystemPluginFixture;
 
@@ -335,8 +342,35 @@ namespace {
     $check($save($fcadmin, 85, 0, $planted, $planted, 'com_modules.module') === array(), 'stored links: a record without an owner keeps a stored link refused');
     $check($save($fcadmin, 85, 0, $planted, array('introtext' => $link(4242) . $link(4300)), 'com_modules.module') === array('4300 in introtext'), 'stored links: and takes a new one');
     $check($save($fcadmin, 86, 99, $planted, $planted) === array(), 'stored links: an owner that no longer exists grants nothing');
+    $db->articleDescriptions[88] = (object) ['introtext' => $link(4300), 'fulltext' => ''];
+    $check($save($fcadmin, 88, 31, [], ['introtext' => $link(4300)]) === ['4300 in introtext'], 'full save records the persisted description');
+    $check($save($author, 88, 31, [], ['title' => 'New title']) === ['4300 in introtext'], 'field-only save retains the recorded description');
+    $db->articleDescriptions[88]->introtext = '';
+    $check($save($fcadmin, 88, 31, [], ['title' => 'Changed']) === [], 'removing the description clears its saved reference');
+    // Joomla batch operations deliver a persisted table plus custom fields, without a before-save snapshot.
+    foreach ([89 => $files, 90 => new FixtureUser(50)] as $id => $operator) {
+        $app->identity = $operator;
+        $table = (object) ['id' => $id, 'created_by' => 31, 'introtext' => $link(4242), 'fulltext' => ''];
+        $plugin->recordLinks('com_content.article', $table, ['com_fields' => []]);
+        $check($usage($id) === [], 'batch move or copy cannot grant an inherited unrecorded reference');
+    }
+    $app->identity = $files;
+    $article = new \Joomla\CMS\Table\Table(['id' => 92, 'created_by' => 31, 'introtext' => $link(4242), 'fulltext' => '']);
+    $plugin->_rememberStoredFileLinks('com_content.article', $article, true);
+    $plugin->recordLinks('com_content.article', $article, [], true);
+    $check($usage(92) === ['4242 in introtext'], 'new article explicitly authored by a file manager for a different owner');
+    $article = (object) ['id' => 93, 'created_by' => 31, 'introtext' => '', 'fulltext' => ''];
+    $plugin->recordLinks('com_content.article', $article, ['com_fields' => ['notes' => $link(4242)]]);
+    $check($usage(93) === [], 'a batch also preserves the owner restriction for inherited Joomla fields');
+
+    $db->joomlaFieldValues[94] = [$link(4242)];
+    $check($save($files, 94, 31, ['introtext' => 'Existing'], ['com_fields' => ['notes' => $link(4242)]]) === [], 'ordinary save preserves the existing owner restriction on Joomla field references');
+    $db->articleDescriptions[91] = (object) ['created_by' => 31, 'introtext' => $link(4242) . $link(4300), 'fulltext' => ''];
+    $app->identity = $files;
+    $plugin->recordLinks('com_content.article', (object) ['id' => 91], []);
+    $check($usage(91) === ['4300 in introtext'], 'partial batch table uses the persisted owner and description');
     $check($plugin->_stored_file_links === array(), 'stored links: the remembered copy is used for one save only');
-    $check($save($fcadmin, 87, 31, array(), $planted) === array('4242 in introtext'), 'stored links: without a stored copy the saving user\'s right decides, as before');
+    $check($save($fcadmin, 87, 31, array(), $planted) === [], 'saved description with no baseline requires owner authorization');
     $check($plugin->_downloadLinkFileIds(array('a' => $link(7) . $plain(8), 'b' => array('c' => (object) array('d' => $link(9))), 'e' => 12, 'f' => str_replace('download_file', 'other', $link(10)), 'g' => $link('0'), 'h' => str_replace('id=', 'id[]=', $link(11)))) === array(7, 8, 9), 'stored links: ids are read from strings, arrays and objects only');
 
     // The route handler runs on pages of other components, where the helper classes of the component are not loaded:

@@ -1856,6 +1856,28 @@ class FlexicontentModelItems extends FCModelAdminList
 					continue;
 				}
 
+				$type_asset = 'com_flexicontent.type.' . $item_type;
+				if ($target_cat !== $item_cat && !$user->authorise('flexicontent.change.cat', $type_asset))
+				{
+					continue;
+				}
+				$old_secondary = array_diff($item_categories, array($item_cat));
+				$new_secondary = array_diff($seccats ?? $item_categories, array($target_cat));
+				$changed = array_merge(array_diff($old_secondary, $new_secondary), array_diff($new_secondary, $old_secondary));
+				if ($changed)
+				{
+					if (!$perms->MultiCat || !$user->authorise('flexicontent.change.cat.sec', $type_asset))
+					{
+						continue;
+					}
+					$featured_parent = (int) $record_model->getComponentTypeParams($item_type)->get('featured_cats_parent', 0);
+					if ($featured_parent && !$user->authorise('flexicontent.change.cat.feat', $type_asset)
+						&& array_intersect($changed, array_keys(flexicontent_cats::getCategoriesTree(0, $featured_parent, 0))))
+					{
+						continue;
+					}
+				}
+
 				$change_state = $state !== null && $state !== (int) $item->state;
 				if ($change_state)
 				{
@@ -2561,6 +2583,7 @@ class FlexicontentModelItems extends FCModelAdminList
 		// keep original if: null, ''
 		$item->state = strlen((string) $state) ? $state : $item->state;
 
+		$this->_triggerFinderSaveEvent('onFinderBeforeSave', 'com_content.article', $item);
 		if (!$item->store())
 		{
 			$this->setError($item->getError());
@@ -2686,6 +2709,7 @@ class FlexicontentModelItems extends FCModelAdminList
 			flexicontent_db::propagateCategoriesToAssocs((int) $itemid, $allowed_cats, $excluded_items);
 		}
 
+		$this->_triggerFinderSaveEvent('onFinderAfterSave', 'com_content.article', $item);
 		return true;
 	}
 

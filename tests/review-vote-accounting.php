@@ -38,6 +38,7 @@ namespace {
     define('_JEXEC', 1);
     define('DS', DIRECTORY_SEPARATOR);
     define('JPATH_ROOT', dirname(__DIR__));
+    require_once JPATH_ROOT . '/site/classes/helpers/security.php';
 
     // The controllers load the table classes by path, the classes are the doubles below
     $scratch = sys_get_temp_dir() . DS . 'fc-review-votes-' . bin2hex(random_bytes(6));
@@ -180,7 +181,11 @@ namespace {
             if (strpos($this->sql, 'SELECT id FROM #__users WHERE email = ') === 0) return null;
             throw new LogicException('Query without a scripted answer: ' . $this->sql);
         }
+        public function getNullDate() { return '0000-00-00 00:00:00'; }
         public function loadResult() {
+            if (preg_match('/^SELECT i\.id FROM #__content AS i .* WHERE i\.id = (\d+) AND i\.access/', $this->sql, $match)) {
+                return isset($this->items[(int) $match[1]]) ? (int) $match[1] : null;
+            }
             if (preg_match('/^SELECT rating_count FROM #__content_rating WHERE content_id = (\d+)$/', $this->sql, $m)) {
                 $row = $this->row('#__content_rating', (int) $m[1]);
                 return $row ? $row->rating_count : null;

@@ -198,14 +198,56 @@ class flexicontent_security
 
         $uploaded_by = $db->setQuery('SELECT uploaded_by FROM #__flexicontent_files WHERE id = ' . $file_id)->loadResult();
         if ($uploaded_by === null) return false;
-        if ((int) $uploaded_by === (int) $user->id) return true;
+        if (!empty($user->id) && (int) $uploaded_by === (int) $user->id) return true;
+
+        // Guests share uploaded_by 0: only an upload of this guest's session counts as their own
+        if (empty($user->id) && (int) $uploaded_by === 0
+            && self::isOwnGuestUpload($db->setQuery('SELECT attribs FROM #__flexicontent_files WHERE id = ' . $file_id)->loadResult(), $user))
+        {
+            return true;
+        }
 
         $levels = implode(',', array_map('intval', $user->getAuthorisedViewLevels())) ?: '0';
 
-        return (bool) $db->setQuery('SELECT 1 FROM #__flexicontent_fields_item_relations AS rel'
+        $query = 'SELECT DISTINCT c.id, c.state, c.created_by, c.publish_up, c.publish_down FROM #__flexicontent_fields_item_relations AS rel'
             . ' JOIN #__content AS c ON c.id = rel.item_id'
-            . ' WHERE rel.field_id = ' . $field_id . ' AND rel.value = ' . $db->quote((string) $file_id)
-            . ' AND c.access IN (' . $levels . ') AND (c.state IN (1, -5) OR (c.created_by = ' . (int) $user->id . ' AND c.created_by > 0))', 0, 1)->loadResult();
+            . ' JOIN #__flexicontent_items_ext AS e ON e.item_id = c.id'
+            . ' JOIN #__flexicontent_types AS t ON t.id = e.type_id'
+            . ' JOIN #__flexicontent_fields_type_relations AS ft ON ft.type_id = t.id AND ft.field_id = rel.field_id'
+            . ' JOIN #__flexicontent_fields AS f ON f.id = rel.field_id'
+            . ' WHERE t.published = 1 AND f.published = 1 AND t.access IN (' . $levels . ') AND f.access IN (' . $levels . ')'
+            . ' AND c.catid IN (' . self::viewableCategoryQuery($user, true) . ')'
+            . ' AND rel.field_id = ' . $field_id . ' AND rel.value = ' . $db->quote((string) $file_id)
+            . ' AND c.access IN (' . $levels . ') AND (c.state IN (1, -5) OR (c.created_by = ' . (int) $user->id . ' AND c.created_by > 0))';
+        foreach ($db->setQuery($query)->loadObjectList() as $source)
+        {
+            if (self::canViewItemState($source, $user)) return true;
+        }
+        return false;
+    }
+
+    /**
+     * Marker that ties an upload of a guest to the session that made it.
+     *
+     * Guests have no user id, so the uploaded_by column is 0 for every guest. The upload task stores this marker in the
+     * new file record's attribs. It is bound to the session id with the site secret, like a temporary item id, so a guest
+     * cannot claim the uploads of other guests or forge the marker.
+     */
+    public static function guestUploadMarker($app = null)
+    {
+        $app = $app ?: \Joomla\CMS\Factory::getApplication();
+        $session = method_exists($app, 'getSession') ? $app->getSession() : \Joomla\CMS\Factory::getApplication()->getSession();
+        return hash_hmac('sha256', 'flexicontent.guest_upload|session:' . $session->getId(), (string) $app->get('secret'));
+    }
+
+    /** Check that a file record without an uploader was uploaded in the current guest session, see guestUploadMarker(). */
+    public static function isOwnGuestUpload($attribs, $user = null, $app = null)
+    {
+        $user = $user ?: \Joomla\CMS\Factory::getApplication()->getIdentity();
+        if (!$user || !empty($user->id) || !is_string($attribs) || $attribs === '') return false;
+        $data = json_decode($attribs, true);
+        $marker = is_array($data) && isset($data['guest_upload']) && is_string($data['guest_upload']) ? $data['guest_upload'] : '';
+        return $marker !== '' && hash_equals(self::guestUploadMarker($app), $marker);
     }
 
     /**
@@ -487,11 +529,68 @@ class flexicontent_security
         }
     }
 
-    /** A locked, bounded IP bucket prevents bypass by creating a fresh session. */
-    public static function consumeMailQuota($scope, $limit = 5, $window = 900)
+    /** IDs of article categories whose entire category path is visible. */
+    public static function viewableCategoryQuery($user, $publishedOnly, $includeRestricted = false)
+    {
+        $query = "SELECT c.id FROM #__categories AS c WHERE c.extension = 'com_content'";
+        $blocked = [];
+        if ($publishedOnly) $blocked[] = 'ancestor.published <> 1';
+        if (!$includeRestricted)
+        {
+            $levels = array_unique(array_merge([0], array_map('intval', $user->getAuthorisedViewLevels())));
+            $blocked[] = 'ancestor.access NOT IN (' . implode(',', $levels) . ')';
+        }
+
+        return $blocked ? $query
+            . ' AND NOT EXISTS (SELECT 1 FROM #__categories AS ancestor WHERE ancestor.extension = c.extension'
+            . ' AND ancestor.lft <= c.lft AND ancestor.rgt >= c.rgt AND (' . implode(' OR ', $blocked) . '))' : $query;
+    }
+
+    public static function pickerCategoryQuery()
+    {
+        $app = \Joomla\CMS\Factory::getApplication();
+        $user = $app->getIdentity();
+        if (!$app->isClient('site') || $user->authorise('core.admin', 'com_flexicontent')) return null;
+
+        $perms = FlexicontentHelperPerm::getPerm();
+        return self::viewableCategoryQuery($user, !($perms->ViewAllCats || $perms->CanCats));
+    }
+
+    public static function canViewReviewedItem($id, $user)
+    {
+        $id = (int) $id;
+        if ($id <= 0) return false;
+
+        $db = \Joomla\CMS\Factory::getContainer()->get(\Joomla\Database\DatabaseInterface::class);
+        $levels = implode(',', array_unique(array_merge(array(0), array_map('intval', $user->getAuthorisedViewLevels()))));
+        $editor = $user->authorise('core.edit.state', 'com_content.article.' . $id);
+        $query = 'SELECT i.id FROM #__content AS i'
+            . ' JOIN #__flexicontent_items_ext AS ie ON ie.item_id = i.id'
+            . ' JOIN #__flexicontent_types AS ty ON ty.id = ie.type_id'
+            . ' WHERE i.id = ' . $id . ' AND i.access IN (' . $levels . ') AND ty.access IN (' . $levels . ')'
+            . ' AND i.catid IN (' . self::viewableCategoryQuery($user, !$editor) . ')';
+
+        if (!$editor)
+        {
+            $now = $db->quote(\Joomla\CMS\Factory::getDate()->toSql());
+            $null = $db->quote($db->getNullDate());
+            $query .= ' AND i.state = 1'
+                . ' AND (i.publish_up IS NULL OR i.publish_up = ' . $null . ' OR i.publish_up <= ' . $now . ')'
+                . ' AND (i.publish_down IS NULL OR i.publish_down = ' . $null . ' OR i.publish_down >= ' . $now . ')';
+        }
+        return (bool) $db->setQuery($query)->loadResult();
+    }
+
+    private static function mailQuotaPrefix($scope)
     {
         $app = \Joomla\CMS\Factory::getApplication();
         $directory = rtrim($app->get('tmp_path', JPATH_ROOT . '/tmp'), '/\\');
+        $key = hash_hmac('sha256', 'flexicontent.mail.scope|' . $scope, $app->get('secret'));
+        return $directory . '/flexicontent-mail-' . substr($key, 0, 16) . '-';
+    }
+
+    public static function consumeMailAttempt($scope, $limit = 5, $window = 900)
+    {
         $address = @inet_pton($_SERVER['REMOTE_ADDR'] ?? '');
         if ($address !== false && strlen($address) === 16)
         {
@@ -499,13 +598,20 @@ class flexicontent_security
             $address = substr($address, 0, 12) === $ipv4Mapped ? substr($address, 12) : substr($address, 0, 8);
         }
 
-        $scopeKey = hash_hmac('sha256', 'flexicontent.mail.scope|' . $scope, $app->get('secret'));
-        $clientKey = hash_hmac('sha256', (string) $address, $scopeKey);
-        $prefix = $directory . '/flexicontent-mail-' . substr($scopeKey, 0, 16) . '-';
-
-        // Fixed-size client buckets bound disk use. The scope bucket also limits traffic from many networks.
+        $prefix = self::mailQuotaPrefix($scope);
+        $clientKey = hash_hmac('sha256', (string) $address, \Joomla\CMS\Factory::getApplication()->get('secret'));
         self::consumeQuotaBucket($prefix . substr($clientKey, 0, 3) . '.php', $limit, $window);
-        self::consumeQuotaBucket($prefix . 'site.php', $limit * 20, $window);
+    }
+
+    public static function consumeMailSendQuota($scope, $limit = 5, $window = 900)
+    {
+        self::consumeQuotaBucket(self::mailQuotaPrefix($scope) . 'site.php', $limit * 20, $window);
+    }
+
+    public static function consumeMailQuota($scope, $limit = 5, $window = 900)
+    {
+        self::consumeMailAttempt($scope, $limit, $window);
+        self::consumeMailSendQuota($scope, $limit, $window);
     }
 
     private static function consumeQuotaBucket($path, $limit, $window)
@@ -603,31 +709,55 @@ class flexicontent_security
         $secure = (int) $field->parameters->get('target_dir', 1) ? 1 : 0;
 
         // The database compares names without regard to case, the file system may not: only the exact name counts
-        $uploaders = array();
-        $records = $db->setQuery('SELECT filename, uploaded_by FROM #__flexicontent_files WHERE filename = ' . $db->quote($filename)
+        $found = false;
+        $records = $db->setQuery('SELECT filename, uploaded_by, attribs FROM #__flexicontent_files WHERE filename = ' . $db->quote($filename)
             . ' AND secure = ' . $secure . ' AND url = 0 AND published = 1')->loadObjectList();
         foreach ((array) $records as $record)
         {
-            if ($record->filename === $filename) $uploaders[] = (int) $record->uploaded_by;
+            if ($record->filename !== $filename) continue;
+            $found = true;
+            $uploader = (int) $record->uploaded_by;
+
+            // An upload of the user. Guests share uploaded_by 0: only an upload of this guest's session counts as theirs
+            if ($uploader > 0 ? $uploader === (int) $user->id : self::isOwnGuestUpload($record->attribs ?? '', $user)) return true;
         }
-        if (!$uploaders) return false;
-        if (in_array((int) $user->id, $uploaders, true)) return true;
+        if (!$found) return false;
 
         $any_file = !(int) $field->parameters->get('limit_by_uploader', 0)
             && ($user->authorise('core.admin', 'com_flexicontent') || $user->authorise('flexicontent.viewallfiles', 'com_flexicontent'));
         if ($any_file && (int) $field->parameters->get('list_all_media_files', 0)) return true;
 
         // Values of the field that name the image: a serialized value with this original name, or the name alone
-        $levels = implode(',', array_map('intval', $user->getAuthorisedViewLevels())) ?: '0';
-        $like   = $db->quote('%' . $db->escape('"originalname";s:' . strlen($filename) . ':"' . $filename . '";', true) . '%', false);
-        $values = $db->setQuery('SELECT rel.value FROM #__flexicontent_fields_item_relations AS rel'
-            . ($any_file ? '' : ' JOIN #__content AS c ON c.id = rel.item_id')
-            . ' WHERE rel.field_id = ' . $field_id . ' AND (rel.value = ' . $db->quote($filename) . ' OR rel.value LIKE ' . $like . ')'
-            . ($any_file ? '' : ' AND c.access IN (' . $levels . ') AND (c.state IN (1, -5) OR (c.created_by = ' . (int) $user->id . ' AND c.created_by > 0))'))->loadColumn();
-        foreach ((array) $values as $value)
-        {
+        $like  = $db->quote('%' . $db->escape('"originalname";s:' . strlen($filename) . ':"' . $filename . '";', true) . '%', false);
+        $named = static function ($value) use ($filename) {
             $data = self::unserialize($value);
-            if ((is_array($data) ? ($data['originalname'] ?? null) : $value) === $filename) return true;
+            return (is_array($data) ? ($data['originalname'] ?? null) : $value) === $filename;
+        };
+
+        // Users who may view all files can take it from any item
+        if ($any_file)
+        {
+            $values = $db->setQuery('SELECT rel.value FROM #__flexicontent_fields_item_relations AS rel'
+                . ' WHERE rel.field_id = ' . $field_id . ' AND (rel.value = ' . $db->quote($filename) . ' OR rel.value LIKE ' . $like . ')')->loadColumn();
+            foreach ((array) $values as $value) if ($named($value)) return true;
+            return false;
+        }
+
+        // Others only from an item that they may view: the rule of canAssignFileToField() (type, field, category path, publication)
+        $levels  = implode(',', array_map('intval', $user->getAuthorisedViewLevels())) ?: '0';
+        $sources = $db->setQuery('SELECT rel.value, c.id, c.state, c.created_by, c.publish_up, c.publish_down FROM #__flexicontent_fields_item_relations AS rel'
+            . ' JOIN #__content AS c ON c.id = rel.item_id'
+            . ' JOIN #__flexicontent_items_ext AS e ON e.item_id = c.id'
+            . ' JOIN #__flexicontent_types AS t ON t.id = e.type_id'
+            . ' JOIN #__flexicontent_fields_type_relations AS ft ON ft.type_id = t.id AND ft.field_id = rel.field_id'
+            . ' JOIN #__flexicontent_fields AS f ON f.id = rel.field_id'
+            . ' WHERE t.published = 1 AND f.published = 1 AND t.access IN (' . $levels . ') AND f.access IN (' . $levels . ')'
+            . ' AND c.catid IN (' . self::viewableCategoryQuery($user, true) . ')'
+            . ' AND rel.field_id = ' . $field_id . ' AND (rel.value = ' . $db->quote($filename) . ' OR rel.value LIKE ' . $like . ')'
+            . ' AND c.access IN (' . $levels . ') AND (c.state IN (1, -5) OR (c.created_by = ' . (int) $user->id . ' AND c.created_by > 0))')->loadObjectList();
+        foreach ((array) $sources as $source)
+        {
+            if ($named($source->value) && self::canViewItemState($source, $user)) return true;
         }
 
         return false;

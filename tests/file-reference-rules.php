@@ -191,8 +191,32 @@ namespace {
             if (preg_match('/^SELECT \* FROM #__flexicontent_fields WHERE id=(\d+)$/', $sql, $m)) {
                 return isset($this->fields[$m[1]]) ? array(array('id' => (int) $m[1]) + $this->fields[$m[1]]) : array();
             }
-            if (preg_match("/^SELECT filename, uploaded_by FROM #__flexicontent_files WHERE filename = '(.*?)' AND secure = (\d) AND url = 0 AND published = 1$/s", $sql, $m)) {
-                return array_map(static function ($row) { unset($row['id']); return $row; }, $this->filesNamed(self::literal($m[1]), $m[2], 1));
+            if (preg_match("/^SELECT filename, uploaded_by, attribs FROM #__flexicontent_files WHERE filename = '(.*?)' AND secure = (\d) AND url = 0 AND published = 1$/s", $sql, $m)) {
+                $files = $this->files;
+                return array_map(static function ($row) use ($files) { $row['attribs'] = $files[$row['id']]['attribs'] ?? ''; unset($row['id']); return $row; },
+                    $this->filesNamed(self::literal($m[1]), $m[2], 1));
+            }
+            // Items whose image field names the image, with the visibility conditions of canAssignFileToField():
+            // the query must keep the type, field and category-path joins, or it has no answer here
+            if (preg_match("/^SELECT rel\.value, c\.id, c\.state, c\.created_by, c\.publish_up, c\.publish_down FROM #__flexicontent_fields_item_relations AS rel"
+                . " JOIN #__content AS c ON c\.id = rel\.item_id JOIN #__flexicontent_items_ext AS e ON e\.item_id = c\.id"
+                . " JOIN #__flexicontent_types AS t ON t\.id = e\.type_id JOIN #__flexicontent_fields_type_relations AS ft ON ft\.type_id = t\.id AND ft\.field_id = rel\.field_id"
+                . " JOIN #__flexicontent_fields AS f ON f\.id = rel\.field_id WHERE t\.published = 1 AND f\.published = 1 AND t\.access IN \(([\d,]+)\) AND f\.access IN \(([\d,]+)\)"
+                . " AND c\.catid IN \((SELECT c\.id FROM #__categories AS c WHERE c\.extension = 'com_content' AND NOT EXISTS .*ancestor\.published <> 1 OR ancestor\.access NOT IN \([\d,]+\)\)\))\)"
+                . " AND rel\.field_id = (\d+) AND \(rel\.value = '(.*?)' OR rel\.value LIKE '(.*?)'\)"
+                . " AND c\.access IN \(([\d,]+)\) AND \(c\.state IN \(1, -5\) OR \(c\.created_by = (\d+) AND c\.created_by > 0\)\)$/s", $sql, $m)) {
+                $rows = array();
+                foreach ($this->relations as $rel) {
+                    if ($rel[0] != $m[4] || (strcasecmp($rel[2], self::literal($m[5])) && !self::like($rel[2], self::literal($m[6])))) continue;
+                    if (!isset($this->content[$rel[1]])) continue;
+                    $item = $this->content[$rel[1]];
+                    // The category path, type and field of the fixture are viewable unless the item says otherwise
+                    if (isset($item['category_viewable']) && !$item['category_viewable']) continue;
+                    if (!in_array($item['access'], explode(',', $m[7])) || !(in_array($item['state'], array(1, -5)) || ($item['created_by'] == $m[8] && $m[8] > 0))) continue;
+                    $rows[] = array('value' => $rel[2], 'id' => $rel[1], 'state' => $item['state'], 'created_by' => $item['created_by'],
+                        'publish_up' => $item['publish_up'] ?? null, 'publish_down' => $item['publish_down'] ?? null);
+                }
+                return $rows;
             }
             if (preg_match("/^SELECT id, filename, uploaded_by FROM #__flexicontent_files WHERE filename = '(.*?)'  AND secure = (\d)  AND url = 0$/s", $sql, $m)) {
                 return $this->filesNamed(self::literal($m[1]), $m[2]);
@@ -454,7 +478,26 @@ namespace {
             'image name: a value with another name, or with the name in another property, does not count');
         $check($image('a_b%c.jpg', $author, array(array(7, 13, $image_value('a_b%c.jpg')))) && !$image('a_b%c.jpg', $author, array(array(7, 13, $image_value('aXbYYc.jpg')))), 'image name: wildcard characters in a name are plain characters');
         $check($image('legacy.jpg', $author, array(array(7, 13, 'legacy.jpg'))), 'image name: an old value that is the name alone counts');
-        $check($image('nobody.jpg', $guest) && !$image('other.jpg', $guest), 'image name: a guest may use a file without an uploader, as in the file picker');
+        // Guests share uploaded_by 0: only an upload of the same session counts as theirs (the upload task stores the marker)
+        $check(!$image('nobody.jpg', $guest) && !$image('other.jpg', $guest), 'image name: a guest does not own the uploads of other guests');
+        $as($guest);
+        $db->files[57]['attribs'] = json_encode(array('guest_upload' => flexicontent_security::guestUploadMarker($app)));
+        $check($image('nobody.jpg', $guest), 'image name: a guest may use an upload of the same session');
+        $app->session->id = 'session-b';
+        $check(!$image('nobody.jpg', $guest), 'image name: not the upload of another guest session');
+        $app->session->id = 'session-a';
+        $check(!$image('nobody.jpg', $author), 'image name: the session marker makes no image the upload of a logged-in user');
+        $db->files[57]['attribs'] = '{"guest_upload":"' . str_repeat('0', 64) . '"}';
+        $check(!$image('nobody.jpg', $guest), 'image name: a forged marker is refused');
+        unset($db->files[57]['attribs']);
+        // An image shown by the field elsewhere: the source item must be visible as for canAssignFileToField()
+        $db->content[13]['category_viewable'] = false;
+        $check(!$image('shown.jpg', $author, array(array(7, 13, $image_value('shown.jpg')))), 'image name: not from an item whose category path the user may not view');
+        unset($db->content[13]['category_viewable']);
+        $db->content[13]['publish_up'] = '2099-01-01 00:00:00';
+        $check(!$image('shown.jpg', $author, array(array(7, 13, $image_value('shown.jpg')))), 'image name: not from a scheduled item');
+        $check($image('shown.jpg', $manager, array(array(7, 13, $image_value('shown.jpg')))), 'image name: users who may view all files still take it from any item');
+        unset($db->content[13]['publish_up']);
         $db->relations = array();
         $as(null);
         $check(!flexicontent_security::canAssignImageToField($field_object(7), 'own.jpg'), 'image name: no user, no image');

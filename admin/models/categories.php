@@ -150,6 +150,17 @@ class FlexicontentModelCategories extends FCModelAdminList
 	}
 
 
+	public function changestate($cid, $state = 1)
+	{
+		$count = parent::changestate($cid, $state);
+		if ($count)
+		{
+			\Joomla\CMS\Plugin\PluginHelper::importPlugin('finder');
+			\Joomla\CMS\Factory::getApplication()->triggerEvent('onFinderCategoryChangeState', array('com_content', $cid, $state));
+		}
+		return $count;
+	}
+
 	/**
 	 * Validate the whole batch before Joomla changes the category tree ordering.
 	 */

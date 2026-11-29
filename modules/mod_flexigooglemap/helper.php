@@ -116,12 +116,11 @@ class modFlexigooglemapHelper
 		$db = \Joomla\CMS\Factory::getContainer()->get(\Joomla\Database\DatabaseInterface::class);
 
 		$show_noauth = (int) \Joomla\CMS\Component\ComponentHelper::getParams('com_flexicontent')->get('show_noauth', 0);
-		$levels      = implode(',', array_map('intval', (array) \Joomla\CMS\Factory::getApplication()->getIdentity()->getAuthorisedViewLevels())) ?: '0';
+		$user = \Joomla\CMS\Factory::getApplication()->getIdentity();
+		$levels = implode(',', array_map('intval', (array) $user->getAuthorisedViewLevels())) ?: '0';
 
 		// The locations are values of the address field: nothing is listed for a user who may not view that field
-		$addressField = static::getField($fieldAddressId);
-
-		if (!$show_noauth && is_object($addressField) && isset($addressField->access) && !in_array((int) $addressField->access, array_map('intval', explode(',', $levels)), true))
+		if (!static::canViewAddressField($fieldAddressId))
 		{
 			return [];
 		}
@@ -147,7 +146,7 @@ class modFlexigooglemapHelper
 		$nullDate = $db->quote($db->getNullDate());
 		$queryLoc .= ' AND (a.publish_up IS NULL OR a.publish_up = ' . $nullDate . ' OR a.publish_up <= ' . $nowDate . ')'
 			. ' AND (a.publish_down IS NULL OR a.publish_down = ' . $nullDate . ' OR a.publish_down >= ' . $nowDate . ')'
-			. ' AND c.published = 1';
+			. ' AND a.catid IN (' . flexicontent_security::viewableCategoryQuery($user, true, (bool) $show_noauth) . ')';
 
 		if (!$show_noauth)
 		{
@@ -237,6 +236,12 @@ class modFlexigooglemapHelper
 	 */
 	public static function renderMapLocations($params, &$mapItems, $module)
 	{
+		if (!static::canViewAddressField((int) $params->get('fieldaddressid')))
+		{
+			$mapItems = [];
+			return [];
+		}
+
 		// The layout name becomes part of an include path: a plain name only
 		$layout               = $params->get('layout', 'default');
 		$layout               = is_string($layout) && preg_match('/^[A-Za-z0-9_-]+$/D', $layout) ? $layout : 'default';
@@ -368,6 +373,14 @@ class modFlexigooglemapHelper
 		}
 
 		return $defaultMarker_url;
+	}
+
+
+	private static function canViewAddressField($id)
+	{
+		$field = static::getField($id);
+		return $field && isset($field->access) && ((int) $field->access === 0 || in_array((int) $field->access,
+			array_map('intval', \Joomla\CMS\Factory::getApplication()->getIdentity()->getAuthorisedViewLevels()), true));
 	}
 
 

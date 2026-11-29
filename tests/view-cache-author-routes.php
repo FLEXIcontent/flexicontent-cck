@@ -69,7 +69,7 @@ namespace {
     }
     final class AppDouble {
         public $user_id = 0, $menu = null, $session = array(), $input;
-        public function getIdentity() { $id = $this->user_id; return new class($id) { public $id; public function __construct($id) { $this->id = $id; } public function get($name) { return $this->$name; } }; }
+        public function getIdentity() { $id = $this->user_id; return new class($id) { public $id; public function __construct($id) { $this->id = $id; } public function getAuthorisedViewLevels() { return array(1); } public function get($name) { return $this->$name; } }; }
         public function getMenu() { $menu = $this->menu; return new class($menu) { private $m; public function __construct($m) { $this->m = $m; } public function getActive() { return $this->m; } }; }
         public function getSession() { $data = $this->session; return new class($data) { private $d; public function __construct($d) { $this->d = $d; }
             public function has($name, $ns = 'default') { return isset($this->d[$name]); } public function get($name, $default = null, $ns = 'default') { return isset($this->d[$name]) ? $this->d[$name] : $default; } }; }
@@ -117,6 +117,9 @@ namespace {
     $category = array('option' => 'com_flexicontent', 'view' => 'category', 'cid' => '5', 'Itemid' => '101');
 
     $plain = $request($category);
+    // The component dispatcher sets both keys even on a plain public route.
+    $dispatched = $request($category, array(), array('controller' => '', 'task' => ''));
+    $check($dispatched->cachable === true, 'cache: an ordinary dispatched category page is cached');
     $check($plain->cachable === true, 'cache: an ordinary category page is cached');
     $check($request($category + array('limitstart' => '20'))->cachable === true && $request($category + array('limitstart' => '20'))->id !== $plain->id, 'cache: another page of the list has its own cache entry');
     $check($request(array('option' => 'com_flexicontent', 'view' => 'item', 'cid' => '5', 'id' => '31', 'Itemid' => '101'))->cachable === true, 'cache: an ordinary item page is cached');
@@ -205,15 +208,16 @@ namespace {
     eval('final class AuthorFixture { public $_layout = "author", $_authorid = 0, $_db, $total = 0; public function getTotal() { return $this->total; } public ' . methodSource($model, 'getAuthorName') . ' }');
 
     final class ListDbDouble {
-        public $log = array(), $result = null;
-        public function setQuery($sql, $offset = 0, $limit = 0) { $this->log[] = array((string) $sql, $offset, $limit); return $this; }
-        public function loadResult() { return $this->result; }
+        public $log = array(), $result = null, $field_visible = true;
+        private $field_query;
+        public function setQuery($sql, $offset = 0, $limit = 0) { $this->field_query = strpos($sql, '#__flexicontent_fields') !== false; if (!$this->field_query) $this->log[] = array((string) $sql, $offset, $limit); return $this; }
+        public function loadResult() { return $this->field_query ? $this->field_visible : $this->result; }
     }
     final class UserFactoryDouble {
         public $loaded = array();
         public function loadUserById($id) { $this->loaded[] = $id; $names = array(42 => 'Ann Author', 43 => 'Sam Staff'); return (object) array('id' => isset($names[$id]) ? $id : 0, 'name' => isset($names[$id]) ? $names[$id] : null); }
     }
-    $author_name = function ($authorid, $visitor, $total, $list_without_filters = null, $layout = 'author') use (&$users, &$list_db) {
+    $author_name = function ($authorid, $visitor, $total, $list_without_filters = null, $layout = 'author', $field_visible = true) use (&$users, &$list_db) {
         global $fc_catview;
         $fc_catview = array('join_clauses' => ' JOIN #__categories AS c ON c.id = i.catid', 'where_conf_only' => ' WHERE 1 AND i.created_by = \'' . (int) $authorid . '\' AND i.state IN (1, -5)');
         \Joomla\CMS\Factory::$app = new AppDouble;
@@ -223,8 +227,10 @@ namespace {
         $fixture->_layout = $layout; $fixture->_authorid = $authorid; $fixture->total = $total;
         $fixture->_db = $list_db = new ListDbDouble;
         $list_db->result = $list_without_filters;
+        $list_db->field_visible = $field_visible;
         return $fixture->getAuthorName();
     };
+    $check($author_name(42, 0, 3, null, 'author', false) === '' && !$users->loaded, 'a hidden author field suppresses the heading and the user lookup');
     $check($author_name(42, 0, 3) === 'Ann Author' && $list_db->log === array(), 'author: an author with listed items is named');
     $check($author_name(43, 0, 0) === '' && $users->loaded === array(), 'author: a user without an item in the list of the visitor is not named, the name is not even loaded');
     $check($list_db->log === array(array('SELECT 1 FROM #__flexicontent_items_tmp AS i  JOIN #__categories AS c ON c.id = i.catid WHERE 1 AND i.created_by = \'43\' AND i.state IN (1, -5)', 0, 1)),

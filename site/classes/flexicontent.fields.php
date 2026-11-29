@@ -6064,7 +6064,7 @@ class FlexicontentFields
 			$tooltip_title = flexicontent_html::getToolTip($url_read_more, $item_title_escaped, $translate=0, $escape=0);
 			$item_tooltip = ' class="'.$url_class.$tooltip_class.'" title="'.$tooltip_title.'" ';
 
-			$display_text = $displayway ? $result->title : $result->id;
+			$display_text = $displayway ? $item_title_escaped : (int) $result->id;
 			$display_text = !$addlink ? $display_text : '<a href="'.$item_url.'"'.($addtooltip ? $item_tooltip : '').' >' .$display_text. '</a>';
 
 			$curr_relitem_html = $relitem_html;

@@ -26,6 +26,7 @@ namespace Joomla\CMS\Component {
 }
 namespace {
     define('_JEXEC', 1);
+    require_once __DIR__ . '/../site/classes/helpers/security.php';
 
     $checks = 0;
     $failures = array();
@@ -71,6 +72,7 @@ namespace {
         public static function getField($fieldId) { self::$field_ids[] = $fieldId; return $fieldId === 12 ? (object) array("id" => 12, "access" => self::$field_access) : false; }
         public static function getFilteredItemIdsForView() { return null; }
         public static ' . methodSource($source, '_checkConfiguration') . '
+        private static ' . methodSource($source, 'canViewAddressField') . '
         public static ' . methodSource($source, 'getItemsLocations') . '
     }');
 
@@ -94,7 +96,7 @@ namespace {
     // 1b. The item query applies the list rules of the component
     $check(strpos($query, " AND (a.publish_up IS NULL OR a.publish_up = '0000-00-00 00:00:00' OR a.publish_up <= '2026-11-27 10:00:00')") !== false, 'list rules: items not yet published are left out');
     $check(strpos($query, " AND (a.publish_down IS NULL OR a.publish_down = '0000-00-00 00:00:00' OR a.publish_down >= '2026-11-27 10:00:00')") !== false, 'list rules: expired items are left out');
-    $check(strpos($query, ' AND c.published = 1') !== false, 'list rules: the main category must be published');
+    $check(strpos($query, 'ancestor.published <> 1') !== false, 'list rules: the entire main-category path must be published');
     $check(strpos($query, ' AND a.access IN (1,5) AND c.access IN (1,5) AND (ty.id IS NULL OR ty.access IN (1,5))') !== false, 'list rules: item, main category and type access levels of the visitor');
     $check(strpos($query, ' LEFT JOIN #__flexicontent_types AS ty ON ty.id = ext.type_id') !== false, 'list rules: the type is joined');
     \Joomla\CMS\Component\ComponentHelper::$show_noauth = 1;

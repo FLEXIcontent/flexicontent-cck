@@ -591,7 +591,7 @@ abstract class FCModelAdmin extends \Joomla\CMS\MVC\Model\AdminModel
 		}
 
 		// Get record 's primary key and set the 'isNew' Flag
-		$pk = !empty($data['id'])
+		$pk = isset($data['id'])
 			? (int) $data['id']
 			: (int) $this->getState($this->getName() . '.id');
 		$isNew = true;

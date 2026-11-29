@@ -62,12 +62,26 @@ foreach ($field->value as $index => $value)
 	 * Make sure 'originalname' if set, but do not set 'existingname' as we use isset later ...
 	 * 'existingname' should be present only via form reloading
 	 */
-	$value['originalname'] = isset($value['originalname']) ? trim($value['originalname']) : '';
-	$value['existingname'] = isset($value['existingname']) ? trim($value['existingname']) : '';
+	$value['originalname'] = is_scalar($value['originalname'] ?? null) ? trim((string) $value['originalname']) : '';
+	$value['existingname'] = is_scalar($value['existingname'] ?? null) ? trim((string) $value['existingname']) : '';
+	$image_subpath = $value['existingname'] !== '' ? $value['existingname'] : $value['originalname'];
 
-	$image_subpath = !empty($value['existingname'])
-		? $value['existingname']
-		: $value['originalname'];
+	if (!empty($field->value_from_request) && $image_source >= 0 && $image_subpath !== '')
+	{
+		$stored_names ??= array_flip($this->getStoredFilenames($field, $item));
+		$is_stored = isset($stored_names[$image_subpath]);
+		$allow_preview = self::isSafeImagePath($image_subpath)
+			&& ($image_source !== 0 || $is_stored || flexicontent_security::canAssignImageToField($field, $image_subpath));
+		if (!$allow_preview && !($is_stored && preg_match('#^https?://#i', $image_subpath)
+			&& flexicontent_security::safeUrl($image_subpath, false) === $image_subpath))
+		{
+			$image_subpath = $value['originalname'] = $value['existingname'] = '';
+		}
+		elseif ($value['existingname'] !== '')
+		{
+			$value['originalname'] = $image_subpath;
+		}
+	}
 
 	// Check if image file is a URL (e.g. we are using Media URLs to videos)
 	$value['isURL'] = preg_match("#^(?:[a-z]+:)?//#", $image_subpath);
@@ -284,9 +298,9 @@ foreach ($field->value as $index => $value)
 		$rel_url_base = ltrim(str_replace('\\', '/', $rel_url_base), '/');
 		$abs_url_base = \Joomla\CMS\Uri\Uri::root(true) . '/' . $rel_url_base;
 
-		$img_link = rawurlencode($abs_url_base . $image_subpath);
+		$img_link = $_src_path !== '' ? rawurlencode($abs_url_base . $image_subpath) : false;
 
-		if (isset($value['existingname']))
+		if ($_src_path !== '' && isset($value['existingname']))
 		{
 			$img_src  = str_replace('\\', '/', $abs_url_base . $image_subpath);
 			$img_link = flexicontent_images::phpThumbURL(array(

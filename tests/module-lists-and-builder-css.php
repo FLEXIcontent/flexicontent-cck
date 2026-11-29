@@ -45,13 +45,14 @@ namespace Joomla\CMS {
                         public function getInt($name, $default = 0) { return isset(Factory::$request[$name]) ? (int) Factory::$request[$name] : $default; }
                     };
                 }
-                public function getIdentity() { return (object) array('id' => 0); }
+                public function getIdentity() { return new class { public $id = 0; public function getAuthorisedViewLevels() { return \Joomla\CMS\Access\Access::$levels; } }; }
             };
         }
     }
 }
 namespace {
     define('_JEXEC', 1);
+    require_once __DIR__ . '/../site/classes/helpers/security.php';
     define('DS', DIRECTORY_SEPARATOR);
     define('FC_ROOT', dirname(__DIR__));
 
@@ -132,7 +133,7 @@ namespace {
     $check(strpos($query, ' AND (ty.id IS NULL OR ty.access IN (0,1,5))') !== false, 'tag cloud: the access level of the type is checked');
     $join = strpos($query, ' LEFT JOIN #__flexicontent_types AS ty ON ty.id = i.type_id');
     $check($join !== false && $join < strpos($query, ' WHERE '), 'tag cloud: the type is joined before the conditions');
-    $check(strpos($query, ' JOIN #__categories AS c ON c.id = i.catid') !== false && strpos($query, ' AND c.id IN (4,9)') !== false && strpos($query, ' AND c.published = 1') !== false, 'tag cloud: category and publication conditions are unchanged');
+    $check(strpos($query, ' JOIN #__categories AS c ON c.id = i.catid') !== false && strpos($query, ' AND c.id IN (4,9)') !== false && strpos($query, 'ancestor.published <> 1') !== false, 'tag cloud: selected categories and published ancestors are required');
 
     \Joomla\CMS\Access\Access::$levels = array('1', '2) OR (1=1', 6);
     $query = $tag_query(array());
@@ -182,21 +183,24 @@ namespace {
     $map_helper = file_get_contents(FC_ROOT . '/modules/mod_flexigooglemap/helper.php');
     $methods = methodSource($map_helper, 'renderMapLocations') . ' public static ' . methodSource($map_helper, 'renderLocation');
     $check(substr_count($methods, 'dirname(__FILE__)') === 6, 'map module: layout include code found');
-    eval('final class MapHelperFixture { public static ' . str_replace('dirname(__FILE__)', var_export($module_dir, true), $methods) . ' }');
+    eval('final class MapHelperFixture {
+        public static function getField($id) { return $id === 12 ? (object) array("access" => 0) : false; }
+        private static ' . methodSource($map_helper, 'canViewAddressField') . '
+        public static ' . str_replace('dirname(__FILE__)', var_export($module_dir, true), $methods) . ' }');
 
     $layouts = array(
         'default' => 'default', 'custom' => 'custom', '_:default' => 'default', '' => 'default',
         '../evil' => 'default', '..\\evil' => 'default', 'custom/../../evil' => 'default', "custom\0" => 'default', 'sub/custom' => 'default',
     );
     foreach ($layouts as $layout => $expected) {
-        $params = new ParamsDouble(array('layout' => $layout));
+        $params = new ParamsDouble(array('fieldaddressid' => 12, 'layout' => $layout));
         $items = array();
         $check(MapHelperFixture::renderMapLocations($params, $items, null) === array($expected), 'map module: locations layout ' . json_encode($layout) . ' includes the ' . $expected . ' file');
         $locations = array();
         MapHelperFixture::renderLocation($params, null, null, $locations, $items, null, 0);
         $check($locations === array($expected), 'map module: location layout ' . json_encode($layout) . ' includes the ' . $expected . ' file');
     }
-    $params = new ParamsDouble(array('layout' => array('../evil')));
+    $params = new ParamsDouble(array('fieldaddressid' => 12, 'layout' => array('../evil')));
     $items = array();
     $check(MapHelperFixture::renderMapLocations($params, $items, null) === array('default'), 'map module: a layout that is not text falls back to the default file');
 

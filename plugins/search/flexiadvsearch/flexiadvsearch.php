@@ -673,6 +673,7 @@ class plgSearchFlexiadvsearch extends \Joomla\CMS\Plugin\CMSPlugin
 				.' CASE WHEN '
 				.'  ty.access IN ('.$aid_list.') AND '
 				.'   c.access IN ('.$aid_list.') AND '
+				.'   i.catid IN (' . flexicontent_security::viewableCategoryQuery($user, true) . ') AND '
 				.'   i.access IN ('.$aid_list.') '
 				.' THEN 1 ELSE 0 END AS has_access';
 		}
@@ -801,7 +802,7 @@ class plgSearchFlexiadvsearch extends \Joomla\CMS\Plugin\CMSPlugin
 		$where_conf = ' WHERE 1 '
 			. (count($cids) > 0 ? ' AND i.catid IN (' . implode(',', $cids) . ')' : '')
 			. ' AND i.state IN (1,-5'. ($search_archived ? ','.(FLEXI_J16GE ? 2:-1) :'' ) .') '
-			. ' AND c.published = 1 '
+			. ' AND i.catid IN (' . flexicontent_security::viewableCategoryQuery($user, true, (bool) $show_noauth) . ') '
 			. ' AND ( i.publish_up IS NULL OR i.publish_up = '.$db->Quote($nullDate).' OR i.publish_up <= '.$_nowDate.' )'
 			. ' AND ( i.publish_down IS NULL OR i.publish_down = '.$db->Quote($nullDate).' OR i.publish_down >= '.$_nowDate.' )'
 			. $andaccess

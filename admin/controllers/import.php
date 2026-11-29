@@ -144,6 +144,7 @@ class FlexicontentControllerImport extends FlexicontentControllerBaseAdmin
 			// ***
 
 			case 'clearcsv':
+				$this->clearRetainedCsv($app);
 
 				// Clear any import data from session
 				$conf = $has_zlib ? base64_encode(zlib_encode(serialize(null), -15)) : base64_encode(serialize(null));
@@ -284,18 +285,26 @@ class FlexicontentControllerImport extends FlexicontentControllerBaseAdmin
 				}
 
 				// Retrieve the uploaded CSV file
-				$csvfile = @$_FILES["csvfile"]["tmp_name"];
+				$csvfile = $_FILES['csvfile']['tmp_name'] ?? '';
 				$prev_csv_key = 'com_flexicontent.import.csvfile';
 
 				if (is_file($csvfile))
 				{
 					// Keep a copy of the uploaded file, so that it need not be selected again after returning to the form (test / error)
-					$keep_path = rtrim($app->get('tmp_path', JPATH_ROOT . '/tmp'), '/\\') . '/fcimport_csv_' . (int) $user->id . '.csv';
+					$this->clearRetainedCsv($app);
+					$tempDir = realpath(sys_get_temp_dir());
+					$siteDir = realpath(JPATH_ROOT);
+					$keep_path = $tempDir && $siteDir && !str_starts_with($tempDir . DIRECTORY_SEPARATOR, $siteDir . DIRECTORY_SEPARATOR)
+						? tempnam($tempDir, 'fci') : false;
 					$keep_name = basename((string) @$_FILES["csvfile"]["name"]);
 
-					if (@copy($csvfile, $keep_path))
+					if ($keep_path && copy($csvfile, $keep_path))
 					{
 						$app->setUserState($prev_csv_key, array('path' => $keep_path, 'name' => $keep_name));
+					}
+					elseif ($keep_path)
+					{
+						unlink($keep_path);
 					}
 				}
 				else
@@ -701,12 +710,16 @@ class FlexicontentControllerImport extends FlexicontentControllerBaseAdmin
 				if (count($unused_columns))
 				{
 					$types = flexicontent_html::getTypesList($_type_ids = false, $_check_perms = false, $_published = true);
+					$typeName = htmlspecialchars($types[$conf['type_id']]->name, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+					$unused_columns = array_map(static function ($name) {
+						return htmlspecialchars($name, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+					}, $unused_columns);
 
 					if (!$conf['ignore_unused_cols'])
 					{
 						$app->enqueueMessage('
 							File has unused ' . count($unused_columns) . ' columns : [ ' . implode(' ], [ ', $unused_columns) . ' ]' .
-							' <br/><br/>Their fields (fieldnames in column header) are not assigned to chosen content type : <b>' . $types[$conf['type_id']]->name . '</b>' .
+							' <br/><br/>Their fields (fieldnames in column header) are not assigned to chosen content type : <b>' . $typeName . '</b>' .
 							' <br/><br/>Please enable option: <b>\'Ignore unused columns\'</b>',
 							'warning'
 						);
@@ -716,7 +729,7 @@ class FlexicontentControllerImport extends FlexicontentControllerBaseAdmin
 					{
 						$app->enqueueMessage('
 							File has unused ' . count($unused_columns) . ' columns: <b>' . implode(', ', $unused_columns) . '</b>' .
-							' <br/>These columns will be ignored, because their fields (fieldnames in column header) are not assigned to chosen <b>content type</b> :' . $types[$conf['type_id']]->name,
+							' <br/>These columns will be ignored, because their fields (fieldnames in column header) are not assigned to chosen <b>content type</b> :' . $typeName,
 							'notice'
 						);
 					}
@@ -922,7 +935,7 @@ class FlexicontentControllerImport extends FlexicontentControllerBaseAdmin
 
 							foreach ($errors as $err)
 							{
-								echo '<div>' . $err . '</div>';
+								echo '<div>' . htmlspecialchars((string) $err, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . '</div>';
 							}
 						}
 
@@ -1090,6 +1103,7 @@ class FlexicontentControllerImport extends FlexicontentControllerBaseAdmin
 				//echo '<pre>'; print_r($data); echo '</pre>'; exit;
 
 				$isNew = $data['id'] == 0;
+				$importId = $isNew && in_array($conf['id_col'], array(1, 2)) ? max(0, $c_item_id) : 0;
 
 				$session->set('csvimport_lineno', $lineno, 'flexicontent');
 
@@ -1101,7 +1115,7 @@ class FlexicontentControllerImport extends FlexicontentControllerBaseAdmin
 						$parse_log .= '
 							<span class="fc-mssg fc-info">
 							Testing file format <br/>
-							COLUMNS: ' . implode(', ', $conf['columns']) . '<br/>
+							COLUMNS: ' . htmlspecialchars(implode(', ', $conf['columns']), ENT_QUOTES, 'UTF-8') . '<br/>
 							</span><hr/>
 						';
 					}
@@ -1119,18 +1133,18 @@ class FlexicontentControllerImport extends FlexicontentControllerBaseAdmin
 
 					if ($lineno <= $conf['debug_records'])
 					{
-						$parse_log .= "<pre><b>Item no $lineno:</b>\n" . print_r($_d, true) . "</pre><hr/>";
+						$parse_log .= "<pre><b>Item no $lineno:</b>\n" . htmlspecialchars(print_r($_d, true), ENT_QUOTES, 'UTF-8') . "</pre><hr/>";
 					}
 					else
 					{
 						$parse_log .= "<b>Item no $lineno:</b> <br/>" .
-						"<u>TITLE</u>: " . $_d['title'] . "<br/>" .
-						"<u>TEXT</u>: " . $_d['text'] . "<hr/>";
+						"<u>TITLE</u>: " . htmlspecialchars((string) $_d['title'], ENT_QUOTES, 'UTF-8') . "<br/>" .
+						"<u>TEXT</u>: " . htmlspecialchars((string) $_d['text'], ENT_QUOTES, 'UTF-8') . "<hr/>";
 					}
 				}
 
 				// Otherwise (if not testing) try to create / update the item by using Item Model's store() method
-				elseif (!$itemmodel->store($data))
+				elseif (!$itemmodel->store($data, true, null, $importId))
 				{
 					$conf['failure_count']++;
 					$msg = 'Failed item no: ' . $lineno . ". titled as: '" . $data['title'] . "' : " . $itemmodel->getError();
@@ -1144,43 +1158,7 @@ class FlexicontentControllerImport extends FlexicontentControllerBaseAdmin
 					$conf['success_count']++;
 					$msg = 'Imported item no: ' . $lineno . ". titled as: '" . $data['title'] . "'";
 					\Joomla\CMS\Log\Log::add($msg, \Joomla\CMS\Log\Log::INFO, 'com_flexicontent.importcsv');
-					echo $msg . "<br/>";
-
-					// Remap 'ID' of item (when 'id' column is being used)
-					if (in_array($conf['id_col'], array(1, 2)) && $c_item_id && $isNew)
-					{
-						$item_id = $itemmodel->getId();
-
-						$q = "UPDATE #__content SET id='" . (int) $c_item_id . "' WHERE id='" . (int) $item_id . "'";
-						$db->setQuery($q)->execute();
-
-						$q = "UPDATE #__flexicontent_items_ext SET item_id='" . (int) $c_item_id . "' WHERE item_id='" . (int) $item_id . "'";
-						$db->setQuery($q)->execute();
-
-						$q = "UPDATE #__flexicontent_items_tmp SET id='" . (int) $c_item_id . "' WHERE id='" . (int) $item_id . "'";
-						$db->setQuery($q)->execute();
-
-						$q = "UPDATE #__flexicontent_tags_item_relations SET itemid='" . (int) $c_item_id . "' WHERE itemid='" . (int) $item_id . "'";
-						$db->setQuery($q)->execute();
-
-						$q = "UPDATE #__flexicontent_cats_item_relations SET itemid='" . (int) $c_item_id . "' WHERE itemid='" . (int) $item_id . "'";
-						$db->setQuery($q)->execute();
-
-						$q = "UPDATE #__flexicontent_fields_item_relations SET item_id='" . (int) $c_item_id . "' WHERE item_id='" . (int) $item_id . "'";
-						$db->setQuery($q)->execute();
-
-						$q = "UPDATE #__flexicontent_items_versions SET item_id='" . (int) $c_item_id . "' WHERE item_id='" . (int) $item_id . "'";
-						$db->setQuery($q)->execute();
-
-						$q = "UPDATE #__flexicontent_versions SET item_id='" . (int) $c_item_id . "' WHERE item_id='" . (int) $item_id . "'";
-						$db->setQuery($q)->execute();
-
-						$q = "UPDATE #__flexicontent_favourites SET itemid='" . (int) $c_item_id . "' WHERE itemid='" . (int) $item_id . "'";
-						$db->setQuery($q)->execute();
-
-						$q = "UPDATE #__assets SET id='" . (int) $c_item_id . "' WHERE id='" . (int) $item_id . "'";
-						$db->setQuery($q)->execute();
-					}
+					echo htmlspecialchars($msg, ENT_QUOTES, 'UTF-8') . "<br/>";
 				}
 			}
 			catch (\Throwable $e)
@@ -1205,6 +1183,7 @@ class FlexicontentControllerImport extends FlexicontentControllerBaseAdmin
 		// When import is finished clean cache (after the loop $lineno is the next line to import)
 		if ($lineno > $itemcount)
 		{
+			$this->clearRetainedCsv($app);
 			// Clean item's cache
 			$cache = FLEXIUtilities::getCache($group = '', 0);
 			$cache->clean('com_flexicontent_items');
@@ -1225,6 +1204,22 @@ class FlexicontentControllerImport extends FlexicontentControllerBaseAdmin
 		jexit();
 	}
 
+
+	/** Remove only this session's temporary copy, including the previous per-user format. */
+	private function clearRetainedCsv($app)
+	{
+		$key = 'com_flexicontent.import.csvfile';
+		$previous = $app->getUserState($key);
+		$app->setUserState($key, null);
+		$path = $previous['path'] ?? '';
+		if (!$path || !is_file($path) || is_link($path)) return;
+
+		$legacy = rtrim($app->get('tmp_path', JPATH_ROOT . '/tmp'), '/\\') . '/fcimport_csv_' . (int) $app->getIdentity()->id . '.csv';
+		if ($path === $legacy || (realpath(dirname($path)) === realpath(sys_get_temp_dir()) && str_starts_with(basename($path), 'fci')))
+		{
+			unlink($path);
+		}
+	}
 
 	/**
 	 * Create the HTML of a failed item message for the import progress page, which counts them (CSS class 'fc_import_failed')
@@ -1517,13 +1512,13 @@ class FlexicontentControllerImport extends FlexicontentControllerBaseAdmin
 					$srcpath_original = $ff_types_to_paths[$field_type];
 					$parse_log .= '
 					<span class="fc-mssg fc-warning">
-					FIELD: <b> ' . $fld_name . '</b> has ' . count($fld_files_missing) . ' missing filename(s) <br/>
-					-- Not found in folder: <b> ' . $srcpath_original . ' </b><br/>
+					FIELD: <b> ' . htmlspecialchars((string) $fld_name, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . '</b> has ' . count($fld_files_missing) . ' missing filename(s) <br/>
+					-- Not found in folder: <b> ' . htmlspecialchars((string) $srcpath_original, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . ' </b><br/>
 					-- Missing filenames list: <br/> ';
 
 					foreach ($fld_files_missing as $filename_missing => $line_nums)
 					{
-						$parse_log .= 'LINE ' . implode(',', $line_nums) . ': ' . $filename_missing . ' <br/>';
+						$parse_log .= 'LINE ' . implode(',', $line_nums) . ': ' . htmlspecialchars((string) $filename_missing, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . ' <br/>';
 					}
 
 					$parse_log .= '
@@ -1552,13 +1547,13 @@ class FlexicontentControllerImport extends FlexicontentControllerBaseAdmin
 					$srcpath_original = $ff_types_to_paths[$field_type];
 					$parse_log .= '
 					<span class="fc-mssg fc-warning">
-					FIELD: <b> ' . $fld_name . '</b> has ' . count($fld_files_unreadable) . ' not readable file(s) <br/>
-					-- In folder: <b> ' . $srcpath_original . ' </b><br/>
+					FIELD: <b> ' . htmlspecialchars((string) $fld_name, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . '</b> has ' . count($fld_files_unreadable) . ' not readable file(s) <br/>
+					-- In folder: <b> ' . htmlspecialchars((string) $srcpath_original, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . ' </b><br/>
 					-- Not readable filenames list: <br/> ';
 
 					foreach ($fld_files_unreadable as $filename_unreadable => $line_nums)
 					{
-						$parse_log .= 'LINE ' . implode(',', $line_nums) . ': ' . $filename_unreadable . ' <br/>';
+						$parse_log .= 'LINE ' . implode(',', $line_nums) . ': ' . htmlspecialchars((string) $filename_unreadable, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . ' <br/>';
 					}
 
 					$parse_log .= '

@@ -1731,13 +1731,13 @@ class flexicontent_db
 	 *
 	 * @return  boolean
 	 */
-	static function canEditAssocItem($item_id, $user = null)
+	static function canEditAssocItem($item_id, $user = null, $mainCategoryChanges = false)
 	{
 		$item_id = (int) $item_id;
 		$user = $user ?: \Joomla\CMS\Factory::getApplication()->getIdentity();
 		$db = \Joomla\CMS\Factory::getContainer()->get(\Joomla\Database\DatabaseInterface::class);
 
-		$row = $db->setQuery('SELECT created_by, checked_out FROM #__content WHERE id = ' . $item_id)->loadObject();
+		$row = $db->setQuery('SELECT created_by, checked_out, state FROM #__content WHERE id = ' . $item_id)->loadObject();
 		$asset = 'com_content.article.' . $item_id;
 
 		if (!$row || (!empty($row->checked_out) && (int) $row->checked_out !== (int) $user->id))
@@ -1745,8 +1745,22 @@ class flexicontent_db
 			return false;
 		}
 
-		return $user->authorise('core.edit', $asset)
-			|| (!empty($row->created_by) && (int) $row->created_by === (int) $user->id && $user->authorise('core.edit.own', $asset));
+		$ownsItem = !empty($row->created_by) && (int) $row->created_by === (int) $user->id;
+		if (!$user->authorise('core.edit', $asset) && !($ownsItem && $user->authorise('core.edit.own', $asset)))
+		{
+			return false;
+		}
+
+		// Synchronization writes directly to the live translation. Apply its own approval policy.
+		$params = \Joomla\CMS\Component\ComponentHelper::getParams('com_flexicontent');
+		$canPublish = $user->authorise('core.edit.state', $asset)
+			|| ($ownsItem && $user->authorise('core.edit.state.own', $asset));
+		if (!$params->get('use_versioning', 1))
+		{
+			return !$mainCategoryChanges || $canPublish || in_array((int) $row->state, array(-3, -4), true);
+		}
+		return $canPublish || in_array((int) $row->state, array(-3, -4), true)
+			|| $user->authorise('flexicontent.autoapprovechanges', 'com_flexicontent');
 	}
 
 
@@ -1768,7 +1782,7 @@ class flexicontent_db
 	 * If a category has an associated category in the language of the target item, then that category is used, otherwise the same category
 	 *
 	 * @param   int         $item_id       The item having the categories to be copied
-	 * @param   int[]|null  $allowed_cats  Categories the batch user may newly assign, or null for the regular item save
+	 * @param   int[]|null  $allowed_cats  Categories the saving user may newly assign, or null when the caller provides no restriction
 	 * @param   int[]       $excluded_items  Items with their own authorization and update in the batch selection
 	 *
 	 * @return  int[]  IDs of items that were updated
@@ -1826,11 +1840,6 @@ class flexicontent_db
 		{
 			$assoc_id = (int) $assoc_id;
 
-			if (!static::canEditAssocItem($assoc_id, $user))
-			{
-				continue;
-			}
-
 			$lang = $assocs[$item_id][$assoc_id]->language;
 
 			$map = function ($cid) use ($cat_map, $lang)
@@ -1842,6 +1851,10 @@ class flexicontent_db
 
 			$t_old   = array_map('intval', (array) $db->setQuery('SELECT catid FROM #__flexicontent_cats_item_relations WHERE itemid = ' . $assoc_id)->loadColumn());
 			$t_catid = $flags['main'] ? $map($catid) : $t_catid_old;
+			if (!static::canEditAssocItem($assoc_id, $user, $t_catid !== $t_catid_old))
+			{
+				continue;
+			}
 
 			if ($flags['secondary'])
 			{
@@ -1895,12 +1908,28 @@ class flexicontent_db
 			}
 
 			$db->setQuery('INSERT INTO #__flexicontent_cats_item_relations (catid, itemid) VALUES ' . implode(',', $vals))->execute();
+			if ($t_catid !== $t_catid_old || array_diff($t_cats, $t_old) || array_diff($t_old, $t_cats))
+			{
+				static::reindexAssociatedArticle($assoc_id);
+			}
 			$updated[] = $assoc_id;
 		}
 
 		return $updated;
 	}
 
+
+	/** Association writes bypass the article model's normal after-save notification. */
+	protected static function reindexAssociatedArticle($id)
+	{
+		$app = \Joomla\CMS\Factory::getApplication();
+		$table = $app->bootComponent('com_content')->getMVCFactory()->createTable('Article', 'Administrator');
+		if ($table->load($id))
+		{
+			\Joomla\CMS\Plugin\PluginHelper::importPlugin('finder');
+			$app->triggerEvent('onFinderAfterSave', array('com_content.article', $table, false));
+		}
+	}
 
 	/**
 	 * Method to determine if J3.1+ associations should be used

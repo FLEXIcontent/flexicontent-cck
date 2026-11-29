@@ -85,7 +85,7 @@ foreach ($values as $n => $value)
 		'<a class="thumb" name="drop" href="'.\Joomla\CMS\Uri\Uri::root(true).'/'.$srcl.'"' . $_data_webp_thumb_gf . ' data-width="' . $size_w_l . '" data-height="' . $size_h_l . '" title="' . $title_encoded . '">
 			'.$img_legend.'
 		</a>
-		<a class="gf_fancybox" href="'.\Joomla\CMS\Uri\Uri::root(true).'/'.$srcl.'"' . $_data_src_fancybox_gf . ' data-title="' . $title_encoded . '" data-caption="' . $desc_encoded . '" ' . $group_str . '
+		<a class="gf_fancybox" href="'.\Joomla\CMS\Uri\Uri::root(true).'/'.$srcl.'"' . $_data_src_fancybox_gf . ' data-title="' . htmlspecialchars($title_encoded, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . '" data-caption="' . htmlspecialchars($desc_encoded, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . '" ' . $group_str . '
 			onclick="if (gf_gallery_' . $uid . '.mSlider.isDragging) {event.preventDefault(); event.stopPropagation(); return false; }" style="display: none;">
         </a>
 			' . ($display_title || $display_desc ? '

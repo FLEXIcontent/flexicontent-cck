@@ -751,22 +751,19 @@
 						.append('<span class="image-wrapper current index_' + imageData.index + '"></span>')
 						.find('span.image-wrapper.current').css('opacity', '0');
 
-					// Prevent click if a drag was started (minor drags are not considered, see dragstart_margin parameter)
-					var onClick = 'if (gf_gallery_' + this.unique_id + '.mSlider.isDragging) {event.preventDefault(); event.stopPropagation(); return false; }';
-
-					//if (this.enableFancybox && imageData.fancy.attr('href'))
 					if (this.enableFancybox && imageData.fancy)
 					{
 						imageData.fancy.detach().appendTo(newSlide).show();
-						//newSlide.append('<a class="fancy-link" href="' + imageData.fancy.attr('href') + '" title="' + imageData.title + '" onclick="' + onClick + '"> </a>');
-						//newSlide.find('a').fancybox(this.fancyOptions);
 					}
 					else
 					{
-						newSlide.append('<a class="advance-link" rel="history" href="#'+this.data[nextIndex].hash+'" title="'+imageData.title+'" onclick="' + onClick + '"> </a>');
-						newSlide.find('a').click(function(e) {
-							gallery.clickHandler(e, this);
-						});
+						jQuery('<a class="advance-link" rel="history"> </a>')
+							.attr({href: '#' + this.data[nextIndex].hash, title: imageData.title})
+							.on('click', function(e) {
+								if (gallery.mSlider && gallery.mSlider.isDragging) return false;
+								gallery.clickHandler(e, this);
+							})
+							.appendTo(newSlide);
 					}
 
 					newSlide.find('a').prepend(imageData.image);

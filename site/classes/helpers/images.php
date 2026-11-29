@@ -236,12 +236,11 @@ class flexicontent_images
 	 *
 	 * @return  array  Paths relative to the site root
 	 */
-	static function phpThumbProtectedFolders()
+	static function phpThumbProtectedFolders($params = null)
 	{
 		// Without the Joomla application (this helper loaded on its own) only the folder of a new installation is known
-		$folder = class_exists(ComponentHelper::class)
-			? (string) ComponentHelper::getParams('com_flexicontent')->get('file_path', self::PHPTHUMB_DEFAULT_FILE_PATH)
-			: self::PHPTHUMB_DEFAULT_FILE_PATH;
+		$params = $params ?? (class_exists(ComponentHelper::class) ? ComponentHelper::getParams('com_flexicontent') : null);
+		$folder = $params ? (string) $params->get('file_path', self::PHPTHUMB_DEFAULT_FILE_PATH) : self::PHPTHUMB_DEFAULT_FILE_PATH;
 		$folder = trim(str_replace('\\', '/', trim($folder)), '/');
 
 		return array($folder !== '' ? $folder : self::PHPTHUMB_DEFAULT_FILE_PATH);
@@ -364,15 +363,15 @@ class flexicontent_images
 	 *
 	 * @return  array  Lower case host names, empty when none is known (no remote source is fetched then)
 	 */
-	static function phpThumbRemoteHosts()
+	static function phpThumbRemoteHosts($params = null)
 	{
 		$hosts = array();
 
 		if (class_exists('flexicontent_remote'))
 		{
-			$hosts[] = (string) flexicontent_remote::getSiteHost();
+			$hosts[] = (string) flexicontent_remote::getSiteHost($params);
 
-			foreach (flexicontent_remote::getTrustedHosts() as $host)
+			foreach (flexicontent_remote::getTrustedHosts($params) as $host)
 			{
 				// 'host:port' entries name another service, the thumbnail script fetches from the port of the scheme only
 				$hosts[] = preg_match('/:\d+$/', (string) $host) ? '' : (string) $host;
@@ -593,22 +592,36 @@ class flexicontent_images
 				return false;
 			}
 
-			if ($name !== 'fltr')
+			switch ($name)
 			{
-				if (!is_string($value))
-				{
-					return false;
-				}
-
-				continue;
-			}
-
-			foreach ((array) $value as $filter)
-			{
-				if (!is_string($filter) || !in_array(explode('|', $filter)[0], self::PHPTHUMB_LEGACY_FILTERS, true))
-				{
-					return false;
-				}
+				case 'src':
+					break;
+				case 'fltr':
+					if (flexicontent_phpthumb_filter_refusal($value, self::PHPTHUMB_LEGACY_FILTERS) !== null) return false;
+					break;
+				case 'q':
+					if (!flexicontent_phpthumb_number($value, 1, 100)) return false;
+					break;
+				case 'aoe':
+				case 'iar':
+					if (!in_array($value, ['0', '1'], true)) return false;
+					break;
+				case 'ar':
+					if (!in_array($value, ['0', 'x', 'l', 'L', 'p', 'P'], true)) return false;
+					break;
+				case 'zc':
+				case 'far':
+					if (!is_string($value) || !in_array(strtoupper($value), ['0', '1', 'C', 'T', 'B', 'L', 'R', 'TL', 'TR', 'BL', 'BR'], true)) return false;
+					break;
+				case 'f':
+					if (!is_string($value) || !in_array(strtolower($value), ['jpg', 'jpeg', 'png', 'gif', 'webp', 'avif'], true)) return false;
+					break;
+				case 'bg':
+					if (!is_string($value) || !preg_match('/^(?:[0-9a-f]{3}|[0-9a-f]{6})$/iD', $value)) return false;
+					break;
+				default:
+					// Width, height and source crop geometry may be fractional.
+					if (!flexicontent_phpthumb_number($value, 0, 2048, true)) return false;
 			}
 		}
 
@@ -897,7 +910,7 @@ HTML_PATTERN;
 	 *
 	 * @return  bool|null  true when the file was written, null when it was already up to date, false on failure
 	 */
-	static function phpThumbSyncConfig($regenerate_key = false, $enabled = null)
+	static function phpThumbSyncConfig($regenerate_key = false, $enabled = null, $params = null)
 	{
 		if ($enabled === null)
 		{
@@ -913,8 +926,8 @@ HTML_PATTERN;
 			$key = self::phpThumbGenerateKey();
 		}
 
-		$folders = self::phpThumbProtectedFolders();
-		$hosts   = self::phpThumbRemoteHosts();
+		$folders = self::phpThumbProtectedFolders($params);
+		$hosts   = self::phpThumbRemoteHosts($params);
 
 		if ($state['exists'] && $state['enabled'] === $enabled && $state['key'] === $key && $state['protected'] === $folders && $state['hosts'] === $hosts)
 		{

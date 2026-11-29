@@ -200,6 +200,16 @@ class modFlexicontentHelper
 		return $html;
 	}
 
+
+	private static function integerList ($values)
+	{
+		$values = is_array($values) ? $values : explode(',', (string) $values);
+		$values = array_filter($values, static function ($value) {
+			return is_scalar($value) && preg_match('/^-?\d+$/D', trim((string) $value));
+		});
+		return array_values(array_unique(array_map('intval', $values)));
+	}
+
 	/**
 	 * Convertit une URL de thumb FLEXIcontent en chemin filesystem absolu.
 	 * Gère les installations en sous-répertoire et les URLs avec ou sans domaine.
@@ -262,6 +272,8 @@ class modFlexicontentHelper
 			$_size  = ($w ? ' width="' . (int)$w . '"' : '') . ($h ? ' height="' . (int)$h . '"' : '');
 			return '<img src="' . $thumb_url . '" alt="' . $alt . '" style="' . $_style . '"' . $_size . ' loading="lazy" decoding="async" />';
 		}
+
+		if (!is_string($src) || $src === '' || !flexicontent_images::phpThumbPublicImage($src, true)) return '';
 
 		// Extra phpThumb options (e.g. '&amp;aoe=1&amp;q=95&amp;zc=1'), sizes and format are set per srcset level
 		parse_str(ltrim(str_replace('&amp;', '&', (string) $conf_noformat), '&'), $conf_extra);
@@ -366,8 +378,9 @@ return $html;
 		$mod_image 				= $params->get('mod_image');
 		$mod_image_ff     = $params->get('mod_image_fallback_field');
 		$mod_link_image		= $params->get('mod_link_image');
-		$mod_default_img_show = $params->get('mod_default_img_show', 1);
 		$mod_default_img_path = $params->get('mod_default_img_path', 'components/com_flexicontent/assets/images/image.png');
+		$mod_default_img_show = $params->get('mod_default_img_show', 1) && is_string($mod_default_img_path)
+			&& flexicontent_images::phpThumbPublicImage($mod_default_img_path, true);
 		$mod_width 				= (int) $params->get('mod_width', 80);
 		$mod_height 			= (int) $params->get('mod_height', 80);
 		$mod_method 			= (int) $params->get('mod_method', 1);
@@ -720,6 +733,11 @@ return $html;
 			$ord = "__start__";
 			foreach ( $rows as $row )  // Single pass of rows
 			{
+				if (empty($row->fields['text']->has_access))
+				{
+					$row = clone $row;
+					$row->introtext = $row->fulltext = $row->text = '';
+				}
 			  if ($ord != $row->fetching)  // Detect change of next ordering group
 				{
 					$ord = $row->fetching;
@@ -745,7 +763,7 @@ return $html;
 							$_thumb_w = $_thumb_h = 0;
 							if ($thumb_rendered && preg_match('/src=["\'](.*?)["\']/i', $thumb_rendered, $_m)) {
 								$_rs = html_entity_decode($_m[1]);
-								if (strpos($_rs, 'phpThumb.php') === false) {
+								if (strpos($_rs, 'phpThumb.php') === false && flexicontent_images::phpThumbPublicImage($_rs, true)) {
 									$_b2  = (!preg_match("#^http|^https|^ftp|^/#i", $_rs)) ? \Joomla\CMS\Uri\Uri::base(true).'/' : '';
 									$_alt2 = htmlspecialchars($row->title ?? '', ENT_COMPAT, 'UTF-8');
 									// custom display : source inconnue, WebP non garanti → false
@@ -816,6 +834,7 @@ return $html;
 							$src = flexicontent_html::extractimagesrc($row);
 						}
 
+						if ($src && (!is_string($src) || !flexicontent_images::phpThumbPublicImage($src, true))) $src = '';
 						if (!$thumb && !$src && $mod_default_img_show) {
 							$thumb = $thumb_default_feat;
 						}
@@ -942,7 +961,7 @@ return $html;
 							$_thumb_w = $_thumb_h = 0;
 							if ($thumb_rendered && preg_match('/src=["\'](.*?)["\']/i', $thumb_rendered, $_m)) {
 								$_rs = html_entity_decode($_m[1]);
-								if (strpos($_rs, 'phpThumb.php') === false) {
+								if (strpos($_rs, 'phpThumb.php') === false && flexicontent_images::phpThumbPublicImage($_rs, true)) {
 									$_b2  = (!preg_match("#^http|^https|^ftp|^/#i", $_rs)) ? \Joomla\CMS\Uri\Uri::base(true).'/' : '';
 									$_alt2 = htmlspecialchars($row->title ?? '', ENT_COMPAT, 'UTF-8');
 									// custom display : source inconnue, WebP non garanti → false
@@ -1013,6 +1032,7 @@ return $html;
 							$src = flexicontent_html::extractimagesrc($row);
 						}
 
+						if ($src && (!is_string($src) || !flexicontent_images::phpThumbPublicImage($src, true))) $src = '';
 						if (!$thumb && !$src && $mod_default_img_show) {
 							$thumb = $thumb_default;
 						}
@@ -1211,18 +1231,9 @@ return $html;
 		// featured items scope parameters
 		$method_featured = (int) $params->get('method_featured', 0);
 
-		$integerList = static function ($values)
-		{
-			$values = is_array($values) ? $values : explode(',', (string) $values);
-			$values = array_filter($values, static function ($value) {
-				return is_scalar($value) && preg_match('/^-?\d+$/D', trim((string) $value));
-			});
-			return array_values(array_unique(array_map('intval', $values)));
-		};
-
 		// featured items scope parameters
 		$method_states = (int) $params->get('method_states', 0);
-		$item_states   = implode(',', $integerList($params->get('item_states')));
+		$item_states   = implode(',', self::integerList($params->get('item_states')));
 
 		$show_nocontent_msg = (int) $params->get('show_nocontent_msg', 1);
 
@@ -1230,7 +1241,7 @@ return $html;
 
 		// categories scope parameters
 		$method_cat 		= (int) $params->get('method_cat', 1);
-		$catids 				= $integerList($params->get('catids', array()));
+		$catids 				= self::integerList($params->get('catids', array()));
 		$behaviour_cat 	= (int) $params->get('behaviour_cat', 0);
 		$link_via_main  = (int) $params->get('link_via_main', 0);
 		$treeinclude 		= (int) $params->get('treeinclude');
@@ -1238,26 +1249,26 @@ return $html;
 
 		// types scope parameters
 		$method_types 	= (int) $params->get('method_types', 1);
-		$types 					= implode(',', $integerList($params->get('types')));
+		$types 					= implode(',', self::integerList($params->get('types')));
 		$behaviour_types= (int) $params->get('behaviour_types', 0);
 
 		// authors scope parameters
 		$method_auth 		= (int) $params->get('method_auth', 1);
-		$authors 				= implode(',', $integerList($params->get('authors', '')));
+		$authors 				= implode(',', self::integerList($params->get('authors', '')));
 		$behaviour_auth	= (int) $params->get('behaviour_auth');
 
 		// items scope parameters
 		$method_items 		= (int) $params->get('method_items', 1);
-		$items	 					= implode(',', $integerList($params->get('items', '')));
+		$items	 					= implode(',', self::integerList($params->get('items', '')));
 		$items_use_order  = (int) $params->get('items_use_order', 0);
 		$behaviour_items 	= (int) $params->get('behaviour_items', 0);
 		$excluded_tags		= $params->get('excluded_tags', array());
 		$excluded_tags		= !is_array($excluded_tags) ? array($excluded_tags) : $excluded_tags;
-		$relitems_fields	= $integerList($params->get('relitems_fields', array()));
+		$relitems_fields	= self::integerList($params->get('relitems_fields', array()));
 
 		// tags scope parameters
 		$method_tags	= (int) $params->get('method_tags', 1);
-		$tag_ids			= $integerList($params->get('tag_ids', array()));
+		$tag_ids			= self::integerList($params->get('tag_ids', array()));
 		$tag_combine	= (int) $params->get('tag_combine', 0);
 
 		// date scope parameters
@@ -1334,7 +1345,7 @@ return $html;
 		// *** Filter by publication state, (except for item state which is a special scope, below)
 		// ***
 
-		$where  = ' WHERE c.published = 1';
+		$where  = ' WHERE c.published = 1 AND i.catid IN (' . flexicontent_security::viewableCategoryQuery($user, true, (bool) $show_noauth) . ')';
 		$where .= FLEXI_J16GE ? '' : ' AND i.sectionid = ' . FLEXI_SECTION;
 
 		$ignore_up_down_dates = $params->get('ignore_up_down_dates', 0);  // 1: ignore publish_up, 2: ignore publish_donw, 3: ignore both
@@ -2852,7 +2863,6 @@ return $html;
 			$static_cids  = $params->get('catids', array());
 
 			$cids = $dynamic_cids && is_string($dynamic_cids) ? @unserialize($dynamic_cids, array('allowed_classes' => false)) : $static_cids;
-			$cids = (!is_array($cids)) ? array($cids) : $cids;
 
 			$catconf->orderby    = $params->get('cats_orderby', 'alpha');
 			$catconf->showtitle  = $params->get('cats_showtitle', 0);
@@ -2872,7 +2882,8 @@ return $html;
 			$catconf->readmore	= (int) $params->get('cats_readmore', 1);
 		}
 
-		if (empty($cids) || !count($cids))
+		$cids = self::integerList($cids ?? array());
+		if (!$cids)
 		{
 			return false;
 		}

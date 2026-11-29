@@ -63,6 +63,13 @@ class plgSystemFlexisystem extends CMSPlugin
 	{
 		parent::__construct($subject, $config);
 
+		// The core Articles indexer can run independently of the FLEXIcontent Finder plugin.
+		require_once JPATH_ADMINISTRATOR . '/components/com_flexicontent/helpers/findervisibility.php';
+		$subject->addListener('onPrepareFinderContent', ['FlexicontentFinderVisibility', 'prepare'], \Joomla\Event\Priority::MIN);
+		$subject->addListener('onFinderAfterSave', ['FlexicontentFinderVisibility', 'afterSave'], \Joomla\Event\Priority::MIN);
+		$subject->addListener('onFinderChangeState', ['FlexicontentFinderVisibility', 'afterState'], \Joomla\Event\Priority::MIN);
+		$subject->addListener('onFinderCategoryChangeState', ['FlexicontentFinderVisibility', 'afterState'], \Joomla\Event\Priority::MIN);
+
 		// Joomla's command line application: add FLEXIcontent's console commands when it starts
 		if (Factory::getApplication() instanceof \Joomla\CMS\Application\ConsoleApplication)
 		{
@@ -1211,7 +1218,8 @@ if ($document !== null && method_exists($document, 'getWebAssetManager')) {
 
 		// Screen resolution is known after second reload or when user revisits our website
 
-		if (isset($_COOKIE["fc_screen_resolution"])) {
+		if (isset($_COOKIE["fc_screen_resolution"]) && is_string($_COOKIE["fc_screen_resolution"])
+			&& preg_match('/^[0-9]{1,6}x[0-9]{1,6}$/D', $_COOKIE["fc_screen_resolution"])) {
 			$fc_screen_resolution = $_COOKIE["fc_screen_resolution"];
 			list($fc_screen_width, $fc_screen_height) = explode("x", $fc_screen_resolution);
 			$session->set('fc_screen_resolution', $fc_screen_resolution, 'flexicontent');
@@ -2194,7 +2202,7 @@ if ($document !== null && method_exists($document, 'getWebAssetManager')) {
 
 			require_once(JPATH_SITE . '/components/com_flexicontent/classes/flexicontent.helper.php');
 
-			$result = flexicontent_images::phpThumbSyncConfig(false, (bool) $params->get('phpthumb_high_security', 0));
+			$result = flexicontent_images::phpThumbSyncConfig(false, (bool) $params->get('phpthumb_high_security', 0), $params);
 
 			if ($result === false) {
 				Factory::getApplication()->enqueueMessage(Text::sprintf('FLEXI_PHPTHUMB_KEY_FILE_NOT_WRITABLE', flexicontent_images::phpThumbManagedFile()), 'warning');
@@ -2424,6 +2432,7 @@ if ($document !== null && method_exists($document, 'getWebAssetManager')) {
 		foreach ($fcform_item->fields as $field) {
 			if (!$field->iscore) {
 				if (isset($jcustom[$field->name])) {
+					$field->value_from_request = true;
 					$field->value = array();
 					foreach ($jcustom[$field->name] as $i => $_val)  $field->value[$i] = $_val;
 				}
@@ -2777,6 +2786,9 @@ if ($document !== null && method_exists($document, 'getWebAssetManager')) {
 	}
 
 
+	private $batchArticleTable;
+	private $categoryBeforeStore = array();
+
 	/**
 	 * Before batch event of Joomla's models. A batch task stores the record without the before save event, so for an
 	 * article the rules of onContentBeforeSave are applied here: the ones of a new article to a batch copy, the ones of
@@ -2804,6 +2816,54 @@ if ($document !== null && method_exists($document, 'getWebAssetManager')) {
 		if ($refusal !== '') {
 			throw new \RuntimeException($refusal, 403);
 		}
+		if (in_array($event->getArgument('type'), ['access', 'language'], true))
+		{
+			$this->batchArticleTable = $src;
+		}
+	}
+
+	/** Nested tables emit this before they move the node or write its new access level. */
+	public function onTableBeforeStore(\Joomla\Event\EventInterface $event)
+	{
+		$table = $event->getArgument('subject');
+		if ($table->getTableName() !== '#__categories' || ($table->extension ?? '') !== 'com_content' || empty($table->id)) return;
+
+		$db = Factory::getContainer()->get(\Joomla\Database\DatabaseInterface::class);
+		$this->categoryBeforeStore[$table->id] = $db->setQuery('SELECT parent_id, access, published FROM #__categories WHERE id = '
+			. (int) $table->id)->loadObject();
+	}
+
+	/** Batch operations can store tables without emitting the corresponding model save event. */
+	public function onTableAfterStore(\Joomla\Event\EventInterface $event)
+	{
+		$table = $event->getArgument('subject');
+		if ($table->getTableName() === '#__categories' && isset($this->categoryBeforeStore[$table->id]))
+		{
+			$previous = $this->categoryBeforeStore[$table->id];
+			unset($this->categoryBeforeStore[$table->id]);
+			if ($event->getArgument('result') && ((int) $previous->parent_id !== (int) $table->parent_id
+				|| (int) $previous->access !== (int) $table->access || (int) $previous->published !== (int) $table->published))
+			{
+				\Joomla\CMS\Plugin\PluginHelper::importPlugin('finder');
+				Factory::getApplication()->triggerEvent('onFinderAfterSave', array('com_categories.category', $table, false));
+			}
+			return;
+		}
+		if (!$this->batchArticleTable || $table !== $this->batchArticleTable)
+		{
+			return;
+		}
+		$this->batchArticleTable = null;
+		if (!$event->getArgument('result')) return;
+
+		$db = Factory::getContainer()->get(\Joomla\Database\DatabaseInterface::class);
+		$db->setQuery('UPDATE #__flexicontent_items_tmp AS t JOIN #__content AS c ON c.id = t.id'
+			. ' SET t.access = c.access, t.language = c.language WHERE t.id = ' . (int) $table->id)->execute();
+		$db->setQuery('UPDATE #__flexicontent_items_ext AS e JOIN #__content AS c ON c.id = e.item_id'
+			. ' SET e.language = c.language WHERE e.item_id = ' . (int) $table->id)->execute();
+
+		\Joomla\CMS\Plugin\PluginHelper::importPlugin('finder');
+		Factory::getApplication()->triggerEvent('onFinderAfterSave', array('com_content.article', $table, false));
 	}
 
 
@@ -2994,6 +3054,35 @@ if ($document !== null && method_exists($document, 'getWebAssetManager')) {
 
 		//Factory::getApplication()->enqueueMessage("context: $context");
 		if ($depth === 0) {
+			$key = $context . ':' . $item->id;
+			$storedLinks = $this->_stored_file_links[$key] ?? null;
+			$owner = (int) ($item->created_by ?? 0);
+
+			// A partial article save can omit the description. Rebuild its references from the saved table.
+			if (in_array($context, array('com_content.article', 'com_content.form'), true))
+			{
+				$propValues = (array) $propValues;
+				$description = $item;
+				if (!isset($item->introtext, $item->fulltext))
+				{
+					$description = $db->setQuery('SELECT c.introtext, c.fulltext, c.created_by FROM #__content AS c WHERE c.id = ' . (int) $item->id)->loadObject() ?: $item;
+				}
+				// Batch moves and copies send only an after-save event. Inherited links
+				// need the article owner's permission even when a file manager runs the batch.
+				if ($storedLinks === null)
+				{
+					$newArticle = $isNew && ($this->_new_file_link_records[$item] ?? null) === $context;
+					$storedLinks = $newArticle ? [] : $this->_downloadLinkFileIds([
+						$description->introtext ?? '', $description->fulltext ?? '', $propValues['com_fields'] ?? [],
+					]);
+				}
+				if (isset($this->_new_file_link_records[$item])) unset($this->_new_file_link_records[$item]);
+				$owner = (int) ($description->created_by ?? $owner);
+				foreach (array('introtext', 'fulltext') as $property)
+				{
+					if (isset($description->$property)) $propValues[$property] = $description->$property;
+				}
+			}
 			// Links that are already recorded for this record are kept, whoever saves it
 			$query = $db->getQuery(true)
 				->select($db->qn('file_id'))
@@ -3010,10 +3099,9 @@ if ($document !== null && method_exists($document, 'getWebAssetManager')) {
 			$db->setQuery($query)->execute();
 			//Factory::getApplication()->enqueueMessage($query);
 
-			$key = $context . ':' . $item->id;
 			$this->_file_link_rule = array(
-				'stored' => isset($this->_stored_file_links[$key]) ? $this->_stored_file_links[$key] : null,
-				'owner'  => isset($item->created_by) ? (int) $item->created_by : 0,
+				'stored' => $storedLinks,
+				'owner'  => $owner,
 			);
 			unset($this->_stored_file_links[$key]);
 		}
@@ -3096,6 +3184,9 @@ if ($document !== null && method_exists($document, 'getWebAssetManager')) {
 	 */
 	private $_stored_file_links = array();
 
+	/** New articles have no id at before-save time. Match the same table object after it is stored. */
+	private $_new_file_link_records;
+
 	/**
 	 * The stored links and the owner of the record whose saved values are being walked
 	 *
@@ -3126,7 +3217,7 @@ if ($document !== null && method_exists($document, 'getWebAssetManager')) {
 			return $ids;
 		}
 
-		if (!is_string($value) || strpos($value, 'download_file') === false) {
+		if (!is_string($value) || $value === '') {
 			return $ids;
 		}
 
@@ -3166,6 +3257,10 @@ if ($document !== null && method_exists($document, 'getWebAssetManager')) {
 	 */
 	private function _rememberStoredFileLinks($context, $item, $isNew)
 	{
+		if ($isNew && in_array($context, ['com_content.article', 'com_content.form'], true) && $item instanceof \Joomla\CMS\Table\Table) {
+			$this->_new_file_link_records ??= new \WeakMap();
+			$this->_new_file_link_records[$item] = $context;
+		}
 		if ($isNew || !is_string($context) || !($item instanceof \Joomla\CMS\Table\Table) || empty($item->id) || !is_scalar($item->id)) {
 			return;
 		}
@@ -3182,14 +3277,16 @@ if ($document !== null && method_exists($document, 'getWebAssetManager')) {
 			$columns = method_exists($stored, 'getFields') ? (array) $stored->getFields() : array();
 			$ids     = $this->_downloadLinkFileIds($columns ? array_intersect_key($values, $columns) : $values);
 
-			// The values of the FLEXIcontent fields of a content item
+			// Read both field systems before Joomla writes the submitted custom values.
 			if ($context === 'com_content.article' || $context === 'com_content.form') {
 				$db = Factory::getContainer()->get(\Joomla\Database\DatabaseInterface::class);
 				$query = $db->getQuery(true)
 					->select($db->qn('value'))
 					->from($db->qn('#__flexicontent_fields_item_relations'))
-					->where($db->qn('item_id') . ' = ' . (int) $item->id)
-					->where($db->qn('value') . ' LIKE ' . $db->q('%download_file%'));
+					->where($db->qn('item_id') . ' = ' . (int) $item->id);
+				$ids = array_merge($ids, $this->_downloadLinkFileIds($db->setQuery($query)->loadColumn() ?: array()));
+				$query = 'SELECT v.value FROM #__fields_values AS v JOIN #__fields AS f ON f.id = v.field_id'
+					. ' WHERE f.context = ' . $db->quote('com_content.article') . ' AND v.item_id = ' . $db->quote((string) $item->id);
 				$ids = array_merge($ids, $this->_downloadLinkFileIds($db->setQuery($query)->loadColumn() ?: array()));
 			}
 		} catch (\Throwable $e) {

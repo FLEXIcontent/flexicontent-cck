@@ -19,7 +19,8 @@ foreach ($values as $n => $value)
 	if ($result === _FC_CONTINUE_) continue;
 	if ($result === _FC_BREAK_) break;
 
-	$title_attr = htmlspecialchars($desc ? '<b>' . $title . '</b><br> ' . $desc : $title, ENT_COMPAT, 'UTF-8');
+	$caption_html = $desc ? '<b>' . $title_encoded . '</b><br> ' . $desc_encoded : ($title_encoded === '' ? '' : '<span>' . $title_encoded . '</span>');
+	$title_attr = htmlspecialchars($caption_html, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
 	$group_str = $group_name ? 'data-fancybox="' . $group_name . '"' : '';
 	$legend_icon = '';
 

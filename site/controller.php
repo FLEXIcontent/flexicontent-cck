@@ -263,7 +263,7 @@ class FlexicontentController extends \Joomla\CMS\MVC\Controller\BaseController
 			 * The same names are used for SEF and non-SEF URLs, thus both get the same cache id (purpose: save some cache space)
 			 */
 			$_fc_view_vars = array(
-				'option', 'view', 'layout', 'format', 'type', 'tmpl', 'tpl', 'task', 'Itemid', 'lang', 'language',
+				'option', 'view', 'layout', 'format', 'type', 'tmpl', 'tpl', 'controller', 'task', 'Itemid', 'lang', 'language',
 				'id', 'cid', 'catid', 'cids', 'excl_cids', 'rootcat', 'authorid', 'tagid',
 				'clayout', 'ilayout',
 				'limit', 'limitstart', 'start', 'showall', 'listall',
@@ -1456,8 +1456,7 @@ class FlexicontentController extends \Joomla\CMS\MVC\Controller\BaseController
 		}
 
 		// The user must be able to view the item
-		if (!count($errors) && (!in_array((int) $item->access, $user->getAuthorisedViewLevels())
-			|| ((int) $item->state !== 1 && !$user->authorise('core.edit.state', 'com_content.article.' . (int) $item->id))))
+		if (!count($errors) && !flexicontent_security::canViewReviewedItem($item->id, $user))
 		{
 			$errors[] = \Joomla\CMS\Language\Text::_('JERROR_ALERTNOAUTHOR');
 		}
@@ -1515,8 +1514,7 @@ class FlexicontentController extends \Joomla\CMS\MVC\Controller\BaseController
 		}
 
 		// The user must be able to view the item
-		if (!count($errors) && (!in_array((int) $item->access, $user->getAuthorisedViewLevels())
-			|| ((int) $item->state !== 1 && !$user->authorise('core.edit.state', 'com_content.article.' . (int) $item->id))))
+		if (!count($errors) && !flexicontent_security::canViewReviewedItem($item->id, $user))
 		{
 			$errors[] = \Joomla\CMS\Language\Text::_('JERROR_ALERTNOAUTHOR');
 		}
@@ -1598,7 +1596,7 @@ class FlexicontentController extends \Joomla\CMS\MVC\Controller\BaseController
 		}
 
 		// The user must be able to view the item
-		if (!count($errors) && (!in_array((int) $item->access, $user->getAuthorisedViewLevels()) || ((int) $item->state !== 1 && !$user->authorise('core.edit.state', 'com_content.article.' . (int) $item->id))))
+		if (!count($errors) && !flexicontent_security::canViewReviewedItem($item->id, $user))
 		{
 			$errors[] = \Joomla\CMS\Language\Text::_('JERROR_ALERTNOAUTHOR');
 		}
@@ -2202,6 +2200,12 @@ class FlexicontentController extends \Joomla\CMS\MVC\Controller\BaseController
 		 * Do voting / reviewing permissions check
 		 */
 
+		if ($checkSubmit && !flexicontent_security::canViewReviewedItem($content_id, $user))
+		{
+			$errors[] = \Joomla\CMS\Language\Text::_('JERROR_ALERTNOAUTHOR');
+			return;
+		}
+
 		// Get voting field
 		$query = 'SELECT * FROM #__flexicontent_fields WHERE field_type = ' . $db->Quote('voting');
 		$field = $db->setQuery($query)->loadObject();
@@ -2406,11 +2410,8 @@ class FlexicontentController extends \Joomla\CMS\MVC\Controller\BaseController
 			{
 				// Get zTree data and parse JSON string
 				$tree_var = $this->input->get('tree_var', '', 'string');
-				if ($session->has($tree_var, 'flexicontent'))
-				{
-					$ztree_nodes_json = $session->get($tree_var, false, 'flexicontent');
-				}
-				$nodes = json_decode($ztree_nodes_json);
+				$treeJson = $tree_var !== '' ? $session->get($tree_var, null, 'flexicontent') : null;
+				$nodes = is_string($treeJson) ? json_decode($treeJson) : null;
 			}
 
 			else
@@ -2432,16 +2433,16 @@ class FlexicontentController extends \Joomla\CMS\MVC\Controller\BaseController
 			}
 
 
-			// Some validation check
-			if (!is_array($nodes))
+			try
+			{
+				$tree_files = $this->_traverseFileTree($nodes, $targetpath);
+			}
+			catch (\InvalidArgumentException $e)
 			{
 				$app->enqueueMessage("Tree structure is empty or invalid", 'notice');
 				$this->setRedirect('index.php', '');
 				return;
 			}
-
-			$tree_files = $this->_traverseFileTree($nodes, $targetpath);
-			//echo "<pre>"; print_r($tree_files); jexit();
 
 			if ( empty($tree_files) )
 			{
@@ -2927,8 +2928,8 @@ class FlexicontentController extends \Joomla\CMS\MVC\Controller\BaseController
 				'fileid' => $file_id,
 				'task' => $task,  // (string) 'download', 'download_tree', 'download_files', 'download_file'
 				'method' => $method,  // (string) 'view', 'download'
-				'coupon_id' => $coupon_id,  // int or null
-				'coupon_token' => $coupon_token // string or null
+				'coupon_id' => $coupon_id ?? null,
+				'coupon_token' => $coupon_token ?? null
 			);
 
 			$result = FLEXI_J40GE
@@ -3099,7 +3100,7 @@ class FlexicontentController extends \Joomla\CMS\MVC\Controller\BaseController
 			if ($field_id)
 			{
 				$file->hits++;
-				$per_downloads = !$fields_conf[$field_id]->get('notifications_step', 20);
+				$per_downloads = max(1, (int) $fields_conf[$field_id]->get('notifications_step', 20));
 
 				// Create current date string according to configuration
 				$current_date = flexicontent_html::getDateFieldDisplay($fields_conf[$field_id], $_date_ = '', 'stamp_');
@@ -3124,7 +3125,6 @@ class FlexicontentController extends \Joomla\CMS\MVC\Controller\BaseController
 				/**
 				 * Send notifications email about file download if file was download via a field that has these notifications enabled
 				 */
-				$per_downloads = !empty($per_downloads) && $per_downloads > 0 ? $per_downloads : 1;
 				
 				if ($task !== 'download_file' && $task !== 'download_files' && !$dl_rebind && $fields_conf[$field_id]->get('send_notifications') && ($file->hits % $per_downloads == 0) )
 				{
@@ -3231,6 +3231,10 @@ class FlexicontentController extends \Joomla\CMS\MVC\Controller\BaseController
 			foreach ($email_recipients as $email_addr => $files_arr)
 			{
 				$to = \Joomla\CMS\Mail\MailHelper::cleanAddress($email_addr);
+				if (!\Joomla\CMS\Mail\MailHelper::isEmailAddress($to))
+				{
+					continue;
+				}
 				$_message = $message_header;
 
 				foreach($files_arr as $filedata)
@@ -3253,6 +3257,17 @@ class FlexicontentController extends \Joomla\CMS\MVC\Controller\BaseController
 				$recipient = array($to);
 				$html_mode=false; $cc=null; $bcc=null;
 				$attachment=null; $replyto=null; $replytoname=null;
+
+				// An exhausted notification budget must not prevent delivery of the file.
+				try
+				{
+					flexicontent_security::consumeMailSendQuota('download-notification');
+				}
+				catch (\RuntimeException $e)
+				{
+					\Joomla\CMS\Log\Log::add($e->getMessage(), \Joomla\CMS\Log\Log::WARNING, 'com_flexicontent');
+					break;
+				}
 
 				$send_result = \Joomla\CMS\Factory::getContainer()->get(MailerFactoryInterface::class)->createMailer()->sendMail( $from, $fromname, $recipient, $subject, $_message, $html_mode, $cc, $bcc, $attachment, $replyto, $replytoname );
 			}
@@ -3278,10 +3293,41 @@ class FlexicontentController extends \Joomla\CMS\MVC\Controller\BaseController
 		else
 		{
 			// Create target (top level) folder
-			mkdir($targetpath, 0755);
-
-			// Copy Files
-			foreach ($valid_files as $file) \Joomla\Filesystem\File::copy($file->abspath, $file->node->targetpath);
+			if (!mkdir($targetpath, 0700))
+			{
+				throw new \RuntimeException('Unable to create archive directory');
+			}
+			$archive_root = realpath($targetpath);
+			register_shutdown_function(static function () use ($targetpath, $archive_root)
+			{
+				if ($archive_root !== false && is_dir($targetpath) && !is_link($targetpath) && realpath($targetpath) === $archive_root)
+				{
+					\Joomla\Filesystem\Folder::delete($targetpath);
+				}
+			});
+			foreach ($valid_files as $file)
+			{
+				$destination = $file->node->targetpath;
+				if (!flexicontent_security::isContainedPath($destination, $targetpath))
+				{
+					throw new \RuntimeException('Invalid archive destination');
+				}
+				$parent = dirname($destination);
+				if (!is_dir($parent) && !mkdir($parent, 0700, true))
+				{
+					throw new \RuntimeException('Unable to create archive subdirectory');
+				}
+				$directory = realpath($parent);
+				if (!$archive_root || !$directory || ($directory !== $archive_root && !flexicontent_security::isContainedPath($directory, $archive_root))
+					|| is_link($destination))
+				{
+					throw new \RuntimeException('Invalid archive destination');
+				}
+				if (!\Joomla\Filesystem\File::copy($file->abspath, $destination))
+				{
+					throw new \RuntimeException('Unable to copy file into archive');
+				}
+			}
 
 			// Create text/html file with ITEM title / descriptions
 			// TODO replace this with a TEMPLATE file ...
@@ -3369,7 +3415,7 @@ class FlexicontentController extends \Joomla\CMS\MVC\Controller\BaseController
 			$matched_folders = \Joomla\Filesystem\Folder::folders($tmp_path, 'fcmd_uid_.*', $recurse=false, $fullpath=true);
 			foreach ($matched_folders as $tmp_folder) {
 				//echo "Seconds passed:". (time() - filemtime($tmp_folder)) ."<br>". "$filename was last modified: " . date ("F d Y H:i:s.", filemtime($tmp_folder)) . "<br>";
-				\Joomla\Filesystem\Folder::delete($tmp_folder);
+				if (time() - filemtime($tmp_folder) > 3600) \Joomla\Filesystem\Folder::delete($tmp_folder);
 			}
 
 			$dlfile = new stdClass();
@@ -4271,7 +4317,7 @@ class FlexicontentController extends \Joomla\CMS\MVC\Controller\BaseController
 
 		foreach ($categories as $category)
 		{
-			if ((int) $category->blocked_access === 0)
+			if ((int) $category->id === (int) $item->catid && (int) $category->blocked_access === 0)
 			{
 				$has_accessible_category = true;
 
@@ -4321,15 +4367,28 @@ class FlexicontentController extends \Joomla\CMS\MVC\Controller\BaseController
 	{
 		$this->input->get('task', '', 'cmd') !== __FUNCTION__ or die(__FUNCTION__ . ' : direct call not allowed');
 
+		if (!is_array($nodes))
+		{
+			throw new \InvalidArgumentException('Invalid archive structure', 400);
+		}
+
 		$all_files = array();
 
 		foreach ($nodes as $node)
 		{
+			// Archive entries are individual names. Only this method supplies path separators.
+			$name = $node->name ?? null;
+			if (!is_string($name) || $name === '' || $name === '.' || $name === '..'
+				|| rtrim($name, ' .') !== $name || preg_match('~[\\\\/:\x00-\x1f\x7f]~', $name)
+				|| preg_match('/^(?:CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(?:\.|$)/iD', $name))
+			{
+				throw new \InvalidArgumentException('Invalid archive entry name', 400);
+			}
+
 			// Folder (Parent node)
-			if ($node->isParent)
+			if (!empty($node->isParent))
 			{
 				$targetpath_node = \Joomla\Filesystem\Path::clean($targetpath.DS.$node->name);
-				mkdir($targetpath_node, 0755);
 
 				// Folder has sub-contents
 				if (!empty($node->children))
@@ -4342,10 +4401,24 @@ class FlexicontentController extends \Joomla\CMS\MVC\Controller\BaseController
 			// File (Leaf node)
 			else
 			{
+				if (!is_string($node->id ?? null) && !is_int($node->id ?? null))
+				{
+					throw new \InvalidArgumentException('Invalid archive file', 400);
+				}
+
+				foreach (array('fileid', 'fieldid', 'contentid') as $key)
+				{
+					$value = $node->$key ?? ($key === 'fileid' ? null : 0);
+					if ((!is_int($value) && !is_string($value)) || !ctype_digit((string) $value))
+					{
+						throw new \InvalidArgumentException('Invalid archive file reference', 400);
+					}
+				}
+
 				$file = new stdClass();
 				$nodeID = $node->id;
-				$file->fieldid    = (int) $node->fieldid;  // sql security ...
-				$file->contentid  = (int) $node->contentid; // sql security ...
+				$file->fieldid    = (int) ($node->fieldid ?? 0);
+				$file->contentid  = (int) ($node->contentid ?? 0);
 				$file->fileid     = (int) $node->fileid; // sql security ...
 				$file->filename   = $node->name;
 				// (of course) for each file the target path includes the filename,

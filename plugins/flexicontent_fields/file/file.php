@@ -270,6 +270,7 @@ class plgFlexicontent_fieldsFile extends FCField
 			{
 				foreach($field->value as $v)
 				{
+					if (!is_array($v) || !is_scalar($v['file-id'] ?? null)) continue;
 					if (!isset($v['secure'])) $v['secure'] = !$iform_dir   ? 1 : (int) $field->parameters->get('iform_dir_default', 1);
 					if (!isset($v['stamp']))  $v['stamp']  = !$iform_stamp ? 1 : (int) $field->parameters->get('iform_stamp_default', 1);
 					$file_ids[] = $v['file-id'];
@@ -282,6 +283,13 @@ class plgFlexicontent_fieldsFile extends FCField
 			}
 
 			// Get file data for given file ids
+			if (!empty($field->value_from_request))
+			{
+				$file_ids = array_filter($file_ids, static function ($id) use ($field, $item) {
+					return is_scalar($id) && (int) $id > 0
+						&& flexicontent_security::canAssignFileToField($field->id, (int) $id, (int) ($item->id ?? 0));
+				});
+			}
 			$files_data = $this->getFileData( $file_ids, $published=false );
 
 			// Do not skip values if in fieldgroup
@@ -290,7 +298,7 @@ class plgFlexicontent_fieldsFile extends FCField
 				foreach($field->value as $i => $v)
 				{
 					$file_id = is_array($v) && isset($v['file-id']) ?  $v['file-id']  :  $v;
-					$field->value[$i] = isset($files_data[$file_id]) ? (int)$file_id : 0;
+					$field->value[$i] = is_scalar($file_id) && isset($files_data[$file_id]) ? (int)$file_id : 0;
 				}
 			}
 			else
@@ -1972,30 +1980,12 @@ class plgFlexicontent_fieldsFile extends FCField
 			jexit( \Joomla\CMS\Language\Text::_( 'FLEXI_ALERTNOTAUTH' ). "File data not found OR no access for file #: ". $file_id ." of content #: ". $content_id ." in field #: ".$field_id );
 		}
 
-		flexicontent_security::consumeMailQuota('field-mail');
+		flexicontent_security::consumeMailAttempt('field-mail');
 		$session->set('com_flexicontent.formtime', 0);
-		$coupon_vars = '';
-		if ( $field_params->get('enable_coupons', 0) )
-		{
-			// Insert new download coupon into the DB, in the case the file is sent to a user with no ACCESS
-			$coupon_token = bin2hex(random_bytes(32));  // cryptographically random bearer token
-			$query = ' INSERT #__flexicontent_download_coupons '
-				. 'SET user_id = ' . (int)$user->id
-				. ', file_id = ' . $file_id
-				. ', token = ' . $db->Quote($coupon_token)
-				. ', hits = 0'
-				. ', hits_limit = '. (int)$field_params->get('coupon_hits_limit', 3)
-				. ', expire_on = NOW() + INTERVAL '. (int)$field_params->get('coupon_expiration_days', 15).' DAY'
-				;
-			$db->setQuery( $query );
-			$db->execute();
-			$coupon_id = $db->insertid();  // get id of newly created coupon
-			$coupon_vars = '&conid='.$coupon_id.'&contok='.$coupon_token;
-		}
 
 		$uri  = \Joomla\CMS\Uri\Uri::getInstance();
 		$base = $uri->toString( array('scheme', 'host', 'port'));
-		$vars = '&id='.$file_id.'&cid='.$content_id.'&fid='.$field_id . $coupon_vars;
+		$vars = '&id='.$file_id.'&cid='.$content_id.'&fid='.$field_id;
 		$link = $base . \Joomla\CMS\Router\Route::_( 'index.php?option=com_flexicontent&task=download'.$vars, false );
 
 		// Verify that this is a local link
@@ -2067,6 +2057,28 @@ class plgFlexicontent_fieldsFile extends FCField
 		if ($error)
 		{
 			return $this->share_file_form();
+		}
+
+		flexicontent_security::consumeMailSendQuota('field-mail');
+		if ( $field_params->get('enable_coupons', 0) )
+		{
+			// Insert new download coupon into the DB, in the case the file is sent to a user with no ACCESS
+			$coupon_token = bin2hex(random_bytes(32));  // cryptographically random bearer token
+			$query = ' INSERT #__flexicontent_download_coupons '
+				. 'SET user_id = ' . (int)$user->id
+				. ', file_id = ' . $file_id
+				. ', token = ' . $db->Quote($coupon_token)
+				. ', hits = 0'
+				. ', hits_limit = '. (int)$field_params->get('coupon_hits_limit', 3)
+				. ', expire_on = NOW() + INTERVAL '. (int)$field_params->get('coupon_expiration_days', 15).' DAY'
+				;
+			$db->setQuery( $query );
+			$db->execute();
+			$coupon_id = $db->insertid();  // get id of newly created coupon
+			$linkUri = new \Joomla\CMS\Uri\Uri($link);
+			$linkUri->setVar('conid', $coupon_id);
+			$linkUri->setVar('contok', $coupon_token);
+			$link = $linkUri->toString();
 		}
 
 		// Build the message to send

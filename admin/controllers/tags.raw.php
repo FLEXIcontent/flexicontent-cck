@@ -129,7 +129,7 @@ class FlexicontentControllerTags extends FlexicontentControllerBaseAdmin
 		spl_autoload_register(static function ($class) {
 			if ($class === 'FlexicontentModelTag' && is_file($f = JPATH_ADMINISTRATOR . DS . 'components' . DS . 'com_flexicontent' . DS . 'models' . DS . 'tag.php')) require_once $f;
 		}, true, true);
-		$model = new FlexicontentModelTag;
+		$model = new FlexicontentModelTag(array('ignore_request' => true));
 		$model->setId($cid);
 		$tag = $model->getTag($name);
 

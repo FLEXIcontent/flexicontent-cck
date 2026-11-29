@@ -514,7 +514,7 @@ class FlexicontentControllerFilemanager extends FlexicontentControllerBaseAdmin
 			$extension_source = (string) parse_url($data['filename'], PHP_URL_PATH);
 		}
 
-		$allowed_exts = preg_split('/[\s]*,[\s]*/', strtolower($params->get('upload_extensions', 'bmp,wbmp,csv,doc,docx,webp,gif,ico,jpg,jpeg,odg,odp,ods,odt,pdf,png,ppt,pptx,txt,xcf,xls,xlsx,zip,ics')));
+		$allowed_exts = preg_split('/[\s]*,[\s]*/', strtolower($params->get('upload_extensions', 'bmp,wbmp,csv,doc,docx,webp,gif,ico,jpg,jpeg,odg,odp,ods,odt,pdf,png,ppt,pptx,txt,xcf,xls,xlsx,zip,ics')), -1, PREG_SPLIT_NO_EMPTY);
 		$allowed_exts = array_flip($allowed_exts);
 		$data['ext'] = strtolower(flexicontent_upload::getExt($extension_source));
 
@@ -1074,6 +1074,18 @@ class FlexicontentControllerFilemanager extends FlexicontentControllerBaseAdmin
 		$filename     = $custom_filename ?:
 			flexicontent_upload::sanitize($path, $file['name']);    // Sanitize the file name (filesystem-safe, (this should have been done above already)) and also return an unique filename for the given folder
 		$filepath 	  = \Joomla\Filesystem\Path::clean($path . $filename);
+		if ($upload_check && !empty($Fobj->id))
+		{
+			// A replacement record must identify the file written by this upload.
+			$root = $secure ? COM_FLEXICONTENT_FILEPATH : COM_FLEXICONTENT_MEDIAPATH;
+			$record_path = $this->_getSafeLocalFilePath($root, $subfolder_path . $filename);
+			if (!$record_path || !realpath(dirname($record_path)) || realpath(dirname($record_path)) !== realpath(dirname($filepath))
+				|| basename($record_path) !== basename($filepath))
+			{
+				$upload_check = false;
+				$err_text = 'FLEXI_UNABLE_TO_UPLOAD_FILE';
+			}
+		}
 		if ($upload_check && $custom_filename && (file_exists($filepath) || is_link($filepath)))
 		{
 			$upload_check = false;
@@ -1132,6 +1144,7 @@ class FlexicontentControllerFilemanager extends FlexicontentControllerBaseAdmin
 		// In case of existing FILE object, get the file id
 		$file_id = $fileObj->id;
 
+		$fileObj->secure            = $secure;
 		$fileObj->filename          = $subfolder_path . $filename;
 		$fileObj->filename_original = $Fobj ? $fileObj->filename_original : $filename_original;
 		$fileObj->altname           = $Fobj ? $fileObj->altname : ($filetitle ?: $filename_original);
@@ -1145,7 +1158,6 @@ class FlexicontentControllerFilemanager extends FlexicontentControllerBaseAdmin
 		if ($fileObj->id) return $this->terminate($file_id, $exitMessages);
 
 		$fileObj->url         = 0;
-		$fileObj->secure      = $secure;
 		$fileObj->stamp       = $stamp;
 		$fileObj->ext         = $ext;
 		$fileObj->published   = 1;
@@ -1155,6 +1167,12 @@ class FlexicontentControllerFilemanager extends FlexicontentControllerBaseAdmin
 		$fileObj->language    = strlen($filelang) ? $filelang : '*';
 		$fileObj->access      = strlen($fileaccess) ? $fileaccess : 1;
 		$fileObj->hits        = 0;
+
+		// A guest has no user id: tie the upload to this session, see flexicontent_security::isOwnGuestUpload()
+		if (!$user->get('id'))
+		{
+			$fileObj->attribs = json_encode(array('guest_upload' => flexicontent_security::guestUploadMarker($app)));
+		}
 
 		// A. Database mode
 		if ($file_mode == 'db_mode')
@@ -2140,6 +2158,15 @@ class FlexicontentControllerFilemanager extends FlexicontentControllerBaseAdmin
 
 		// Delete after adding flag
 		$keep = $Fobj ? $Fobj->keep : $this->input->get('keep', 1, 'int');
+		if (!$keep && !$user->authorise('flexicontent.deletefile', 'com_flexicontent'))
+		{
+			$this->exitHttpHead = array(array('status' => '403 Forbidden'));
+			$this->exitMessages = array(array('error' => 'FLEXI_ALERTNOTAUTH'));
+			$this->exitSuccess = false;
+			return $this->terminate($file_ids, $exitMessages);
+		}
+		$storage_roots = $user->authorise('flexicontent.viewallfiles', 'com_flexicontent') ? array()
+			: array_filter(array(realpath(COM_FLEXICONTENT_FILEPATH), realpath(COM_FLEXICONTENT_MEDIAPATH)));
 
 		// Get desired extensions from request
 		$filter_ext = $this->input->get('file-filter-ext', '', 'string');
@@ -2151,7 +2178,7 @@ class FlexicontentControllerFilemanager extends FlexicontentControllerBaseAdmin
 		}
 
 		// Get extensions allowed by configuration, and intersect them with desired extensions
-		$allowed_exts = preg_split("/[\s]*,[\s]*/", strtolower($params->get('upload_extensions', 'bmp,wbmp,csv,doc,docx,webp,gif,ico,jpg,jpeg,odg,odp,ods,odt,pdf,png,ppt,pptx,txt,xcf,xls,xlsx,zip,ics')));
+		$allowed_exts = preg_split("/[\s]*,[\s]*/", strtolower($params->get('upload_extensions', 'bmp,wbmp,csv,doc,docx,webp,gif,ico,jpg,jpeg,odg,odp,ods,odt,pdf,png,ppt,pptx,txt,xcf,xls,xlsx,zip,ics')), -1, PREG_SPLIT_NO_EMPTY);
 		$allowed_exts = $filter_ext ? array_intersect($filter_ext, $allowed_exts) : $allowed_exts;
 		$allowed_exts = array_flip($allowed_exts);
 
@@ -2199,6 +2226,15 @@ class FlexicontentControllerFilemanager extends FlexicontentControllerBaseAdmin
 				{
 					$excluded[] = $filenames[$n];
 					continue;
+				}
+
+				foreach ($storage_roots as $storage_root)
+				{
+					if ($this->_isPathInside($source, $storage_root))
+					{
+						$excluded[] = $filenames[$n];
+						continue 2;
+					}
 				}
 
 				$filename		= flexicontent_upload::sanitize($destpath, $filenames[$n]);
@@ -2443,6 +2479,7 @@ class FlexicontentControllerFilemanager extends FlexicontentControllerBaseAdmin
 		}
 
 		// Batch: set the same access level to all selected files
+		$file_model = $this->getModel($this->record_name);
 		$batch_access = $this->input->getInt('batch_access', 0);
 
 		if ($batch_access > 0)
@@ -2456,9 +2493,7 @@ class FlexicontentControllerFilemanager extends FlexicontentControllerBaseAdmin
 
 			foreach ($cid as $_id)
 			{
-				$row->load($_id);
-
-				if ($perms->CanFiles && ($perms->CanViewAllFiles || $user->id == $row->uploaded_by))
+				if ($row->load($_id) && $perms->CanFiles && ($perms->CanViewAllFiles || $user->id == $row->uploaded_by) && $file_model->canEdit($row))
 				{
 					$allowed[] = $_id;
 					$accesses[$_id] = $batch_access;
@@ -2483,11 +2518,11 @@ class FlexicontentControllerFilemanager extends FlexicontentControllerBaseAdmin
 		require_once JPATH_ADMINISTRATOR . '/components/com_flexicontent/tables/flexicontent_files.php';
 		$__fcTableDb = \Joomla\CMS\Factory::getContainer()->get(\Joomla\Database\DatabaseInterface::class);
 		$row = new flexicontent_files($__fcTableDb);
-		$row->load($file_id);
+		$loaded = $row->load($file_id);
 
 		// Calculate access
 		$perms = FlexicontentHelperPerm::getPerm();
-		$is_authorised = $perms->CanFiles && ($perms->CanViewAllFiles || $user->id == $row->uploaded_by);
+		$is_authorised = $loaded && $perms->CanFiles && ($perms->CanViewAllFiles || $user->id == $row->uploaded_by) && $file_model->canEdit($row);
 
 		// Check access
 		if (!$is_authorised)

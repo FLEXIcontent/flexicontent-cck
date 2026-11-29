@@ -109,10 +109,20 @@ class FlexicontentModelTemplates extends \Joomla\CMS\MVC\Model\BaseDatabaseModel
 	function delete($dir)
 	{
 
-		$path 	= JPATH_SITE.DS.'components'.DS.'com_flexicontent'.DS.'templates'.DS;
+		if (!is_string($dir) || !preg_match('/^[A-Za-z0-9][A-Za-z0-9_.-]*$/D', $dir) || strpos($dir, '..') !== false)
+		{
+			return false;
+		}
+		$root = realpath(JPATH_SITE . '/components/com_flexicontent/templates');
+		if ($root === false || is_link($root . DS . $dir)) return false;
 
-		if (!$dir || ($dir === 'grid') || ($dir === 'table') || ($dir === 'faq') || ($dir === 'items-tabbed')) return false;
-		if (!\Joomla\Filesystem\Folder::delete($path.$dir)) return false;
+		$path = realpath($root . DS . $dir);
+		if (!$path || !is_dir($path) || dirname($path) !== $root || strcasecmp(basename($path), $dir) !== 0
+			|| in_array(strtolower(basename($path)), array('grid', 'table', 'faq', 'items-tabbed'), true))
+		{
+			return false;
+		}
+		if (!\Joomla\Filesystem\Folder::delete($path)) return false;
 
 		// Remove both legacy positions and saved layout configurations. Otherwise
 		// recreating the same folder silently reuses the deleted template's settings.

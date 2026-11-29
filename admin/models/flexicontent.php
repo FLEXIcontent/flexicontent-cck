@@ -2629,11 +2629,20 @@ class FlexicontentModelFlexicontent extends \Joomla\CMS\MVC\Model\BaseDatabaseMo
 		// *** Rules that should be allowed by default, give these to the "Public" and "Registered" user groups
 		// ***
 
-		$grant_to_all = array('flexicontent.change.cat', 'flexicontent.change.cat.sec', 'flexicontent.change.cat.feat', 'flexicontent.uploadfiles', 'flexicontent.editownfile', 'flexicontent.publishownfile', 'flexicontent.deleteownfile');
+		$grant_to_all = array('flexicontent.change.cat', 'flexicontent.change.cat.sec', 'flexicontent.change.cat.feat');
 		foreach($grant_to_all as $_name)
 		{
 			if ( !isset($new_actions[$_name] ) ) continue;
 			$flexi_rules[$_name][1] = $flexi_rules[$_name][2] = 1;
+		}
+
+		// File rights go to "Registered" only. As in Joomla's media manager, guests cannot upload unless a site allows it,
+		// which keeps the upload endpoint closed to anonymous use (disk filling, file hosting). Existing rules are not changed.
+		$grant_to_registered = array('flexicontent.uploadfiles', 'flexicontent.editownfile', 'flexicontent.publishownfile', 'flexicontent.deleteownfile');
+		foreach($grant_to_registered as $_name)
+		{
+			if ( !isset($new_actions[$_name] ) ) continue;
+			$flexi_rules[$_name][2] = 1;
 		}
 		//echo "<pre>"; print_r($flexi_rules); echo "</pre>"; exit;
 

@@ -28,6 +28,8 @@ jobs:
           php -d error_reporting=-1 tests/manager-checkin-controls.php
           php -d error_reporting=-1 tests/favourites-controller.php
           php -d error_reporting=-1 tests/gallery-options.php
+          php -d error_reporting=-1 tests/date-timestamp-save.php
+          php -d error_reporting=-1 tests/version-restore-rules.php
           php -d error_reporting=-1 tests/phone-country-roundtrip.php
           php -d error_reporting=-1 tests/flexibreak-layouts.php
           php -d error_reporting=-1 tests/module-tab-state.php
@@ -45,6 +47,7 @@ jobs:
           php -d error_reporting=-1 tests/category-module-items-layout.php
           php -d error_reporting=-1 tests/tag-assignment-removal.php
           php -d error_reporting=-1 tests/finder-query.php
+          php -d error_reporting=-1 tests/finder-native-visibility.php
           php -d error_reporting=-1 tests/finder-parameters.php
           php -d error_reporting=-1 tests/finder-state-events.php
           php -d error_reporting=-1 tests/finder-identifiers.php

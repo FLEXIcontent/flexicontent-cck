@@ -129,11 +129,17 @@ namespace {
         public function isClient($client) { return $client === 'site'; }
         public function enqueueMessage($message, $type = 'message') { $this->messages[] = $message; }
     }
+    final class MailerFactoryDouble {
+        public $mails = array();
+        public function createMailer() { return new MailerDouble($this); }
+    }
     final class MailerDouble {
-        public $Encoding, $mails = array();
-        public function createMailer() { return $this; }
+        public $Encoding;
+        private $factory, $recipients = array();
+        public function __construct($factory) { $this->factory = $factory; }
         public function sendMail($from, $fromname, $recipient, $subject, $body, $html = false, $cc = null, $bcc = null) {
-            $this->mails[] = array('to' => $recipient, 'subject' => $subject, 'body' => $body, 'html' => $html, 'bcc' => $bcc);
+            $this->recipients = array_merge($this->recipients, (array) $recipient);
+            $this->factory->mails[] = array('to' => $this->recipients, 'subject' => $subject, 'body' => $body, 'html' => $html, 'bcc' => $bcc);
             return true;
         }
     }
@@ -231,7 +237,7 @@ namespace {
     $app = Factory::$app = new AppDouble;
     $app->identity = new UserDouble(5, 'Ann <A> & "B"', 'ann');
     $db = Factory::$services['Joomla\Database\DatabaseInterface'] = new SiteDbDouble;
-    $mailer = Factory::$services['Joomla\CMS\Mail\MailerFactoryInterface'] = new MailerDouble;
+    $mailer = Factory::$services['Joomla\CMS\Mail\MailerFactoryInterface'] = new MailerFactoryDouble;
     // Special for the moderators, registered for the author, public and guest for a visitor
     Access::$levels = array(0 => array(1, 5), 21 => array(1, 2, 3), 22 => array(1, 2, 3, 6), 23 => array(1, 2), 24 => array(1, 2, 3));
 
@@ -461,6 +467,7 @@ namespace {
     $subscribers = array((object) array('name' => 'Sub <u>One</u>', 'email' => 'one@example.org'), (object) array('name' => 'Two', 'email' => 'two@example.org'));
     $mailer->mails = array();
     (new NotifyFixture)->sendNotifications($item, $subscribers, new Registry(array()));
+    $check(array_column($mailer->mails, 'to') === array(array('one@example.org'), array('two@example.org')), 'each personalized message has exactly its own subscriber in To');
     $check(count($mailer->mails) === 2 && $mailer->mails[0]['html'] === true && strpos($mailer->mails[0]['body'], 'Hello Sub &lt;u&gt;One&lt;/u&gt;,<br />') === 0, 'plugin: the name of a subscriber is encoded');
     $check(strpos($mailer->mails[1]['body'], 'Hello Two,') === 0 && strpos($mailer->mails[1]['body'], 'Title : &lt;img src=x onerror=alert(1)&gt; &quot;T&quot;<br />') !== false
         && strpos($mailer->mails[1]['body'], 'Category : News &amp; &lt;i&gt;more&lt;/i&gt;<br />') !== false && strpos($mailer->mails[1]['body'], '<img') === false, 'plugin: title and category of the subscriber mail are encoded');

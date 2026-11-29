@@ -1188,7 +1188,10 @@ class FlexicontentControllerReviews extends FlexicontentControllerBaseAdmin
 			require_once JPATH_ADMINISTRATOR . '/components/com_flexicontent/tables/' . strtolower($__tblType) . '.php';
 			$item = new $__tblClass($__tblDb);
 		}
-		$item->load($cid);
+		if (!$item->load($cid) || !flexicontent_security::canViewReviewedItem($cid, $user))
+		{
+			return $this->_ajaxvote_error(\Joomla\CMS\Language\Text::_('JERROR_ALERTNOAUTHOR'), $xid, $no_ajax);
+		}
 
 
 		/**

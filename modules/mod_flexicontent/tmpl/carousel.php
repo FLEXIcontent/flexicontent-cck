@@ -1107,7 +1107,10 @@ $container_id = $module->id . (count($catdata_arr) > 1 && $catdata ? '_' . $catd
 							} elseif (@ $item->image) {
 								$_handle_raw = $item->image;
 							}
-							if (!$_handle_raw) $_handle_raw = $img_path.$mod_default_img_path;
+							if (!$_handle_raw || !flexicontent_images::phpThumbPublicImage($_handle_raw, true))
+							{
+								$_handle_raw = $mod_default_img_path ? $img_path . $mod_default_img_path : '';
+							}
 							$_hw = (int) $item_handle_width;
 							$_hh = (int) $item_handle_height;
 							$_hb = (!preg_match("#^http|^https|^ftp|^/#i", $_handle_raw)) ? \Joomla\CMS\Uri\Uri::base(true).'/' : '';
@@ -1116,7 +1119,7 @@ $container_id = $module->id . (count($catdata_arr) > 1 && $catdata ? '_' . $catd
 								return flexicontent_images::phpThumbURL(array('src' => $_hb . $_handle_raw, 'w' => $_hw, 'h' => $_hh, 'aoe' => 1, 'q' => 85, 'zc' => 1, 'f' => $f));
 							};
 							$_style_h = 'width:'.$_hw.'px; height:'.$_hh.'px; display:block; object-fit:cover;';
-							echo '<picture>'
+							if ($_handle_raw && flexicontent_images::phpThumbPublicImage($_handle_raw, true)) echo '<picture>'
 								. '<source type="image/webp" srcset="'.$_hurl('webp').'">'
 								. '<img src="'.$_hurl('jpg').'" alt="" width="'.$_hw.'" height="'.$_hh.'" style="'.$_style_h.'" loading="lazy" decoding="async" />'
 								. '</picture>';

@@ -361,6 +361,38 @@ namespace {
         ) as $label => $html) {
             $check(flexicontent_images::phpThumbSignHtml($html) === $html, 'a URL that must stay unsigned is rewritten: ' . $label);
         }
+        $publicSource = ['src' => '/joomla/images/public.jpg', 'w' => '100'];
+        $recipes = [
+            'gray', 'neg', 'edge|1', 'emb|2', 'elip', 'gblr', 'sblr', 'mean',
+            'brit|-20', 'cont|20', 'ds|50', 'sat|80', 'clr|25|00aaff', 'sep|30', 'gam|1.4',
+            'th|128', 'rcd|64|1', 'flip|xy', 'wb|abc', 'lvl|RGB|2|0.15', 'bvl|6|fff|000',
+            'fram|4|1|aaa|fff|000', 'drop|8|3|333|225|50', 'ric|5|5', 'crop|0|0|10|10',
+            'bord|2|1|1|000', 'blur|5', 'smth|6', 'usm|80|0.5|3', 'rot|-90|fff', 'stc|fff|5|10',
+        ];
+        $coveredNames = array_map(static fn ($f) => explode('|', $f)[0], $recipes);
+        $check(count($recipes) === count(flexicontent_images::PHPTHUMB_LEGACY_FILTERS)
+            && !array_diff(flexicontent_images::PHPTHUMB_LEGACY_FILTERS, $coveredNames), 'one bounded example per legacy filter');
+        foreach ($recipes as $recipe) {
+            $settings = $publicSource + ['fltr' => [$recipe]];
+            $check(flexicontent_images::phpThumbSignable($settings) && flexicontent_phpthumb_refusal($settings) === null, 'valid filter ' . $recipe);
+        }
+        foreach (['usm|80||3', 'drop|4|3||225|50'] as $recipe) {
+            $settings = $publicSource + ['fltr' => [$recipe]];
+            $check(flexicontent_images::phpThumbSignable($settings) && flexicontent_phpthumb_refusal($settings) === null, 'explicit default filter argument ' . $recipe);
+        }
+        foreach (['blur|5.1', 'drop|4|17', 'bord|65', 'rot', 'crop|0|0|10', 'gray|2', 'gam|0', 'rcd|3|2', 'wb|purple', 'stc|fff|5|101'] as $recipe) {
+            $settings = $publicSource + ['fltr' => [$recipe]];
+            $check(!flexicontent_images::phpThumbSignable($settings) && flexicontent_phpthumb_refusal($settings) !== null, 'invalid filter settings ' . $recipe);
+        }
+        foreach ([array_fill(0, 7, 'gray'), ['rot|45', 'rot|45']] as $chain) {
+            $check(!flexicontent_images::phpThumbSignable($publicSource + ['fltr' => $chain])
+                && flexicontent_phpthumb_refusal(['fltr' => $chain]) !== null, 'excess filter chain');
+        }
+        $check(flexicontent_images::phpThumbSignable($publicSource + ['fltr' => array_fill(0, 6, 'gray')]), 'six legacy filters are allowed');
+        foreach ([['w'=>'2049'], ['sx'=>'-1'], ['q'=>'101'], ['w'=>'2e2'], ['iar'=>'2'], ['f'=>'text'], ['bg'=>'orange'], ['zc'=>'sideways']] as $setting) {
+            $check(!flexicontent_images::phpThumbSignable($setting + $publicSource), 'out-of-policy legacy parameter ' . key($setting));
+        }
+        $check(flexicontent_images::phpThumbSignable(['w'=>'2048','bg'=>'abcdef'] + $publicSource), 'upper requested width boundary');
         $current = '<img src="' . $endpoint . '?' . str_replace('&', '&amp;', flexicontent_images::phpThumbQuery(array('src' => $uploads, 'w' => 100))) . '">';
         $check(flexicontent_images::phpThumbSignHtml($current) === $current, 'a URL signed by the component is rewritten');
 

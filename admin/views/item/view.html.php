@@ -701,6 +701,7 @@ class FlexicontentViewItem extends FlexicontentViewBaseRecord
 			{
 				if ( isset($jcustom[$field->name]) )
 				{
+					$field->value_from_request = true;
 					$field->value = array();
 					foreach ($jcustom[$field->name] as $i => $_val)  $field->value[$i] = $_val;
 				}

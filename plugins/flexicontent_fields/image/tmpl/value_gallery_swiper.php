@@ -261,10 +261,11 @@ foreach ($values as $n => $value)
 	$caption_str = '';
 	if ($show_caption)
 	{
-		$_g_title = nl2br(fc_swiper_decode_until_stable((string) $title));
-		$_g_desc  = nl2br(fc_swiper_decode_until_stable((string) $desc));
+		$_g_title = nl2br(htmlspecialchars(fc_swiper_decode_until_stable((string) $title), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'));
+		$_g_desc  = nl2br(htmlspecialchars(fc_swiper_decode_until_stable((string) $desc), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'));
+		// The browser reads the attribute first and the lightbox then renders its HTML.
 		$caption_str = ' data-title="' . htmlspecialchars($_g_title, ENT_COMPAT, 'UTF-8') . '"'
-			. ' data-description="' . htmlspecialchars($_g_desc, ENT_COMPAT, 'UTF-8') . '"';
+			. ' data-description="' . htmlspecialchars($_g_desc === '' ? '' : '<span>' . $_g_desc . '</span>', ENT_COMPAT, 'UTF-8') . '"';
 	}
 
 	// Determine the image/video opened by GLightbox
@@ -417,6 +418,7 @@ if ( !isset(static::$js_added['swiper_glightbox'][__FILE__]) )
 		try {
 			window.fcGlightbox = GLightbox({
 				selector: '.fc_glightbox',
+				moreLength: 0, // Keep the escaped description intact on mobile.
 				loop: glLoop,
 				closeOnOutsideClick: true,
 				zoomable: true,

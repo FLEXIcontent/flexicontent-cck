@@ -1090,6 +1090,12 @@ class FlexicontentModelFilemanager extends FCModelAdminList
 		if ($limit_by_uploader || !$CanViewAllFiles)
 		{
 			$where[] = 'a.' . $this->created_by_col . ' = ' . (int) $user->id;
+
+			// Guests share uploaded_by 0: list only the uploads of this session, see flexicontent_security::isOwnGuestUpload()
+			if (!(int) $user->id)
+			{
+				$where[] = 'a.attribs LIKE ' . $this->_db->Quote('%"guest_upload":"' . flexicontent_security::guestUploadMarker($app) . '"%');
+			}
 		}
 
 		// Filter by uploader

@@ -5017,6 +5017,9 @@ class flexicontent_html
 					'.$html_vote_links.'
 				</ul>
 
+				'.(!$has_acclvl && $xid === 'main' && $view === 'item'
+					? '<p class="fcvote-access-note">'.htmlspecialchars($no_acc_msg, ENT_QUOTES, 'UTF-8').'</p>'
+					: '').'
 				<div class="fcvote_message" ></div>
 
 				'.( $desc ? '<div class="fcvote-desc">'.$desc.'</div>' :'' ).'

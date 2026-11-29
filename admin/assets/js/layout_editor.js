@@ -105,6 +105,7 @@
 	}
 
 	window.save_layout_file = async function () {
+		if (byId('layout_file_editor_form').dataset.canWrite !== '1') return;
 		const field = byId('editor__file_contents');
 		const path = byId('editor__file_subpath').value;
 		const layout = byId('editor__layout_name').value;
@@ -164,7 +165,7 @@
 			if (!result || request.signal.aborted || typeof result.content !== 'string') return;
 			applyContents(field, result.content, path);
 			FlexiForm.show(byId('edit-css-files-warning'), /\.css$/i.test(path));
-			FlexiForm.show(save);
+			FlexiForm.show(save, form.dataset.canWrite === '1');
 			FlexiForm.show(download);
 			FlexiForm.show(loadCommon, Number(result.default_exists) > 0);
 			save.disabled = false;

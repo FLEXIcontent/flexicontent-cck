@@ -402,8 +402,7 @@ class plgFlexicontentFlexinotify extends \Joomla\CMS\Plugin\CMSPlugin
 		// Get the route helper
 		require_once (JPATH_SITE.DS.'components'.DS.'com_flexicontent'.DS.'helpers'.DS.'route.php');
 
-		$mailer = \Joomla\CMS\Factory::getContainer()->get(\Joomla\CMS\Mail\MailerFactoryInterface::class)->createMailer();
-		$mailer->Encoding = 'base64';
+		$mailerFactory = \Joomla\CMS\Factory::getContainer()->get(\Joomla\CMS\Mail\MailerFactoryInterface::class);
 
 		$debug_notifications = (int) $params->get('debug_notifications', 0);
 
@@ -510,6 +509,8 @@ class plgFlexicontentFlexinotify extends \Joomla\CMS\Plugin\CMSPlugin
 				$attachment=null; $replyto=null; $replytoname=null;
 
 				try {
+					$mailer = $mailerFactory->createMailer();
+					$mailer->Encoding = 'base64';
 					$send_result = $mailer->sendMail( $from, $fromname, $recipient, $subject, $_message, $html_mode, $cc, $bcc, $attachment, $replyto, $replytoname );
 				} catch(\Exception $e) {
 					$send_result = false;
@@ -548,6 +549,8 @@ class plgFlexicontentFlexinotify extends \Joomla\CMS\Plugin\CMSPlugin
 				$attachment=null; $replyto=null; $replytoname=null;
 
 				try {
+					$mailer = $mailerFactory->createMailer();
+					$mailer->Encoding = 'base64';
 					$send_result = $mailer->sendMail( $from, $fromname, $recipient, $subject, $message, $html_mode, $cc, $bcc, $attachment, $replyto, $replytoname );
 				} catch(\Exception $e) {
 					$send_result = false;
