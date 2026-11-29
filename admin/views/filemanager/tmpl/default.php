@@ -1613,7 +1613,8 @@ if ($js)
 					'; ?>
 									<span class="btn fc-fileman-selection-mark icon-checkmark" id="_cb<?php echo $i; ?>" ></span>
 									<button type="button" class="btn fc-fileman-delete-btn icon-remove" aria-label="<?php echo htmlspecialchars(Text::_('FLEXI_DELETE'), ENT_QUOTES, 'UTF-8'); ?>" onclick="event.stopPropagation(); FlexiForm.confirm('<?php echo Text::_('FLEXI_SURE_TO_DELETE_FILE', true); ?>').then(accepted => { if (accepted) { document.adminForm.filename.value='<?php echo rawurlencode($row->filename);?>'; Joomla.listItemTask('cb<?php echo $i; ?>','filemanager.remove'); } }); return false;"></button>
-									<span class="fc-fileman-filename-box"><?php echo $row->title_cut; ?></span>
+									<?php /* title_cut is set by the edit link of the list above, which the editor-button file picker (isxtdbtn) does not print */ ?>
+									<span class="fc-fileman-filename-box"><?php echo $row->title_cut ?? htmlspecialchars(StringHelper::substr($row->filename_displayed ?? ($row->filename_original ?: $row->filename), 0, 100), ENT_QUOTES, 'UTF-8'); ?></span>
 								</div>
 								<?php
 								$k++;
