@@ -55,6 +55,20 @@ $item_width_feat = $params->get($layout.'_item_width_feat', '200px');
 $item_fit_feat = $params->get($layout.'_content_width_fit_feat', 'auto-fill');
 $item_height_feat = $params->get($layout.'_content_height_fit_feat', 1); //0 Content height, 1 Force same height
 
+// Older module settings store spacing as bare numbers (e.g. "4"). A bare number makes the calc() of the featured
+// item width invalid, so the browser drops the rule. Treat bare numbers as pixels.
+foreach (array(
+	'padding_top_bottom_feat', 'padding_left_right_feat', 'margin_top_bottom_feat', 'margin_left_right_feat', 'border_width_feat', 'item_width_feat',
+) as $_css_length)
+{
+	$_css_value = trim((string) $$_css_length);
+
+	if ($_css_value !== '' && is_numeric($_css_value))
+	{
+		$$_css_length = ((float) $_css_value) . 'px';
+	}
+}
+
 // Item Dimensions standard
 $inner_inline_css_std = (int)$params->get($layout.'_inner_inline_css', 0);
 $padding_top_bottom_std = $params->get($layout.'_padding_top_bottom', '8px');
