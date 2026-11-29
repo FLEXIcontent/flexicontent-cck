@@ -33,6 +33,44 @@ class plgFlexicontent_fieldsDate extends FCField
 	}
 
 
+	/**
+	 * Convert a strftime-style format, as the form's calendar uses it (e.g. %A, %d %B %Y), to a PHP date() format
+	 *
+	 * Every conversion (%Y, %B ...) becomes its date() letter. Any other letter is text and is escaped, because date()
+	 * would read it as a format letter too: removing only the percent signs prints "%A" as AM / PM and "at" as "pm30".
+	 * A conversion that date() has no letter for (e.g. %C) is printed as it was written
+	 *
+	 * @param   string  $format  The strftime-style format
+	 *
+	 * @return  string  The PHP date() format
+	 */
+	public static function strftimeToDateFormat($format)
+	{
+		static $conversions = array(
+			'a' => 'D', 'A' => 'l', 'd' => 'd', 'e' => 'j', 'u' => 'N', 'w' => 'w', 'V' => 'W',
+			'b' => 'M', 'B' => 'F', 'h' => 'M', 'm' => 'm', 'y' => 'y', 'Y' => 'Y', 'G' => 'o',
+			'H' => 'H', 'k' => 'G', 'I' => 'h', 'l' => 'g', 'M' => 'i', 'S' => 's', 'p' => 'A', 'P' => 'a',
+			'R' => 'H:i', 'T' => 'H:i:s', 'r' => 'h:i:s A', 'D' => 'm/d/y', 'F' => 'Y-m-d',
+			's' => 'U', 'z' => 'O', 'Z' => 'T', 'n' => "\n", 't' => "\t", '%' => '%',
+		);
+
+		return preg_replace_callback(
+			'/%([a-zA-Z%])|([a-zA-Z\\\\])/',
+			static function ($found) use ($conversions)
+			{
+				// A letter (or a backslash) outside a conversion is text
+				if (isset($found[2]) && $found[2] !== '')
+				{
+					return '\\' . $found[2];
+				}
+
+				return isset($conversions[$found[1]]) ? $conversions[$found[1]] : '%\\' . $found[1];
+			},
+			(string) $format
+		);
+	}
+
+
 
 	// ***
 	// *** DISPLAY methods, item form & frontend views
@@ -205,7 +243,7 @@ class plgFlexicontent_fieldsDate extends FCField
 			$date_now = \Joomla\CMS\Factory::getDate('now');
 			$date_now->setTimezone($tz);
 			$date_now_str = $date_now->format(
-				str_replace('%', '', \Joomla\CMS\Language\Text::_($dateformat)),
+				self::strftimeToDateFormat(\Joomla\CMS\Language\Text::_($dateformat)),
 				$local = true
 			);
 		}
@@ -292,7 +330,7 @@ class plgFlexicontent_fieldsDate extends FCField
 				{
 					try {
 						// The form formats are strftime-style (%Y-%m-%d %H:%M); HTMLHelper date() expects a PHP date() format
-						$ts_format = str_replace('%', '', strtr($dateformat . $timeformat, array('%M' => 'i', '%S' => 's', '%e' => 'j', '%b' => 'M', '%B' => 'F')));
+						$ts_format = self::strftimeToDateFormat($dateformat . $timeformat);
 						$timestamp = '<span class="alert alert-info fc-small fc-iblock fcfield_timestamp_value_existing">'. \Joomla\CMS\HTML\HTMLHelper::_('date', $value, $ts_format, $timezone ).$tz_info.'</span> ';
 					} catch ( Exception $e ) {
 						$timestamp = '';
