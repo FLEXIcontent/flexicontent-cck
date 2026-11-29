@@ -1441,8 +1441,15 @@ abstract class FCModelAdmin extends \Joomla\CMS\MVC\Model\AdminModel
 	{
 		foreach($form_data as $i => $v)
 		{
+			// A posted list of values (a multi-select, a set of checkboxes) replaces the stored value as a whole. Merging it by position
+			// kept the last stored entries of a list that became shorter, and wrote single bytes into a value that was stored as a string
+			if (is_array($v) && $v && $v === array_values($v))
+			{
+				$db_data[$i] = $v;
+			}
+
 			// Recursion
-			if (is_array($v))
+			elseif (is_array($v))
 			{
 				$db_data[$i] = $this->maintainDbData($db_data[$i], $form_data[$i]);
 			}
