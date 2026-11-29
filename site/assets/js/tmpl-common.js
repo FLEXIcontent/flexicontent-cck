@@ -1104,6 +1104,12 @@ function acClose() {
 		}
 	}
 
+	// No select library on the page: show the hidden input of the tag-style box as a plain text box, so that a text can be typed
+	else {
+		var tlikePlain = document.querySelectorAll('input.fc_index_complete_tlike[type=hidden]');
+		for (var tp = 0; tp < tlikePlain.length; tp++) tlikePlain[tp].type = 'text';
+	}
+
 
 
 	fc_recalculateWindow();
