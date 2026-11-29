@@ -45,6 +45,7 @@ jobs:
             php -d error_reporting=-1 tests/optional-jquery-assets.php "$framework" manual
           done
           php -d error_reporting=-1 tests/statistics-data.php
+          php -d error_reporting=-1 tests/merge-params-list-values.php
           php -d error_reporting=-1 tests/group-by-columns.php
           php -d error_reporting=-1 tests/search-index-order.php
           php -d error_reporting=-1 tests/field-search-flags.php
