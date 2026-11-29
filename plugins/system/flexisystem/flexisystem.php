@@ -107,6 +107,24 @@ class plgSystemFlexisystem extends CMSPlugin
 
 
 	/**
+	 * The asset that keeps the rules of a record, given the asset name that Joomla's permissions field posts for it
+	 *
+	 * The field builds the name from the URL of the form: (extension or option).(view).(id). In the category form of
+	 * FLEXIcontent that is 'com_flexicontent.category.N', but a category is a com_content category and its asset is
+	 * 'com_content.category.N'. With the posted name Joomla creates a second, unused asset, stores the rule in it and
+	 * answers "success", while the category keeps its old rules
+	 *
+	 * @param   string  $name  The posted asset name
+	 *
+	 * @return  string  The asset name to store the rule in
+	 */
+	public static function getRecordAssetName($name)
+	{
+		return preg_replace('/^com_flexicontent\.category\.([1-9][0-9]*)$/D', 'com_content.category.$1', (string) $name);
+	}
+
+
+	/**
 	 * Joomla initialized, but component has not been decided yet, this is good place to some actions regardless of component
 	 * OR to make early redirections OR to alter variables used to do routing (deciding the component that will be executed)
 	 *
@@ -156,6 +174,20 @@ class plgSystemFlexisystem extends CMSPlugin
 						//echo new \Joomla\CMS\Response\JsonResponse(json_encode($response));
 					}
 				}
+			}
+		}
+
+		// Joomla 4+: the permissions field stores every changed rule at once (com_config, task 'application.store')
+		// and names the asset after the URL of the form that shows it, so make it the asset that the record really uses
+		if (FLEXI_J40GE && $task === 'application.store' && $app->input->get('option', '', 'cmd') === 'com_config')
+		{
+			$posted = $app->input->json;
+			$asset  = (string) $posted->get('comp', '', 'cmd');
+			$real   = self::getRecordAssetName($asset);
+
+			if ($real !== $asset)
+			{
+				$posted->set('comp', $real);
 			}
 		}
 
