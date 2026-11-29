@@ -3963,8 +3963,12 @@ class ParentClassItem extends FCModelAdmin
 			$query = 'SELECT c.title, c.params FROM #__categories AS c WHERE c.id = ' . (int) $this->_cid;
 			$this->_db->setQuery($query);
 			$catData = $this->_db->loadObject();
-			$catParams = $catData->params;
-			$this->_record->category_title = $catData->title;
+			// The cid of the URL may name a category that does not exist (e.g. task=items.edit&cid=<item id>)
+			if ($catData)
+			{
+				$catParams = $catData->params;
+				$this->_record->category_title = $catData->title;
+			}
 		}
 		$catParams = $this->_new_JRegistry($catParams);
 
