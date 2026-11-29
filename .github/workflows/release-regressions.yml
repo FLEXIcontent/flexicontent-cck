@@ -58,6 +58,7 @@ jobs:
           php -d error_reporting=-1 tests/route-menu-context.php
           php -d error_reporting=-1 tests/site-missing-controller.php
           php -d error_reporting=-1 tests/relation-values.php
+          php -d error_reporting=-1 tests/relation-no-access-keeps-values.php
           php -d error_reporting=-1 tests/batch-values.php
           php -d error_reporting=-1 tests/strict-mode-records.php
           php -d error_reporting=-1 tests/sql-mode-untouched.php
