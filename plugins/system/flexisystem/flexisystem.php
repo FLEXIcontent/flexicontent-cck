@@ -1975,8 +1975,15 @@ if ($document !== null && method_exists($document, 'getWebAssetManager')) {
 				// Get existing asset rules as an array
 				$asset_rules = json_decode($asset->rules, true);
 
+				// Rules about a component itself (configure it, change its options, open it in the back end) are never copied:
+				// a group that may open FLEXIcontent must not get access to the Articles manager because of that, and vice versa
+				$component_rules = array('core.admin' => 1, 'core.options' => 1, 'core.manage' => 1);
+
 				// Copy rules, clearing empty ones
 				foreach ($rules_arr as $rule_name => $rule_data) {
+					if (isset($component_rules[$rule_name])) {
+						continue;
+					}
 					if ($option_other == 'com_content' && substr($rule_name, 0, 5) != 'core.') {
 						continue;
 					}
