@@ -32,6 +32,7 @@ jobs:
           php -d error_reporting=-1 tests/date-timestamp-form-format.php
           php -d error_reporting=-1 tests/phone-country-roundtrip.php
           php -d error_reporting=-1 tests/email-consent-label.php
+          php -d error_reporting=-1 tests/phone-empty-value.php
           php -d error_reporting=-1 tests/flexibreak-layouts.php
           php -d error_reporting=-1 tests/module-tab-state.php
           php -d error_reporting=-1 tests/module-css-lengths.php
