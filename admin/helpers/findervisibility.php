@@ -5,6 +5,8 @@
 defined('_JEXEC') or die;
 
 use Joomla\CMS\Factory;
+use Joomla\CMS\Language\Text;
+use Joomla\CMS\Log\Log;
 use Joomla\CMS\Plugin\PluginHelper;
 use Joomla\Database\DatabaseInterface;
 use Joomla\Registry\Registry;
@@ -31,7 +33,7 @@ class FlexicontentFinderVisibility
 	 * @param   string  $name       The event, e.g. onFinderAfterSave
 	 * @param   array   $arguments  The arguments of the event
 	 *
-	 * @return  bool  True when the event was sent to the Smart Search plugins
+	 * @return  bool  True when the event was sent to the Smart Search plugins and none of them failed
 	 */
 	public static function notify($name, array $arguments)
 	{
@@ -40,10 +42,65 @@ class FlexicontentFinderVisibility
 			return false;
 		}
 
-		PluginHelper::importPlugin('finder');
-		Factory::getApplication()->triggerEvent($name, $arguments);
+		// The change that is reported here is stored already. A Smart Search plugin that fails, also one that fails while it
+		// is loaded (an outdated third-party plugin), must not turn the finished action into an error page: the index is
+		// not up to date then, and that is logged and told to the back-end user. Only these two calls are guarded
+		try
+		{
+			PluginHelper::importPlugin('finder');
+			Factory::getApplication()->triggerEvent($name, $arguments);
+		}
+		catch (\Throwable $e)
+		{
+			self::reportFailure($name, $e);
+
+			return false;
+		}
 
 		return true;
+	}
+
+	/**
+	 * A Smart Search plugin failed: write it to administrator/logs/flexicontent.finder_errors.php, and warn a back-end user
+	 * once per request (a batch reports every item)
+	 *
+	 * @param   string      $name  The event that was being sent
+	 * @param   \Throwable  $e     What the plugin threw
+	 *
+	 * @return  void
+	 */
+	private static function reportFailure($name, \Throwable $e)
+	{
+		static $logger = false, $warned = false;
+
+		try
+		{
+			if (!$logger)
+			{
+				Log::addLogger(array('text_file' => 'flexicontent.finder_errors.php'), Log::ALL, array('com_flexicontent.finder'));
+				$logger = true;
+			}
+
+			Log::add(
+				'Smart Search index not updated, a Smart Search plugin failed on ' . $name . ': ' . get_class($e) . ': ' . $e->getMessage()
+					. ' in ' . $e->getFile() . ':' . $e->getLine(),
+				Log::ERROR,
+				'com_flexicontent.finder'
+			);
+		}
+		catch (\Throwable $ignore)
+		{
+			// The log file can not be written: the warning below is still given
+		}
+
+		$app = Factory::getApplication();
+
+		if (!$warned && $app->isClient('administrator'))
+		{
+			$warned = true;
+			$app->getLanguage()->load('com_flexicontent', JPATH_ADMINISTRATOR);
+			$app->enqueueMessage(Text::sprintf('FLEXI_FINDER_INDEX_NOT_UPDATED', $e->getMessage()), 'warning');
+		}
 	}
 
 	public static function accessLevel($article, $type, $path)
