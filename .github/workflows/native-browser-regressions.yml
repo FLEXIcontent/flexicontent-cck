@@ -43,5 +43,6 @@ jobs:
           node tests/native-public-widgets.cjs
           node tests/native-search-box-without-library.cjs
           node tests/native-search-tag-input.cjs
+          node tests/native-search-go-after-typing.cjs
           node tests/multibox-layout.cjs
           node tests/image-media-clone.cjs
