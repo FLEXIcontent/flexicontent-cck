@@ -212,6 +212,30 @@ JS;
 			$layouts[] = \Joomla\CMS\HTML\HTMLHelper::_('select.option', $tmpl->name, $tmpl->name);
 		}
 		
+		// Keep a stored layout that this list cannot show (its folder is missing).
+		// Without an option for it the browser posts another option, and saving the unchanged form replaces the stored value
+		$listed_layouts = array_column($tmpls, 'name');
+		$stored_layouts = (array) $value;
+
+		// The XML default of a field without a stored value is not a stored layout (some forms set the value on the field, their form data has none)
+		if ($this->form && $this->form->getValue($this->fieldname, $this->group) === null && $stored_layouts === array((string) $this->element['default']))
+		{
+			$stored_layouts = array();
+		}
+
+		foreach ($stored_layouts as $stored_layout)
+		{
+			$stored_layout = is_scalar($stored_layout) ? (string) $stored_layout : '';
+
+			if ($stored_layout === '' || in_array($stored_layout, $listed_layouts, true))
+			{
+				continue;
+			}
+
+			$listed_layouts[] = $stored_layout;
+			$layouts[] = \Joomla\CMS\HTML\HTMLHelper::_('select.option', $stored_layout, \Joomla\CMS\Language\Text::sprintf('FLEXI_LAYOUT_NOT_INSTALLED', $stored_layout));
+		}
+
 		$fieldname	= $this->name;
 		$element_id = $this->id;
 		
