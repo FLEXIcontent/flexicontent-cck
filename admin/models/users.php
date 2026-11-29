@@ -62,6 +62,9 @@ class FlexicontentModelUsers extends FCModelAdminList
 	var $default_order     = 'a.id';
 	var $default_order_dir = 'DESC';
 
+	// Columns of the user accounts that this list shows and can be ordered by
+	var $order_cols = array('a.username', 'a.activation', 'a.email', 'a.registerDate', 'a.lastvisitDate');
+
 	/**
 	 * List filters that are always applied
 	 */

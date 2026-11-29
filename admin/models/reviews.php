@@ -61,6 +61,9 @@ class FlexicontentModelReviews extends FCModelAdminList
 	var $default_order     = 'a.title';
 	var $default_order_dir = 'ASC';
 
+	// The e-mail of the reviewer is a column of this list and can be ordered by
+	var $order_cols = array('a.email');
+
 	/**
 	 * List filters that are always applied
 	 */

@@ -83,6 +83,12 @@ abstract class FCModelAdminList extends \Joomla\CMS\MVC\Model\ListModel
 	var $default_order_dir = 'ASC';
 
 	/**
+	 * Sort keys that this list names as its own. A column that holds contact data or dates of a user account
+	 * (e-mail, user name, activation, registration and last visit date) is a sort key only of a list that names it here
+	 */
+	var $order_cols = array();
+
+	/**
 	 * List filters that are always applied
 	 */
 	var $hard_filters = array();
@@ -1248,9 +1254,12 @@ abstract class FCModelAdminList extends \Joomla\CMS\MVC\Model\ListModel
 		$filter_order     = $fcform ? $jinput->get('filter_order', $default_order, 'cmd') : $app->getUserStateFromRequest($p . 'filter_order', 'filter_order', $default_order, 'cmd');
 		$filter_order_Dir = $fcform ? $jinput->get('filter_order_Dir', $default_order_dir, 'word') : $app->getUserStateFromRequest($p . 'filter_order_Dir', 'filter_order_Dir', $default_order_dir, 'word');
 
-		// A column name, optionally with a table alias in front. Columns that hold credentials or contact data are not sort keys
+		// A column name, optionally with a table alias in front. Columns that hold credentials are never sort keys.
+		// Columns that hold contact data or dates of a user account are sort keys only of a list that names them as its own ($order_cols),
+		// like the Users list, which shows these columns. In any other list their order would show data that the list does not show
 		if (!is_string($filter_order) || !preg_match('/^(?:[A-Za-z_][A-Za-z0-9_]*\.)?[A-Za-z_][A-Za-z0-9_]*$/D', $filter_order)
-			|| preg_match('/(?:^|\.)(?:password|email|username|activation|otpKey|otep|authProvider|params|registerDate|lastvisitDate)$/i', $filter_order))
+			|| preg_match('/(?:^|\.)(?:password|otpKey|otep|authProvider|params)$/i', $filter_order)
+			|| (preg_match('/(?:^|\.)(?:email|username|activation|registerDate|lastvisitDate)$/i', $filter_order) && !in_array($filter_order, (array) $this->order_cols, true)))
 		{
 			$filter_order = '';
 		}

@@ -207,7 +207,16 @@ namespace {
     $check(strpos(source('plugins/flexicontent_fields/comments/comments.php'), "preg_match('/^[A-Za-z0-9-]+\$/D', \$forum_shortname)") !== false, 'comments: the Disqus shortname is a host name label');
     $list = source('admin/models/base/baselist.php');
     $check(strpos($list, "isClient('site') && property_exists(\$table, \$this->state_col ?? '') && !\$user->authorise('core.manage', 'com_flexicontent')") !== false, 'record lists on the site: published or own records only');
-    $check(strpos($list, '(?:password|email|username|activation|otpKey|otep|authProvider|params|registerDate|lastvisitDate)') !== false, 'record lists: credential columns are not sort keys');
+    $check(strpos($list, '|| preg_match(\'/(?:^|\.)(?:password|otpKey|otep|authProvider|params)$/i\', $filter_order)') !== false, 'record lists: credential columns are not sort keys');
+    $check(strpos($list, '(?:email|username|activation|registerDate|lastvisitDate)$/i\', $filter_order) && !in_array($filter_order, (array) $this->order_cols, true))') !== false, 'record lists: contact data columns are sort keys only of a list that names them');
+    // Run the rule itself: a credential column never, a contact data column only in a list that names it
+    $check(preg_match('/if \((!is_string\(\$filter_order\).*?order_cols, true\)\))\)\R/s', $list, $rule) === 1, 'record lists: the sort key rule can be read');
+    $refused = static function ($filter_order, array $order_cols) use ($rule) { $list = new class { public $order_cols; public function refused($filter_order, $rule) { return eval('return ' . $rule . ';'); } }; $list->order_cols = $order_cols; return (bool) $list->refused($filter_order, $rule[1]); };
+    $userCols = array('a.username', 'a.activation', 'a.email', 'a.registerDate', 'a.lastvisitDate');
+    foreach ($userCols as $key) $check(!$refused($key, $userCols) && $refused($key, array()) && $refused($key, array('a.name')), 'record lists: ' . $key . ' is a sort key only of a list that names it');
+    foreach (array('a.password', 'ua.password', 'a.otpKey', 'a.otep', 'a.authProvider', 'a.params') as $key) $check($refused($key, array()) && $refused($key, array($key)), 'record lists: ' . $key . ' is never a sort key');
+    $check($refused('ua.email', $userCols) && $refused('A.EMAIL', $userCols) && !$refused('a.name', array()) && !$refused('c.lft', $userCols) && $refused('a.id-1', array()), 'record lists: other aliases of contact data are refused, plain columns are not');
+    $check(strpos(source('admin/models/users.php'), "var \$order_cols = array('a.username', 'a.activation', 'a.email', 'a.registerDate', 'a.lastvisitDate');") !== false && strpos(source('admin/models/reviews.php'), "var \$order_cols = array('a.email');") !== false, 'record lists: the Users and Reviews lists name the account columns that they show');
     $check(substr_count($list, "\$this->_triggerFinderSaveEvent('onFinder") === 2 && strpos($list, "'flexicontent_types'      => 'com_flexicontent.type'") !== false, 'access toggle: Smart Search is told about items, categories and types');
     $modhelper = source('modules/mod_flexicontent/helper.php');
     $check(strpos($modhelper, "@unserialize(\$dynamic_cids, array('allowed_classes' => false))") !== false && strpos($modhelper, "' AND c.published = 1'") !== false, 'module category data: no objects, published categories only');
