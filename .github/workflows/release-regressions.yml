@@ -49,6 +49,7 @@ jobs:
           php -d error_reporting=-1 tests/field-search-flags.php
           php -d error_reporting=-1 tests/category-module-items-layout.php
           php -d error_reporting=-1 tests/tag-assignment-removal.php
+          php -d error_reporting=-1 tests/category-parent-state-notice.php
           php -d error_reporting=-1 tests/finder-query.php
           php -d error_reporting=-1 tests/finder-parameters.php
           php -d error_reporting=-1 tests/finder-state-events.php

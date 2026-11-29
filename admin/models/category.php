@@ -847,6 +847,69 @@ class FlexicontentModelCategory extends FCModelAdmin
 				. ' WHERE id = ' . (int)$record->id
 				;
 		}
+
+		// The category is saved, but say so when it did not get the state that was asked for
+		$notice = $this->getParentStateNotice($record);
+
+		if ($notice !== '')
+		{
+			\Joomla\CMS\Factory::getApplication()->enqueueMessage($notice, 'warning');
+		}
+	}
+
+
+	/**
+	 * The notice to show when the category was stored with another state than the one that was asked for
+	 *
+	 * Joomla's nested table gives a category the state of its parent categories when theirs is lower: a category saved
+	 * as published is stored as unpublished under an unpublished parent, as trashed under a trashed parent, and as
+	 * archived under an archived parent (\Joomla\CMS\Table\Nested::recursiveUpdatePublishedColumn)
+	 *
+	 * @param   object  $record  The category that was stored, having the state that was asked for
+	 *
+	 * @return  string  The notice, empty when the stored state is the state that was asked for
+	 */
+	protected function getParentStateNotice($record)
+	{
+		$query = $this->_db->getQuery(true)
+			->select('a.published, a.lft, a.rgt')
+			->from('#__categories AS a')
+			->where('a.id = ' . (int) $record->id);
+		$stored = $this->_db->setQuery($query)->loadObject();
+
+		if (!$stored || (int) $stored->published === (int) $record->published)
+		{
+			return '';
+		}
+
+		// The nearest parent category that has the stored state
+		$query = $this->_db->getQuery(true)
+			->select('a.title')
+			->from('#__categories AS a')
+			->where('a.lft < ' . (int) $stored->lft)
+			->where('a.rgt > ' . (int) $stored->rgt)
+			->where('a.level > 0')
+			->where('a.published = ' . (int) $stored->published)
+			->order('a.lft DESC');
+		$parent = $this->_db->setQuery($query, 0, 1)->loadResult();
+
+		if ($parent === null)
+		{
+			return '';
+		}
+
+		$names = array(1 => 'JPUBLISHED', 0 => 'JUNPUBLISHED', 2 => 'JARCHIVED', -2 => 'JTRASHED');
+		$name  = static function ($state) use ($names)
+		{
+			return isset($names[(int) $state]) ? \Joomla\CMS\Language\Text::_($names[(int) $state]) : (string) (int) $state;
+		};
+
+		return \Joomla\CMS\Language\Text::sprintf(
+			'FLEXI_CATEGORY_STATE_FOLLOWS_PARENT',
+			$name($stored->published),
+			$name($record->published),
+			htmlspecialchars((string) $parent, ENT_QUOTES, 'UTF-8')
+		);
 	}
 
 
