@@ -1148,6 +1148,11 @@ class plgSearchFlexiadvsearch extends \Joomla\CMS\Plugin\CMSPlugin
 
 					$is_nospace_language = in_array(\Joomla\CMS\Factory::getApplication()->getLanguage()->getTag(), $nospace_languages);
 
+					// Words that are too short for the index can not be required in the boolean expression
+					$short_conds = $is_nospace_language
+						? array()
+						: flexicontent_db::getShortWordConditions($words, $ts . '.search_index', $si_tbl);
+
 					// TODO check if not using the * for THAI is appropriate & needed
 					$newtext = $is_nospace_language
 						? '+' . implode( ' +', $words ) . ''  // This is worked for Thai language.
@@ -1178,6 +1183,11 @@ class plgSearchFlexiadvsearch extends \Joomla\CMS\Plugin\CMSPlugin
 						$_index_match = ' MATCH ('.$ts.'.search_index) AGAINST ('.$quoted_text.' IN BOOLEAN MODE) ';
 						$_title_relev = ' MATCH (i.title) AGAINST ('.$quoted_text_np.' IN BOOLEAN MODE) ';
 						$_index_relev = ' MATCH ('.$ts.'.search_index) AGAINST ('.$quoted_text.' IN BOOLEAN MODE) ';
+					}
+
+					if ($short_conds)
+					{
+						$_index_match = ' (' . $_index_match . ' AND ' . implode(' AND ', $short_conds) . ') ';
 					}
 					break;
 

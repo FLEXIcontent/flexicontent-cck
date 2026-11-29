@@ -82,6 +82,25 @@ namespace {
 				$ids = array_map('intval', $db->setQuery("SELECT id FROM $table WHERE $where ORDER BY id")->loadColumn());
 				if ($ids !== $expected) throw new RuntimeException("$engine $query returned " . json_encode($ids));
 			}
+			// "All words" without quotes: a word shorter than the minimum word length is matched at the start of a word
+			if ($engine === 'InnoDB') $db->setQuery("INSERT INTO $table VALUES (9,'un bol de pho al-dente tonight'),(10,'under a moon tonight'),(11,'tonight alone'),(12,'étoile tonight')")->execute();
+			foreach ([
+				[['tonight', 'un'], [9, 10]],
+				[['un', 'tonight'], [9, 10]],
+				[['tonight', 'un', 'de'], [9]],
+				[['tonight', 'bo'], [9]],
+				[['tonight', 'zz'], []],
+				// The index ignores accents, REGEXP does not: the start of an indexed word is still found
+				[['tonight', 'et'], [12]],
+				[['tonight'], [9, 10, 11, 12]],
+			] as [$words, $expected])
+			{
+				$query = implode(' ', $words);
+				$conds = flexicontent_db::getShortWordConditions($words, 'search_index');
+				$where = 'MATCH (search_index) AGAINST (' . $db->quote('+' . implode('* +', $words) . '*') . ' IN BOOLEAN MODE)' . ($conds ? ' AND ' . implode(' AND ', $conds) : '');
+				$ids = array_map('intval', $db->setQuery("SELECT id FROM $table WHERE $where ORDER BY id")->loadColumn());
+				if ($ids !== $expected) throw new RuntimeException("$engine all words: $query returned " . json_encode($ids));
+			}
 		}
 		echo "FULLTEXT list and selector regressions passed\n";
 	}

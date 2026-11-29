@@ -532,7 +532,7 @@ class flexicontent_db
 				if (StringHelper::strlen($word) < $minLength)
 				{
 					// A short standalone word is absent from FULLTEXT, but a short prefix is searchable.
-					$shortConditions[] = $column . ' REGEXP ' . $db->quote('(^|[^[:alnum:]_])' . $word);
+					$shortConditions[] = self::getWordStartCondition($column, $word);
 				}
 				else
 				{
@@ -548,6 +548,62 @@ class flexicontent_db
 		return $shortConditions
 			? ' (' . implode($phrase === 'all' ? ' AND ' : ' OR ', $shortConditions) . ') '
 			: ' 0=1 ';
+	}
+
+	/** The condition that a word of the column starts with the given word (letters, digits and _ only). */
+	static function getWordStartCondition($column, $word)
+	{
+		$db = \Joomla\CMS\Factory::getContainer()->get(\Joomla\Database\DatabaseInterface::class);
+
+		return $column . ' REGEXP ' . $db->quote('(^|[^[:alnum:]_])' . $word);
+	}
+
+	/**
+	 * Take the words that are too short for the FULLTEXT index out of the words of an "all words" search.
+	 *
+	 * The index does not hold a word that is shorter than its minimum word length. Required as "+un*" such a word
+	 * finds only the longer words that start with it ("under"), so an item with the word "un" itself was not found
+	 * although it has all the searched words. These words get a condition of their own: the start of an indexed word
+	 * as before, or the start of any word of the column, matched with REGEXP as getQuotedFulltextCondition() does
+	 * for a search text with a quoted phrase. Both are needed: REGEXP does not ignore accents, the index does.
+	 *
+	 * Nothing is changed when no word is long enough for the index: REGEXP alone would read every row.
+	 *
+	 * @param   array   $words   The words of the search text, with the search prefix already added. The short words are removed
+	 * @param   string  $column  The column with the FULLTEXT index, e.g. ie.search_index
+	 * @param   string  $tbl     The table (without prefix) that will be searched
+	 *
+	 * @return  array   The conditions of the removed words, every one of them must be required
+	 */
+	static function getShortWordConditions(&$words, $column, $tbl = 'flexicontent_items_ext')
+	{
+		$db = \Joomla\CMS\Factory::getContainer()->get(\Joomla\Database\DatabaseInterface::class);
+		$min_word_len = self::getMinWordLen($tbl);
+		$short = array();
+		$long  = array();
+
+		foreach ($words as $word)
+		{
+			// Only a plain word. Any other text (mid-century, O'Neill) is split by the database at its punctuation
+			if (preg_match('/^[\p{L}\p{M}\p{N}_]+$/u', (string) $word) && StringHelper::strlen($word) < $min_word_len)
+			{
+				$short[$word] = '(MATCH (' . $column . ') AGAINST (' . $db->quote('+' . $word . '*') . ' IN BOOLEAN MODE)'
+					. ' OR ' . self::getWordStartCondition($column, $word) . ')';
+			}
+			else
+			{
+				$long[] = $word;
+			}
+		}
+
+		if (!$short || !$long)
+		{
+			return array();
+		}
+
+		$words = $long;
+
+		return array_values($short);
 	}
 
 	/**

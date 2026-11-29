@@ -1468,6 +1468,9 @@ class FlexicontentModelCategory extends \Joomla\CMS\MVC\Model\BaseDatabaseModel 
 					break;
 
 				case 'all':
+					// Words that are too short for the index can not be required in the boolean expression
+					$short_conds = flexicontent_db::getShortWordConditions($words, $ts . '.search_index', $si_tbl);
+
 					$newtext = '+' . implode( '* +', $words ) . '*';
 					$escaped_text = $db->escape($newtext);
 					$quoted_text  = $db->Quote($escaped_text, false);
@@ -1480,6 +1483,11 @@ class FlexicontentModelCategory extends \Joomla\CMS\MVC\Model\BaseDatabaseModel 
 					$_index_match = ' MATCH ('.$ts.'.search_index) AGAINST ('.$quoted_text.' IN BOOLEAN MODE) ';
 					$_title_relev = ' MATCH (i.title) AGAINST ('.$quoted_text_np.' IN BOOLEAN MODE) ';
 					$_index_relev = ' MATCH ('.$ts.'.search_index) AGAINST ('.$quoted_text.' IN BOOLEAN MODE) ';
+
+					if ($short_conds)
+					{
+						$_index_match = ' (' . $_index_match . ' AND ' . implode(' AND ', $short_conds) . ') ';
+					}
 					break;
 
 				case 'any':
