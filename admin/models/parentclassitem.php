@@ -4477,6 +4477,11 @@ class ParentClassItem extends FCModelAdmin
 	/**
 	 * Method to restore an old version
 	 *
+	 * The task items.restore no longer calls this method: it opens the item form with the version loaded, and the
+	 * save of the form restores it. This method replaces the custom field values only. It does not restore the core
+	 * fields (title, text, categories, tags), it does not update the search indexes, and it sets the version of the
+	 * article back to the restored number. It is kept, with its checks, for code that calls it directly.
+	 *
 	 * @param int id
 	 * @param int version
 	 * @return int
@@ -5263,6 +5268,34 @@ class ParentClassItem extends FCModelAdmin
 				;
 		$this->_db->setQuery($query);
 		return $this->_db->loadResult();
+	}
+
+
+	/**
+	 * Whether the item form can load the given version of the item: versioning is in use, the version is in the
+	 * version list of this item and it has stored values. For any other number the form would show the current
+	 * values, or empty fields.
+	 *
+	 * @param   int  $id       The item id
+	 * @param   int  $version  The version number
+	 *
+	 * @return  boolean
+	 */
+	public function hasVersion($id, $version)
+	{
+		$id      = (int) $id;
+		$version = (int) $version;
+
+		if ($id <= 0 || $version <= 0 || !$this->getComponentTypeParams()->get('use_versioning', 1))
+		{
+			return false;
+		}
+
+		$query = 'SELECT COUNT(*) FROM #__flexicontent_versions AS v'
+			. ' WHERE v.item_id = ' . $id . ' AND v.version_id = ' . $version
+			. ' AND EXISTS (SELECT 1 FROM #__flexicontent_items_versions AS iv WHERE iv.item_id = v.item_id AND iv.version = v.version_id)';
+
+		return (bool) $this->_db->setQuery($query)->loadResult();
 	}
 
 

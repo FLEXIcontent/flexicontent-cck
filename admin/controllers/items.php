@@ -2707,7 +2707,10 @@ class FlexicontentControllerItems extends FlexicontentControllerBaseAdmin
 
 
 	/**
-	 * logic for restore an old version
+	 * Restore an old version: open the item form with that version loaded, as the version history of the form does.
+	 * The user sees the old values and saves the form. The save creates a new version, updates the search indexes
+	 * and applies every rule of the form (hidden fields, field value rights, approval).
+	 * The task writes nothing itself.
 	 *
 	 * @return void
 	 *
@@ -2736,7 +2739,7 @@ class FlexicontentControllerItems extends FlexicontentControllerBaseAdmin
 			return;
 		}
 
-		// First checkin the open item, but do not force check-in of items locked by other users
+		// An item that another user has locked is refused here, as the form refuses it (also for a user who may check in the items of others)
 		$__tblType = $this->records_jtable;
 		$__tblPrefix = '';
 		$__tblDb = \Joomla\CMS\Factory::getContainer()->get(\Joomla\Database\DatabaseInterface::class);
@@ -2752,7 +2755,7 @@ class FlexicontentControllerItems extends FlexicontentControllerBaseAdmin
 		}
 		$item->load($id);
 
-		if ($item->checked_out && $item->checked_out != $user->id && !$user->authorise('core.manage', 'com_checkin'))
+		if ($item->checked_out && $item->checked_out != $user->id)
 		{
 			$this->setRedirect($this->returnURL, \Joomla\CMS\Language\Text::_('JLIB_APPLICATION_ERROR_CHECKIN_USER_MISMATCH'), 'error');
 
@@ -2762,38 +2765,16 @@ class FlexicontentControllerItems extends FlexicontentControllerBaseAdmin
 		$ctrlTask = 'task=items.edit';
 		$editURL  = 'index.php?option=com_flexicontent&' . $ctrlTask . '&cid[]=' . $id;
 
-		// A refused or failed restore returns to the form like any other failed restore, and the item stays checked out
-		try
+		// A version that this item does not have cannot be loaded: the form opens with the current values and says so
+		if (!$version || !$record_model->hasVersion($id, $version))
 		{
-			$restored = $version && $record_model->restore($version, $id);
-		}
-		catch (\Joomla\CMS\Access\Exception\NotAllowed $e)
-		{
-			$this->setRedirect($editURL, $e->getMessage(), 'error');
-
-			return;
-		}
-		catch (\Joomla\Database\Exception\ExecutionFailureException | \Joomla\Database\Exception\PrepareStatementFailureException | \Joomla\Database\Exception\ConnectionFailureException $e)
-		{
-			// The model has rolled back; the database error goes to the log, not to the user
-			\Joomla\CMS\Log\Log::addLogger(array('text_file' => 'flexicontent.restore_errors.php'), \Joomla\CMS\Log\Log::ALL, array('com_flexicontent.restore'));
-			\Joomla\CMS\Log\Log::add('Restoring version ' . $version . ' of item ' . $id . ' failed: ' . $e->getMessage(), \Joomla\CMS\Log\Log::ERROR, 'com_flexicontent.restore');
-			$this->setRedirect($editURL, \Joomla\CMS\Language\Text::sprintf('FLEXI_VERSION_RESTORE_FAILED', $version), 'error');
+			$this->setRedirect($editURL, \Joomla\CMS\Language\Text::_('FLEXI_NOTHING_TO_RESTORE'));
 
 			return;
 		}
 
-		if ($restored)
-		{
-			$item->checkin();
-			$msg = \Joomla\CMS\Language\Text::sprintf('FLEXI_VERSION_RESTORED', $version);
-		}
-		else
-		{
-			$msg = \Joomla\CMS\Language\Text::_('FLEXI_NOTHING_TO_RESTORE');
-		}
-
-		$this->setRedirect($editURL, $msg);
+		// The edit task checks the right to edit again, checks the item out and loads the version
+		$this->setRedirect($editURL . '&version=' . $version, \Joomla\CMS\Language\Text::sprintf('FLEXI_VERSION_LOADED_SAVE_TO_RESTORE', $version));
 	}
 
 

@@ -3,8 +3,9 @@
  * Version restore. Fields that the back-end item form hides (form hidden 2 or 3, or the backend_hidden option) keep
  * their stored values, as a save of that form keeps them: they are neither deleted nor reinserted. The edit, approval
  * and field value permissions still refuse before any write, a missing version changes nothing, a failed write is
- * undone (InnoDB rollback, MyISAM copy of the old rows), and the restore task turns a refusal or a database error into
- * the normal message on the edit form, checking the item in only after a restore.
+ * undone (InnoDB rollback, MyISAM copy of the old rows).
+ * The restore task (items.restore) does not call that method and writes nothing: it checks the right to edit, the lock
+ * and that the item has the version, and opens the item form with the version loaded. The save of the form restores it.
  * Runs the real model and controller methods against doubles; no Joomla bootstrap, no database.
  */
 namespace Joomla\CMS {
@@ -82,7 +83,7 @@ namespace {
     // The article, field, version and field value tables. The article table is transactional; the field value table is
     // transactional only when its engine is InnoDB, so a rollback leaves a MyISAM table as the failed write left it.
     final class RestoreDb implements \Joomla\Database\DatabaseInterface {
-        public $content = array(), $fields = array(), $versions = array(), $relations = array(), $engine = 'InnoDB';
+        public $content = array(), $fields = array(), $versions = array(), $versionList = array(), $relations = array(), $engine = 'InnoDB';
         public $log = array(), $writes = 0, $inserted = array(), $insertColumns = array(), $failInsertField = null, $commits = 0, $rollbacks = 0;
         private $sql = '', $saved = null;
         public function quote($value) { return "'" . str_replace("'", "''", (string) $value) . "'"; }
@@ -106,6 +107,11 @@ namespace {
         }
         public function loadResult() {
             if ($this->sql === "SELECT ENGINE FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'jos_flexicontent_fields_item_relations'") return $this->engine;
+            if (preg_match('/^SELECT COUNT\(\*\) FROM #__flexicontent_versions AS v WHERE v\.item_id = (\d+) AND v\.version_id = (\d+) AND EXISTS \(SELECT 1 FROM #__flexicontent_items_versions AS iv WHERE iv\.item_id = v\.item_id AND iv\.version = v\.version_id\)$/', $this->sql, $m)) {
+                $listed = (bool) array_filter($this->versionList, function ($v) use ($m) { return $v[0] == $m[1] && $v[1] == $m[2]; });
+                $stored = (bool) array_filter($this->versions, function ($v) use ($m) { return $v[1] == $m[1] && $v[5] == $m[2]; });
+                return (string) (int) ($listed && $stored);
+            }
             throw new \RuntimeException('Unexpected query: ' . $this->sql);
         }
         public function loadObjectList() {
@@ -219,9 +225,11 @@ namespace {
     // The real restore of the item model, with its helpers and its edit and edit state checks
     $model = source('admin/models/parentclassitem.php');
     eval('final class RestoreModelFixture {
-        public $_db, $type_alias = "com_content.article";
+        public $_db, $type_alias = "com_content.article", $useVersioning = 1;
         public function __construct($db) { $this->_db = $db; }
         public function getRecord($id) { return isset($this->_db->content[$id]) ? (object) $this->_db->content[$id] : null; }
+        public function getComponentTypeParams() { return new \Joomla\Registry\Registry(array("use_versioning" => $this->useVersioning)); }
+        public ' . (strpos($model, 'function hasVersion(') !== false ? methodSource($model, 'hasVersion') : 'function hasVersion($id, $version) { throw new \LogicException("the item model has no hasVersion()"); }') . '
         public ' . methodSource($model, 'restore') . '
         private ' . methodSource($model, 'getBackendHiddenRestoreFields') . '
         private ' . methodSource($model, 'getProtectedRestoreFields') . '
@@ -239,7 +247,7 @@ namespace {
         public ' . methodSource(source('admin/controllers/items.php'), 'restore') . '
     }');
 
-    // Item 10 is at version 5; version 3 is restored. Item 20 shares the table and must never change.
+    // Item 10 is at version 5; version 3 is restored. Item 20 shares the table and must never change; only item 20 has a version 7.
     //   1 plain field (two values)     2 form hidden in the back-end   3 form hidden everywhere   4 backend_hidden option
     //   5 form hidden on the site only 6 values editable by right only 7 by right only and hidden in the back-end
     //   8 core field                   9 backend_hidden option off     11 hidden, value in the live item only
@@ -258,7 +266,10 @@ namespace {
         // versions: field, item, valueorder, suborder, value, version
         $db->versions = array(array(1, 10, 1, 1, 'old text', 3), array(1, 10, 2, 1, 'old text 2', 3), array(2, 10, 1, 1, 'old 2', 3), array(3, 10, 1, 1, 'old 3', 3),
             array(4, 10, 1, 1, 'old 4', 3), array(5, 10, 1, 1, 'old 5', 3), array(6, 10, 1, 1, 'same restricted', 3), array(7, 10, 1, 1, 'old 7', 3),
-            array(8, 10, 1, 1, 'core value', 3), array(9, 10, 1, 1, 'old 9', 3), array(12, 10, 1, 1, 'version only hidden', 3), array(1, 10, 1, 1, 'newest', 5));
+            array(8, 10, 1, 1, 'core value', 3), array(9, 10, 1, 1, 'old 9', 3), array(12, 10, 1, 1, 'version only hidden', 3), array(1, 10, 1, 1, 'newest', 5),
+            array(1, 20, 1, 1, 'other item old', 7));
+        // version list: item, version
+        $db->versionList = array(array(10, 3), array(10, 5), array(20, 7));
         foreach ($changes as $change) $change($db);
         \Joomla\CMS\Factory::$db = $db;
         return $db;
@@ -382,52 +393,112 @@ namespace {
     $check($result instanceof \Joomla\Database\Exception\ExecutionFailureException && $values($db, 10) === $before && $values($db, 20) === $other
         && $db->content[10]['version'] === 5 && $db->rollbacks === 1 && $db->commits === 0, 'restore: MyISAM gets the old rows back after a failed write, hidden fields included');
 
-    // 6. The restore task
-    $task = function (RestoreDb $db, $user, $version = 3) use ($app) {
+    // 6. The restore task writes nothing. It opens the item form with the version loaded; the save of that form restores
+    //    the version, as a new version and with the search indexes, under the rules of the form.
+    $task = function (RestoreDb $db, $user, $version = 3, $id = 10, $lockedBy = 31, $versioning = 1) use ($app) {
         $app->identity = $user;
+        $app->headers = array();
         Restoretablefixture::$checkins = 0;
-        Restoretablefixture::$checkedOutBy = 31;
+        Restoretablefixture::$checkedOutBy = $lockedBy;
         \Joomla\CMS\Log\Log::$entries = \Joomla\CMS\Log\Log::$loggers = array();
-        $controller = new RestoreControllerFixture(new RestoreModelFixture($db), array('id' => 10, 'version' => $version));
+        $model = new RestoreModelFixture($db);
+        $model->useVersioning = $versioning;
+        $controller = new RestoreControllerFixture($model, array('id' => $id, 'version' => $version));
         try { $controller->restore(); }
         catch (\Throwable $e) { return array(null, $e); }
         return array($controller->redirect, null);
     };
     $editURL = 'index.php?option=com_flexicontent&task=items.edit&cid[]=10';
+    $listURL = 'index.php?option=com_flexicontent&view=items';
+    $untouched = function (RestoreDb $db, RestoreDb $fresh) {
+        return $db->writes === 0 && $db->commits === 0 && $db->rollbacks === 0 && $db->relations === $fresh->relations && $db->content === $fresh->content
+            && !preg_grep('/^\s*(?:DELETE|UPDATE|INSERT|REPLACE) /i', $db->log) && Restoretablefixture::$checkins === 0;
+    };
+    $taskSource = methodSource(source('admin/controllers/items.php'), 'restore');
 
     $db = $fixture();
     list($redirect, $error) = $task($db, $approver);
-    $check($error === null && $redirect === array($editURL, 'FLEXI_VERSION_RESTORED 3', null) && Restoretablefixture::$checkins === 1, 'task: a restore checks the item in and says so: ' . json_encode($redirect));
+    $check($error === null && $redirect === array($editURL . '&version=3', 'FLEXI_VERSION_LOADED_SAVE_TO_RESTORE 3', null),
+        'task: an existing version opens the item form with that version loaded: ' . json_encode(array($redirect, $error ? $error->getMessage() : null)));
+    $check($untouched($db, $fixture()) && Restoretablefixture::$checkedOutBy === 31, 'task: nothing is written and the item is not checked in');
+    $check(strpos($taskSource, '->restore(') === false && strpos($taskSource, 'checkin(') === false && !preg_match('/insertObject|->execute\(|transactionStart/', $taskSource),
+        'task: the task does not call the restore of the model and has no write of its own');
+    $check(preg_match('/^function restore\(\)\s*\{\s*(?:\/\/[^\n]*\s*)*\\\\Joomla\\\\CMS\\\\Session\\\\Session::checkToken\(\'request\'\) or die\(/', $taskSource) === 1,
+        'task: the request token is checked first');
 
+    // The users that the restore of the model refuses (see 3 and 4) get the form too: nothing is written by the task,
+    // and the save of the form keeps the same rules
     foreach (array(
         array('no right to approve', $fixture(), $editorOnly),
         array('a changed value that needs a right', $fixture(array($setVersionValue(6, 'other restricted'))), $approver),
     ) as list($label, $db, $user)) {
         $before = $db->relations;
+        $content = $db->content;
         list($redirect, $error) = $task($db, $user);
-        $check($error === null && $redirect === array($editURL, 'FLEXI_ALERTNOTAUTH_TASK', 'error'), 'task: a refusal (' . $label . ') returns to the form with its message: ' . json_encode(array($redirect, $error ? $error->getMessage() : null)));
-        $check(Restoretablefixture::$checkins === 0 && Restoretablefixture::$checkedOutBy === 31 && $db->relations === $before, 'task: a refusal (' . $label . ') leaves the item checked out and unchanged');
+        $check($error === null && $redirect === array($editURL . '&version=3', 'FLEXI_VERSION_LOADED_SAVE_TO_RESTORE 3', null), 'task: ' . $label . ' is decided by the form, the task opens it: ' . json_encode(array($redirect, $error ? $error->getMessage() : null)));
+        $check($db->writes === 0 && $db->relations === $before && $db->content === $content && Restoretablefixture::$checkins === 0, 'task: ' . $label . ', nothing is written');
     }
+    $saveFields = methodSource($model, 'saveFields');
+    $check(strpos($saveFields, "\$is_editable   = !\$checkACL || !\$field->valueseditable || \$user->authorise('flexicontent.editfieldvalues', 'com_flexicontent.field.' . \$field->id);") !== false
+        && preg_match('/if \(\$is_hidden_fe \|\| \$is_hidden_be \|\| !\$is_editable\)\s*\{\s*\$postdata\[\$field->name\] = \$field->value;/', $saveFields) === 1,
+        'form: a save keeps the stored value of a field that is hidden in the form or that the user may not edit');
+    $check(preg_match('/if \(!\$canEditState\)\s*\{\s*\$AutoApproveChanges = \$user->authorise\(\'flexicontent\.autoapprovechanges\',\s*\'com_flexicontent\'\);\s*\$data\[\'vstate\'\] = \$AutoApproveChanges \? 2 : 1;/', methodSource($model, 'store')) === 1,
+        'form: a save by a user without the right to approve makes a version that waits for approval');
+    $controllerSource = source('admin/controllers/items.php');
+    $check(strpos(methodSource($controllerSource, 'save'), "\$record = \$model->getItem(\$data['id'], \$check_view_access = false, \$no_cache = true, \$force_version = 0);") !== false,
+        'form: a save reads the kept values from the live item, not from the version that the form had loaded');
+    $editSource = methodSource($controllerSource, 'edit');
+    $check(preg_match('/\$version = \$isAdmin\s*\? \$this->input->get\(\'version\', 0, \'int\'\)/', $editSource) === 1 && strpos($editSource, "\$canEdit = \$model->getItemAccess()->get('access-edit');") !== false
+        && strpos($editSource, "if (\$model->isCheckedOut(\$user->get('id')))") !== false,
+        'form: the edit task loads the version of the request in the back end and checks the right to edit and the lock itself');
 
+    // The task has no write that can fail: a database that refuses the insert is never asked
     $db = $fixture();
-    $before = $db->relations;
     $db->failInsertField = 1;
     list($redirect, $error) = $task($db, $approver);
-    $check($error === null && $redirect === array($editURL, 'FLEXI_VERSION_RESTORE_FAILED 3', 'error'), 'task: a database error returns to the form with the restore failed message: ' . json_encode($redirect));
-    $check($redirect && strpos($redirect[1], 'Deadlock') === false, 'task: the database error is not shown to the user');
-    $entries = \Joomla\CMS\Log\Log::$entries;
-    $check(count($entries) === 1 && $entries[0][1] === \Joomla\CMS\Log\Log::ERROR && strpos($entries[0][0], 'Deadlock') !== false && strpos($entries[0][0], 'item 10') !== false,
-        'task: the database error is logged as an error: ' . json_encode($entries));
-    $loggers = \Joomla\CMS\Log\Log::$loggers;
-    $check(count($loggers) === 1 && $entries && in_array($entries[0][2], $loggers[0][2], true) && ($loggers[0][1] & \Joomla\CMS\Log\Log::ERROR), 'task: the log category of the error is written to a log file');
-    $check(Restoretablefixture::$checkins === 0 && Restoretablefixture::$checkedOutBy === 31 && $db->relations === $before, 'task: a database error leaves the item checked out and unchanged');
+    $check($error === null && $redirect === array($editURL . '&version=3', 'FLEXI_VERSION_LOADED_SAVE_TO_RESTORE 3', null) && $untouched($db, $fixture())
+        && \Joomla\CMS\Log\Log::$entries === array() && \Joomla\CMS\Log\Log::$loggers === array(), 'task: no write, so no database error to show or to log');
 
-    $db = $fixture();
-    list($redirect, $error) = $task($db, $approver, 99);
-    $check($error === null && $redirect === array($editURL, 'FLEXI_NOTHING_TO_RESTORE', null) && Restoretablefixture::$checkins === 0, 'task: a missing version says there is nothing to restore');
+    // A version that the form cannot load: the form opens without a version and says that there is nothing to restore
+    $dropFromList = function ($db) { $db->versionList = array(array(10, 3), array(20, 7)); };
+    $listWithoutValues = function ($db) { $db->versionList[] = array(10, 4); };
+    foreach (array(
+        array(99, array(), 1, 'a version that does not exist'),
+        array(7, array(), 1, 'a version of another item'),
+        array(5, array($dropFromList), 1, 'stored values that are not in the version list of the item'),
+        array(4, array($listWithoutValues), 1, 'a version in the list that has no stored values'),
+        array(-3, array(), 1, 'a negative version'),
+        array(3, array(), 0, 'versioning switched off'),
+    ) as list($version, $changes, $versioning, $label)) {
+        $db = $fixture($changes);
+        list($redirect, $error) = $task($db, $approver, $version, 10, 31, $versioning);
+        $check($error === null && $redirect === array($editURL, 'FLEXI_NOTHING_TO_RESTORE', null), 'task: ' . $label . ' says there is nothing to restore: ' . json_encode(array($redirect, $error ? $error->getMessage() : null)));
+        $check($untouched($db, $fixture($changes)), 'task: ' . $label . ', nothing is written');
+    }
     $db = $fixture();
     list($redirect, $error) = $task($db, $approver, 0);
     $check($error === null && $redirect === array($editURL, 'FLEXI_NOTHING_TO_RESTORE', null) && $db->log === array(), 'task: no version, no query');
+
+    // The checks before the form: the right to edit the item, and the lock of another user
+    foreach (array(array($stranger, 10, 'a user who may not edit the item'), array($approver, 999, 'an item that does not exist'), array($approver, 0, 'no item')) as list($user, $id, $label)) {
+        $db = $fixture();
+        list($redirect, $error) = $task($db, $user, 3, $id);
+        $check($error === null && $redirect === array($listURL, 'FLEXI_ALERTNOTAUTH_TASK', 'error') && in_array(array('status', '403 Forbidden'), $app->headers, true) && $untouched($db, $fixture()),
+            'task: ' . $label . ' is refused with status 403: ' . json_encode(array($redirect, $error ? $error->getMessage() : null)));
+    }
+    $checkinManager = new RestoreUser(31, array_merge($approver->rights, array('core.manage@com_checkin')));
+    foreach (array(array($approver, 'a user'), array($checkinManager, 'a user who may check in the items of others')) as list($user, $label)) {
+        $db = $fixture();
+        list($redirect, $error) = $task($db, $user, 3, 10, 77);
+        $check($error === null && $redirect === array($listURL, 'JLIB_APPLICATION_ERROR_CHECKIN_USER_MISMATCH', 'error') && $untouched($db, $fixture()) && Restoretablefixture::$checkedOutBy === 77,
+            'task: ' . $label . ' does not get the form of an item that another user has locked: ' . json_encode(array($redirect, $error ? $error->getMessage() : null)));
+    }
+    $db = $fixture();
+    list($redirect, $error) = $task($db, $approver, 3, 10, 0);
+    $check($error === null && $redirect === array($editURL . '&version=3', 'FLEXI_VERSION_LOADED_SAVE_TO_RESTORE 3', null), 'task: an item that nobody has locked opens too');
+
+    // The message of the task exists
+    $check(preg_match('/^FLEXI_VERSION_LOADED_SAVE_TO_RESTORE="[^"\n]*%d[^"\n]*"$/m', source('admin/language/en-GB/en-GB.com_flexicontent.ini')) === 1, 'task: the message that tells the user to save has a text');
 
     restore_error_handler();
     if ($failures) { fwrite(STDERR, implode("\n", $failures) . "\n" . count($failures) . ' of ' . $checks . " checks failed\n"); exit(1); }
