@@ -113,8 +113,9 @@ namespace {
         public function getAuthorisedViewLevels() { return $this->levels; }
     }
     final class AppFixture {
-        public $input; public $user; public $state = array();
-        public function __construct() { $this->input = new InputFixture; $this->user = new UserFixture; }
+        public $input; public $user; public $state = array(); public $params;
+        public function __construct() { $this->input = new InputFixture; $this->user = new UserFixture; $this->params = new ParamsFixture; }
+        public function getParams($option = null) { return $this->params; }
         public function getIdentity() { return $this->user; }
         public function setUserState($k, $v) { $this->state[$k] = $v; }
         public function getUserState($k, $d = null) { return array_key_exists($k, $this->state) ? $this->state[$k] : $d; }
@@ -128,6 +129,9 @@ namespace {
         public function from($s) { $this->from = $s; return $this; }
         public function join($type, $s) { $this->join[] = $type . ' JOIN ' . $s; return $this; }
         public function where($s) { $this->where[] = $s; return $this; }
+        public function clear() { return $this; }
+        public function group($s) { return $this; }
+        public function order($s) { return $this; }
         public function __toString() {
             return 'SELECT ' . implode(', ', $this->select) . ' FROM ' . $this->from . ' ' . implode(' ', $this->join)
                 . ($this->where ? ' WHERE ' . implode(' AND ', $this->where) : '');
@@ -167,7 +171,7 @@ namespace {
             return $words;
         }
         public static function buildItemOrderBy($params, &$order, ...$more) { $order = array(1 => 'title', 2 => ''); return ' ORDER BY i.title ASC'; }
-        public static function getTypeData($ids, $load_params) { return array(7 => (object) array('id' => 7, 'params' => new ParamsFixture)); }
+        public static function getTypeData($ids = null, $load_params = true) { return array(7 => (object) array('id' => 7, 'params' => new ParamsFixture)); }
         public static function directQuery($query) { self::$direct[] = $query; return array((object) array('id' => 5, 'fc_list_total' => 1)); }
     }
     final class flexicontent_html { public static function getUserCurrentLang() { return 'en'; } }
@@ -409,6 +413,64 @@ namespace {
     $check($r->checks === array(), 'search: the advanced index does not look for hidden basic fields');
     $check(strpos($r->match, $adv_join . " AND  MATCH (ts.search_index) AGAINST ('+alpha* +beta*' IN BOOLEAN MODE) " . $adv_fields) !== false, 'search: the advanced index is matched as before');
     $check(strpos($r->data, $adv_join . $adv_fields . ' WHERE i.id IN (5)') !== false && strpos($r->data, 'LEFT JOIN') === false, 'search: the advanced index text is joined as before');
+
+
+    /**
+     * 2b. Legacy search plugin (Joomla standard search view): the main category counts together with its parents, and a
+     * result that is listed although the user may not view the item gives no text
+     */
+
+    final class searchHelper { public static function checkNoHTML($item, $text, $fields) { return true; } }
+
+    eval('final class LegacySearchFixture {
+            public $params;
+            public function _getAreas() { return array("FlexisearchTitle" => "Title", "FlexisearchDesc" => "Text"); }
+            public function _getContentTypes() { return array("FlexisearchType7" => "Type"); }
+            public ' . methodSource(file_get_contents(JPATH_ROOT . '/plugins/search/flexisearch/flexisearch.php'), 'onContentSearch') . '
+        }');
+
+    $legacy_db = new DbFixture;
+    $legacy_rows = array();
+    $legacy_db->answer = static function ($kind, $sql) use (&$legacy_rows) { return $kind === 'list' ? $legacy_rows : null; };
+    $legacy_row = static function ($id, $has_access) {
+        return (object) array('id' => $id, 'title' => 'alpha', 'type_id' => 7, 'slug' => $id . ':alpha', 'catslug' => '3:cat', 'language' => '*', 'tagname' => 'tag',
+            'text' => 'intro text and full text', 'metakey' => 'keys', 'metadesc' => 'description', 'field' => 'field value', 'has_access' => $has_access);
+    };
+    $legacy = static function ($show_noauth) use ($legacy_db, &$legacy_rows, $legacy_row) {
+        \Joomla\CMS\Factory::$db = $legacy_db;
+        \Joomla\CMS\Factory::$app->params = new ParamsFixture(array('show_noauth' => $show_noauth));
+        $legacy_db->queries = array();
+        $legacy_rows = array($legacy_row(5, '1'), $legacy_row(6, '0'));
+        $fixture = new LegacySearchFixture;
+        $fixture->params = new class { public function def($k, $d = null) { return $d; } public function get($k, $d = null) { return $d; } };
+
+        return (object) array('list' => $fixture->onContentSearch('alpha', 'all'), 'sql' => end($legacy_db->queries));
+    };
+    $path_all  = "i.catid IN (SELECT c.id FROM #__categories AS c WHERE c.extension = 'com_content' AND NOT EXISTS (SELECT 1 FROM #__categories AS ancestor"
+        . ' WHERE ancestor.extension = c.extension AND ancestor.lft <= c.lft AND ancestor.rgt >= c.rgt AND (ancestor.published <> 1 OR ancestor.access NOT IN (0,1,5))))';
+    $path_published = "i.catid IN (SELECT c.id FROM #__categories AS c WHERE c.extension = 'com_content' AND NOT EXISTS (SELECT 1 FROM #__categories AS ancestor"
+        . ' WHERE ancestor.extension = c.extension AND ancestor.lft <= c.lft AND ancestor.rgt >= c.rgt AND (ancestor.published <> 1)))';
+
+    // Unauthorised items are not listed: the parents of the main category must be published and viewable
+    $r = $legacy(0);
+    $where = substr($r->sql, strpos($r->sql, ' FROM #__content AS i '));
+    $check(strpos($where, ' AND ' . $path_all) !== false, 'legacy search: the parents of the main category do not limit the list');
+    $check(strpos($r->sql, ', 1 AS has_access') !== false && strpos($where, 'c.access IN (0,1,5)') !== false && strpos($where, 'i.access IN (0,1,5)') !== false,
+        'legacy search: the levels of item, category and type stopped limiting the list');
+    $check(count($r->list) === 2 && $r->list[5]->text === 'intro text and full text', 'legacy search: a result of a viewable item lost its text');
+
+    // Unauthorised items are listed: unpublished parents still hide the item, restricted parents clear the access flag
+    $r = $legacy(1);
+    $where = substr($r->sql, strpos($r->sql, ' FROM #__content AS i '));
+    $flag = substr($r->sql, (int) strpos($r->sql, ' CASE WHEN '), (int) strpos($r->sql, ' THEN 1 ELSE 0 END AS has_access') - (int) strpos($r->sql, ' CASE WHEN '));
+    $check(strpos($where, ' AND ' . $path_published) !== false && strpos($where, 'ancestor.access') === false, 'legacy search: unpublished parents do not hide the item when unauthorised items are listed');
+    $check(strpos($flag, $path_all . ' AND ') !== false && strpos($flag, 'c.access IN (1,5)') !== false && strpos($flag, 'i.access IN (1,5)') !== false,
+        'legacy search: the access flag ignores the parents of the main category');
+    $check($r->list[5]->text === 'intro text and full text' && $r->list[5]->field === 'field value', 'legacy search: a viewable item lost its text when unauthorised items are listed');
+    $check($r->list[6]->text === '' && $r->list[6]->metakey === '' && $r->list[6]->metadesc === '' && $r->list[6]->field === '',
+        'legacy search: a result that the user may not view gives text, meta data or a field value');
+    $check($r->list[6]->title === 'alpha' && $r->list[6]->href !== '', 'legacy search: a result that the user may not view lost its title or link');
+    \Joomla\CMS\Factory::$app->params = new ParamsFixture;
 
 
     /**

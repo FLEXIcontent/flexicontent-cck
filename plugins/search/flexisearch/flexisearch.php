@@ -278,10 +278,15 @@ class plgSearchFlexisearch extends \Joomla\CMS\Plugin\CMSPlugin
 				.' CASE WHEN '
 				.'  ty.access IN ('.$aid_list.') AND '
 				.'   c.access IN ('.$aid_list.') AND '
+				.'   i.catid IN (' . flexicontent_security::viewableCategoryQuery($user, true) . ') AND '
 				.'   i.access IN ('.$aid_list.') '
 				.' THEN 1 ELSE 0 END AS has_access';
 		}
-		
+
+		// The main category counts together with its parents, as in the item view and in the other lists: all of them
+		// published, and all of them viewable unless unauthorised items are listed too
+		$andaccess .= ' AND i.catid IN (' . flexicontent_security::viewableCategoryQuery($user, true, (bool) $show_noauth) . ')';
+
 		
 		
 		// **********************************************************************************************************************************************************
@@ -372,6 +377,13 @@ class plgSearchFlexisearch extends \Joomla\CMS\Plugin\CMSPlugin
 					}
 					
 					if (searchHelper::checkNoHTML($item, $searchText, array('title', 'metadesc', 'metakey', 'tagname', 'field', 'text' ))) {
+						// Listed although the user may not view the item ("Unauthorised items: Show"): title and link only,
+						// no excerpt of its text, meta data or field value
+						if (empty($item->has_access))
+						{
+							$item->text = $item->metakey = $item->metadesc = $item->field = '';
+						}
+
 						$results[$item->id] = $item;
 					}
 				}
