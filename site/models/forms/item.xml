@@ -63,7 +63,7 @@
 			<option value="0">JNO</option>
 			<option value="1">JYES</option>
 		</field>
-		<field name="rules" type="rules" label="JFIELD_RULES_LABEL" translate_label="false" filter="rules" component="com_flexicontent" section="article" validate="rules" />
+		<field name="rules" type="fcrulesform" addfieldpath="/administrator/components/com_flexicontent/elements" label="JFIELD_RULES_LABEL" translate_label="false" filter="rules" component="com_flexicontent" section="article" validate="rules" />
 
 	</fieldset>
 
