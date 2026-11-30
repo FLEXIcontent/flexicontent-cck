@@ -160,6 +160,9 @@ class plgSearchFlexisearch extends \Joomla\CMS\Plugin\CMSPlugin
 			define('FLEXI_SECTION', $cparams->get('flexi_section'));		// define section
 		$show_noauth = $cparams->get('show_noauth', 0);		// items the user cannot see ...
 
+		// Not when a text is searched: the text of an item that the visitor may not view must not decide what is listed
+		$show_noauth = flexicontent_db::showUnauthorisedItems($show_noauth, $text);
+
 		$searchText = $text;
 		
 		$AllAreas = array_keys( $this->_getAreas() );

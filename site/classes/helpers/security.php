@@ -265,6 +265,37 @@ class flexicontent_security
     }
 
     /**
+     * The PHP rule that decides whether a module is shown, read from the stored module.
+     *
+     * The rule is PHP code. Who may save it is checked when the module is stored. The parameters that a module is given
+     * when it is displayed can differ from the stored ones (another extension can replace them, a translation of the
+     * module for example), so the rule is never taken from them: only from the row of the module in the modules table.
+     *
+     * @param   object  $module  The module that is displayed
+     *
+     * @return  string  The PHP code. Empty when the module is not a stored module or has no enabled rule
+     */
+    public static function storedModulePhpRule($module)
+    {
+        static $rules = array();
+
+        $id = is_object($module) && isset($module->id) ? (int) $module->id : 0;
+        if ($id <= 0) return '';
+
+        if (!isset($rules[$id]))
+        {
+            $db = \Joomla\CMS\Factory::getContainer()->get(\Joomla\Database\DatabaseInterface::class);
+            $params = json_decode((string) $db->setQuery('SELECT params FROM #__modules WHERE id = ' . $id)->loadResult(), true);
+            $rule = is_array($params) && !empty($params['enable_php_rule']) && isset($params['php_rule']) && is_string($params['php_rule'])
+                ? $params['php_rule']
+                : '';
+            $rules[$id] = trim($rule) === '' ? '' : $rule;
+        }
+
+        return $rules[$id];
+    }
+
+    /**
      * Normalise a folder given relative to the site root and check that it is an existing folder inside the site.
      *
      * @return  string|false  The folder without leading and trailing separators (empty for the site root), false if refused

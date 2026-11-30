@@ -156,6 +156,8 @@ namespace {
         public static $tables = array(); public static $direct = array(); public static $searches = array();
         public static function getQuotedSearchTerms($text, $phrase) { return null; }
         public static function limitSearchText($text) { return (string) $text; }
+        public static function getListFilterText() { return trim((string) (\Joomla\CMS\Factory::$app->input->v['filter'] ?? '')); }
+        public static function showUnauthorisedItems($show_noauth, $text) { return trim((string) $text) === '' ? $show_noauth : 0; }
         public static function useLikeSearch($like_any, $text) { return false; }
         public static function getFulltextSearch($phrase, $text, $words, $column, $tbl = 'flexicontent_items_ext', $prefix = '', $check_index = true) {
             if ($check_index) self::$tables[] = $tbl;
@@ -460,14 +462,15 @@ namespace {
         'legacy search: the levels of item, category and type stopped limiting the list');
     $check(count($r->list) === 2 && $r->list[5]->text === 'intro text and full text', 'legacy search: a result of a viewable item lost its text');
 
-    // Unauthorised items are listed: unpublished parents still hide the item, restricted parents clear the access flag
+    // "Unauthorised items: Show": a text search still lists only the items that the user may view, so the query is the same
     $r = $legacy(1);
     $where = substr($r->sql, strpos($r->sql, ' FROM #__content AS i '));
-    $flag = substr($r->sql, (int) strpos($r->sql, ' CASE WHEN '), (int) strpos($r->sql, ' THEN 1 ELSE 0 END AS has_access') - (int) strpos($r->sql, ' CASE WHEN '));
-    $check(strpos($where, ' AND ' . $path_published) !== false && strpos($where, 'ancestor.access') === false, 'legacy search: unpublished parents do not hide the item when unauthorised items are listed');
-    $check(strpos($flag, $path_all . ' AND ') !== false && strpos($flag, 'c.access IN (1,5)') !== false && strpos($flag, 'i.access IN (1,5)') !== false,
-        'legacy search: the access flag ignores the parents of the main category');
+    $check(strpos($where, ' AND ' . $path_all) !== false && strpos($where, 'c.access IN (0,1,5)') !== false && strpos($where, 'i.access IN (0,1,5)') !== false
+        && strpos($r->sql, ', 1 AS has_access') !== false && strpos($r->sql, 'END AS has_access') === false,
+        'legacy search: a text search lists items that the user may not view when unauthorised items are listed');
     $check($r->list[5]->text === 'intro text and full text' && $r->list[5]->field === 'field value', 'legacy search: a viewable item lost its text when unauthorised items are listed');
+
+    // A row without access (the stand-in returns one) still gives no text
     $check($r->list[6]->text === '' && $r->list[6]->metakey === '' && $r->list[6]->metadesc === '' && $r->list[6]->field === '',
         'legacy search: a result that the user may not view gives text, meta data or a field value');
     $check($r->list[6]->title === 'alpha' && $r->list[6]->href !== '', 'legacy search: a result that the user may not view lost its title or link');
@@ -559,6 +562,14 @@ namespace {
         $sql = $model->sql();
         $check(strpos($sql, $published) !== false && strpos($sql, 'NOT IN (6,7)') === false && strpos($sql, ' AND  i.access IN') === false,
             $name . ': listing unauthorized items skips only the access conditions');
+
+        // ... but not together with a text filter: the text of an item that the user may not view must not decide what is listed
+        \Joomla\CMS\Factory::$app->input->v = array('filter' => 'tonight');
+        $sql = $model->sql();
+        $check(strpos($sql, $published) !== false && strpos($sql, $accessible) !== false, $name . ': a text filter lists unauthorized items');
+        \Joomla\CMS\Factory::$app->input->v = array('filter' => '   ');
+        $check(strpos($model->sql(), ' AND  i.access IN') === false, $name . ': an empty text filter changes the listing of unauthorized items');
+        \Joomla\CMS\Factory::$app->input->v = array();
 
         // Users that may list items in any state
         $model->_params = new ParamsFixture(array('use_list_items_in_any_state_acl' => 1));

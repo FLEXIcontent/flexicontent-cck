@@ -127,6 +127,7 @@ namespace {
                 private $app;
                 public function __construct($app) { $this->app = $app; }
                 public function get($name, $default = null, $filter = 'cmd') { return $this->app->request[$name] ?? $default; }
+                public function getString($name, $default = '') { return $this->get($name, $default); }
             };
         }
 
@@ -408,6 +409,64 @@ namespace {
     $abort = substr($item_model, strpos($item_model, "if (\$result === 'abort')"), 3000);
     $check(strpos($abort, "'DELETE FROM #__associations WHERE id=' . (int) \$item->id . ' AND context=' . \$db->quote(\$this->associations_context)") !== false
         && strpos($abort, 'DELETE FROM #__associations') < strpos($abort, '$this->setId(0);'), 'new item not created: its language association row is removed too');
+
+
+    // 8. A text search does not list the items that the visitor may not view ("Unauthorised items: Show")
+    $check(flexicontent_db::showUnauthorisedItems(1, '') === 1 && flexicontent_db::showUnauthorisedItems('1', "  \t") === '1' && flexicontent_db::showUnauthorisedItems(1, null) === 1,
+        'teasers: without a text the setting applies as it is');
+    $check(flexicontent_db::showUnauthorisedItems(1, 'budget') === 0 && flexicontent_db::showUnauthorisedItems('1', ' a ') === 0, 'teasers: with a text only viewable items are listed');
+    $check(flexicontent_db::showUnauthorisedItems(0, 'budget') === 0 && flexicontent_db::showUnauthorisedItems(0, '') === 0, 'teasers: the setting switched off stays off');
+    $_SERVER['REQUEST_URI'] = '/index.php/recipes';
+    $app->request = array('option' => 'com_flexicontent', 'filter' => '  budget plan ');
+    $check(flexicontent_db::getListFilterText() === 'budget plan', 'teasers: the text of the list filter');
+    $app->request = array('option' => 'com_flexicontent', 'q' => 'salary');
+    $check(flexicontent_db::getListFilterText() === 'salary', 'teasers: the text of the q parameter');
+    $app->request = array('option' => 'com_flexicontent', 'q' => '/index.php/recipes');
+    $check(flexicontent_db::getListFilterText() === '', 'teasers: a q parameter that is the address of the page is no text, as in the models');
+    $app->request = array('option' => 'com_flexicontent');
+    $check(flexicontent_db::getListFilterText() === '', 'teasers: no text');
+    foreach (array(
+        'site/models/category.php'   => 'flexicontent_db::showUnauthorisedItems($show_noauth, flexicontent_db::getListFilterText())',
+        'site/models/tags.php'       => 'flexicontent_db::showUnauthorisedItems($show_noauth, flexicontent_db::getListFilterText())',
+        'site/models/favourites.php' => 'flexicontent_db::showUnauthorisedItems($show_noauth, flexicontent_db::getListFilterText())',
+        'plugins/search/flexiadvsearch/flexiadvsearch.php' => 'flexicontent_db::showUnauthorisedItems($show_noauth, $text)',
+        'plugins/search/flexisearch/flexisearch.php'       => 'flexicontent_db::showUnauthorisedItems($show_noauth, $text)',
+    ) as $file => $call) {
+        $text = $source($file);
+        $check(substr_count($text, $call) === 1 && preg_match('/if \( ?!\$show_noauth/', substr($text, strpos($text, $call))) === 1,
+            'teasers: ' . $file . ' applies the rule before it builds the access conditions');
+    }
+
+
+    // 9. The PHP rule of a module is read from the stored module
+    $stored = array(
+        5 => json_encode(array('enable_php_rule' => '1', 'php_rule' => 'return $a > 1;', 'count' => 5)),
+        6 => json_encode(array('enable_php_rule' => '0', 'php_rule' => 'return false;')),
+        7 => json_encode(array('enable_php_rule' => '1', 'php_rule' => "  \n ")),
+        9 => 'not json',
+        10 => json_encode(array('enable_php_rule' => '1', 'php_rule' => array('return false;'))),
+    );
+    $db->queries = array();
+    $db->answer  = function ($query, $kind) use ($stored) {
+        if (!preg_match('/^SELECT params FROM #__modules WHERE id = (\d+)$/', $query, $m)) throw new RuntimeException('unexpected query: ' . $query);
+        return $stored[(int) $m[1]] ?? null;
+    };
+    $given = function ($id) { return (object) array('id' => $id, 'params' => json_encode(array('enable_php_rule' => '1', 'php_rule' => 'return "from the given parameters";'))); };
+    $check(flexicontent_security::storedModulePhpRule($given(5)) === 'return $a > 1;', 'module rule: the enabled rule of the stored module');
+    $check(flexicontent_security::storedModulePhpRule($given(6)) === '', 'module rule: a rule that is not enabled in the stored module is not run, whatever the given parameters say');
+    $check(flexicontent_security::storedModulePhpRule($given(7)) === '' && flexicontent_security::storedModulePhpRule($given(9)) === '' && flexicontent_security::storedModulePhpRule($given(10)) === '',
+        'module rule: an empty rule, unreadable parameters, a rule that is not a text');
+    $check(flexicontent_security::storedModulePhpRule($given(8)) === '', 'module rule: a module without a stored row has no rule');
+    $asked = count($db->queries);
+    $check(flexicontent_security::storedModulePhpRule($given(0)) === '' && flexicontent_security::storedModulePhpRule(null) === '' && flexicontent_security::storedModulePhpRule((object) array('params' => '{}')) === ''
+        && flexicontent_security::storedModulePhpRule($given('5 OR 1=1')) === 'return $a > 1;' && count($db->queries) === $asked, 'module rule: no module, no id; the id is a number; a module is asked about once');
+    foreach (array('flexicontent', 'flexiadvsearch', 'flexicategories', 'flexifilter', 'flexigooglemap', 'flexitagcloud') as $name) {
+        $text = $source('modules/mod_' . $name . '/mod_' . $name . '.php');
+        $check(strpos($text, '$php_rule = flexicontent_security::storedModulePhpRule(isset($module) ? $module : null);') !== false
+            && substr_count($text, 'eval(') === 1 && strpos($text, 'eval($php_rule)') !== false && strpos($text, "\$params->get('php_rule'") === false,
+            'module rule: mod_' . $name . ' runs the stored rule only');
+        $check(strpos($text, "flexicontent.helper.php") < strpos($text, 'storedModulePhpRule('), 'module rule: mod_' . $name . ' has loaded the helpers before');
+    }
 
 
     if ($failures) {

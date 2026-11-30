@@ -583,6 +583,37 @@ class flexicontent_db
 	const SEARCH_TEXT_MAX_CHARS = 200;
 
 	/**
+	 * The text that the visitor typed into the filter of a list (category, tags, favourites), as their models read it
+	 *
+	 * @return  string
+	 */
+	static function getListFilterText()
+	{
+		$input = \Joomla\CMS\Factory::getApplication()->input;
+		$q = $input->getString('q', '');
+		$q = $q !== parse_url((string) ($_SERVER['REQUEST_URI'] ?? ''), PHP_URL_PATH) ? $q : '';
+
+		return trim((string) $input->get('filter', $q, 'string'));
+	}
+
+	/**
+	 * The "Unauthorised items: Show" setting of a list, for a request that may search a text.
+	 *
+	 * With the setting a list shows the title and intro of items that the visitor may not view. A text search looks
+	 * into the whole text of an item, so with it the list would say which of these items have a word. A list that
+	 * searches a text therefore shows only the items that the visitor may view. Without a text the setting applies.
+	 *
+	 * @param   mixed   $show_noauth  The setting
+	 * @param   string  $text         The searched text
+	 *
+	 * @return  mixed   The setting, or 0 when a text is searched
+	 */
+	static function showUnauthorisedItems($show_noauth, $text)
+	{
+		return trim((string) $text) === '' ? $show_noauth : 0;
+	}
+
+	/**
 	 * The text of a list filter, cut to SEARCH_TEXT_MAX_CHARS characters. The search view has its own setting for this
 	 *
 	 * @param   string  $text  The text that the visitor typed
