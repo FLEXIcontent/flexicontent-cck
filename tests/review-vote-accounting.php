@@ -515,6 +515,7 @@ namespace {
     $world($composite); $seedExtra(array(2 => 'b', 3 => $ip));
     $visitor = new Visitor(new FakeUser, $ip);
     $visitor->session->data['vote_history'] = array(7 => array(1 => 5, 2 => 4));
+    $visitor->session->data['vote_marks'] = array(7 => 1);
     $check(!$star($visitor, 3, 3) && $extra() === '- 12/3 12/3' && $main() === '20/5', 'a refused last vote stores none of the votes');
 
     // 12. Composite review: counted completely, or not at all
@@ -590,6 +591,36 @@ namespace {
     $member = new Visitor(new FakeUser(31), $ip);
     $check($review($member, 4) && $main() === '24/6' && $review($member, 2) && $main() === '22/6' && $counted($ownReview($member)), 'a member changing the rating of the own live review in the same session still changes that one vote');
     $check($deleteOwn($member) && $main() === '20/5', 'and deleting it removes it');
+
+    // 12c. The session keeps a mark with every vote that it remembers. A session that began under a version without
+    //      the mark holds the vote alone. Such a vote is not an old vote to change: it may be the vote of a review that
+    //      was removed since, together with its vote
+    $world();
+    $guest = new Visitor(new FakeUser, $ip);
+    $check($star($guest, 5) && $main() === '25/6' && !empty($guest->session->data['vote_marks'][7]), 'a vote via the stars is remembered with its mark');
+    $check($star($guest, 3) && $main() === '23/6', 'and the same session changes that vote');
+    unset($guest->session->data['vote_marks']);
+    $check(!$star($guest, 1) && $main() === '23/6', 'session without marks: the remembered vote is not changed, and a vote of the same address is refused as a second vote');
+
+    $world();
+    $guest = new Visitor(new FakeUser, $ip);
+    $check($review($guest, 5, 'one@example.invalid') && $main() === '25/6' && $counted($lastReview()), 'session without marks: the review of the guest is a vote');
+    $one = $lastReview()->id;
+    unset($guest->session->data['vote_marks'], $guest->session->data['review_votes']);
+    $check(!empty($guest->session->data['vote_history'][7]), 'session without marks: it remembers the vote, as a session of the earlier version does');
+    $moderator = new Visitor(new FakeUser(42, array('core.edit.state')), '203.0.113.1');
+    $check($trash($moderator, $one) && $main() === '20/5', 'session without marks: a moderator removes the review and its vote');
+    $review($guest, 5, 'two@example.invalid');
+    $two   = $lastReview();
+    $total = $main();
+    $check(($total === '25/6' && $counted($two)) || ($total === '20/5' && !$counted($two)), 'session without marks: the next review is a vote of its own or no vote, never a change of the removed one: ' . $total . ($counted($two) ? ' counted' : ' not counted'));
+    $trash($moderator, $two->id);
+    $check($main() === '20/5', 'session without marks: removing that review leaves the votes of the other voters: ' . $main());
+
+    $world();
+    $guest = new Visitor(new FakeUser, $ip);
+    $check($star($guest, 4) && $main() === '24/6', 'a visitor votes via the stars');
+    $check($review($guest, 2, 'four@example.invalid') && $main() === '22/6' && $counted($lastReview()), 'and the review of the same session changes that vote, which has its mark');
 
     // 13. The recorded value of composite reviews: a vote in every characteristic
     $check(!flexicontent_reviews::hasCharVotes(null) && !flexicontent_reviews::hasCharVotes('') && !flexicontent_reviews::hasCharVotes('{"vote_counted":0}')

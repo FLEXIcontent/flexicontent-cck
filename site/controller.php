@@ -1047,6 +1047,9 @@ class FlexicontentController extends \Joomla\CMS\MVC\Controller\BaseController
 					$vote_history = $session->get('vote_history', array(), 'flexicontent');
 					$vote_history[$content_id] = $char_votes + array('main' => $vote_value);
 					$session->set('vote_history', $vote_history, 'flexicontent');
+					$vote_marks = (array) $session->get('vote_marks', array(), 'flexicontent');
+					$vote_marks[$content_id] = 1;
+					$session->set('vote_marks', $vote_marks, 'flexicontent');
 				}
 				else
 				{
@@ -2119,6 +2122,10 @@ class FlexicontentController extends \Joomla\CMS\MVC\Controller\BaseController
 			$review_votes = (array) $session->get('review_votes', array(), 'flexicontent');
 			unset($review_votes[$content_id]);
 			$session->set('review_votes', $review_votes, 'flexicontent');
+
+			$vote_marks = (array) $session->get('vote_marks', array(), 'flexicontent');
+			unset($vote_marks[$content_id]);
+			$session->set('vote_marks', $vote_marks, 'flexicontent');
 		}
 
 		FLEXIUtilities::getCache($group = '', 0)->clean('com_flexicontent');
@@ -2126,7 +2133,9 @@ class FlexicontentController extends \Joomla\CMS\MVC\Controller\BaseController
 
 
 	/**
-	 * Forget the vote that the session remembers for an item, if it was stored as the vote of a review of this session
+	 * Forget the vote that the session remembers for an item, if it was stored as the vote of a review of this session,
+	 * or without the mark that the voting stores with it (a session that began under a version without the mark: such
+	 * a vote may be the vote of a review that was removed since)
 	 *
 	 * @param   int  $content_id  The id of the item
 	 *
@@ -2136,16 +2145,24 @@ class FlexicontentController extends \Joomla\CMS\MVC\Controller\BaseController
 	{
 		$session = \Joomla\CMS\Factory::getApplication()->getSession();
 		$review_votes = (array) $session->get('review_votes', array(), 'flexicontent');
+		$vote_marks   = (array) $session->get('vote_marks', array(), 'flexicontent');
 
-		if (empty($review_votes[$content_id]))
+		if (empty($review_votes[$content_id]) && !empty($vote_marks[$content_id]))
 		{
 			return;
 		}
 
 		$vote_history = (array) $session->get('vote_history', array(), 'flexicontent');
-		unset($vote_history[$content_id], $review_votes[$content_id]);
+
+		if (!isset($vote_history[$content_id]) && empty($review_votes[$content_id]))
+		{
+			return;
+		}
+
+		unset($vote_history[$content_id], $review_votes[$content_id], $vote_marks[$content_id]);
 		$session->set('vote_history', $vote_history, 'flexicontent');
 		$session->set('review_votes', $review_votes, 'flexicontent');
+		$session->set('vote_marks', $vote_marks, 'flexicontent');
 	}
 
 
