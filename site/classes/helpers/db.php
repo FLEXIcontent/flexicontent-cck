@@ -517,8 +517,7 @@ class flexicontent_db
 				$short = array_filter($words, static fn($word) => StringHelper::strlen($word) < $minLength);
 				if ($short)
 				{
-					$pattern = '(^|[^[:alnum:]_])' . implode('[^[:alnum:]_]+', $words) . '($|[^[:alnum:]_])';
-					$shortConditions[] = $column . ' REGEXP ' . $db->quote($pattern);
+					$shortConditions[] = self::getWholeWordCondition($column, $words);
 				}
 				else
 				{
@@ -529,14 +528,21 @@ class flexicontent_db
 
 			foreach ($words as $word)
 			{
-				if (StringHelper::strlen($word) < $minLength)
+				$has_prefix = $prefix !== '' && strpos($word, $prefix) === 0;
+
+				if (!self::isTooShortWord($has_prefix ? substr($word, strlen($prefix)) : $word, $minLength))
 				{
-					// A short standalone word is absent from FULLTEXT, but a short prefix is searchable.
-					$shortConditions[] = $column . ' REGEXP ' . $db->quote('(^|[^[:alnum:]_])' . $word);
+					$groups[] = $required . $word . '*';
+				}
+				elseif ($has_prefix)
+				{
+					// The index holds a short word with its prefix: the whole word, not the longer words that start with it
+					$groups[] = $required . $word;
 				}
 				else
 				{
-					$groups[] = $required . $word . '*';
+					// A short word is absent from FULLTEXT: the whole word is looked up in the text
+					$shortConditions[] = self::getWholeWordCondition($column, $word);
 				}
 			}
 		}
@@ -548,6 +554,383 @@ class flexicontent_db
 		return $shortConditions
 			? ' (' . implode($phrase === 'all' ? ' AND ' : ' OR ', $shortConditions) . ') '
 			: ' 0=1 ';
+	}
+
+	/**
+	 * The largest table, in bytes of data, in which a short word is looked up without the help of the FULLTEXT index,
+	 * see canScanWholeWords()
+	 */
+	const WHOLE_WORD_SCAN_MAX_BYTES = 33554432;
+
+	/**
+	 * The number of characters at the start of an index text in which a short word is looked up, see getWholeWordCondition()
+	 */
+	const WHOLE_WORD_TEXT_MAX_CHARS = 100000;
+
+	/**
+	 * The letters that the collation of the search index (utf8mb4_unicode_ci) compares as equal to a base letter.
+	 * REGEXP does not use the collation for this, so getWholeWordCondition() lists them. Lower case only: REGEXP ignores case.
+	 * Latin with Vietnamese, Greek with tonos, Cyrillic
+	 */
+	protected static $accent_folds = array(
+		'a' => 'àáâãäåāăąǎạảấầẩẫậắằẳẵặ', 'c' => 'çćĉċč', 'd' => 'ď', 'e' => 'èéêëēĕėęěẹẻẽếềểễệ',
+		'g' => 'ĝğġģǧ', 'h' => 'ĥ', 'i' => 'ìíîïĩīĭįǐỉị', 'j' => 'ĵ', 'k' => 'ķ', 'l' => 'ĺļľ', 'n' => 'ñńņňǹ',
+		'o' => 'òóôõöōŏőơǒọỏốồổỗộớờởỡợ', 'r' => 'ŕŗř', 's' => 'śŝşšș', 't' => 'ţťț',
+		'u' => 'ùúûüũūŭůűųưǔụủứừửữự', 'w' => 'ŵẁẃẅ', 'y' => 'ýÿŷỳỵỷỹ', 'z' => 'źżž',
+		'α' => 'ά', 'ε' => 'έ', 'η' => 'ή', 'ι' => 'ίϊΐ', 'ο' => 'ό', 'υ' => 'ύϋΰ', 'ω' => 'ώ', 'σ' => 'ς', 'е' => 'ё',
+	);
+
+	/**
+	 * The condition that the text of a column has a word, as a whole word, or several words that follow each other.
+	 *
+	 * For a word that the FULLTEXT index does not hold, because it is shorter than the minimum word length of the index.
+	 * A word ends where a character follows that is not a letter, a digit, a combining mark or "_", so "un" is found in
+	 * "un bol", "l'un" and "(un)" but not in "unicorn", "brun" or "un_x". The lookarounds and the classes are read
+	 * the same way by MySQL 8 (ICU) and by MariaDB (PCRE), also for text that is not Latin.
+	 *
+	 * The index ignores accents and REGEXP does not, so a letter stands for itself and its accented forms: "ete" and
+	 * "été" both become [eèé...]t[eèé...] and find each other, see $accent_folds.
+	 *
+	 * The word is looked up in the first WHOLE_WORD_TEXT_MAX_CHARS characters of the text (about 15,000 words).
+	 * MySQL stops a regular expression that works too long on one text with the SQL error "Timeout exceeded in regular
+	 * expression match" (regexp_time_limit, a setting of the server): with its default that is a text of 600,000 characters,
+	 * or of 200,000 characters in which nearly every word starts like the searched word. MariaDB has no such limit.
+	 *
+	 * @param   string        $column  The column to search, e.g. ie.search_index
+	 * @param   string|array  $words   A plain word (letters, digits, marks and "_" only), or the words of a phrase
+	 *
+	 * @return  string
+	 */
+	static function getWholeWordCondition($column, $words)
+	{
+		static $bases = null;
+
+		if ($bases === null)
+		{
+			$bases = array();
+
+			foreach (self::$accent_folds as $base => $letters)
+			{
+				foreach (preg_split('//u', $base . $letters, -1, PREG_SPLIT_NO_EMPTY) as $letter)
+				{
+					$bases[$letter] = $base;
+				}
+			}
+		}
+
+		$db = \Joomla\CMS\Factory::getContainer()->get(\Joomla\Database\DatabaseInterface::class);
+		$patterns = array();
+
+		foreach ((array) $words as $word)
+		{
+			$pattern = '';
+
+			foreach (preg_split('//u', (string) $word, -1, PREG_SPLIT_NO_EMPTY) as $letter)
+			{
+				// With the marks that may follow the letter: an accent can also be stored as a character of its own (é as e + ´)
+				$base = $bases[mb_strtolower($letter, 'UTF-8')] ?? null;
+				$pattern .= $base === null ? $letter : '[' . $base . self::$accent_folds[$base] . ']\p{M}*';
+			}
+
+			$patterns[] = $pattern;
+		}
+
+		return 'LEFT(' . $column . ', ' . self::WHOLE_WORD_TEXT_MAX_CHARS . ') REGEXP '
+			. $db->quote('(?<![[:alnum:]\p{M}_])' . implode('[^[:alnum:]\p{M}_]+', $patterns) . '(?![[:alnum:]\p{M}_])');
+	}
+
+	/**
+	 * Whether a short word may be looked up in every row that a list query reads, without the help of the FULLTEXT index.
+	 *
+	 * A text of short words only (and any text in "any word" mode that has a short word) can not start from the index:
+	 * the whole-word condition is then checked on every row that the other conditions of the list leave (category,
+	 * state, access ...). That costs about as much as an index search for a very common word, and it grows with the
+	 * size of the index text. Measured on MySQL 8 with 61,000 items and 55 MB of index text: 0.3 to 0.6 seconds for
+	 * short words only, up to 2.5 seconds for "any word" with a longer word when every item is listed, against
+	 * 0.7 to 1.3 seconds for an index search of a word that most items have. It is done up to
+	 * WHOLE_WORD_SCAN_MAX_BYTES (32 MB) of table data, which keeps it near one second at most. A larger table
+	 * falls back to the index: the start of a word, and the visitor is told so.
+	 *
+	 * @param   string  $tbl  The table name without prefix
+	 *
+	 * @return  bool
+	 */
+	static function canScanWholeWords($tbl = 'flexicontent_items_ext')
+	{
+		// Asked once per text search, and only for a search text that needs it
+		$db = \Joomla\CMS\Factory::getContainer()->get(\Joomla\Database\DatabaseInterface::class);
+		$data_length = $db->setQuery(
+			'SELECT t.DATA_LENGTH FROM information_schema.TABLES AS t'
+			. ' WHERE t.TABLE_SCHEMA = DATABASE() AND t.TABLE_NAME = ' . $db->quote($db->getPrefix() . $tbl)
+		)->loadResult();
+
+		return (float) $data_length <= self::WHOLE_WORD_SCAN_MAX_BYTES;
+	}
+
+	/**
+	 * Whether a word of a search text is too short for the FULLTEXT index.
+	 * Only a plain word. Any other text (mid-century, O'Neill) is split by the database at its punctuation
+	 */
+	static function isTooShortWord($word, $min_word_len)
+	{
+		return preg_match('/^[\p{L}\p{M}\p{N}_]+$/u', (string) $word) && StringHelper::strlen($word) < $min_word_len;
+	}
+
+	/**
+	 * The condition of a text search on a column with a FULLTEXT index, for the category text filter and for the search view.
+	 *
+	 * A word that is long enough for the index is searched as before: the start of a word in the "all words" and
+	 * "any word" modes, the word itself in the other modes. A word that the index does not find at all (in no item,
+	 * or too common) is left out and reported, also as before.
+	 *
+	 * A short word (shorter than the minimum word length of the index, see isTooShortWord()) is searched as a whole word:
+	 *  - "Small / common words searchable" (the search prefix): the index holds the word with its prefix, so it is
+	 *    required there without the trailing *.
+	 *  - Otherwise the index does not hold it. It is never looked up there, and never dropped because no longer word
+	 *    starts with it: it gets a whole-word condition of its own, see getWholeWordCondition().
+	 *     - all words, next to a longer word: the index finds the rows of the longer words, the condition is checked on those.
+	 *     - all words, short words only -and- any word: the condition is checked on every row that the list reads,
+	 *       when canScanWholeWords() allows that. If not, the word is searched as before, as the start of an indexed word,
+	 *       and returned in 'prefixwords' so that the visitor is told.
+	 *     - exact phrase of short words only: the phrase is matched as whole words, when canScanWholeWords() allows that.
+	 *     - natural language modes: the database leaves the word out, it is returned in 'skippedwords'.
+	 *
+	 * @param   string  $phrase       The search phrase: all, any, exact, natural, natural_expanded
+	 * @param   string  $text         The search text, with the search prefix already added
+	 * @param   array   $words        The words of the search text, with the search prefix already added
+	 * @param   string  $column       The column with the FULLTEXT index, e.g. ie.search_index
+	 * @param   string  $tbl          The table (without prefix) that will be searched
+	 * @param   string  $prefix       The search prefix, when the words of the column have it
+	 * @param   bool    $check_index  False to keep the longer words that the index does not find (the advanced index)
+	 *
+	 * @return  array   'match': the condition, empty when nothing can be searched
+	 *                  'relev': the expression to order by relevance
+	 *                  'hits': any word, when the text has a short word that is searched as a whole word: one 0/1 expression
+	 *                          per searched word
+	 *                  'stopwords': the longer words that were left out, missing or too common
+	 *                  'prefixwords': the short words that were searched as the start of a word
+	 *                  'skippedwords': the short words that were not searched
+	 */
+	static function getFulltextSearch($phrase, $text, $words, $column, $tbl = 'flexicontent_items_ext', $prefix = '', $check_index = true)
+	{
+		$db  = \Joomla\CMS\Factory::getContainer()->get(\Joomla\Database\DatabaseInterface::class);
+		$min = self::getMinWordLen($tbl);
+
+		$search = array('match' => '', 'relev' => '', 'hits' => array(), 'stopwords' => array(), 'prefixwords' => array(), 'skippedwords' => array());
+		$match  = static function ($expression, $mode = 'IN BOOLEAN MODE') use ($db, $column)
+		{
+			return ' MATCH (' . $column . ') AGAINST (' . $db->quote($expression) . ' ' . $mode . ') ';
+		};
+
+		// The words in the order they were typed. A short word: the word without the search prefix => the word in the index text
+		$long  = array();
+		$short = array();
+		$plain = true;
+
+		foreach ($words as $word)
+		{
+			$word = (string) $word;
+			$bare = $prefix !== '' && strpos($word, $prefix) === 0 ? substr($word, strlen($prefix)) : $word;
+			$plain = $plain && preg_match('/^[\p{L}\p{M}\p{N}_]+$/u', $bare);
+
+			if (self::isTooShortWord($bare, $min))
+			{
+				$short[$bare] = $word;
+			}
+			elseif ($word !== '')
+			{
+				$long[] = $word;
+			}
+		}
+
+		$natural = array('natural' => 'IN NATURAL LANGUAGE MODE', 'natural_expanded' => 'WITH QUERY EXPANSION');
+		$phrase  = isset($natural[$phrase]) || $phrase === 'exact' || $phrase === 'all' ? $phrase : 'any';
+		$plus    = $phrase === 'all' ? '+' : '';
+
+		// The index holds every word with the search prefix, also a short word
+		if ($prefix !== '')
+		{
+			if (isset($natural[$phrase]))
+			{
+				$search['match'] = ' MATCH (' . $column . ') AGAINST (' . $db->quote($db->escape($text, true), false) . ' ' . $natural[$phrase] . ') ';
+			}
+			elseif ($phrase === 'exact')
+			{
+				$search['relev'] = $match('+' . implode(' +', $words));
+				$search['match'] = $search['relev'] . 'AND ' . $column . ' LIKE ' . $db->quote('%' . $db->escape($text, true) . '%', false);
+			}
+			elseif ($long || $short)
+			{
+				$expression = array();
+
+				foreach ($words as $word)
+				{
+					$expression[] = $plus . $word . (in_array($word, $short, true) ? '' : '*');
+				}
+
+				$search['match'] = $match(implode(' ', $expression));
+
+				// Any word with a short word: the number of the searched words that a row has, as without the search prefix,
+				// so that the rows that have more of the words are listed first with and without it
+				if ($phrase === 'any' && $short && count(array_unique($expression)) > 1)
+				{
+					foreach (array_unique($expression) as $word)
+					{
+						$search['hits'][] = '(' . trim($match($word)) . ' > 0)';
+					}
+				}
+			}
+
+			$search['relev'] = $search['relev'] ?: $search['match'];
+
+			return $search;
+		}
+
+		// The longer words that the index does not find are left out: in no item, or too common. Short words are never asked for
+		$dropped = array();
+
+		if ($check_index && $long)
+		{
+			$long = self::removeInvalidWords($long, $search['stopwords'], $dropped, $tbl, 'search_index', $phrase !== 'exact');
+		}
+
+		$whole = array();
+
+		foreach ($short as $bare => $word)
+		{
+			$whole[$bare] = self::getWholeWordCondition($column, $bare);
+		}
+
+		if (isset($natural[$phrase]))
+		{
+			if ($long)
+			{
+				$search['match'] = ' MATCH (' . $column . ') AGAINST (' . $db->quote($db->escape($text, true), false) . ' ' . $natural[$phrase] . ') ';
+			}
+
+			$search['skippedwords'] = array_keys($short);
+		}
+		elseif ($phrase === 'exact')
+		{
+			// 2 levels: the index finds the rows that have the longer words, then the phrase is matched as it was typed
+			if ($long)
+			{
+				$search['relev'] = $match('+' . implode(' +', $long));
+				$search['match'] = $search['relev'] . 'AND ' . $column . ' LIKE ' . $db->quote('%' . $db->escape($text, true) . '%', false);
+				$search['stopwords'] = $dropped = array();
+			}
+			elseif ($short && $plain && self::canScanWholeWords($tbl))
+			{
+				$search['match'] = ' ' . self::getWholeWordCondition($column, $words) . ' ';
+				$search['stopwords'] = $dropped = array();
+			}
+			else
+			{
+				$search['skippedwords'] = array_keys($short);
+			}
+		}
+		elseif ($short && (!$long || $phrase === 'any') && !self::canScanWholeWords($tbl))
+		{
+			// As before: the longer words of the index that start with the short word
+			$search['match'] = $match($plus . implode('* ' . $plus, array_merge($long, array_keys($short))) . '*');
+			$search['prefixwords'] = array_keys($short);
+		}
+		else
+		{
+			if ($long)
+			{
+				$search['relev'] = $match($plus . implode('* ' . $plus, $long) . '*');
+			}
+
+			// All words: the index finds the rows of the longer words first. Any word: the short words are checked first
+			$conditions = $phrase === 'all'
+				? array_merge($long ? array(trim($search['relev'])) : array(), array_values($whole))
+				: array_merge(array_values($whole), $long ? array(trim($search['relev'])) : array());
+
+			$search['match'] = count($conditions) > 1
+				? ' (' . implode($phrase === 'all' ? ' AND ' : ' OR ', $conditions) . ') '
+				: ($conditions ? ' ' . $conditions[0] . ' ' : '');
+
+			// Any word: the number of the searched words that a row has, to list the rows that have more of them first
+			if ($phrase === 'any' && $whole && count($long) + count($whole) > 1)
+			{
+				foreach ($long as $word)
+				{
+					$search['hits'][] = '(' . trim($match($word . '*')) . ' > 0)';
+				}
+
+				foreach ($whole as $condition)
+				{
+					$search['hits'][] = '(' . $condition . ')';
+				}
+			}
+		}
+
+		$search['relev'] = $search['relev'] ?: $search['match'];
+		$search['skippedwords'] = array_merge($search['skippedwords'], $dropped);
+
+		foreach (array('stopwords', 'prefixwords', 'skippedwords') as $list)
+		{
+			$search[$list] = array_values(array_unique($search[$list]));
+		}
+
+		return $search;
+	}
+
+	/**
+	 * The expression to order the items of a text search by the relevance of their title.
+	 *
+	 * All words and any word: a word that is too short for the index of the titles counts when the title has it as
+	 * a whole word. As the start of a word ("uk*") it would count the longer words of the index that start with it,
+	 * and list a title with "Ukraine" before a title with "UK".
+	 *
+	 * @param   string  $phrase    The search phrase: all, any, exact, natural, natural_expanded
+	 * @param   string  $text_np   The search text, without the search prefix
+	 * @param   array   $words_np  The words of the search text, without the search prefix
+	 *
+	 * @return  string
+	 */
+	static function getTitleRelevance($phrase, $text_np, $words_np)
+	{
+		$db = \Joomla\CMS\Factory::getContainer()->get(\Joomla\Database\DatabaseInterface::class);
+
+		switch ($phrase)
+		{
+			case 'natural':
+				return ' MATCH (i.title) AGAINST (' . $db->quote($db->escape($text_np, true), false) . ' IN NATURAL LANGUAGE MODE) ';
+
+			case 'natural_expanded':
+				return ' MATCH (i.title) AGAINST (' . $db->quote($db->escape($text_np, true), false) . ' WITH QUERY EXPANSION) ';
+
+			case 'exact':
+				return ' MATCH (i.title) AGAINST (' . $db->quote(implode(' ', $words_np)) . ' IN BOOLEAN MODE) ';
+
+			default:
+				$min   = self::getMinWordLen('flexicontent_items_tmp');
+				$long  = array();
+				$short = array();
+
+				foreach ($words_np as $word)
+				{
+					if (self::isTooShortWord($word, $min))
+					{
+						$short[(string) $word] = '(' . self::getWholeWordCondition('i.title', $word) . ')';
+					}
+					else
+					{
+						$long[] = $word;
+					}
+				}
+
+				if (!$short)
+				{
+					return ' MATCH (i.title) AGAINST (' . $db->quote(implode('* ', $words_np) . '*') . ' IN BOOLEAN MODE) ';
+				}
+
+				$parts = $long ? array('MATCH (i.title) AGAINST (' . $db->quote(implode('* ', $long) . '*') . ' IN BOOLEAN MODE)') : array();
+
+				return ' (' . implode(' + ', array_merge($parts, array_values($short))) . ') ';
+		}
 	}
 
 	/**

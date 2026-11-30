@@ -1306,6 +1306,70 @@ class flexicontent_html
 
 
 	/**
+	 * The notice about the words of a text search that were not searched as they were typed, as HTML (the words are escaped).
+	 * It says what happened to a word, see flexicontent_db::getFulltextSearch(). A word that was searched as a whole word
+	 * has no notice. Every word is listed once.
+	 *
+	 * @param   array|string  $stopwords     The words that were left out, missing or too common: an array or a text with spaces
+	 * @param   array|string  $skippedwords  The short words that could not be searched
+	 * @param   array|string  $prefixwords   The short words that were searched as the start of a word
+	 *
+	 * @return  string  Empty when there is no such word
+	 */
+	static function searchWordsNotice($stopwords, $skippedwords, $prefixwords = array())
+	{
+		$seen  = array();
+		$lists = array();
+
+		foreach (array('prefix' => $prefixwords, 'skipped' => $skippedwords, 'stop' => $stopwords) as $kind => $words)
+		{
+			$lists[$kind] = array();
+
+			foreach (is_array($words) ? $words : preg_split('/\s+/u', (string) $words, -1, PREG_SPLIT_NO_EMPTY) as $word)
+			{
+				$word = trim((string) $word);
+				$key  = mb_strtolower($word, 'UTF-8');
+
+				if ($word !== '' && !isset($seen[$key]))
+				{
+					$seen[$key] = true;
+					$lists[$kind][] = htmlspecialchars($word, ENT_QUOTES, 'UTF-8');
+				}
+			}
+		}
+
+		// The words in the quotation marks of the language, e.g. 'un', 'de'
+		$quoted = static function ($words)
+		{
+			foreach ($words as $i => $word)
+			{
+				$words[$i] = '<b>' . \Joomla\CMS\Language\Text::sprintf('FLEXI_SEARCH_WORD_QUOTED', $word) . '</b>';
+			}
+
+			return implode(', ', $words);
+		};
+		$lines = array();
+
+		if ($lists['prefix'])
+		{
+			$lines[] = \Joomla\CMS\Language\Text::sprintf(count($lists['prefix']) > 1 ? 'FLEXI_SEARCH_WORDS_SEARCHED_AS_WORD_START' : 'FLEXI_SEARCH_WORD_SEARCHED_AS_WORD_START', $quoted($lists['prefix']));
+		}
+
+		if ($lists['skipped'])
+		{
+			$lines[] = \Joomla\CMS\Language\Text::sprintf(count($lists['skipped']) > 1 ? 'FLEXI_SEARCH_WORDS_TOO_SHORT_HERE' : 'FLEXI_SEARCH_WORD_TOO_SHORT_HERE', $quoted($lists['skipped']));
+		}
+
+		if ($lists['stop'])
+		{
+			$lines[] = \Joomla\CMS\Language\Text::_('FLEXI_WORDS_IGNORED_MISSING_COMMON') . ': <b>' . implode(' ', $lists['stop']) . '</b>';
+		}
+
+		return implode(' <br/> ', $lines);
+	}
+
+
+	/**
 	 * Utility function to add JQuery to current Document
 	 *
 	 * @param 	string 		$text

@@ -955,6 +955,11 @@ class FlexicontentViewCategory extends \Joomla\CMS\MVC\View\HtmlView
 		$lists['filter_order_Dir'] = $jinput->get('filter_order_Dir', 'ASC', 'cmd');
 		$lists['filter']           = $jinput->get('filter', '', 'string');
 
+		// The words of the text filter that were not searched as they were typed: missing or too common, too short to be searched,
+		// or searched as the start of a word
+		$ignored_words = $model->getIgnoredWords();
+		$lists['filter_notice'] = flexicontent_html::searchWordsNotice($ignored_words['stopwords'], $ignored_words['skippedwords'], $ignored_words['prefixwords']);
+
 		// Add html to filter objects
 		$form_name = 'adminForm';
 		if ($filters)

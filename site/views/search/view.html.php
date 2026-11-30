@@ -788,9 +788,10 @@ class FLEXIcontentViewSearch extends \Joomla\CMS\MVC\View\HtmlView
 		// Log the search
 		FLEXIadvsearchHelper::logSearch($searchword);
 
-		//limit searchword
-		$min_word_len = $app->getUserState( $option.'.min_word_len', 0 );
-		$min = $min_word_len ? $min_word_len  : $params->get('minchars', 3);
+		// Limit the length of the search text. Not by the shortest word of the FULLTEXT index: a word that is too short
+		// for the index is searched as a whole word, as in the category view, see flexicontent_db::getFulltextSearch().
+		// The "Word Min Length" of the menu item, 2 when none is stored, so that a text such as "UK" can be searched
+		$min = (int) $params->get('minchars', 2);
 		$max = $params->get('maxchars', 200);
 
 		// A LIKE %word% search ("No space languages") does not use the FULLTEXT index, so the shortest word of that index
