@@ -20,7 +20,7 @@ jobs:
       - uses: shivammathur/setup-php@v2
         with:
           php-version: ${{ matrix.php }}
-          extensions: simplexml, gd
+          extensions: simplexml, gd, pdo_sqlite
           coverage: none
       - name: Release regressions
         run: |

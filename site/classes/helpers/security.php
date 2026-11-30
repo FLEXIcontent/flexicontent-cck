@@ -285,7 +285,7 @@ class flexicontent_security
         if (!isset($rules[$id]))
         {
             $db = \Joomla\CMS\Factory::getContainer()->get(\Joomla\Database\DatabaseInterface::class);
-            $params = json_decode((string) $db->setQuery('SELECT params FROM #__modules WHERE id = ' . $id)->loadResult(), true);
+            $params = json_decode(self::storedModuleParams($db, $id), true);
             $rule = is_array($params) && !empty($params['enable_php_rule']) && isset($params['php_rule']) && is_string($params['php_rule'])
                 ? $params['php_rule']
                 : '';
@@ -293,6 +293,66 @@ class flexicontent_security
         }
 
         return $rules[$id];
+    }
+
+    /**
+     * The parameters of a module as they are stored, read over the database connection itself.
+     *
+     * An extension that translates content can stand in for the database object of the site and answer a query with
+     * its translation of the row. The connection below that object answers with the row of the modules table.
+     * A database object without such a connection is asked in the usual way.
+     *
+     * @param   object  $db  The database object of the site
+     * @param   int     $id  The id of the module
+     *
+     * @return  string  The stored parameters, an empty string when there is no such module
+     */
+    public static function storedModuleParams($db, $id)
+    {
+        $id = (int) $id;
+
+        try
+        {
+            if (method_exists($db, 'getConnection') && method_exists($db, 'getPrefix') && method_exists($db, 'quoteName'))
+            {
+                if (method_exists($db, 'connect')) $db->connect();
+
+                $connection = $db->getConnection();
+                $query = 'SELECT ' . $db->quoteName('params') . ' FROM ' . $db->quoteName($db->getPrefix() . 'modules')
+                    . ' WHERE ' . $db->quoteName('id') . ' = ' . $id;
+
+                if ($connection instanceof \mysqli)
+                {
+                    $result = $connection->query($query);
+
+                    if ($result instanceof \mysqli_result)
+                    {
+                        $row = $result->fetch_row();
+                        $result->free();
+
+                        return $row ? (string) $row[0] : '';
+                    }
+                }
+                elseif ($connection instanceof \PDO)
+                {
+                    $statement = $connection->query($query);
+
+                    if ($statement instanceof \PDOStatement)
+                    {
+                        $value = $statement->fetchColumn();
+                        $statement->closeCursor();
+
+                        return $value === false || $value === null ? '' : (string) $value;
+                    }
+                }
+            }
+        }
+        catch (\Throwable $e)
+        {
+            // The query below is the same read, made through the database object
+        }
+
+        return (string) $db->setQuery('SELECT params FROM #__modules WHERE id = ' . $id)->loadResult();
     }
 
     /**

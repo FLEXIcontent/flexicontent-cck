@@ -202,9 +202,11 @@ if (empty($phpThumb->config_disable_pathinfo_parsing) && (empty($_GET) || isset(
 
 // FLEXIcontent: refuse the request shapes that the component never issues, see phpThumb.flexi_guard.php
 require_once __DIR__ . '/phpThumb.flexi_guard.php';
-// A request that this script sent itself, while it fetched a remote source, is never answered
+// A request that this script sent itself, while it fetched a remote source, is never answered.
+// A refusal has status 403 with its picture: a reader of the answer, this script included, does not take it for an image
 if (flexicontent_phpthumb_own_fetch($_SERVER)) {
 	$phpThumb->config_disable_debug = true;
+	http_response_code(403);
 	$phpThumb->ErrorImage('Request refused: the thumbnail script is not a source of thumbnails');
 	exit;
 }
@@ -223,6 +225,7 @@ if ($flexi_refusal === null) {
 }
 if ($flexi_refusal !== null) {
 	$phpThumb->config_disable_debug = true;
+	http_response_code(403);
 	$phpThumb->ErrorImage('Request refused: ' . $flexi_refusal);
 	exit;
 }

@@ -664,7 +664,8 @@ class phpthumb_functions {
 			fwrite($fp, $out);
 
 			// FLEXIcontent: the timeout above is for the connection only. Limit every read and the whole answer too,
-			// so that a silent or slow server does not keep this process waiting
+			// so that a silent or slow server does not keep this process waiting. The answer is read in pieces (a read of
+			// a line would wait for a line end, which a server may never send) and the time is looked at after each piece
 			$flexi_timeout  = max(1, (int) $timeout);
 			$flexi_deadline = microtime(true) + 3 * $flexi_timeout;
 			stream_set_timeout($fp, $flexi_timeout);
@@ -673,42 +674,51 @@ class phpthumb_functions {
 			$data_header = '';
 			$data_body   = '';
 			$header_newlocation = '';
+			$errno = 0;
 			while (!feof($fp)) {
-				$line = fgets($fp, 1024);
-				if ($line === false || microtime(true) > $flexi_deadline) {
-					$flexi_meta = stream_get_meta_data($fp);
-					if (!empty($flexi_meta['timed_out']) || microtime(true) > $flexi_deadline) {
-						$errstr = 'URLreadFsock says: the server did not answer in time';
+				$flexi_left = $flexi_deadline - microtime(true);
+				if ($flexi_left > 0) {
+					stream_set_timeout($fp, (int) min($flexi_timeout, ceil($flexi_left)));
+					$flexi_piece = fread($fp, 8192);
+					$flexi_meta  = stream_get_meta_data($fp);
+				}
+				if ($flexi_left <= 0 || !empty($flexi_meta['timed_out'])) {
+					$errstr = 'URLreadFsock says: the server did not answer in time';
+					fclose($fp);
+					return false;
+				}
+				if ($flexi_piece === false || $flexi_piece === '') {
+					continue;
+				}
+				if (!$isHeader) {
+					$data_body .= $flexi_piece;
+					continue;
+				}
+				$data_header .= $flexi_piece;
+				if (!preg_match('#\r?\n\r?\n#', $data_header, $flexi_end, PREG_OFFSET_CAPTURE)) {
+					// A header block that does not end is not an answer
+					if (strlen($data_header) > 65536) {
+						$errstr = 'URLreadFsock says: the answer of the server has no end of its header';
 						fclose($fp);
 						return false;
 					}
+					continue;
 				}
-				if ($isHeader) {
-					$data_header .= $line;
-				} else {
-					$data_body .= $line;
-				}
-				if (preg_match('#^HTTP/[\\.\d]+ ([\d]+)\s*(.+)?$#i', rtrim($line), $matches)) {
-					list( , $errno, $errstr) = $matches;
-					$errno = (int) $errno;
-				} elseif (preg_match('#^Location: (.*)$#i', rtrim($line), $matches)) {
-					$header_newlocation = $matches[1];
-				}
-				if ($isHeader && ($line == "\r\n")) {
-					$isHeader = false;
-					if ($successonly) {
-						switch ($errno) {
-							case 200:
-								// great, continue
-								break;
-
-							default:
-								$errstr = $errno.' '.$errstr.($header_newlocation ? '; Location: '.$header_newlocation : '');
-								fclose($fp);
-								return false;
-								break;
-						}
+				$isHeader    = false;
+				$data_body   = (string) substr($data_header, $flexi_end[0][1] + strlen($flexi_end[0][0]));
+				$data_header = substr($data_header, 0, $flexi_end[0][1]);
+				foreach (preg_split('#\r?\n#', $data_header) as $line) {
+					if (preg_match('#^HTTP/[\\.\d]+ ([\d]+)\s*(.+)?$#i', rtrim($line), $matches)) {
+						$errno  = (int) $matches[1];
+						$errstr = isset($matches[2]) ? $matches[2] : '';
+					} elseif (preg_match('#^Location: (.*)$#i', rtrim($line), $matches)) {
+						$header_newlocation = $matches[1];
 					}
+				}
+				if ($successonly && $errno !== 200) {
+					$errstr = $errno.' '.$errstr.($header_newlocation ? '; Location: '.$header_newlocation : '');
+					fclose($fp);
+					return false;
 				}
 			}
 			fclose($fp);
@@ -874,11 +884,21 @@ class phpthumb_functions {
 				$flexi_http['header'] = flexicontent_phpthumb_fetch_header()."\r\n";
 			}
 			if ($fp = fopen($url, 'rb', false, stream_context_create(array('http' => $flexi_http)))) {
+				// FLEXIcontent: the time limit of the context is for one read. The whole answer has a limit too, as in the
+				// socket reader, and an answer that is cut by a limit is not an image
+				$flexi_deadline = microtime(true) + 3 * max(1, (int) $timeout);
+				$flexi_late     = false;
 				do {
 					$buffer = fread($fp, 8192);
 					$rawData .= $buffer;
-				} while (strlen($buffer) > 0);
+					$flexi_meta = stream_get_meta_data($fp);
+					$flexi_late = !empty($flexi_meta['timed_out']) || microtime(true) > $flexi_deadline;
+				} while (!$flexi_late && $buffer !== false && !feof($fp));
 				fclose($fp);
+				if ($flexi_late) {
+					$rawData = '';
+					$error_fopen .= 'the server did not answer in time';
+				}
 			} else {
 				$error_fopen .= trim(strip_tags(ob_get_contents()));
 			}

@@ -460,6 +460,39 @@ namespace {
     $asked = count($db->queries);
     $check(flexicontent_security::storedModulePhpRule($given(0)) === '' && flexicontent_security::storedModulePhpRule(null) === '' && flexicontent_security::storedModulePhpRule((object) array('params' => '{}')) === ''
         && flexicontent_security::storedModulePhpRule($given('5 OR 1=1')) === 'return $a > 1;' && count($db->queries) === $asked, 'module rule: no module, no id; the id is a number; a module is asked about once');
+    // The stored parameters are read over the connection of the database object. A database object that answers its
+    // queries with other text (as an extension that translates content does) does not change what is read
+    $rule_source = methodSource($source('site/classes/helpers/security.php'), 'storedModulePhpRule');
+    $check(strpos($rule_source, 'self::storedModuleParams($db, $id)') !== false && strpos($rule_source, 'loadResult') === false, 'module rule: the rule is read through the query of the database object');
+    if (extension_loaded('pdo_sqlite')) {
+        $pdo = new PDO('sqlite::memory:');
+        $pdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
+        $pdo->exec('CREATE TABLE "jos_modules" ("id" INTEGER PRIMARY KEY, "params" TEXT)');
+        $pdo->exec('INSERT INTO "jos_modules" VALUES (21, ' . $pdo->quote($stored[5]) . '), (22, ' . $pdo->quote($stored[6]) . ')');
+        $translating = new class($pdo) {
+            public $connection; public $asked = 0; public $connected = 0;
+            public function __construct($pdo) { $this->connection = $pdo; }
+            public function connect() { $this->connected++; }
+            public function getConnection() { return $this->connection; }
+            public function getPrefix() { return 'jos_'; }
+            public function quoteName($name) { return '"' . str_replace('"', '""', $name) . '"'; }
+            public function setQuery($query) { $this->asked++; return $this; }
+            public function loadResult() { return json_encode(array('enable_php_rule' => '1', 'php_rule' => 'return "from the translation";')); }
+        };
+        $check(flexicontent_security::storedModuleParams($translating, 21) === $stored[5] && $translating->asked === 0 && $translating->connected === 1, 'module rule: the stored row is read over the connection, not through the query of the database object');
+        $check(flexicontent_security::storedModuleParams($translating, 22) === $stored[6], 'module rule: a rule that is switched off in the stored row stays off under a translation');
+        $check(flexicontent_security::storedModuleParams($translating, 23) === '' && $translating->asked === 0, 'module rule: a module without a row has no parameters, and the database object is not asked instead');
+        $check(flexicontent_security::storedModuleParams($translating, '21 OR 1=1') === $stored[5], 'module rule: the id of the read over the connection is a number');
+        // A connection that fails: the database object is asked, as before
+        $translating->connection = new PDO('sqlite::memory:');
+        $translating->connection->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
+        $check(strpos(flexicontent_security::storedModuleParams($translating, 21), 'from the translation') !== false && $translating->asked === 1, 'module rule: without a readable table the database object is asked');
+        // A connection of another kind: the database object is asked
+        $translating->connection = new stdClass;
+        $check(strpos(flexicontent_security::storedModuleParams($translating, 21), 'from the translation') !== false && $translating->asked === 2, 'module rule: with a connection of an unknown kind the database object is asked');
+    } else {
+        echo "note: pdo_sqlite is not loaded, the read over the connection was not exercised\n";
+    }
     foreach (array('flexicontent', 'flexiadvsearch', 'flexicategories', 'flexifilter', 'flexigooglemap', 'flexitagcloud') as $name) {
         $text = $source('modules/mod_' . $name . '/mod_' . $name . '.php');
         $check(strpos($text, '$php_rule = flexicontent_security::storedModulePhpRule(isset($module) ? $module : null);') !== false

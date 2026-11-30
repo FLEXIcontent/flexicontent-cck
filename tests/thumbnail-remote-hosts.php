@@ -190,6 +190,8 @@ namespace {
         $own = strpos($entry, 'if (flexicontent_phpthumb_own_fetch($_SERVER)) {');
         $check($own !== false && $own < strpos($entry, 'flexicontent_phpthumb_refusal($_GET)') && $own < strpos($entry, 'phpthumb_functions::SafeURLread(') && $own < strpos($entry, '$phpThumb->SetCacheFilename()'), 'the endpoint answers a request that it sent itself');
         $check($own !== false && strpos(substr($entry, $own, 300), 'exit;') !== false && strpos(substr($entry, $own, 300), "ErrorImage('Request refused: ") !== false, 'an own fetch is not the end of the request');
+        // A refusal is answered with status 403, set before its picture is sent: both refusals
+        $check(preg_match_all('/http_response_code\(403\);\s*\$phpThumb->ErrorImage\(\'Request refused: /', $entry) === 2, 'a refusal of the endpoint is answered with the status of an image');
 
         // 7. The URL reader of the library: every way it follows a redirect asks first
         $functions = $source('site/librairies/phpthumb/phpthumb.functions.php');
@@ -214,6 +216,9 @@ namespace {
             if ($path === "/target") { header("Content-Type: image/jpeg"); echo "TARGET-BODY"; return; }
             if ($path === "/mark") { echo isset($_SERVER["HTTP_X_FLEXICONTENT_THUMBNAIL_FETCH"]) ? "MARKED" : "PLAIN"; return; }
             if ($path === "/slow") { header("Content-Type: image/jpeg"); echo "START"; while (ob_get_level()) { ob_end_flush(); } flush(); sleep(5); echo "LATE"; return; }
+            if ($path === "/drip") { header("Content-Type: image/jpeg"); echo "START"; while (ob_get_level()) { ob_end_flush(); } flush(); for ($i = 0; $i < 40; $i++) { usleep(200000); echo "."; flush(); } return; }
+            if ($path === "/big") { header("Content-Type: image/jpeg"); echo str_repeat("AB\r\n\r\nHTTP/1.1 404 Not Found\r\nLocation: http://other.invalid/\r\n\r\n" . chr(0) . chr(255), 6000) . "END"; return; }
+            if ($path === "/gone") { http_response_code(410); echo "GONE-BODY"; return; }
             http_response_code(404);
         ');
         $port = 0;
@@ -248,6 +253,28 @@ namespace {
             $waited = microtime(true) - $started;
             $check($data === false && strpos((string) $error, 'did not answer in time') !== false, 'a slow answer was not given up: ' . var_export($data, true) . ' ' . $error);
             $check($waited < 4, 'the reader waited for a slow server: ' . round($waited, 1) . ' seconds');
+            // A server that keeps sending a byte now and then, without a line end, is given up at the limit of the whole
+            // answer (three times the time limit): this one would take 8 seconds. The server of the test answers one
+            // request at a time, so the slow answer above is let to end first.
+            $error = '';
+            $check(phpthumb_functions::SafeURLread('http://127.0.0.1:' . $port . '/target', $error, 10, true) === 'TARGET-BODY', 'the local server of the test stopped answering: ' . $error);
+            $error = '';
+            $started = microtime(true);
+            $data = phpthumb_functions::SafeURLread('http://127.0.0.1:' . $port . '/drip', $error, 1, true);
+            $waited = microtime(true) - $started;
+            $check($data === false && strpos((string) $error, 'did not answer in time') !== false, 'a dripping answer was not given up: ' . var_export($data, true) . ' ' . $error);
+            $check($waited < 5, 'the reader waited for a dripping server: ' . round($waited, 1) . ' seconds');
+            // The body is returned byte for byte, also where it holds line ends, empty lines and text that looks like headers
+            $error = '';
+            $big = str_repeat("AB\r\n\r\nHTTP/1.1 404 Not Found\r\nLocation: http://other.invalid/\r\n\r\n" . chr(0) . chr(255), 6000) . 'END';
+            $check(phpthumb_functions::SafeURLread('http://127.0.0.1:' . $port . '/big', $error, 5, true) === $big, 'the body of a large answer was changed by the reader: ' . $error);
+            // An answer with another status than 200 is no image, and its body is not returned
+            $error = '';
+            $data = phpthumb_functions::SafeURLread('http://127.0.0.1:' . $port . '/gone', $error, 5, true);
+            $check($data === false && strpos((string) $error, '410') !== false && strpos((string) $error, 'GONE-BODY') === false, 'an answer with status 410 was returned or its body is in the message: ' . var_export($data, true) . ' ' . $error);
+            // The source of the socket reader has no read that waits for a line end
+            $check(strpos($socket, 'fgets(') === false && strpos($socket, 'fread($fp, 8192)') !== false, 'the socket reader reads lines, which a server without line ends keeps waiting');
+            $check(strpos($reader, '$flexi_late = !empty($flexi_meta[\'timed_out\']) || microtime(true) > $flexi_deadline;') !== false, 'the stream wrapper reader has no limit for the whole answer');
         } else {
             echo "note: no local server could be started, the redirect of the real reader was not exercised\n";
         }
