@@ -62,6 +62,10 @@ class FlexicontentModelFilemanager extends FCModelAdminList
 	);
 	var $default_order     = 'a.uploaded';
 	var $default_order_dir = 'DESC';
+	var $order_cols        = array(
+		'a.id', 'a.filename_displayed', 'a.altname', 'a.custom1', 'a.custom2', 'a.published', 'a.access', 'a.language',
+		'a.size', 'a.hits', 'a.secure', 'a.stamp', 'a.assignments', 'uploader', 'a.uploaded',
+	);
 
 	/**
 	 * List filters that are always applied

@@ -52,6 +52,7 @@ class FLEXIcontentModelSearch extends FCModelAdminList
 	);
 	var $default_order     = 'a.title';
 	var $default_order_dir = 'ASC';
+	var $order_cols        = array('a.id', 'a.title', 'a.language', 'f.label', 'f.name', 'f.field_type', 'ai.extraid', 'ai.value_id', 'ai.search_index', 'ext.search_index');
 
 	/**
 	 * List filters that are always applied
@@ -171,8 +172,8 @@ class FLEXIcontentModelSearch extends FCModelAdminList
 			$filter_order_Dir = $default_order_dir;
 		}
 
-		// Clear invalid order when search if switch search is 
-		if (!$isADV && !in_array($this->getState('filter_order'), array('a.id', 'a.title', 'ext.search_index')))
+		// Clear an order that only the other index type has, e.g. after switching the index type
+		if ($isADV ? $this->getState('filter_order') === 'ext.search_index' : !in_array($this->getState('filter_order'), array('a.id', 'a.title', 'ext.search_index')))
 		{
 			$this->setState('filter_order', 'a.title');
 			$app->setUserState($p.'filter_order', 'a.title');

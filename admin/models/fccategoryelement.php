@@ -66,6 +66,7 @@ class FlexicontentModelFccategoryelement extends FCModelAdminList
 	);
 	var $default_order     = 'a.lft';
 	var $default_order_dir = 'ASC';
+	var $order_cols        = array('a.lft', 'a.title', 'a.language', 'author', 'a.access', 'a.id');
 
 	/**
 	 * List filters that are always applied

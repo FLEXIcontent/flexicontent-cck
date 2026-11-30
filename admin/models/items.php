@@ -87,6 +87,10 @@ class FlexicontentModelItems extends FCModelAdminList
 	);
 	var $default_order     = 'a.id';
 	var $default_order_dir = 'DESC';
+	var $order_cols        = array(
+		'a.ordering', 'catsordering', 'a.state', 'a.title', 'a.created_by', 'a.language', 'type_name', 'a.access',
+		'a.created', 'a.modified', 'a.hits', 'rating_count', 'rating', 'a.id',
+	);
 
 	/**
 	 * List filters that are always applied
@@ -4039,6 +4043,10 @@ class FlexicontentModelItems extends FCModelAdminList
 
 		$filter_order     = $fcform ? $jinput->get('filter_order', $default_order, 'cmd') : $app->getUserStateFromRequest($p . 'filter_order', 'filter_order', $default_order, 'cmd');
 		$filter_order_Dir = $fcform ? $jinput->get('filter_order_Dir', $default_order_dir, 'word') : $app->getUserStateFromRequest($p . 'filter_order_Dir', 'filter_order_Dir', $default_order_dir, 'word');
+
+		// Only the sort keys of this list, and a real direction
+		$filter_order     = $this->_checkOrderCol($filter_order, $default_order);
+		$filter_order_Dir = $this->_checkOrderDir($filter_order_Dir);
 
 		if (!$filter_order)
 		{

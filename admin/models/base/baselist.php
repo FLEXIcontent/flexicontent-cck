@@ -83,8 +83,8 @@ abstract class FCModelAdminList extends \Joomla\CMS\MVC\Model\ListModel
 	var $default_order_dir = 'ASC';
 
 	/**
-	 * Sort keys that this list names as its own. A column that holds contact data or dates of a user account
-	 * (e-mail, user name, activation, registration and last visit date) is a sort key only of a list that names it here
+	 * The sort keys of the list: the only values of 'filter_order' that reach the query, besides the default order.
+	 * A list that leaves this empty accepts any column name
 	 */
 	var $order_cols = array();
 
@@ -1264,6 +1264,10 @@ abstract class FCModelAdminList extends \Joomla\CMS\MVC\Model\ListModel
 			$filter_order = '';
 		}
 
+		// Only the sort keys of this list, and a real direction
+		$filter_order     = $this->_checkOrderCol($filter_order, $default_order);
+		$filter_order_Dir = $this->_checkOrderDir($filter_order_Dir);
+
 		if (!$filter_order)
 		{
 			$filter_order = $default_order;
@@ -1279,6 +1283,46 @@ abstract class FCModelAdminList extends \Joomla\CMS\MVC\Model\ListModel
 
 		$app->setUserState($p . 'filter_order', $filter_order);
 		$app->setUserState($p . 'filter_order_Dir', $filter_order_Dir);
+	}
+
+
+	/**
+	 * Method to check a requested order column against the sort keys of the list
+	 *
+	 * @param   mixed   $filter_order   The requested order column
+	 * @param   string  $default_order  The default order of the list, this is always accepted
+	 *
+	 * @return  string  The requested order column, or an empty string if the list can not be ordered by it
+	 *
+	 * @since 3.3.0
+	 */
+	protected function _checkOrderCol($filter_order, $default_order = '')
+	{
+		if (!is_string($filter_order) || $filter_order === '')
+		{
+			return '';
+		}
+
+		return $filter_order === $default_order || !$this->order_cols || in_array($filter_order, $this->order_cols, true)
+			? $filter_order
+			: '';
+	}
+
+
+	/**
+	 * Method to check a requested order direction
+	 *
+	 * @param   mixed   $filter_order_Dir   The requested order direction
+	 *
+	 * @return  string  The requested order direction, or an empty string if it is not a direction
+	 *
+	 * @since 3.3.0
+	 */
+	protected function _checkOrderDir($filter_order_Dir)
+	{
+		return is_string($filter_order_Dir) && in_array(strtoupper($filter_order_Dir), array('ASC', 'DESC'), true)
+			? $filter_order_Dir
+			: '';
 	}
 
 
