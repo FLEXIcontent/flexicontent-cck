@@ -52,6 +52,10 @@ class FlexicontentViewUser extends FlexicontentViewBaseRecord
 			throw new \RuntimeException(\Joomla\CMS\Language\Text::_('JERROR_ALERTNOAUTHOR'), 403);
 		}
 
+		// This view has one layout. An address that does not name it (no task, another spelling of the format) asked
+		// for "default" and got the error page "Layout default not found"
+		$this->setLayout('form');
+
 		// Get url vars and some constants
 		$option     = $jinput->get('option', '', 'cmd');
 		$view       = $jinput->get('view', '', 'cmd');

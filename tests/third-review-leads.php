@@ -469,6 +469,22 @@ namespace {
     }
 
 
+    // 10. Found on a test site: the CSV export ended with the name of a field, and two form addresses gave an error page
+    // A "core properties" field named form_* is never a column of the export, in each of the three loops over the fields
+    $check(substr_count($csv, '$include_in_csv_export = $is_coreprops_form_field ? 0 : ($csv_all_fields !== 2 ? $include_in_csv_export : 1);') === 3
+        && strpos($csv, 'die($field->name)') === false && substr_count($csv, 'die(') === 2, 'CSV export: a form_* field that is marked for export is left out and does not end the export');
+    $rule = static function ($is_form_field, $all_fields, $marked) { return $is_form_field ? 0 : ($all_fields !== 2 ? $marked : 1); };
+    $check($rule(true, 0, 1) === 0 && $rule(true, 0, 2) === 0 && $rule(true, 2, 0) === 0, 'CSV export: a form_* field is no column, marked or not, also when all fields are exported');
+    $check($rule(false, 0, 0) === 0 && $rule(false, 0, 1) === 1 && $rule(false, 0, 2) === 2 && $rule(false, 2, 0) === 1, 'CSV export: another field follows its setting, or is a column when all fields are exported');
+    // The user and group record views have one layout each: they name it themselves, after the rights check
+    foreach (array('user' => array('form', 'CanAuthors'), 'group' => array('edit', 'CanGroups')) as $view => list($layout, $right)) {
+        $text = $source('admin/views/' . $view . '/view.html.php');
+        $check(is_file($root . '/admin/views/' . $view . '/tmpl/' . $layout . '.php') && !is_file($root . '/admin/views/' . $view . '/tmpl/default.php'), $view . ' form: its one layout is "' . $layout . '"');
+        $set = strpos($text, "\$this->setLayout('" . $layout . "');");
+        $check($set !== false && $set > strpos($text, 'if (empty($perms->' . $right . '))') && $set < strpos($text, "\$jinput->get('option'"), $view . ' form: the view names its layout itself, after the rights check');
+    }
+
+
     if ($failures) {
         fwrite(STDERR, implode("\n", $failures) . "\n" . count($failures) . ' of ' . $checks . " checks failed\n");
         exit(1);
