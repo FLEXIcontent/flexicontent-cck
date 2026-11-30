@@ -121,12 +121,23 @@ class plgSystemFlexisystem extends CMSPlugin
 	 * 'com_content.category.N'. With the posted name Joomla creates a second, unused asset, stores the rule in it and
 	 * answers "success", while the category keeps its old rules
 	 *
-	 * @param   string  $name  The posted asset name
+	 * The form of a content type, a field or an item names the asset of its record itself, in the URL that the field
+	 * posts to (see the form field 'fcrules'), because the URL of such a form does not always give the right name:
+	 * without 'view' in the URL the posted name is 'not', and the asset of an item is 'com_content.article.N'.
+	 * A new record is named '(...).false', as in Joomla's own forms: Joomla stores nothing for it
+	 *
+	 * @param   string  $name   The posted asset name
+	 * @param   string  $named  The asset name given by the form of the record, if any
 	 *
 	 * @return  string  The asset name to store the rule in
 	 */
-	public static function getRecordAssetName($name)
+	public static function getRecordAssetName($name, $named = '')
 	{
+		if (preg_match('/^(?:com_flexicontent\.(?:type|field)|com_content\.article)\.(?:[1-9][0-9]*|false)$/D', (string) $named))
+		{
+			return (string) $named;
+		}
+
 		return preg_replace('/^com_flexicontent\.category\.([1-9][0-9]*)$/D', 'com_content.category.$1', (string) $name);
 	}
 
@@ -190,7 +201,7 @@ class plgSystemFlexisystem extends CMSPlugin
 		{
 			$posted = $app->input->json;
 			$asset  = (string) $posted->get('comp', '', 'cmd');
-			$real   = self::getRecordAssetName($asset);
+			$real   = self::getRecordAssetName($asset, $app->input->get('fcasset', '', 'cmd'));
 
 			if ($real !== $asset)
 			{
