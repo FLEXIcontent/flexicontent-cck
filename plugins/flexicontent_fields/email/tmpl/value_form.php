@@ -130,12 +130,16 @@ foreach ($values as $value)
 
 	if ($consent_field_display)
 	{
+		// The label holds only text, so a click on it ticks this form's checkbox. A link inside the label would
+		// take the click (it opened the consent page instead), so the consent link, when set, follows the label.
+		$consent_field_link = trim((string) $consent_field_link);
 		$consent_field = '
 			<div class="field form-group control-group">
 				<input type="checkbox" id="consent-'.$formid.'" name="consent" value="consent" class="required">
-				<label for="consent-'.$formid.'">
-				<a href="'.$consent_field_link.'" target="_blank">'. \Joomla\CMS\Language\Text::_($consent_field_text).'</a>
-				</label>
+				<label for="consent-'.$formid.'">'. \Joomla\CMS\Language\Text::_($consent_field_text).'</label>'
+				. ($consent_field_link !== ''
+					? ' <a href="'.htmlspecialchars($consent_field_link, ENT_QUOTES, 'UTF-8').'" target="_blank" rel="noopener noreferrer" class="fc-consent-link">'. \Joomla\CMS\Language\Text::_('JGLOBAL_READ_MORE').'</a>'
+					: '') . '
 			</div>
 		';
 	}

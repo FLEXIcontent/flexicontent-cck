@@ -58,6 +58,32 @@ const source = file => fs.readFileSync(path.join(root, file), 'utf8');
     assert.equal(await save(), true);
   });
 
+  await test('The OpenStreetMap editor keeps the zoom stored with the address', async page => {
+    await form(page, ['stored', 'fresh', 'zero'].map((name, index) => `<div id="${name}_addressint_map" style="display:none"><div id="map_canvas_${name}"></div></div>
+      <input id="${name}_zoom" value="${['8', '', '0'][index]}">`).join(''));
+    await page.evaluate(() => {
+      // A minimal Leaflet double: the editor only needs the view it sets and the zoom it reads back
+      const layer = {addTo() { return this; }, on() { return this; }, setLatLng() { return this; }};
+      window.views = {};
+      window.L = {
+        map: id => ({id, handlers: {}, setView(center, zoom) { window.views[id] = zoom; this.zoom = zoom; return this; }, getZoom() { return this.zoom; },
+          on(name, handler) { this.handlers[name] = handler; window.maps = {...window.maps, [id]: this}; return this; }, remove() {}, invalidateSize() {}}),
+        tileLayer: () => layer, marker: () => layer, icon: () => ({}), Icon: {Default: function () {}},
+      };
+    });
+    await page.addScriptTag({content: source('plugins/flexicontent_fields/addressint/js/form_osm.js')});
+    await page.evaluate(() => {
+      fcfield_addrint.map_zoom.address = 12;
+      for (const name of ['stored', 'fresh', 'zero']) fcfield_addrint.engines.nominatim.initMap(name, 'address');
+    });
+    // An existing value opens at its own zoom and an unchanged save posts it back; a new value starts at the field default
+    assert.deepEqual(await page.evaluate(() => window.views), {map_canvas_stored: 8, map_canvas_fresh: 12, map_canvas_zero: 12});
+    assert.deepEqual(await page.evaluate(() => ['stored', 'fresh', 'zero'].map(name => document.getElementById(name + '_zoom').value)), ['8', '12', '12']);
+    // Zooming the map still updates the value that is saved
+    await page.evaluate(() => { const map = window.maps.map_canvas_stored; map.zoom = 15; map.handlers.zoomend(); });
+    assert.equal(await page.locator('#stored_zoom').inputValue(), '15');
+  });
+
   await test('Nominatim searches require submission, cache results and ignore stale responses', async page => {
     await form(page, '<div><input id="address_0_autocomplete"><div id="address_0_messages"></div></div>');
     const requests=[];let fail=false;
@@ -199,6 +225,35 @@ const source = file => fs.readFileSync(path.join(root, file), 'utf8');
       assert.equal(await page.evaluate(() => document.activeElement.id), 'email');
       assert.equal(await page.locator('label .fc-field-invalid').count(), 1);
     }
+  });
+  await test('Validation summary names the field of an unfinished upload', async page => {
+    await page.evaluate(() => {
+      Joomla.Text._ = key => key === 'JLIB_FORM_FIELD_INVALID' ? 'Invalid field:&#160' : key;
+      window.rendered = 0;
+      Joomla.renderMessages = messages => {
+        window.rendered++;
+        document.getElementById('system-message-container').innerHTML = messages.error.join('');
+      };
+    });
+    await form(page, `<div class="control-group"><label id="label_fcfield_31">Brochure<span class="fc-field-invalid">old note</span></label>
+      <div class="container_fcfield" id="container_fcfield_31"><div class="fc_uploader_status_box">
+        <input type="text" id="custom_brochure_status" class="validate-fcuploader" style="display:none" value="done" data-error-mssg="Please wait">
+      </div></div></div>
+      <div><input type="text" id="orphan_status" class="validate-fcuploader" style="display:none" value="done"></div>`);
+    await validate(page);
+    const save = () => page.evaluate(() => document.formvalidator.isValid(document.forms.adminForm));
+    assert.equal(await save(), false);
+    const links = page.locator('#system-message-container a');
+    assert.deepEqual(await links.allTextContents(), ['Invalid field: Brochure: Please wait']);
+    assert.equal(await links.getAttribute('href'), '#custom_brochure_status');
+    // The uploader changes the attribute while the queue runs: the summary must show the current text
+    await page.evaluate(() => { document.getElementById('custom_brochure_status').dataset.errorMssg = 'Upload not finished'; });
+    assert.equal(await save(), false);
+    assert.deepEqual(await links.allTextContents(), ['Invalid field: Brochure: Upload not finished']);
+    // An invalid control without any label or message gives no empty error box
+    await page.evaluate(() => { document.getElementById('custom_brochure_status').value = ''; window.rendered = 0; document.getElementById('system-message-container').replaceChildren(); });
+    assert.equal(await save(), false);
+    assert.equal(await page.evaluate(() => window.rendered), 0);
   });
   await test('Native field groups keep paired values and restore an empty last row', async page => {
     const row = (index, left, right) => `<li class="fc-fieldgroup-collapsed" style="min-height:65px">

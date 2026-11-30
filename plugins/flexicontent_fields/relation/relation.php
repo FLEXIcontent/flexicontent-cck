@@ -761,6 +761,18 @@ class plgFlexicontent_fieldsRelation extends FCField
 		$is_importcsv        = Factory::getApplication()->get('task', '', 'cmd') == 'importcsv';
 		$field->use_suborder = $multiple;
 
+		/**
+		 * A user with no access to the configured categories gets no input for this field in the item form (see onDisplayField),
+		 * so the form posts no value for it. Keep the item's stored values, as is done for a field that is hidden in the form,
+		 * instead of saving the item (or its new version) without them
+		 */
+		if ($field->field_type === 'relation' && empty($post) && !empty($field->value) && !$this->getAllowedCategories($field))
+		{
+			$post = $field->value;
+
+			return;
+		}
+
 		//Factory::getApplication()->enqueueMessage($field->label . ' (before): <pre>' . print_r($post, true) . '</pre>', 'notice');
 
 

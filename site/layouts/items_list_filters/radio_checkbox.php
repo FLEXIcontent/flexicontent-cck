@@ -46,8 +46,8 @@ $value_style = $clear_values ? 'float:left; clear:both;' : '';
 $i = 0;
 
 $checked = is_array($value)
-	? !count($value) || (!is_array(reset($value))  && !strlen(reset($value)))
-	: !strlen($value);			$checked_attr = $checked ? 'checked="checked"' : '';
+	? !count($value) || (!is_array(reset($value))  && !strlen((string) reset($value)))
+	: !strlen((string) $value);
 $checked_attr = $checked ? 'checked="checked"' : '';
 $checked_class = $checked ? 'fc_highlight' : '';
 $checked_class_li = $checked ? ' fc_checkradio_checked' : '';

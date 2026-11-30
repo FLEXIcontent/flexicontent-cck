@@ -423,7 +423,9 @@
 				delete _markers[elementid];
 			}
 
-			var zoom    = FC.map_zoom[field_name_js] || DEFAULT_ZOOM;
+			/* Keep the zoom stored with the item; use the field default only for a new value */
+			var storedZoom = parseInt((el(elementid + '_zoom') || {}).value, 10);
+			var zoom    = storedZoom > 0 ? storedZoom : (FC.map_zoom[field_name_js] || DEFAULT_ZOOM);
 			var latLon  = FC.LatLon[elementid] || {};
 			var lat     = latLon.lat || DEFAULT_LAT;
 			var lng     = latLon.lng || DEFAULT_LNG;

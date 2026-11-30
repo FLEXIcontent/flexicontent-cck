@@ -591,6 +591,21 @@ class FlexicontentControllerItems extends FlexicontentControllerBaseAdmin
 			}
 		}
 
+		// Existing item: a posted change of a property that the form shows disabled to this user is not applied, say so
+		$refused_props = $isnew ? array() : $this->_removeProtectedValues($form, $data, $record);
+
+		if ($refused_props)
+		{
+			// Some of these labels are language strings of com_content
+			$app->getLanguage()->load('com_content', JPATH_ADMINISTRATOR, 'en-GB', true);
+			$app->getLanguage()->load('com_content', JPATH_ADMINISTRATOR, null, true);
+
+			$app->enqueueMessage(
+				\Joomla\CMS\Language\Text::sprintf('FLEXI_NOT_ALLOWED_TO_CHANGE_PROPERTIES', implode(', ', array_map(array('\Joomla\CMS\Language\Text', '_'), $refused_props))),
+				'warning'
+			);
+		}
+
 		// Validate Form data (record properties and parameters specified in XML file)
 		$validated_data = $model->validate($form, $data);
 
@@ -1578,6 +1593,67 @@ class FlexicontentControllerItems extends FlexicontentControllerBaseAdmin
 		$this->input->get('task', '', 'cmd') !== __FUNCTION__ or die(__FUNCTION__ . ' : direct call not allowed');
 
 		return true;
+	}
+
+
+	/**
+	 * Remove posted values of the record properties that the item form shows disabled to the current user
+	 * (state, access, publish dates, featured, creator, creation date), and name those that differ from the stored value
+	 *
+	 * A browser does not post a disabled input, so the form of a user who may not change these properties posts none of them,
+	 * except for the state, which the form posts unchanged in a hidden input. A different value comes from a changed form.
+	 * Joomla's form drops such a value without saying so, and throws an exception for a posted (disabled) date.
+	 * The save continues without these values, and the caller tells the user which changes were refused
+	 *
+	 * @param   \Joomla\CMS\Form\Form  $form    The form of the record, as it is shown to the current user
+	 * @param   array                  $data    The posted data of the record
+	 * @param   object                 $record  The stored record
+	 *
+	 * @return  array  The form labels (language strings) of the properties whose change was refused
+	 *
+	 * @since 3.4
+	 */
+	protected function _removeProtectedValues($form, array & $data, $record)
+	{
+		$dates   = array('publish_up' => 1, 'publish_down' => 1, 'created' => 1);
+		$texts   = array('created_by_alias' => 1);
+		$refused = array();
+
+		foreach (array('state', 'access', 'publish_up', 'publish_down', 'featured', 'created', 'created_by', 'created_by_alias') as $name)
+		{
+			$disabled = (string) $form->getFieldAttribute($name, 'disabled');
+
+			if (!array_key_exists($name, $data) || ($disabled !== 'true' && $disabled !== 'disabled'))
+			{
+				continue;
+			}
+
+			$posted = is_scalar($data[$name]) ? trim((string) $data[$name]) : null;
+			$stored = isset($record->$name) && is_scalar($record->$name) ? trim((string) $record->$name) : '';
+
+			if (isset($dates[$name]))
+			{
+				// An empty date, the database's null date and a text that is not a date (e.g. "Never") are all "no date"
+				$changed = $posted === null || max((int) strtotime($posted), 0) !== max((int) strtotime($stored), 0);
+			}
+			elseif (isset($texts[$name]))
+			{
+				$changed = $posted !== $stored;
+			}
+			else
+			{
+				$changed = $posted === null || !is_numeric($posted) || (int) $posted !== (int) $stored;
+			}
+
+			if ($changed)
+			{
+				$refused[] = (string) $form->getFieldAttribute($name, 'label');
+			}
+
+			unset($data[$name]);
+		}
+
+		return $refused;
 	}
 
 

@@ -69,6 +69,21 @@ $item_column_mode_std = (int)$params->get($layout.'_item_column_mode_std', 0);//
 $item_width_std = $params->get($layout.'_item_width_std', '200px');
 $item_fit_std = $params->get($layout.'_content_width_fit_std', 'auto-fill');
 
+// Older module settings store spacing as bare numbers (e.g. "4"). A bare number makes the grid calc() below invalid,
+// so the browser drops grid-template-columns and every item takes a full row. Treat bare numbers as pixels.
+foreach (array(
+	'padding_top_bottom_feat', 'padding_left_right_feat', 'margin_top_bottom_feat', 'margin_left_right_feat', 'border_width_feat', 'item_width_feat',
+	'padding_top_bottom', 'padding_left_right', 'margin_top_bottom', 'margin_left_right', 'border_width', 'item_width_std',
+) as $_css_length)
+{
+	$_css_value = trim((string) $$_css_length);
+
+	if ($_css_value !== '' && is_numeric($_css_value))
+	{
+		$$_css_length = ((float) $_css_value) . 'px';
+	}
+}
+
 $readmore_align_feat = $params->get('readmore_align_feat', 'center');
 $readmore_align_std = $params->get('readmore_align_std', 'center');
 

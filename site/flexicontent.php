@@ -259,6 +259,23 @@ if ( $cparams->get('recompile_core_less', 0) && $format == 'html' )
 
 
 /**
+ * A task of a controller that the site does not have, e.g. the back-end task 'fields.save', is a page that does not exist.
+ * The controller loader of Joomla looks for the same file and answers with a server error (HTTP 500) if it is missing
+ */
+
+$controller_type   = strpos($controller_task, '.') !== false ? explode('.', $controller_task)[0] : '';
+$controller_format = (string) $jinput->getWord('format');
+$controller_file   = strtolower($controller_type . ($controller_format === '' || $controller_format === 'html' ? '' : '.' . $controller_format) . '.php');
+
+if ($controller_type !== '' && !class_exists('FlexicontentController' . ucfirst($controller_type))
+	&& !is_file(JPATH_COMPONENT . '/controllers/' . $controller_file) && !is_file(JPATH_COMPONENT . '/controller/' . $controller_file))
+{
+	throw new \Exception(\Joomla\CMS\Language\Text::sprintf('JLIB_APPLICATION_ERROR_INVALID_CONTROLLER', $controller_type, $controller_format), 404);
+}
+
+
+
+/**
  * Create a controller instance
  */
 

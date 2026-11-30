@@ -75,11 +75,12 @@ if (!empty($editor))
 if (version_compare(\Joomla\CMS\Version::MAJOR_VERSION, '4', 'ge'))
 {
 	$wa  = \Joomla\CMS\Factory::getApplication()->getDocument()->getWebAssetManager();
-	$wa->registerAndUseScript('clipboard_js', Uri::base() . 'components/com_flexicontent/assets/js/clipboard_v2.0.11.min.js');
+	// The file is in the administrator component; this layout is also used by the site's file picker
+	$wa->registerAndUseScript('clipboard_js', Uri::root() . 'administrator/components/com_flexicontent/assets/js/clipboard_v2.0.11.min.js');
 }
 else
 {
-	HTMLHelper::_('script', Uri::base() . 'components/com_flexicontent/assets/js/clipboard_v2.0.11.min.js', ['version' => 'auto', 'relative' => false]);
+	HTMLHelper::_('script', Uri::root() . 'administrator/components/com_flexicontent/assets/js/clipboard_v2.0.11.min.js', ['version' => 'auto', 'relative' => false]);
 }
 HTMLHelper::_('bootstrap.modal', 'modal');
 
@@ -274,40 +275,46 @@ $js .= (!$isXtdBtn ? "" : "
 	 **/
 	window.jSelectFcfile = function(id, title, contentid, object, link, lang)
 	{
-		var hreflang = '', editor, tag;
+		return window.jSelectFcfiles([{title: title, link: link, lang: lang}]);
+	};
 
+	/**
+	 * Insert one download link per file, then close the select frame.
+	 * Used by a click on a file name (one file) and by the Insert button (all ticked files).
+	 **/
+	window.jSelectFcfiles = function(files)
+	{
+		var closeFrame = function() {
+			if (window.parent.Joomla.Modal) window.parent.Joomla.Modal.getCurrent().close();
+			else if (window.parent.jModalClose) window.parent.jModalClose();
+		};
 
 		if (!Joomla.getOptions('xtd-fcfiles')) {
 			// Something went wrong!
-			if (window.parent.Joomla.Modal) window.parent.Joomla.Modal.getCurrent().close();
-			else if (window.parent.jModalClose) window.parent.jModalClose();
+			closeFrame();
 			return false;
 		}
 
-		editor = Joomla.getOptions('xtd-fcfiles').editor;
+		var editor = Joomla.getOptions('xtd-fcfiles').editor;
+		var api = window.parent.Joomla.editors.instances[editor];
 
-		if (lang !== '')
-		{
-			hreflang = ' hreflang=\"' + lang + '\"';
-		}
+		// The text selected in the editor becomes the link text, when a single file is inserted
+		var selectedText = files.length === 1 && api ? api.getSelection().trim() : '';
+		var insertedHtml = '';
 
-		// This is file path just get filename to use if no text is selected in the editor
-		let file_path = title;
-		title = title.replace(/^.*[\\/]/, '');
+		files.forEach(function(file) {
+			// This is file path just get filename to use if no text is selected in the editor
+			var title = String(file.title).replace(/^.*[\\/]/, '').trim()
+				.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+			var hreflang = file.lang !== '' && file.lang != null ? ' hreflang=\"' + file.lang + '\"' : '';
+			insertedHtml += ' <a' + hreflang + ' href=\"' + file.link + '\">' + (selectedText || title) + '</a> ';
+		});
 
 		/** Use the API, if editor supports it **/
-		if (!!window.parent.Joomla.editors.instances[editor]) {
-			let selectedText = window.parent.Joomla.editors.instances[editor].getSelection().trim() || title.trim();
-			let insertedHtml = ' <a' + hreflang + ' href=\"' + link + '\">' + selectedText + '</a> ';
-			window.parent.Joomla.editors.instances[editor].replaceSelection(insertedHtml)
-		}
-		else {
-			insertedHtml = ' <a' + hreflang + ' href=\"' + link + '\">' + title.trim() + '</a> ';
-			window.parent.jInsertEditorText(insertedHtml, editor);
-		}
+		if (api) api.replaceSelection(insertedHtml);
+		else window.parent.jInsertEditorText(insertedHtml, editor);
 
-		if (window.parent.Joomla.Modal) window.parent.Joomla.Modal.getCurrent().close();
-		else if (window.parent.jModalClose) window.parent.jModalClose();
+		closeFrame();
 		return false;
 	};
 
@@ -1620,7 +1627,8 @@ if ($js)
 					'; ?>
 									<span class="btn fc-fileman-selection-mark icon-checkmark" id="_cb<?php echo $i; ?>" ></span>
 									<button type="button" class="btn fc-fileman-delete-btn icon-remove" aria-label="<?php echo htmlspecialchars(Text::_('FLEXI_DELETE'), ENT_QUOTES, 'UTF-8'); ?>" onclick="event.stopPropagation(); FlexiForm.confirm('<?php echo Text::_('FLEXI_SURE_TO_DELETE_FILE', true); ?>').then(accepted => { if (accepted) { document.adminForm.filename.value='<?php echo rawurlencode($row->filename);?>'; Joomla.listItemTask('cb<?php echo $i; ?>','filemanager.remove'); } }); return false;"></button>
-									<span class="fc-fileman-filename-box"><?php echo $row->title_cut; ?></span>
+									<?php /* title_cut is set by the edit link of the list above, which the editor-button file picker (isxtdbtn) does not print */ ?>
+									<span class="fc-fileman-filename-box"><?php echo $row->title_cut ?? htmlspecialchars(StringHelper::substr($row->filename_displayed ?? ($row->filename_original ?: $row->filename), 0, 100), ENT_QUOTES, 'UTF-8'); ?></span>
 								</div>
 								<?php
 								$k++;
