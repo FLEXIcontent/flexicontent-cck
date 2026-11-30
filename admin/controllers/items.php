@@ -822,12 +822,18 @@ class FlexicontentControllerItems extends FlexicontentControllerBaseAdmin
 		 * Try to store the form data into the item
 		 */
 
+		// The item form is being saved: a required custom field that is left empty refuses the save
+		$model->checkRequiredFields = true;
+
 		// If saving fails, do any needed cleanup, and then redirect back to record form
 		$stored = $isnew
 			? $this->storeNewItem($model, $validated_data, $db, $user)
 			: $model->store($validated_data);
 		if (!$stored)
 		{
+			// A required custom field was left empty: show the form again, as it is done when a core field (e.g. the title) fails validation
+			$backToForm = !empty($model->missingRequiredFields) && empty($model->abort_redirect_url);
+
 			if (empty($model->abort_redirect_url))
 			{
 				// Set the POSTed form data into the session, so that they get reloaded
@@ -838,19 +844,28 @@ class FlexicontentControllerItems extends FlexicontentControllerBaseAdmin
 			}
 
 			// Set error message and the redirect URL (back to the record form)
-			$app->setHeader('status', '500 Internal Server Error', true);
+			if (!$backToForm)
+			{
+				$app->setHeader('status', '500 Internal Server Error', true);
+			}
 			$app->enqueueMessage($model->getError() ?: \Joomla\CMS\Language\Text::_('FLEXI_ERROR_SAVING_' . $this->_NAME), 'error');
 
+			// Validation error, reload edit form using referer URL
+			if ($backToForm)
+			{
+				$this->setRedirect($this->refererURL);
+			}
+
 			// Skip redirection back to return url if inside a component-area-only view, showing error using current page, since usually we are inside a iframe modal
-			if ($this->input->getCmd('tmpl') !== 'component')
+			elseif ($this->input->getCmd('tmpl') !== 'component')
 			{
 				$this->setRedirect(!empty($model->abort_redirect_url) ? $model->abort_redirect_url: $this->returnURL);
 			}
 
-			// Try to check-in the record, but ignore any new errors
+			// Try to check-in the record, but ignore any new errors (the record stays checked-out when its form is shown again)
 			try
 			{
-				!$isnew ? $model->checkin() : true;
+				!$isnew && !$backToForm ? $model->checkin() : true;
 			}
 			catch (Exception $e)
 			{
