@@ -2672,6 +2672,11 @@ class ParentClassItem extends FCModelAdmin
 					$db->execute();
 				}
 
+				// Language associations are stored at the end of saveFields(): they exist here only when the save was stopped
+				// after that, through $item->abort_save. The row of the item that is not created must not stay in its group
+				$db->setQuery('DELETE FROM #__associations WHERE id=' . (int) $item->id . ' AND context=' . $db->quote($this->associations_context));
+				$db->execute();
+
 				$db->setQuery('DELETE FROM #__flexicontent_tags_item_relations WHERE itemid='.$item->id);
 				$db->execute();
 				$db->setQuery('DELETE FROM #__flexicontent_fields_item_relations WHERE item_id='.$item->id);

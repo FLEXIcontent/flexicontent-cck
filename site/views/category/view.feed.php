@@ -130,17 +130,28 @@ class FlexicontentViewCategory extends \Joomla\CMS\MVC\View\HtmlView
 			// & used instead of &amp; as this is converted by feed creator
 			$link = $domain . \Joomla\CMS\Router\Route::_(FlexicontentHelperRoute::getItemRoute($item->slug, $item->categoryslug, 0, $item));
 
+			// An item that the list shows although the visitor may not view it ("Unauthorised items: Show") gives its teaser:
+			// title, link and intro text. Not the full text, the extra fields or an image of a field
+			$teaser_only = flexicontent_security::redactUnauthorisedItem($item);
+
+			if ($teaser_only)
+			{
+				$item->fulltext = '';
+			}
+
 			// strip html from feed item description text
 			$can_view_text = !empty($item->fields['text']->has_access);
 			$description = $can_view_text ? $item->introtext : '';
-			$fulltext = $can_view_text ? $item->fulltext : '';
+			$fulltext = $can_view_text && !$teaser_only ? $item->fulltext : '';
 			if ($feed_summary) $description .= $fulltext;
 			$item_desc_cut = StringHelper::strlen($description) > $feed_summary_cut;
 			$description = flexicontent_html::striptagsandcut( $description, $feed_summary_cut);
 
 			if ($feed_use_image) :
 				$src = '';
-				if (!empty($img_field_name) && !empty($item->fields[$img_field_name]->has_access)) {
+				if ($teaser_only && !empty($img_field_name)) {
+					// No image of a field for a teaser
+				} elseif (!empty($img_field_name) && !empty($item->fields[$img_field_name]->has_access)) {
 					// render method 'display_NNNN_src' to avoid CSS/JS being added to the page
 					/* $src = */FlexicontentFields::getFieldDisplay($item, $img_field_name, $values=null, $method='display_'.$img_field_size.'_src');
 					$img_field = $item->fields[$img_field_name];
@@ -184,7 +195,7 @@ class FlexicontentViewCategory extends \Joomla\CMS\MVC\View\HtmlView
 				}
 			endif;
 
-			if ($extra_fields) {
+			if ($extra_fields && !$teaser_only) {
 				foreach($extra_fields as $fieldname) {
 					if (!empty($item->fields[$fieldname]->has_access) && isset($item->fields[$fieldname]->display)) {
 						$description .= '<br/><b>'.$item->fields[$fieldname]->label .":</b> ". $item->fields[$fieldname]->display;

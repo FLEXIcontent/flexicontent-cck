@@ -271,6 +271,14 @@ class FlexicontentViewCategory extends \Joomla\CMS\MVC\View\HtmlView
 
 			foreach($items as $item)
 			{
+				// An item that the list shows although the visitor may not view it ("Unauthorised items: Show") is not exported:
+				// the export gives field values, and those belong to the item view
+				if ($app->isClient('site') && isset($item->has_access) && !$item->has_access)
+				{
+					$item_count--;
+					continue;
+				}
+
 				// Zero unneeded search index text
 				$item->search_index = '';
 

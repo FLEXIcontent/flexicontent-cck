@@ -162,6 +162,8 @@ namespace {
 		}
 
 		public function getUserState($key, $default = null) { return $this->state[$key] ?? $default; }
+		// Not the site application: the words are looked up in all rows, see tests/third-review-leads.php for the site
+		public function isClient($name) { return false; }
 		public function getLanguage() { return new class { public function getTag() { return 'en-GB'; } }; }
 	}
 

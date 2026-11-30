@@ -557,7 +557,8 @@ class FlexicontentModelTags extends \Joomla\CMS\MVC\Model\BaseDatabaseModel
 		$q = $jinput->getString('q', '');
 		$q = $q !== parse_url(@$_SERVER["REQUEST_URI"], PHP_URL_PATH) ? $q : '';
 
-		$text = $jinput->getString('filter', $q);
+		// As in the search view: a text filter has a longest length, every word of it is one more condition
+		$text = flexicontent_db::limitSearchText($jinput->getString('filter', $q));
 
 		// Check for LIKE %word% search, for languages without spaces
 		$filter_word_like_any = $this->_params->get('filter_word_like_any', 0);

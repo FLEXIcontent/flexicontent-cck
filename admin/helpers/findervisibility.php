@@ -99,7 +99,8 @@ class FlexicontentFinderVisibility
 		{
 			$warned = true;
 			$app->getLanguage()->load('com_flexicontent', JPATH_ADMINISTRATOR);
-			$app->enqueueMessage(Text::sprintf('FLEXI_FINDER_INDEX_NOT_UPDATED', $e->getMessage()), 'warning');
+			// The text of the error comes from the plugin and may quote stored data: a message is printed as HTML
+			$app->enqueueMessage(Text::sprintf('FLEXI_FINDER_INDEX_NOT_UPDATED', htmlspecialchars($e->getMessage(), ENT_QUOTES, 'UTF-8')), 'warning');
 		}
 	}
 

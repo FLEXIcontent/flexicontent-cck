@@ -1455,6 +1455,9 @@ class FlexicontentModelCategory extends \Joomla\CMS\MVC\Model\BaseDatabaseModel 
 
 			$text = $app->input->get('filter', $q, 'string');
 			$text = preg_replace('/^[-]/', '', $text);
+
+			// As in the search view: a text filter has a longest length, every word of it is one more condition
+			$text = flexicontent_db::limitSearchText($text);
 		}
 
 		// Set _relevant _active_* FLAG

@@ -1341,6 +1341,13 @@ abstract class FCModelAdmin extends \Joomla\CMS\MVC\Model\AdminModel
 	 */
 	protected function _prepareBind($record, & $data)
 	{
+		// The permissions of a record (type, field) are changed by users who may change permissions. The form shows the
+		// permissions tab to them only: rules that another user posts are left out, and the stored rules are kept
+		if (is_array($data) && array_key_exists('rules', $data) && !FlexicontentHelperPerm::getPerm()->CanRights)
+		{
+			unset($data['rules']);
+		}
+
 		// (For nested records) Set the new parent id if parent id not matched OR while New/Save as Copy .
 		if (in_array('FCModelTraitNestableRecord', class_uses($this)))
 		{

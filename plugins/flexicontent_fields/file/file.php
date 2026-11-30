@@ -1404,10 +1404,11 @@ class plgFlexicontent_fieldsFile extends FCField
 					// Set the changed data into the object
 					foreach ($dbdata as $index => $data) $row->{$index} = $data;
 
-					// Only users that can edit all files, or the uploader of the file (edit own files), may change its properties
+					// Only users that can edit all files, or the uploader of the file (edit own files), may change its properties.
+					// Guests share uploader 0: for a guest, own is an upload of the guest's session
 					$_user = Factory::getApplication()->getIdentity();
 					$canEditFile = $_user->authorise('flexicontent.editfile', 'com_flexicontent')
-						|| ($_user->authorise('flexicontent.editownfile', 'com_flexicontent') && (int) $row->uploaded_by === (int) $_user->id);
+						|| ($_user->authorise('flexicontent.editownfile', 'com_flexicontent') && flexicontent_security::isOwnFileRecord($row, $_user));
 
 					// Update DB data of the file
 					if ( $canEditFile && (!$row->check() || !$row->store()) )

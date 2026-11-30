@@ -251,6 +251,20 @@ class flexicontent_security
     }
 
     /**
+     * Whether a file record is the user's own: uploaded by the user, or for a guest uploaded in the guest's session.
+     * Every guest has user id 0, so the uploader column alone would make each guest the owner of all guest uploads.
+     */
+    public static function isOwnFileRecord($file, $user = null, $app = null)
+    {
+        $user = $user ?: \Joomla\CMS\Factory::getApplication()->getIdentity();
+        if (!$file || !$user) return false;
+
+        if (!empty($user->id)) return (int) $file->uploaded_by === (int) $user->id;
+
+        return (int) $file->uploaded_by === 0 && self::isOwnGuestUpload(isset($file->attribs) ? $file->attribs : '', $user, $app);
+    }
+
+    /**
      * Normalise a folder given relative to the site root and check that it is an existing folder inside the site.
      *
      * @return  string|false  The folder without leading and trailing separators (empty for the site root), false if refused

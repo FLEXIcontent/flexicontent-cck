@@ -20,13 +20,24 @@ namespace Joomla\CMS {
 	{
 		public static $db;
 
+		// The application that runs (the word lookups of the site ask about viewable items only), and its user
+		public static $client = 'administrator';
+		public static $user;
+
 		public static function getApplication()
 		{
 			return new class {
 				public $input;
 				public function __construct() { $this->input = new class { public function get($name, $default = null, $filter = 'cmd') { return 'com_flexicontent'; } }; }
 				public function getUserState($key, $default = null) { return 4; }
+				public function isClient($name) { return $name === Factory::$client; }
+				public function getIdentity() { return Factory::$user; }
 			};
+		}
+
+		public static function getDate($when = 'now')
+		{
+			return new class { public function toSql() { return gmdate('Y-m-d H:i:s'); } };
 		}
 
 		public static function getContainer()
@@ -69,6 +80,7 @@ namespace {
 		private string $query = '';
 		public function __construct(private mysqli $link, private string $prefix) {}
 		public function getPrefix() { return $this->prefix; }
+		public function getNullDate() { return '0000-00-00 00:00:00'; }
 		public function escape($text, $extra = false)
 		{
 			$text = $this->link->real_escape_string((string) $text);
@@ -338,11 +350,88 @@ namespace {
 		$same(array(array(1, 7), array()), array($ids('flexicontent_basicsearch_index', $result['match']), $result['prefixwords']), 'large table with prefix: the index answers');
 		$db->large_tables = false;
 
+
+		/**
+		 * "Does the index hold this word?" on the site: only the items that the visitor may view answer, see
+		 * flexicontent_db::getVisibleIndexRowCondition(). A word that only other items have is left out like a word
+		 * that no item has, so the search and its notice say nothing about those items.
+		 *
+		 * Item: 1 viewable, 2 restricted level, 3 unpublished, 4 under an unpublished category, 5 under a restricted
+		 * category, 6 not started, 7 ended, 8 of an unpublished type, 9 of a restricted type, 10 without type
+		 */
+		$item_words = array(1 => 'pasta', 2 => 'merger', 3 => 'salary', 4 => 'budget', 5 => 'lawsuit', 6 => 'launch', 7 => 'closure', 8 => 'recipe', 9 => 'payroll', 10 => 'gnocchi');
+
+		$db->setQuery('CREATE TABLE #__content (id INT PRIMARY KEY, state TINYINT NOT NULL, access INT NOT NULL, catid INT NOT NULL, publish_up DATETIME NULL, publish_down DATETIME NULL)')->execute();
+		$db->setQuery("INSERT INTO #__content VALUES (1, 1, 1, 10, NULL, NULL), (2, 1, 5, 10, NULL, NULL), (3, 0, 1, 10, NULL, NULL), (4, 1, 1, 21, NULL, NULL), (5, 1, 1, 31, NULL, NULL),"
+			. " (6, 1, 1, 10, '2099-01-01 00:00:00', NULL), (7, 1, 1, 10, NULL, '2000-01-01 00:00:00'), (8, 1, 1, 10, NULL, NULL), (9, 1, 1, 10, NULL, NULL), (10, -5, 1, 10, '2000-01-01 00:00:00', '2099-01-01 00:00:00')")->execute();
+		$db->setQuery('CREATE TABLE #__categories (id INT PRIMARY KEY, extension VARCHAR(50) NOT NULL, lft INT NOT NULL, rgt INT NOT NULL, published TINYINT NOT NULL, access INT NOT NULL)')->execute();
+		$db->setQuery("INSERT INTO #__categories VALUES (1, 'system', 0, 11, 1, 1), (10, 'com_content', 1, 2, 1, 1), (20, 'com_content', 3, 6, 0, 1), (21, 'com_content', 4, 5, 1, 1),"
+			. " (30, 'com_content', 7, 10, 1, 5), (31, 'com_content', 8, 9, 1, 1)")->execute();
+		$db->setQuery('CREATE TABLE #__flexicontent_types (id INT PRIMARY KEY, published TINYINT NOT NULL, access INT NOT NULL)')->execute();
+		$db->setQuery('INSERT INTO #__flexicontent_types VALUES (1, 1, 1), (2, 0, 1), (3, 1, 5)')->execute();
+
+		// The items table of this test gets the two columns that say which type an item has. Item 10 has no row there
+		$db->setQuery('ALTER TABLE #__flexicontent_items_ext ADD COLUMN item_id INT NULL, ADD COLUMN type_id INT NULL')->execute();
+		$db->setQuery('UPDATE #__flexicontent_items_ext SET item_id = id, type_id = CASE id WHEN 8 THEN 2 WHEN 9 THEN 3 ELSE 1 END')->execute();
+		$db->setQuery('DELETE FROM #__flexicontent_items_ext WHERE id = 10')->execute();
+
+		$visitor = function (array $levels) {
+			return new class ($levels) {
+				public $id = 0;
+				public function __construct(private array $levels) {}
+				public function getAuthorisedViewLevels() { return $this->levels; }
+			};
+		};
+
+		foreach (array('flexicontent_visible_myisam' => 'MyISAM', 'flexicontent_visible_innodb' => 'InnoDB') as $table => $engine)
+		{
+			$db->setQuery('CREATE TABLE #__' . $table . ' (item_id INT PRIMARY KEY, search_index MEDIUMTEXT NOT NULL, FULLTEXT KEY search_index (search_index))'
+				. ' ENGINE=' . $engine . ' DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci')->execute();
+			$values = array();
+
+			foreach ($item_words as $id => $word)
+			{
+				$values[] = '(' . $id . ', ' . $db->quote('shared words and ' . $word) . ')';
+			}
+
+			$db->setQuery('INSERT INTO #__' . $table . ' VALUES ' . implode(', ', $values))->execute();
+
+			$found = function ($client, array $levels) use ($table, $item_words, $visitor) {
+				\Joomla\CMS\Factory::$client = $client;
+				\Joomla\CMS\Factory::$user   = $visitor($levels);
+				$stop = $short = array();
+				$kept = flexicontent_db::removeInvalidWords(array_merge(array_values($item_words), array('zzzzqqqq')), $stop, $short, $table, 'search_index', true);
+				\Joomla\CMS\Factory::$client = 'administrator';
+
+				return array($kept, $stop);
+			};
+
+			$same(array(array('pasta', 'gnocchi'), array('merger', 'salary', 'budget', 'lawsuit', 'launch', 'closure', 'recipe', 'payroll', 'zzzzqqqq')),
+				$found('site', array(1)), $engine . ', site, a visitor of the public level: only the words of viewable items are in the index for them');
+			$same(array(array('pasta', 'merger', 'lawsuit', 'payroll', 'gnocchi'), array('salary', 'budget', 'launch', 'closure', 'recipe', 'zzzzqqqq')),
+				$found('site', array(1, 5)), $engine . ', site, a user of the restricted level: also the words of the items of that level');
+			$same(array(array_values($item_words), array('zzzzqqqq')),
+				$found('administrator', array(1)), $engine . ', back end: every row answers, as before');
+		}
+
+		// The parts of a word with punctuation are looked up the same way, in the InnoDB index of the texts above:
+		// "unicorn" is only in the text of item 2 (restricted level), "tonight" also in the text of item 1 (viewable)
+		$db->setQuery('ALTER TABLE #__flexicontent_advsearch_index ADD COLUMN item_id INT NULL')->execute();
+		$db->setQuery('UPDATE #__flexicontent_advsearch_index SET item_id = id')->execute();
+		\Joomla\CMS\Factory::$client = 'site';
+		\Joomla\CMS\Factory::$user   = $visitor(array(1));
+		$same(array('tonight'), flexicontent_db::getBooleanSearchWords(array('unicorn-tonight'), 'flexicontent_advsearch_index'), 'site: a part of a word that only items out of view have is left out');
+		\Joomla\CMS\Factory::$user   = $visitor(array(1, 5));
+		$same(array('unicorn', 'tonight'), flexicontent_db::getBooleanSearchWords(array('unicorn-tonight'), 'flexicontent_advsearch_index'), 'site: the part is kept for a user who may view the item');
+		\Joomla\CMS\Factory::$client = 'administrator';
+		$same(array('unicorn', 'tonight'), flexicontent_db::getBooleanSearchWords(array('unicorn-tonight'), 'flexicontent_advsearch_index'), 'back end: every row answers, as before');
+
 		echo $checks . ' short word search checks passed on ' . $link->server_info . "\n";
 	}
 	finally
 	{
-		foreach (array_merge(array_keys($tables), array('flexicontent_long_texts', 'flexicontent_titles')) as $table)
+		foreach (array_merge(array_keys($tables), array('flexicontent_long_texts', 'flexicontent_titles', 'flexicontent_visible_myisam', 'flexicontent_visible_innodb',
+			'content', 'categories', 'flexicontent_types')) as $table)
 		{
 			$db->setQuery('DROP TABLE IF EXISTS #__' . $table)->execute();
 		}

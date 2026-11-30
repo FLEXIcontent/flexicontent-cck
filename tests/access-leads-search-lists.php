@@ -155,6 +155,7 @@ namespace {
     final class flexicontent_db {
         public static $tables = array(); public static $direct = array(); public static $searches = array();
         public static function getQuotedSearchTerms($text, $phrase) { return null; }
+        public static function limitSearchText($text) { return (string) $text; }
         public static function useLikeSearch($like_any, $text) { return false; }
         public static function getFulltextSearch($phrase, $text, $words, $column, $tbl = 'flexicontent_items_ext', $prefix = '', $check_index = true) {
             if ($check_index) self::$tables[] = $tbl;
