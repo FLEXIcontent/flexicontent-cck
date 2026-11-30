@@ -64,6 +64,7 @@ class FlexicontentModelTypes extends FCModelAdminList
 	);
 	var $default_order     = 'a.name';
 	var $default_order_dir = 'ASC';
+	var $order_cols        = array('a.published', 'a.name', 'a.alias', 'fassigned', 'iassigned', 'a.access', 'a.id');
 
 	/**
 	 * List filters that are always applied

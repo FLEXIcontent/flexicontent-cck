@@ -59,6 +59,7 @@ class FlexicontentModelItemelement extends FCModelAdminList
 	);
 	var $default_order     = 'a.id';
 	var $default_order_dir = 'DESC';
+	var $order_cols        = array('a.ordering', 'a.state', 'a.title', 'a.created_by', 'a.language', 'type_name', 'a.access', 'c.title', 'a.id');
 
 	/**
 	 * List filters that are always applied
