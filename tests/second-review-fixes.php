@@ -33,7 +33,8 @@ namespace {
     $appsman = $source('admin/controllers/appsman.php');
     $check(preg_match('/static \$core_tree_tables = array\(.*?\n\t\);/s', $appsman, $declared) === 1, 'import: the Joomla tables are declared');
     eval('final class ImportFixture { ' . $declared[0] . ' public static ' . methodSource($appsman, 'canImportTable')
-        . ' public static ' . methodSource($appsman, 'canImportColumn') . ' public static ' . methodSource($appsman, 'placeImportedTreeRows') . ' }');
+        . ' public static ' . methodSource($appsman, 'canImportColumn') . ' public static ' . methodSource($appsman, 'placeImportedTreeRows')
+        . ' public static ' . methodSource($appsman, 'createImportedCategoryAssets') . ' }');
 
     foreach (array('usergroups', 'categories') as $table) {
         $check(!ImportFixture::canImportTable($table, false), 'import: ' . $table . ' rows are not added for a user who is not a Super User');
@@ -100,6 +101,77 @@ namespace {
     $check($gate !== false && $column !== false && $insert !== false && $place !== false && $gate < $column && $column < $insert && $insert < $place,
         'import: the table rule and the column rule come before the row is stored, the tree is rebuilt after');
     $check(strpos($source('admin/language/en-GB/en-GB.com_flexicontent.ini'), 'FLEXI_APPSMAN_IMPORT_TABLE_NEEDS_SUPER_USER=') !== false, 'import: the notice for the skipped rows has a text');
+
+    // An imported category gets its own permission asset: under the asset of its parent category, or under the asset of
+    // the component at the first level. (Found on a test site: without it the category had no asset at all)
+    final class AssetDb {
+        public $cats, $assets, $queries = array();
+        private $sql;
+        public function __construct(array $cats, array $assets) { $this->cats = $cats; $this->assets = $assets; }
+        public function quote($text) { return "'" . addslashes($text) . "'"; }
+        public function setQuery($sql, $offset = 0, $limit = 0) { $this->sql = $sql; $this->queries[] = $sql; return $this; }
+        public function loadObjectList() {
+            if (!preg_match('/^SELECT id, parent_id, extension, title FROM #__categories WHERE id IN \(([\d,]+)\) AND \(asset_id IS NULL OR asset_id = 0\) ORDER BY lft ASC$/', $this->sql, $m)) throw new RuntimeException('unexpected query: ' . $this->sql);
+            $rows = array();
+            foreach (explode(',', $m[1]) as $id) if (isset($this->cats[(int) $id]) && !$this->cats[(int) $id]->asset_id) $rows[] = clone $this->cats[(int) $id];
+            usort($rows, static function ($a, $b) { return $a->lft <=> $b->lft; });
+            return $rows;
+        }
+        public function loadResult() {
+            if (preg_match('/^SELECT a\.id FROM #__categories AS c JOIN #__assets AS a ON a\.id = c\.asset_id WHERE c\.id = (\d+) AND c\.parent_id > 0$/', $this->sql, $m)) {
+                $c = $this->cats[(int) $m[1]] ?? null;
+                return $c && $c->parent_id > 0 && isset($this->assets[$c->asset_id]) ? $c->asset_id : null;
+            }
+            if (preg_match("/^SELECT id FROM #__assets WHERE name = '([\w.]+)'$/", $this->sql, $m)) return array_search($m[1], $this->assets, true) ?: null;
+            throw new RuntimeException('unexpected query: ' . $this->sql);
+        }
+        public function execute() {
+            if (!preg_match('/^UPDATE #__categories SET asset_id = (\d+) WHERE id = (\d+)$/', $this->sql, $m)) throw new RuntimeException('unexpected statement: ' . $this->sql);
+            $this->cats[(int) $m[2]]->asset_id = (int) $m[1];
+            return true;
+        }
+    }
+    final class AssetFixture {
+        public static $db, $stored = array(), $fail = array();
+        public $id = 0, $parent_id, $name, $title, $rules, $location;
+        public function loadByName($name) { $id = array_search($name, self::$db->assets, true); if ($id) { $this->id = $id; $this->rules = '{"core.edit":{"2":1}}'; } return (bool) $id; }
+        public function setLocation($parent, $position) { $this->location = array($parent, $position); }
+        public function check() { return true; }
+        public function store() {
+            if (in_array($this->name, self::$fail, true)) return false;
+            if (!$this->id) $this->id = max(array_keys(self::$db->assets)) + 1;
+            self::$db->assets[$this->id] = $this->name;
+            self::$stored[$this->name] = array('parent' => $this->parent_id, 'location' => $this->location, 'title' => $this->title, 'rules' => $this->rules);
+            return true;
+        }
+    }
+    $cat = static function ($id, $parent, $lft, $asset, $title, $extension = 'com_content') { return (object) array('id' => $id, 'parent_id' => $parent, 'lft' => $lft, 'asset_id' => $asset, 'title' => $title, 'extension' => $extension); };
+    // Site: root 1, category 22 (asset 60). New rows: 41 under 22, 42 under 41, 43 at the first level, 44 of another extension without component asset
+    $adb = AssetFixture::$db = new AssetDb(
+        array(1 => $cat(1, 0, 0, 0, 'ROOT', 'system'), 22 => $cat(22, 1, 1, 60, 'Estate'), 41 => $cat(41, 22, 2, 0, 'Parent'), 42 => $cat(42, 41, 3, 0, 'Child'), 43 => $cat(43, 1, 9, 0, 'First level'), 44 => $cat(44, 1, 11, 0, 'Other', 'com_other')),
+        array(1 => 'root.1', 8 => 'com_content', 60 => 'com_content.category.22'));
+    $made = ImportFixture::createImportedCategoryAssets($adb, array(42, '41', 43, 44, 0, 'x'), static function () { return new AssetFixture; });
+    $stored = AssetFixture::$stored;
+    $check($made === 3, 'import: three of the four new categories get an asset');
+    $check(isset($stored['com_content.category.41']) && $stored['com_content.category.41']['parent'] === 60 && $stored['com_content.category.41']['location'] === array(60, 'last-child'),
+        'import: the asset of a new category lies under the asset of its parent category');
+    $check(isset($stored['com_content.category.42']) && $stored['com_content.category.42']['parent'] === $adb->cats[41]->asset_id && $adb->cats[41]->asset_id > 60,
+        'import: the asset of a new child lies under the new asset of its new parent (parents are done first)');
+    $check(isset($stored['com_content.category.43']) && $stored['com_content.category.43']['parent'] === 8, 'import: a category of the first level lies under the asset of the component');
+    $check(!isset($stored['com_other.category.44']) && $adb->cats[44]->asset_id === 0, 'import: no asset is made when neither a parent asset nor a component asset exists');
+    $check($adb->cats[41]->asset_id && $adb->cats[42]->asset_id && $adb->cats[43]->asset_id && $adb->cats[41]->asset_id !== $adb->cats[42]->asset_id, 'import: each category row gets the number of its own asset');
+    $check($stored['com_content.category.41']['title'] === 'Parent' && $stored['com_content.category.41']['rules'] === '{}', 'import: a new asset has the title of the category and no rules of its own');
+    $check($adb->cats[22]->asset_id === 60 && !isset($stored['com_content.category.22']), 'import: a category that has an asset is left alone');
+    // An asset of that name that exists already (left behind earlier) is used again and keeps its rules; a failing store leaves the row without asset
+    $adb = AssetFixture::$db = new AssetDb(array(22 => $cat(22, 1, 1, 60, 'Estate'), 50 => $cat(50, 22, 2, 0, 'Again'), 51 => $cat(51, 22, 4, 0, 'Fails')),
+        array(8 => 'com_content', 60 => 'com_content.category.22', 77 => 'com_content.category.50'));
+    AssetFixture::$stored = array(); AssetFixture::$fail = array('com_content.category.51');
+    $made = ImportFixture::createImportedCategoryAssets($adb, array(50, 51), static function () { return new AssetFixture; });
+    $check($made === 1 && $adb->cats[50]->asset_id === 77 && AssetFixture::$stored['com_content.category.50']['rules'] === '{"core.edit":{"2":1}}' && $adb->cats[51]->asset_id === 0,
+        'import: an asset of that name is used again; a store that fails leaves the row as it was');
+    $check(ImportFixture::createImportedCategoryAssets($adb, array()) === 0, 'import: no new categories, nothing to do');
+    $assets = strpos($loop, "self::createImportedCategoryAssets(\$db, array_keys(\$file_parents));");
+    $check($assets !== false && $assets > $place && strpos(substr($loop, $place, $assets - $place), "if (\$table_name === 'categories')") !== false, 'import: the assets are made after the tree is rebuilt, for categories only');
 
 
     // 2. User and group record views: the right is checked by the view itself, before the record is loaded,

@@ -165,6 +165,83 @@ class FlexicontentControllerAppsman extends FlexicontentControllerBaseAdmin
 
 
 	/**
+	 * Give the imported categories their permission asset
+	 *
+	 * The asset of a category is never taken from the file: the number would point to an asset of the site that the
+	 * file comes from. Without an asset the permissions of the category could not be set apart from the component,
+	 * and the items in it would not inherit from it. The asset lies under the asset of the parent category, or under
+	 * the asset of the component for a category of the first level, as Joomla's category table places it.
+	 *
+	 * @param   object         $db        The database driver
+	 * @param   array          $ids       The ids of the new categories
+	 * @param   callable|null  $newAsset  Returns an asset table object (for the tests)
+	 *
+	 * @return  int  The number of assets that were made
+	 */
+	public static function createImportedCategoryAssets($db, array $ids, $newAsset = null)
+	{
+		$ids = array_values(array_filter(array_map('intval', $ids)));
+
+		if (!$ids)
+		{
+			return 0;
+		}
+
+		$newAsset = $newAsset ?: static function () use ($db)
+		{
+			return new \Joomla\CMS\Table\Asset($db);
+		};
+
+		// Parents first: the asset of a child lies under the asset of its parent
+		$rows = $db->setQuery(
+			'SELECT id, parent_id, extension, title FROM #__categories'
+			. ' WHERE id IN (' . implode(',', $ids) . ') AND (asset_id IS NULL OR asset_id = 0)'
+			. ' ORDER BY lft ASC'
+		)->loadObjectList();
+		$made = 0;
+
+		foreach ($rows as $row)
+		{
+			$parent_asset = (int) $db->setQuery(
+				'SELECT a.id FROM #__categories AS c JOIN #__assets AS a ON a.id = c.asset_id'
+				. ' WHERE c.id = ' . (int) $row->parent_id . ' AND c.parent_id > 0'
+			)->loadResult();
+
+			if (!$parent_asset)
+			{
+				$parent_asset = (int) $db->setQuery('SELECT id FROM #__assets WHERE name = ' . $db->quote((string) $row->extension))->loadResult();
+			}
+
+			if (!$parent_asset)
+			{
+				continue;
+			}
+
+			$name  = $row->extension . '.category.' . (int) $row->id;
+			$asset = $newAsset();
+			$asset->loadByName($name);
+			$asset->setLocation($parent_asset, 'last-child');
+			$asset->parent_id = $parent_asset;
+			$asset->name      = $name;
+			$asset->title     = (string) $row->title;
+
+			if (empty($asset->rules))
+			{
+				$asset->rules = '{}';
+			}
+
+			if ($asset->check() && $asset->store())
+			{
+				$db->setQuery('UPDATE #__categories SET asset_id = ' . (int) $asset->id . ' WHERE id = ' . (int) $row->id)->execute();
+				$made++;
+			}
+		}
+
+		return $made;
+	}
+
+
+	/**
 	 * Constructor
 	 *
 	 * @param   array   $config    associative array of configuration settings.
@@ -595,6 +672,16 @@ class FlexicontentControllerAppsman extends FlexicontentControllerBaseAdmin
 							? new \Joomla\CMS\Table\Usergroup($db)
 							: new \Joomla\CMS\Table\Category($db);
 						self::placeImportedTreeRows($db, $table_name, $remap[$table_name], $file_parents, $tree);
+
+						// The new categories get their own permission asset, under the asset of their parent
+						if ($table_name === 'categories')
+						{
+							self::createImportedCategoryAssets($db, array_keys($file_parents));
+
+							// The lists and forms read the category tree from a cache: the system plugin empties it on the next
+							// page (site and back end), so that they know the new categories
+							$session->set('clear_cats_cache', 1, 'flexicontent');
+						}
 					}
 				}
 				//echo "<pre>"; print_r($remap); exit;
