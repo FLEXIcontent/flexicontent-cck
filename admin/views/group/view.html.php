@@ -48,6 +48,12 @@ class FlexicontentViewGroup extends FlexicontentViewBaseRecord
 		$cparams    = \Joomla\CMS\Component\ComponentHelper::getParams('com_flexicontent');
 		$perms      = FlexicontentHelperPerm::getPerm();
 
+		// The form shows the user groups: it needs the right that saving a group needs, whichever controller displays this view
+		if (empty($perms->CanGroups))
+		{
+			throw new \RuntimeException(\Joomla\CMS\Language\Text::_('JERROR_ALERTNOAUTHOR'), 403);
+		}
+
 		// Get url vars and some constants
 		$option     = $jinput->get('option', '', 'cmd');
 		$view       = $jinput->get('view', '', 'cmd');

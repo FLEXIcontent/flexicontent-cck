@@ -3336,6 +3336,12 @@ if ($document !== null && method_exists($document, 'getWebAssetManager')) {
 				$query = 'SELECT v.value FROM #__fields_values AS v JOIN #__fields AS f ON f.id = v.field_id'
 					. ' WHERE f.context = ' . $db->quote('com_content.article') . ' AND v.item_id = ' . $db->quote((string) $item->id);
 				$ids = array_merge($ids, $this->_downloadLinkFileIds($db->setQuery($query)->loadColumn() ?: array()));
+
+				// A link that waits in a version which is not approved yet was written by the author of that version.
+				// The user who approves the version posts the same text, and that does not make it a link of that user
+				$query = 'SELECT v.value FROM #__flexicontent_items_versions AS v WHERE v.item_id = ' . (int) $item->id
+					. ' AND v.version > ' . (isset($stored->version) && is_scalar($stored->version) ? (int) $stored->version : 0);
+				$ids = array_merge($ids, $this->_downloadLinkFileIds($db->setQuery($query)->loadColumn() ?: array()));
 			}
 		} catch (\Throwable $e) {
 			return;

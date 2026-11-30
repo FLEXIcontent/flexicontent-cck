@@ -123,13 +123,38 @@ namespace {
             return (int) $m[1];
         }
 
+        // The conditions of flexicontent_security::viewableItemConditions(), when the query has them
+        private function viewable($item, $sql) {
+            $levels = self::levels($sql, '/i\.access IN \(([\d,]+)\)/');
+            if ($levels !== null && !in_array($item->access, $levels, true)) return false;
+            $typeLevels = self::levels($sql, '/ty\.published = 1 AND ty\.access IN \(([\d,]+)\)/');
+            if ($typeLevels !== null && isset($item->type) && ($item->type->published !== 1 || !in_array($item->type->access, $typeLevels, true))) return false;
+            if (strpos($sql, "i.catid IN (SELECT c.id FROM #__categories AS c WHERE c.extension = 'com_content'") !== false) {
+                $pathLevels = self::levels($sql, '/ancestor\.access NOT IN \(([\d,]+)\)/');
+                $published  = strpos($sql, 'ancestor.published <> 1') !== false;
+                for ($id = isset($item->maincat) ? $item->maincat : $item->catid; $id !== 1; $id = $category->parent_id) {
+                    if (!isset($this->categories[$id])) return false;
+                    $category = $this->categories[$id];
+                    if ($published && $category->published !== 1) return false;
+                    if ($pathLevels !== null && !in_array($category->access, $pathLevels, true)) return false;
+                }
+            }
+            return true;
+        }
+
         public function loadObjectList() {
             $sql = $this->sql; $rows = array();
             if (strpos($sql, 'FROM #__users') !== false) {
                 preg_match('/SELECT (.*?) FROM/', $sql, $m);
-                $columns = array_map('trim', explode(',', $m[1]));
+                $columns = array_map(static function ($column) { return preg_replace('/^u\./', '', trim($column)); }, explode(',', $m[1]));
+                $authorsOnly = preg_match('/u\.id = (\d+) OR EXISTS \(SELECT 1 FROM #__content AS i/', $sql, $own);
                 foreach ($this->users as $user) {
                     if (strpos($sql, 'block = 0') !== false && $user->block) continue;
+                    if ($authorsOnly && $user->id !== (int) $own[1]) {
+                        $has = false;
+                        foreach ($this->items as $item) $has = $has || ($item->created_by === $user->id && in_array($item->state, array(1, -5), true) && $this->viewable($item, $sql));
+                        if (!$has) continue;
+                    }
                     $rows[] = (object) array_intersect_key((array) $user, array_flip($columns));
                 }
             }
@@ -138,6 +163,7 @@ namespace {
                 $levels = self::levels($sql, '/i\.access IN \(([\d,]+)\)/');
                 foreach ($this->items as $item) {
                     if ($item->catid !== (int) $m[1] || ($levels !== null && !in_array($item->access, $levels, true))) continue;
+                    if (!$this->viewable($item, $sql)) continue;
                     $rows[] = clone $item;
                 }
             }
@@ -334,9 +360,9 @@ namespace {
     $as(new TestUser(41, array(1, 2)));
     $db->log = array();
     $links = $authors->getLinks($args);
-    $check($names($links) === array('Dummy Super User', 'Dummy Author'), 'authors: an editor sees the display names only');
+    $check($names($links) === array('Dummy Author'), 'authors: an editor sees the own name, not the list of all accounts');
     $check(strpos(json_encode($links), $login) === false && strpos(implode(' ', $db->log), 'username') === false, 'authors: the login names are not read for an editor');
-    $check(strpos($links[0]['id'], 'authorid=40') !== false, 'authors: the link of each author is unchanged');
+    $check(strpos($links[0]['id'], 'authorid=41') !== false, 'authors: the link of each author is unchanged');
 
     $as(new TestUser(40, array(1, 2, 3), array('core.manage@com_users')));
     $check($names($authors->getLinks($args)) === array('Dummy Super User [' . $login . 'super]', 'Dummy Author [' . $login . 'author]'), 'authors: a user manager still sees the login names');
@@ -376,6 +402,19 @@ namespace {
         $content(109, 41, 1, 1),
         $content(110, 23, 1, 1),
     );
+    // Assigned to the viewable category 20, but the item view refuses them: main category 40 or 41 (restricted path),
+    // main category 23 (unpublished), a content type of level 3, an unpublished content type
+    $hidden = static function ($id, $maincat, $type, $author = 40) use ($content) {
+        $item = $content($id, 20, 1, 1); $item->maincat = $maincat; $item->created_by = $author;
+        if ($type) $item->type = (object) $type;
+        return $item;
+    };
+    $db->items[] = $hidden(111, 40, null);
+    $db->items[] = $hidden(112, 41, null);
+    $db->items[] = $hidden(113, 23, null);
+    $db->items[] = $hidden(114, 20, array('published' => 1, 'access' => 3));
+    $db->items[] = $hidden(115, 20, array('published' => 0, 'access' => 1));
+    $db->items[] = $hidden(116, 20, array('published' => 1, 'access' => 1), 41);
     $browser = new FlexicontentlinksItems;
     $list = static function ($cid = null) use ($browser) {
         $args = (object) array('option' => 'com_flexicontent_items', 'view' => 'category');
@@ -387,20 +426,30 @@ namespace {
     $check($names($list()) === array('Category 20'), 'items: only published top-level categories of the user\'s view levels are listed');
     $links = $list(20);
     $check($names($links, 'flexicat') === array('Category 21'), 'items: unpublished and access-restricted child categories are not listed');
-    $check($names($links, 'flexiitem') === array('Item 101(id=101)', 'Item 106(id=106)'), 'items: only published, current items of the user\'s view levels are listed');
+    $check($names($links, 'flexiitem') === array('Item 101(id=101)', 'Item 106(id=106)', 'Item 116(id=116)'), 'items: only published, current items of the user\'s view levels are listed');
+    $check(array_intersect(array('Item 111(id=111)', 'Item 112(id=112)', 'Item 113(id=113)', 'Item 114(id=114)', 'Item 115(id=115)'), $names($links, 'flexiitem')) === array(),
+        'items: an item whose main category or content type the user may not view is not listed through another category');
+    $sql = implode(' ', $db->log);
+    $check(strpos($sql, '#__flexicontent_types AS ty') !== false && strpos($sql, 'i.catid IN (SELECT c.id FROM #__categories AS c') !== false, 'items: the query has the content type and the main category of the item');
+    $check($names($authors->getLinks((object) array('option' => 'com_flexicontent_authored_items', 'layout' => 'author'))) === array('Dummy Author'),
+        'authors: an account whose content the user may not view is not named');
+    $as(new TestUser(40, array(1, 2, 3), array('core.manage@com_users')));
+    $check(count($authors->getLinks((object) array('option' => 'com_flexicontent_authored_items', 'layout' => 'author'))) === 2, 'authors: a user manager sees every active account');
+    $as(new TestUser(50, array(1, 2)));
     $check($list(40) === array() && $list(41) === array(), 'items: an access-restricted category, or a category below one, lists nothing');
     $check($list(30) === array() && $list(31) === array() && $list(23) === array(), 'items: an unpublished category, or a category below one, lists nothing');
     $check($list(999) === array(), 'items: an unknown category lists nothing');
 
     $as(new TestUser(41, array(1, 2), array('core.edit.own@com_content.article.102', 'core.edit.own@com_content.article.104')));
-    $check($names($list(20), 'flexiitem') === array('Item 101(id=101)', 'Item 102(id=102)', 'Item 104(id=104)', 'Item 106(id=106)'), 'items: authors still see their own unpublished and expired items that they can edit');
+    $check($names($list(20), 'flexiitem') === array('Item 101(id=101)', 'Item 102(id=102)', 'Item 104(id=104)', 'Item 106(id=106)', 'Item 116(id=116)'), 'items: authors still see their own unpublished and expired items that they can edit');
     $as(new TestUser(51, array(1, 2), array('core.edit@com_content.article.105')));
-    $check($names($list(20), 'flexiitem') === array('Item 101(id=101)', 'Item 105(id=105)', 'Item 106(id=106)'), 'items: editors still see a scheduled item that they can edit');
+    $check($names($list(20), 'flexiitem') === array('Item 101(id=101)', 'Item 105(id=105)', 'Item 106(id=106)', 'Item 116(id=116)'), 'items: editors still see a scheduled item that they can edit');
 
     $as(new TestUser(40, array(1, 2), array('core.admin@root')));
     $links = $list(20);
     $check($names($links, 'flexicat') === array('Category 21', 'Category 22'), 'items: a super user sees the categories of every access level, but no unpublished ones');
-    $check($names($links, 'flexiitem') === array('Item 101(id=101)', 'Item 103(id=103)', 'Item 106(id=106)'), 'items: a super user sees the items of every access level');
+    $check($names($links, 'flexiitem') === array('Item 101(id=101)', 'Item 103(id=103)', 'Item 106(id=106)', 'Item 111(id=111)', 'Item 112(id=112)', 'Item 113(id=113)', 'Item 114(id=114)', 'Item 115(id=115)', 'Item 116(id=116)'),
+        'items: a super user sees the items of every access level, main category and content type');
     $check($names($list(41), 'flexiitem') === array('Item 109(id=109)') && $list(31) === array(), 'items: a super user can open a restricted category, but not one below an unpublished category');
 
     $as(new TestUser(50, array(1, 2)));

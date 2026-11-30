@@ -529,6 +529,35 @@ class flexicontent_security
         }
     }
 
+    /**
+     * Leave only the teaser of an item that a list shows although the user may not view it ("Unauthorised items: Show").
+     *
+     * Such an item has has_access = 0. A list shows its title, link and intro text; the full text, the meta data and
+     * the raw field values belong to the item view, which the user may not open.
+     *
+     * @return bool True when the item was reduced
+     */
+    public static function redactUnauthorisedItem($item)
+    {
+        if (!is_object($item) || !isset($item->has_access) || $item->has_access)
+        {
+            return false;
+        }
+
+        foreach (array('fulltext', 'fieldvalues', 'metakey', 'metadesc', 'metadata', 'description') as $property)
+        {
+            unset($item->$property);
+        }
+
+        // "text" is the intro text followed by the full text
+        if (isset($item->text))
+        {
+            $item->text = isset($item->introtext) ? $item->introtext : '';
+        }
+
+        return true;
+    }
+
     /** IDs of article categories whose entire category path is visible. */
     public static function viewableCategoryQuery($user, $publishedOnly, $includeRestricted = false)
     {
@@ -544,6 +573,24 @@ class flexicontent_security
         return $blocked ? $query
             . ' AND NOT EXISTS (SELECT 1 FROM #__categories AS ancestor WHERE ancestor.extension = c.extension'
             . ' AND ancestor.lft <= c.lft AND ancestor.rgt >= c.rgt AND (' . implode(' OR ', $blocked) . '))' : $query;
+    }
+
+    /**
+     * SQL conditions for the items that the item view shows to a user, as far as view levels and categories go: the
+     * level of the item, a published content type of the user's levels (an item without type is not limited by it),
+     * and a main category that is published and viewable together with all its parents.
+     *
+     * The query must name the article table as $item and LEFT JOIN the content type of the item as $type.
+     */
+    public static function viewableItemConditions($user, $item = 'i', $type = 'ty')
+    {
+        $levels = implode(',', array_unique(array_merge([0], array_map('intval', $user->getAuthorisedViewLevels()))));
+
+        return [
+            $item . '.access IN (' . $levels . ')',
+            '(' . $type . '.id IS NULL OR (' . $type . '.published = 1 AND ' . $type . '.access IN (' . $levels . ')))',
+            $item . '.catid IN (' . self::viewableCategoryQuery($user, true) . ')',
+        ];
     }
 
     public static function pickerCategoryQuery()

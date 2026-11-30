@@ -69,6 +69,100 @@ class FlexicontentControllerAppsman extends FlexicontentControllerBaseAdmin
 
 	static $no_id_tables = array();
 
+	/**
+	 * Tables of Joomla itself. Only a Super User may add rows to them with an import file, and the columns that
+	 * place a row in the tree (or link it to an access asset) are never taken from the file: Joomla calculates them
+	 */
+	static $core_tree_tables = array(
+		'categories' => array('lft', 'rgt', 'level', 'path', 'asset_id'),
+		'usergroups' => array('lft', 'rgt'),
+	);
+
+
+	/**
+	 * Tell if the rows of a table of an import file may be added by the current user
+	 *
+	 * @param   string  $table_name   The table name without prefix
+	 * @param   bool    $isSuperUser  True if the user is a Super User
+	 *
+	 * @return  bool
+	 */
+	public static function canImportTable($table_name, $isSuperUser)
+	{
+		return $isSuperUser || !isset(self::$core_tree_tables[(string) $table_name]);
+	}
+
+
+	/**
+	 * Tell if a column of a row of an import file may be stored
+	 *
+	 * @param   string  $table_name  The table name without prefix
+	 * @param   string  $col         The column name
+	 *
+	 * @return  bool
+	 */
+	public static function canImportColumn($table_name, $col)
+	{
+		return !isset(self::$core_tree_tables[(string) $table_name])
+			|| !in_array(strtolower((string) $col), self::$core_tree_tables[(string) $table_name], true);
+	}
+
+
+	/**
+	 * Place the imported rows of a Joomla tree table (user groups, categories) in the tree of this site
+	 *
+	 * The parent of a row is the imported copy of its parent when the file has it, an existing row of this site
+	 * otherwise, and the top of the tree when neither exists. Then Joomla rebuilds the tree columns
+	 *
+	 * @param   object  $db          The database driver
+	 * @param   string  $table_name  The table name without prefix
+	 * @param   array   $id_map      Map of the row ids of the file to the new row ids
+	 * @param   array   $parents     Map of the new row ids to the parent ids that the file had
+	 * @param   object  $tree        A table object with a rebuild() method, or null
+	 *
+	 * @return  void
+	 */
+	public static function placeImportedTreeRows($db, $table_name, array $id_map, array $parents, $tree = null)
+	{
+		if (!isset(self::$core_tree_tables[(string) $table_name]) || !$parents)
+		{
+			return;
+		}
+
+		$top = (int) $db->setQuery(
+			'SELECT id FROM #__' . $table_name . ' WHERE parent_id = 0 ORDER BY id ASC',
+			0,
+			1
+		)->loadResult();
+
+		foreach ($parents as $new_id => $file_parent)
+		{
+			$file_parent = (int) $file_parent;
+
+			if (isset($id_map[(string) $file_parent]) && (int) $id_map[(string) $file_parent] !== (int) $new_id)
+			{
+				$parent_id = (int) $id_map[(string) $file_parent];
+			}
+			else
+			{
+				$parent_id = $file_parent > 0 && (int) $file_parent !== (int) $new_id
+					? (int) $db->setQuery('SELECT id FROM #__' . $table_name . ' WHERE id = ' . $file_parent)->loadResult()
+					: 0;
+			}
+
+			$db->setQuery(
+				'UPDATE #__' . $table_name
+				. ' SET parent_id = ' . (int) ($parent_id ?: $top)
+				. ' WHERE id = ' . (int) $new_id
+			)->execute();
+		}
+
+		if ($tree && method_exists($tree, 'rebuild'))
+		{
+			$tree->rebuild();
+		}
+	}
+
 
 	/**
 	 * Constructor
@@ -405,9 +499,17 @@ class FlexicontentControllerAppsman extends FlexicontentControllerBaseAdmin
 						continue;
 					}
 
+					// User groups and categories belong to Joomla: adding them needs the Super User, as in Joomla's own managers
+					if (!self::canImportTable($table_name, $user->authorise('core.admin')))
+					{
+						$app->enqueueMessage(\Joomla\CMS\Language\Text::sprintf('FLEXI_APPSMAN_IMPORT_TABLE_NEEDS_SUPER_USER', $table_label), 'warning');
+						continue;
+					}
+
 					echo "Doing table: " . $table_name . "<br/>";
 
-					$id_colname = self::$table_idcols[$table_name];
+					$id_colname   = self::$table_idcols[$table_name];
+					$file_parents = array();
 
 					foreach ($rows as $row)
 					{
@@ -448,6 +550,12 @@ class FlexicontentControllerAppsman extends FlexicontentControllerBaseAdmin
 								$old_id = $val;
 							}
 
+							// The place of a row in a Joomla tree is never taken from the file
+							if (!self::canImportColumn($table_name, $col))
+							{
+								continue;
+							}
+
 							if ($col == 'checked_out_time')
 							{
 								$obj->$col = $nullDate;
@@ -473,6 +581,20 @@ class FlexicontentControllerAppsman extends FlexicontentControllerBaseAdmin
 						// Get id of the new record
 						$new_id = (int) $db->insertid();
 						$remap[$table_name][(string) $old_id] = $new_id;
+
+						if (isset(self::$core_tree_tables[$table_name]) && $new_id)
+						{
+							$file_parents[$new_id] = isset($obj->parent_id) ? (int) $obj->parent_id : 0;
+						}
+					}
+
+					// Let Joomla calculate the tree columns of the new user groups or categories
+					if ($file_parents)
+					{
+						$tree = $table_name === 'usergroups'
+							? new \Joomla\CMS\Table\Usergroup($db)
+							: new \Joomla\CMS\Table\Category($db);
+						self::placeImportedTreeRows($db, $table_name, $remap[$table_name], $file_parents, $tree);
 					}
 				}
 				//echo "<pre>"; print_r($remap); exit;

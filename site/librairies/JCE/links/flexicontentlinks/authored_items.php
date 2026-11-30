@@ -84,19 +84,33 @@ class FlexicontentlinksAuthored_items extends \Joomla\CMS\Object\CMSObject {
 		if ($layout && $layout!='author') return array();
 		if (!WFLinkBrowser_Flexicontentlinks::contentAllowed()) return array();
 
-		$db = \Joomla\CMS\Factory::getDbo();
+		require_once(JPATH_SITE . DIRECTORY_SEPARATOR. 'components' .DIRECTORY_SEPARATOR. 'com_flexicontent' .DIRECTORY_SEPARATOR. 'classes' .DIRECTORY_SEPARATOR. 'helpers' .DIRECTORY_SEPARATOR. 'security.php');
 
-		// The login name is shown only to users that can manage users
-		$showUsername = \Joomla\CMS\Factory::getApplication()->getIdentity()->authorise('core.manage', 'com_users');
+		$db = \Joomla\CMS\Factory::getDbo();
+		$me = \Joomla\CMS\Factory::getApplication()->getIdentity();
+
+		// The list of all accounts, and the login names, are shown only to users that can manage users (by default
+		// Administrators and Super Users). Other users see the authors of content that they may view, and themselves
+		$showUsername = $me->authorise('core.manage', 'com_users');
 
 		// Add authored items
 		$query	= $db->getQuery(true);
 		$query->clear();
 		$query
-			->select($showUsername ? 'id, name, username' : 'id, name')
-			->from('#__users')
-			->where('block = 0')
-			->order('name ASC');
+			->select($showUsername ? 'u.id, u.name, u.username' : 'u.id, u.name')
+			->from('#__users AS u')
+			->where('u.block = 0')
+			->order('u.name ASC');
+
+		if (!$showUsername)
+		{
+			$query->where('(u.id = ' . (int) $me->id . ' OR EXISTS (SELECT 1 FROM #__content AS i'
+				. ' LEFT JOIN #__flexicontent_items_ext AS ie ON ie.item_id = i.id'
+				. ' LEFT JOIN #__flexicontent_types AS ty ON ty.id = ie.type_id'
+				. ' WHERE i.created_by = u.id AND i.state IN (1, -5) AND '
+				. implode(' AND ', flexicontent_security::viewableItemConditions($me)) . '))');
+		}
+
 		$db->setQuery($query);
 		$users = $db->loadObjectList();
 

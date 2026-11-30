@@ -296,7 +296,7 @@ namespace {
     eval('use Joomla\Database\DatabaseInterface;
         final class SiteReviews { public $input; public function __construct() { $this->input = Joomla\CMS\Factory::$app->input; } '
         . methods('/site/controller.php', array('storereviewform', 'deletereviewform', 'trashreview', 'moderateReview', 'revertReviewVote', 'getReviewResolution',
-            'getReviewStars', 'getReviewMaxLength', 'loadReviewLanguage', 'reviewPrepare')) . ' }');
+            'getReviewStars', 'getReviewMaxLength', 'loadReviewLanguage', 'reviewPrepare', 'forgetReviewSessionVote')) . ' }');
 
     // One visitor: an account (or a guest), an address and a browser session
     final class Visitor {
@@ -323,8 +323,8 @@ namespace {
         $reply = $run($who, 'FlexicontentControllerReviews', 'ajaxvote', array('cid' => 7, 'xid' => $xid, 'user_rating' => $rating));
         return strpos(json_encode($reply), 'FLEXI_YOU_HAVE_ALREADY_VOTED') === false;
     };
-    $review = static function (Visitor $who, $rating) use ($run) {
-        $request = array('content_id' => 7, 'review_type' => 'item', 'title' => 'Title', 'text' => 'Text of the review', 'name' => 'Guest', 'email' => 'guest-' . $who->ip . '@example.invalid');
+    $review = static function (Visitor $who, $rating, $email = null) use ($run) {
+        $request = array('content_id' => 7, 'review_type' => 'item', 'title' => 'Title', 'text' => 'Text of the review', 'name' => 'Guest', 'email' => $email ?: 'guest-' . $who->ip . '@example.invalid');
         $request += is_array($rating) ? array('xrating' => $rating) : array('rating' => $rating);
         $reply = $run($who, 'SiteReviews', 'storereviewform', $request);
         return is_array($reply) && empty($reply['error']);
@@ -527,6 +527,47 @@ namespace {
     $check($extra() === '15/4 15/4 15/4' && $main() === '23/6', 'a manager saving other ratings for a counted composite review changes its votes');
     $remove(array($ownReview($user)->id));
     $check($extra() === '12/3 12/3 12/3' && $main() === '20/5', 'and deleting it removes them');
+
+    // 12b. A review is recorded as counted only when its rating is a vote of the item. A vote that a session remembers
+    //      from a review that was removed elsewhere, or from a review of another e-mail address, is not an old vote
+    //      to change: removing such a review must never take away the vote of another voter
+    $world();
+    $first  = new Visitor(new FakeUser(31), $ip);
+    $second = new Visitor($first->user, $ip);
+    for ($cycle = 1; $cycle <= 3; $cycle++)
+    {
+        $check($review($first, 5) && $main() === '25/6' && $counted($ownReview($first)), 'two sessions of one member, cycle ' . $cycle . ': the review saved in the first session is one vote');
+        $check($deleteOwn($second) && $main() === '20/5', 'two sessions of one member, cycle ' . $cycle . ': deleting it in the second session removes that one vote');
+    }
+    $check($review($first, 1) && $main() === '21/6' && $deleteOwn($second) && $main() === '20/5', 'and another rating in the first session is a new vote, not a change of the removed one');
+
+    $world();
+    $first  = new Visitor(new FakeUser(31), $ip);
+    $second = new Visitor($first->user, '192.0.2.77');
+    for ($cycle = 1; $cycle <= 3; $cycle++)
+    {
+        $review($first, 5);
+        $in_total = $main();
+        $deleteOwn($second);
+        $check(in_array($in_total, array('25/6', '20/5'), true) && $main() === '20/5', 'two sessions on two addresses, cycle ' . $cycle . ': no vote of another voter is removed');
+    }
+
+    $world();
+    $guest = new Visitor(new FakeUser, $ip);
+    $check($review($guest, 5, 'one@example.invalid') && $main() === '25/6' && $counted($lastReview()), 'guest: the first review of a session is a vote');
+    $one = $lastReview()->id;
+    $check($review($guest, 5, 'two@example.invalid') && $main() === '25/6' && !$counted($lastReview()), 'guest: a review with another e-mail address in the same session is not a second vote and is recorded as not counted');
+    $two = $lastReview()->id;
+    $check($review($guest, 1, 'three@example.invalid') && $main() === '25/6' && !$counted($lastReview()), 'guest: nor does it change the vote of the first review');
+    $three = $lastReview()->id;
+    $moderator = new Visitor(new FakeUser(42, array('core.edit.state')), '203.0.113.1');
+    $check($trash($moderator, $two) && $main() === '25/6' && $trash($moderator, $three) && $main() === '25/6', 'guest: a moderator trashing the reviews that were not votes removes nothing');
+    $check($trash($moderator, $one) && $main() === '20/5', 'guest: trashing the first review removes its one vote');
+
+    $world();
+    $member = new Visitor(new FakeUser(31), $ip);
+    $check($review($member, 4) && $main() === '24/6' && $review($member, 2) && $main() === '22/6' && $counted($ownReview($member)), 'a member changing the rating of the own live review in the same session still changes that one vote');
+    $check($deleteOwn($member) && $main() === '20/5', 'and deleting it removes it');
 
     // 13. The recorded value of composite reviews: a vote in every characteristic
     $check(!flexicontent_reviews::hasCharVotes(null) && !flexicontent_reviews::hasCharVotes('') && !flexicontent_reviews::hasCharVotes('{"vote_counted":0}')

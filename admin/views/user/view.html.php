@@ -46,6 +46,12 @@ class FlexicontentViewUser extends FlexicontentViewBaseRecord
 		$cparams    = \Joomla\CMS\Component\ComponentHelper::getParams('com_flexicontent');
 		$perms      = FlexicontentHelperPerm::getPerm();
 
+		// The form shows account data: it needs the right to manage users, whichever controller displays this view
+		if (empty($perms->CanAuthors))
+		{
+			throw new \RuntimeException(\Joomla\CMS\Language\Text::_('JERROR_ALERTNOAUTHOR'), 403);
+		}
+
 		// Get url vars and some constants
 		$option     = $jinput->get('option', '', 'cmd');
 		$view       = $jinput->get('view', '', 'cmd');
