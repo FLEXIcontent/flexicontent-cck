@@ -241,7 +241,80 @@ if (!function_exists('flexicontent_phpthumb_refusal'))
 			return 'no host name of this site is configured for remote sources';
 		}
 
-		return $host !== '' && in_array($host, $valid, true) ? null : 'the host of the URL is not a host of this site';
+		if ($host === '' || !in_array($host, $valid, true))
+		{
+			return 'the host of the URL is not a host of this site';
+		}
+
+		// A script is not an image. With the thumbnail script as its own source, every level of such a request would
+		// keep one more PHP process of the site waiting
+		return flexicontent_phpthumb_script_path($url) ? 'the URL points to a script, not to an image' : null;
+	}
+
+
+	/**
+	 * Whether the path of a URL names a PHP script, in any of its segments ("/a.php", "/a.php/more"). The query string
+	 * is not looked at: an image URL of the site may carry one. Letter case and percent-encoding are ignored, and so
+	 * are the trailing dots and spaces that some file systems drop.
+	 *
+	 * @param   string  $url  An http or https URL
+	 *
+	 * @return  bool
+	 */
+	function flexicontent_phpthumb_script_path($url)
+	{
+		if (!is_string($url) || !preg_match('#^\s*[a-z][a-z0-9+.\-]*://[^/?\#]*([^?\#]*)#i', $url, $m))
+		{
+			return false;
+		}
+
+		$path = $m[1];
+
+		// The web server decodes once. A second and third round only cost a file name that nobody uses
+		for ($i = 0; $i < 3; $i++)
+		{
+			if (preg_match('#\.(?:php\d*|phtml|pht|phar|phps)[. ]*(?:/|$)#i', str_replace('\\', '/', $path)))
+			{
+				return true;
+			}
+
+			$decoded = rawurldecode($path);
+
+			if ($decoded === $path)
+			{
+				break;
+			}
+
+			$path = $decoded;
+		}
+
+		return false;
+	}
+
+
+	/**
+	 * The header that phpThumb sends with every request it makes to fetch a remote source or to follow a redirect
+	 *
+	 * @return  string  A header line, without line end
+	 */
+	function flexicontent_phpthumb_fetch_header()
+	{
+		return 'X-Flexicontent-Thumbnail-Fetch: 1';
+	}
+
+
+	/**
+	 * Whether the current request was sent by phpThumb itself while it fetched a remote source. The endpoint never
+	 * answers such a request: this holds also where a rewrite rule or a redirect leads to the script under an address
+	 * that does not look like one.
+	 *
+	 * @param   array  $server  The server variables of the request
+	 *
+	 * @return  bool
+	 */
+	function flexicontent_phpthumb_own_fetch(array $server)
+	{
+		return isset($server['HTTP_X_FLEXICONTENT_THUMBNAIL_FETCH']);
 	}
 
 

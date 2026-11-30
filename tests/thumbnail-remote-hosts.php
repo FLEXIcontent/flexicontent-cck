@@ -101,6 +101,35 @@ namespace {
         $check(flexicontent_phpthumb_url_refusal('https://[2001:db8::1]:443/a.jpg', array('[2001:DB8::1]')) === null, 'a listed IPv6 host with the port of the scheme is refused');
         $check(is_string(flexicontent_phpthumb_url_refusal('https://[2001:db8::1]:8443/a.jpg', array('2001:db8::1'))), 'an IPv6 host on another port is accepted');
 
+        // 1b. A script of the site is not a source: not the thumbnail script itself, nor any other PHP file. The query
+        // string is not part of the rule, an image URL may have one
+        $self = 'https://www.example.org/components/com_flexicontent/librairies/phpthumb/phpThumb.php';
+        foreach (array(
+            $self, $self . '?src=%2Fimages%2Fa.jpg&w=100', 'http://www.example.org/index.php', 'https://www.example.org/INDEX.PHP', 'https://www.example.org/a.PhP?x=1',
+            'https://www.example.org/a%2Ephp', 'https://www.example.org/a.ph%70', 'https://www.example.org/a%252Ephp', 'https://www.example.org/a.php/b.jpg',
+            'https://www.example.org/a.php/', 'https://www.example.org/a.php.', 'https://www.example.org/a.php%20', 'https://www.example.org/a.php#b.jpg',
+            'https://www.example.org/a.phtml', 'https://www.example.org/a.php7', 'https://www.example.org/a.phar', 'https://media.example.org:443/dir/a.php?b.jpg',
+        ) as $url) {
+            $check(flexicontent_phpthumb_url_refusal($url, $hosts) === 'the URL points to a script, not to an image', 'a script of the site is accepted as source: ' . $url);
+            $check(flexicontent_phpthumb_script_path($url), 'a script path is not recognised: ' . $url);
+        }
+        foreach (array(
+            'https://www.example.org/images/photo.php.jpg', 'https://www.example.org/a.jpg?file=x.php', 'https://www.example.org/a.jpg?x=1#y.php', 'https://www.example.org/php/a.jpg',
+            'https://www.example.org/phpThumb/a.png', 'https://www.example.org/a.phpx.jpg', 'https://www.example.org/alphp', 'https://www.example.org/',
+        ) as $url) {
+            $check(flexicontent_phpthumb_url_refusal($url, $hosts) === null, 'an image URL of the site is taken for a script: ' . $url);
+        }
+        $check(flexicontent_phpthumb_url_refusal('https://evil.test/a.php', $hosts) === 'the host of the URL is not a host of this site', 'the reason for another host changed');
+        $check(flexicontent_phpthumb_script_path(array($self)) === false && flexicontent_phpthumb_script_path('/local/a.php') === false, 'a value that is not a URL is judged as one');
+        $check(is_string(flexicontent_phpthumb_remote_refusal(array('src' => $self . '?src=a.jpg'), $hosts)), 'the thumbnail script is accepted as the source of a request');
+        $check(is_string(flexicontent_phpthumb_remote_refusal(array('src' => '/a.jpg', 'fltr' => array('wmi|' . $self . '|BR')), $hosts)), 'the thumbnail script is accepted inside a filter');
+        $check(flexicontent_phpthumb_remote_refusal(array('src' => '/components/com_flexicontent/medias/a.png', 'w' => 600), $hosts) === null, 'a local image is refused by the script rule');
+
+        // 1c. The mark of a request that phpThumb sent itself
+        $check(flexicontent_phpthumb_fetch_header() === 'X-Flexicontent-Thumbnail-Fetch: 1', 'the header of the own fetches changed');
+        $check(flexicontent_phpthumb_own_fetch(array('HTTP_X_FLEXICONTENT_THUMBNAIL_FETCH' => '1')) && flexicontent_phpthumb_own_fetch(array('HTTP_X_FLEXICONTENT_THUMBNAIL_FETCH' => '')), 'a marked request is not recognised');
+        $check(!flexicontent_phpthumb_own_fetch(array()) && !flexicontent_phpthumb_own_fetch(array('HTTP_HOST' => 'www.example.org', 'HTTP_X_FORWARDED_FOR' => '1')), 'a request of a visitor is taken for an own fetch');
+
         // 2. No host name known: nothing is fetched. The host name of the request is never a reason
         $_SERVER['HTTP_HOST'] = 'evil.test';
         foreach (array(array(), array(''), array(' '), array(null), array(array('evil.test'))) as $empty) {
@@ -136,7 +165,7 @@ namespace {
         $check(!flexicontent_phpthumb_may_follow('https://www.example.org/a.jpg'), 'a host list that is not a list is used');
         $GLOBALS['PHPTHUMB_FLEXI_REMOTE_HOSTS'] = $hosts;
         $check(flexicontent_phpthumb_may_follow('https://www.example.org/moved/a.jpg') && flexicontent_phpthumb_may_follow('http://media.example.org/a.jpg'), 'a redirect inside the site is not followed');
-        foreach (array('https://evil.test/a.jpg', 'http://127.0.0.1/server-status', 'https://www.example.org:8443/a.jpg', 'file:///etc/passwd', '/local/path', 'gopher://www.example.org/') as $target) {
+        foreach (array('https://evil.test/a.jpg', 'http://127.0.0.1/server-status', 'https://www.example.org:8443/a.jpg', 'file:///etc/passwd', '/local/path', 'gopher://www.example.org/', $self, 'https://www.example.org/index.php?a.jpg') as $target) {
             $check(!flexicontent_phpthumb_may_follow($target), 'a redirect is followed to ' . $target);
         }
 
@@ -157,6 +186,10 @@ namespace {
         $refused = substr($entry, $call, 400);
         $check(strpos($refused, "\$phpThumb->ErrorImage('Request refused: ' . \$flexi_refusal);") !== false && strpos($refused, 'exit;') !== false, 'a refused remote source is not the end of the request');
         $check(preg_match('/preg_match\(\'#\^http:\/\/\'\s*\.\s*@?\$_SERVER\[\'HTTP_HOST\'\]/', $entry) === 0, 'the host name of the request is used as a pattern');
+        // Its own fetches are refused first: before the other checks, the cache and any fetch
+        $own = strpos($entry, 'if (flexicontent_phpthumb_own_fetch($_SERVER)) {');
+        $check($own !== false && $own < strpos($entry, 'flexicontent_phpthumb_refusal($_GET)') && $own < strpos($entry, 'phpthumb_functions::SafeURLread(') && $own < strpos($entry, '$phpThumb->SetCacheFilename()'), 'the endpoint answers a request that it sent itself');
+        $check($own !== false && strpos(substr($entry, $own, 300), 'exit;') !== false && strpos(substr($entry, $own, 300), "ErrorImage('Request refused: ") !== false, 'an own fetch is not the end of the request');
 
         // 7. The URL reader of the library: every way it follows a redirect asks first
         $functions = $source('site/librairies/phpthumb/phpthumb.functions.php');
@@ -165,6 +198,11 @@ namespace {
         $check(strpos($reader, 'curl_setopt($ch, CURLOPT_FOLLOWLOCATION, false);') !== false && substr_count($reader, 'CURLOPT_FOLLOWLOCATION') === 1, 'cURL follows redirects on its own');
         $check(strpos($reader, "!flexicontent_phpthumb_may_follow(\$flexi_target)") !== false && strpos($reader, "\$flexi_hops < 5") !== false, 'the cURL redirects are not checked or not limited');
         $check(strpos($reader, "'follow_location' => 0") !== false && preg_match('/fopen\(\$url, \'rb\'\)\)/', $reader) === 0, 'the stream wrapper follows redirects on its own');
+        // Every reader marks its request and has a time limit
+        $socket = substr($functions, strpos($functions, 'public static function URLreadFsock('), strpos($functions, 'public static function CleanUpURLencoding(') - strpos($functions, 'public static function URLreadFsock('));
+        $check(strpos($socket, 'flexicontent_phpthumb_fetch_header()."\r\n"') !== false && strpos($socket, 'stream_set_timeout($fp, $flexi_timeout);') !== false && strpos($socket, '$flexi_deadline') !== false, 'the socket reader does not mark its request or has no time limit');
+        $check(strpos($reader, 'curl_setopt($ch, CURLOPT_HTTPHEADER, array(flexicontent_phpthumb_fetch_header()));') !== false && strpos($reader, 'curl_setopt($ch, CURLOPT_TIMEOUT, $timeout);') !== false, 'cURL does not mark its request or has no time limit');
+        $check(strpos($reader, "\$flexi_http['header'] = flexicontent_phpthumb_fetch_header().\"\\r\\n\";") !== false && strpos($reader, "'timeout' => max(1, (int) \$timeout)") !== false, 'the stream wrapper does not mark its request or has no time limit');
 
         // The real reader against a local server: a redirect to a target that is not allowed is not followed
         $php = PHP_BINARY;
@@ -174,6 +212,8 @@ namespace {
             $path = parse_url($_SERVER["REQUEST_URI"], PHP_URL_PATH);
             if ($path === "/moved") { header("Location: http://127.0.0.1:" . $port . "/target", true, 302); echo "moved"; return; }
             if ($path === "/target") { header("Content-Type: image/jpeg"); echo "TARGET-BODY"; return; }
+            if ($path === "/mark") { echo isset($_SERVER["HTTP_X_FLEXICONTENT_THUMBNAIL_FETCH"]) ? "MARKED" : "PLAIN"; return; }
+            if ($path === "/slow") { header("Content-Type: image/jpeg"); echo "START"; while (ob_get_level()) { ob_end_flush(); } flush(); sleep(5); echo "LATE"; return; }
             http_response_code(404);
         ');
         $port = 0;
@@ -198,6 +238,16 @@ namespace {
             $data = phpthumb_functions::SafeURLread('http://127.0.0.1:' . $port . '/moved', $error, 5, true);
             $check($data === false, 'a redirect to a target that is not allowed was followed, or its answer was returned: ' . var_export($data, true));
             $check(strpos((string) $error, 'TARGET-BODY') === false, 'the body of the redirect target leaked into the error message');
+            // The request of the reader carries the mark that the endpoint refuses
+            $error = '';
+            $check(phpthumb_functions::SafeURLread('http://127.0.0.1:' . $port . '/mark', $error, 5, true) === 'MARKED', 'the request of the reader is not marked: ' . $error);
+            // A server that stops answering does not keep the reader waiting: this one would take 5 seconds
+            $error = '';
+            $started = microtime(true);
+            $data = phpthumb_functions::SafeURLread('http://127.0.0.1:' . $port . '/slow', $error, 1, true);
+            $waited = microtime(true) - $started;
+            $check($data === false && strpos((string) $error, 'did not answer in time') !== false, 'a slow answer was not given up: ' . var_export($data, true) . ' ' . $error);
+            $check($waited < 4, 'the reader waited for a slow server: ' . round($waited, 1) . ' seconds');
         } else {
             echo "note: no local server could be started, the redirect of the real reader was not exercised\n";
         }

@@ -658,8 +658,16 @@ class phpthumb_functions {
 		if ($fp = @fsockopen((($port == 443) ? 'ssl://' : '').$host, $port, $errno, $errstr, $timeout)) { // https://github.com/JamesHeinrich/phpThumb/issues/39
 			$out  = 'GET '.$file.' HTTP/1.0'."\r\n";
 			$out .= 'Host: '.$host."\r\n";
+			// FLEXIcontent: mark the request, phpThumb.php does not answer its own fetches
+			$out .= (function_exists('flexicontent_phpthumb_fetch_header') ? flexicontent_phpthumb_fetch_header()."\r\n" : '');
 			$out .= 'Connection: Close'."\r\n\r\n";
 			fwrite($fp, $out);
+
+			// FLEXIcontent: the timeout above is for the connection only. Limit every read and the whole answer too,
+			// so that a silent or slow server does not keep this process waiting
+			$flexi_timeout  = max(1, (int) $timeout);
+			$flexi_deadline = microtime(true) + 3 * $flexi_timeout;
+			stream_set_timeout($fp, $flexi_timeout);
 
 			$isHeader = true;
 			$data_header = '';
@@ -667,6 +675,14 @@ class phpthumb_functions {
 			$header_newlocation = '';
 			while (!feof($fp)) {
 				$line = fgets($fp, 1024);
+				if ($line === false || microtime(true) > $flexi_deadline) {
+					$flexi_meta = stream_get_meta_data($fp);
+					if (!empty($flexi_meta['timed_out']) || microtime(true) > $flexi_deadline) {
+						$errstr = 'URLreadFsock says: the server did not answer in time';
+						fclose($fp);
+						return false;
+					}
+				}
 				if ($isHeader) {
 					$data_header .= $line;
 				} else {
@@ -808,6 +824,10 @@ class phpthumb_functions {
 			// FLEXIcontent: redirects are followed here one by one, each target is checked first
 			curl_setopt($ch, CURLOPT_FOLLOWLOCATION, false);
 			curl_setopt($ch, CURLOPT_TIMEOUT, $timeout);
+			// FLEXIcontent: mark the request, phpThumb.php does not answer its own fetches
+			if (function_exists('flexicontent_phpthumb_fetch_header')) {
+				curl_setopt($ch, CURLOPT_HTTPHEADER, array(flexicontent_phpthumb_fetch_header()));
+			}
 			$rawData = curl_exec($ch);
 			for ($flexi_hops = 0; $flexi_hops < 5; $flexi_hops++) {
 				$flexi_status = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
@@ -847,8 +867,13 @@ class phpthumb_functions {
 			$rawData = '';
 			$error_fopen = '';
 			ob_start();
-			// FLEXIcontent: the stream wrapper would follow redirects to any host
-			if ($fp = fopen($url, 'rb', false, stream_context_create(array('http' => array('follow_location' => 0, 'max_redirects' => 0))))) {
+			// FLEXIcontent: the stream wrapper would follow redirects to any host. The request is marked and has a time
+			// limit, as in the two readers above
+			$flexi_http = array('follow_location' => 0, 'max_redirects' => 0, 'timeout' => max(1, (int) $timeout));
+			if (function_exists('flexicontent_phpthumb_fetch_header')) {
+				$flexi_http['header'] = flexicontent_phpthumb_fetch_header()."\r\n";
+			}
+			if ($fp = fopen($url, 'rb', false, stream_context_create(array('http' => $flexi_http)))) {
 				do {
 					$buffer = fread($fp, 8192);
 					$rawData .= $buffer;
