@@ -88,6 +88,20 @@ if (!function_exists('flexicontent_phpthumb_refusal'))
 			'rot' => [[-360, 360], $color], 'stc' => [$color, $percent, $percent],
 		];
 
+		// The filters that take a file or a text (it is checked as a file name by the caller), and the resize filter.
+		// Their numbers size a canvas or count the steps of a loop, like those of the filters above
+		$file  = '/^[^|]{0,255}$/D';
+		$align = '/^(?:[TBLRC]{1,2}|\*|-?[0-9]{1,4}x-?[0-9]{1,4})$/iD';
+		$rules += [
+			'size' => [[0, 6000, true], [0, 6000, true], [0, 1]],
+			'over' => [$file, [0, 1], [0, 2048, true], $percent],
+			'wmi'  => [$file, $align, $percent, [-2048, 2048], [-2048, 2048], [-360, 360]],
+			'wmt'  => [$file, [1, 200, true], $align, $color, $file, $percent, [0, 2048]],
+			'mask' => [$file, [0, 1]],
+			'hist' => ['/^(?:\*|[RGBA]{1,4})$/iD', '/^[0-9a-f;]{0,40}$/iD', $color, [0, 2048, true], [0, 2048, true], $align, $percent],
+		];
+		$with_file = ['over', 'wmi', 'wmt', 'mask'];
+
 		$count = 0;
 		$rotated = false;
 		foreach ($filters as $filter)
@@ -96,10 +110,12 @@ if (!function_exists('flexicontent_phpthumb_refusal'))
 			$args = explode('|', $filter, 8);
 			$name = array_shift($args);
 			if ($allowedNames !== null && (!in_array($name, $allowedNames, true) || !isset($rules[$name]))) return 'unsupported legacy filter';
-			if (!isset($rules[$name])) continue;
+
+			// A name without a rule is not a filter that is served: its arguments would be checked by nothing
+			if (!isset($rules[$name])) return 'unsupported filter';
 
 			if (++$count > 6) return 'too many legacy filters';
-			if (strlen($filter) > 96) return 'filter is too long';
+			if (strlen($filter) > (in_array($name, $with_file, true) ? 400 : 96)) return 'filter is too long';
 			if (count($args) > count($rules[$name])) return 'invalid filter arguments';
 			// Repeated rotations could enlarge an already expanded canvas.
 			if ($name === 'rot' && $rotated) return 'too many rotations';
@@ -109,7 +125,7 @@ if (!function_exists('flexicontent_phpthumb_refusal'))
 			foreach ($args as $i => $arg)
 			{
 				// These filters use fixed defaults when a positional argument is left empty.
-				if ($arg === '' && in_array($name, ['usm', 'drop', 'bvl', 'fram', 'lvl', 'clr', 'sep', 'rcd'], true)) continue;
+				if ($arg === '' && in_array($name, ['usm', 'drop', 'bvl', 'fram', 'lvl', 'clr', 'sep', 'rcd', 'size', 'over', 'wmi', 'wmt', 'mask', 'hist'], true)) continue;
 				$rule = $rules[$name][$i];
 				if (is_array($rule) ? !flexicontent_phpthumb_number($arg, ...$rule) : !preg_match($rule, $arg))
 					return 'invalid filter argument';
@@ -181,6 +197,12 @@ if (!function_exists('flexicontent_phpthumb_refusal'))
 			{
 				return 'parameter "' . $name . '" is out of range';
 			}
+		}
+
+		// The density that ImageMagick reads a vector or PDF source with: it sizes the picture that is read
+		if (isset($get['dpi']) && (!is_scalar($get['dpi']) || !flexicontent_phpthumb_number((string) $get['dpi'], 1, 1200)))
+		{
+			return 'parameter "dpi" is out of range';
 		}
 
 		return null;

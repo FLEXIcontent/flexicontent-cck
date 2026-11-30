@@ -214,7 +214,7 @@ namespace {
 
     // The real plugin methods, with the plugin's surrounding jobs replaced by no-ops
     $methods = '';
-    foreach (array('onBeforeBatch', 'onContentAfterSave', '_isInternalEvent', '_articleSaveRefusal', '_authorQuotaRefusal', '_releaseAuthorQuotaLock', '_storedCustomFieldValues') as $name) {
+    foreach (array('onBeforeBatch', 'onContentAfterSave', '_isInternalEvent', '_articleSaveRefusal', '_articleLanguageRefusal', '_authorQuotaRefusal', '_releaseAuthorQuotaLock', '_storedCustomFieldValues') as $name) {
         if (strpos($pluginSource, 'function ' . $name . '(') !== false) $methods .= ' public ' . methodSource($pluginSource, $name);
     }
     eval('use Joomla\CMS\Factory; use Joomla\CMS\Language\Text; use Joomla\CMS\Component\ComponentHelper; use Joomla\Utilities\ArrayHelper; use Joomla\Registry\Registry;
@@ -306,7 +306,8 @@ namespace {
     $check($batch($publisher, 'language', $change(70, array('language' => 'en-GB'))) === 'allowed', 'change: and the language');
     $check($refused($batch($author, 'access', $change(70, array('access' => 2))), 'need approval'), 'change: the access level of a visible article is not changed without the right to edit its state');
     $check($refused($batch($author, 'language', $change(70, array('language' => 'en-GB'))), 'need approval'), 'change: nor its language');
-    $check($refused($batch($author, 'move', $change(70, array('catid' => 9))), 'need approval'), 'change: nor its category, for a model that announces a batch move');
+    $check($refused($batch($author, 'move', $change(70, array('catid' => 9))), 'right to create articles in that category'), 'change: nor its category, for a model that announces a batch move');
+    $check($refused($batch(new FixtureUser(31, array('core.edit.own@*', 'core.create@com_content.category.9')), 'move', $change(70, array('catid' => 9))), 'need approval'), 'change: with the right to create in the new category, the move still needs the right to edit the state');
     $check($batch($autoApprove, 'access', $change(70, array('access' => 2))) === 'allowed', 'change: allowed with the right to auto approve changes');
     $check($batch($author, 'access', $change(72, array('access' => 2))) === 'allowed', 'change: no approval is needed for a draft');
     FlexicontentModelItem::$versioning = 0;

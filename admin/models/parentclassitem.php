@@ -2331,6 +2331,19 @@ class ParentClassItem extends FCModelAdmin
 			}
 
 			/**
+			 * A user who may change the state is offered some states only with the right that they need: archived
+			 * (Archive items), pending approval and to write (Configure). The list, AJAX and batch state changes refuse
+			 * them without that right, and so does the form. A value that is no state is refused too. The state that
+			 * the item has already can always be kept
+			 */
+			if ($canEditState && isset($data['state']) && ($isNew || (int) $data['state'] !== (int) $item->state)
+				&& !$this->canSetFormState((int) $data['state']))
+			{
+				$app->enqueueMessage(\Joomla\CMS\Language\Text::_('JLIB_APPLICATION_ERROR_EDITSTATE_NOT_PERMITTED'), 'warning');
+				$data['state'] = $isNew ? 0 : $item->state;
+			}
+
+			/**
 			 * SECURITY concern: Check form tampering of allowed languages
 			 * NOTE: hiding language is checked by controller
 			 */
@@ -2968,6 +2981,24 @@ class ParentClassItem extends FCModelAdmin
 		}
 
 		return !$this->hasFieldValue($field->postdata);
+	}
+
+
+	/**
+	 * Whether the current user may give an item this state with the item form: the rule by which the form offers
+	 * the states (see the item view), for a user who may change the state of the item
+	 *
+	 * @param   int  $state  The posted state
+	 *
+	 * @return  boolean
+	 */
+	protected function canSetFormState($state)
+	{
+		$perms = FlexicontentHelperPerm::getPerm();
+
+		return in_array($state, array(1, 0, -5, -3, -4, 2, -2), true)
+			&& (!in_array($state, array(-3, -4), true) || !empty($perms->CanConfig) || !empty($perms->SuperAdmin))
+			&& ($state !== 2 || !empty($perms->CanArchives));
 	}
 
 

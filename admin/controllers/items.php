@@ -1321,45 +1321,10 @@ class FlexicontentControllerItems extends FlexicontentControllerBaseAdmin
 		});
 	}
 
-	/** Hold each applicable author lock from the quota check through the insert. */
+	/** Hold each applicable author lock from the quota check through the insert, see flexicontent_db::storeWithinAuthorQuotas() */
 	protected function storeWithinAuthorQuotas($db, array $newItemsByAuthor, callable $store)
 	{
-		ksort($newItemsByAuthor, SORT_NUMERIC);
-		$locks = array();
-		$database = null;
-		try
-		{
-			foreach ($newItemsByAuthor as $authorId => $newItems)
-			{
-				$limit = $authorId > 0 ? (int) flexicontent_db::getUserConfig($authorId)->get('max_auth_limit', 0) : 0;
-				if ($limit <= 0)
-				{
-					continue;
-				}
-
-				$database ??= (string) $db->setQuery('SELECT DATABASE()')->loadResult();
-				$lock = $db->quote('fc_item_quota_' . substr(hash('sha256', $database . ':' . $db->getPrefix() . ':' . $authorId), 0, 40));
-				if (!$db->setQuery('SELECT GET_LOCK(' . $lock . ', 5)')->loadResult())
-				{
-					throw new \DomainException('Another item save is in progress. Please try again.', 409);
-				}
-				$locks[] = $lock;
-
-				$count = (int) $db->setQuery('SELECT COUNT(id) FROM #__content WHERE created_by = ' . $authorId)->loadResult();
-				if ($newItems > $limit - $count)
-				{
-					throw new \DomainException(\Joomla\CMS\Language\Text::sprintf('FLEXI_ALERTNOTAUTH_CREATE_MORE', $limit), 403);
-				}
-			}
-			return $store();
-		}
-		finally
-		{
-			foreach (array_reverse($locks) as $lock)
-			{
-				$db->setQuery('SELECT RELEASE_LOCK(' . $lock . ')')->loadResult();
-			}
-		}
+		return flexicontent_db::storeWithinAuthorQuotas($db, $newItemsByAuthor, $store);
 	}
 
 

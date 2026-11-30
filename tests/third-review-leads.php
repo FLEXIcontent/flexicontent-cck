@@ -485,6 +485,36 @@ namespace {
     }
 
 
+    // 11. Text filter of the lists and fields that the visitor may not view: the per-field index, in the fields of the visitor
+    $app->client = 'site';
+    $app->user   = new UserFixture(0, array(1, 5));
+    $restricted  = null;
+    $db->queries = array();
+    $db->answer  = function ($query, $kind) use (&$restricted) {
+        if (strpos($query, 'SELECT 1 FROM #__flexicontent_fields WHERE published = 1 AND issearch IN (1,2) AND access NOT IN (0,1,') === 0) return $restricted;
+        throw new RuntimeException('unexpected query: ' . $query);
+    };
+    $check(flexicontent_db::getViewableTextFieldsScope() === null, 'field scope: a visitor who may view every text-searchable field searches the merged index');
+    $restricted = 1;
+    $scope = flexicontent_db::getViewableTextFieldsScope();
+    $check($scope === ' FROM #__flexicontent_basicsearch_index AS ts JOIN #__flexicontent_fields AS txtf ON txtf.id = ts.field_id AND txtf.published = 1 AND txtf.issearch IN (1,2)'
+        . ' AND txtf.access IN (0,1,5) WHERE ts.item_id = ie.item_id', 'field scope: with a restricted field, the per-field index in the fields of the visitor: ' . json_encode($scope));
+    $check(strpos(flexicontent_db::getViewableTextFieldsScope(new UserFixture(7, array(1, 2, 3))), 'txtf.access IN (0,1,2,3)') !== false, 'field scope: the levels of the given user');
+    $cat = $source('site/models/category.php');
+    $check(strpos($cat, "\$by_field = !\$txtmode && strlen(\$text) ? flexicontent_db::getViewableTextFieldsScope() : null;") !== false
+        && strpos($cat, "\$ts = !\$txtmode && \$by_field === null ? 'ie' : 'ts';") !== false
+        && strpos($cat, "\$_index_match = ' EXISTS (SELECT 1' . \$by_field . ' AND (' . \$_index_match . ')) ';") !== false
+        && strpos($cat, "\$_index_relev = ' (SELECT MAX(' . \$_index_relev . ')' . \$by_field . ') ';") !== false, 'field scope: the category list matches and ranks inside the fields of the visitor');
+    foreach (array('site/models/tags.php', 'site/models/favourites.php') as $model) {
+        $text = $source($model);
+        $check(strpos($text, "\$by_field = strlen(trim((string) \$text)) ? flexicontent_db::getViewableTextFieldsScope() : null;") !== false
+            && strpos($text, "\$ts = \$by_field === null ? 'ie' : 'ts';") !== false
+            && strpos($text, "\$_text_match = ' EXISTS (SELECT 1' . \$by_field . ' AND (' . \$_text_match . ')) ';") !== false
+            && strpos($text, "getBooleanSearchWords(preg_split('/\\s\\s*/u', \$text), \$si_tbl)") !== false, 'field scope: ' . $model . ' matches inside the fields of the visitor');
+    }
+    $app->client = 'administrator';
+
+
     if ($failures) {
         fwrite(STDERR, implode("\n", $failures) . "\n" . count($failures) . ' of ' . $checks . " checks failed\n");
         exit(1);

@@ -110,6 +110,7 @@ jobs:
           php -d error_reporting=-1 tests/followup-review-fixes.php
           php -d error_reporting=-1 tests/second-review-fixes.php
           php -d error_reporting=-1 tests/third-review-leads.php
+          php -d error_reporting=-1 tests/low-records-round5.php
           php -d error_reporting=-1 tests/thumbnail-request-guard.php
           php -d error_reporting=-1 tests/thumbnail-protected-sources.php
           php -d error_reporting=-1 tests/article-save-rules.php

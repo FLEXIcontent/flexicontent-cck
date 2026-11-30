@@ -137,8 +137,20 @@ namespace {
             return array($t[1], (int) $c[1], $f);
         }
 
+        public $affected = 0;
+        public $trashedByOther = false;
+        public function getAffectedRows() { return $this->affected; }
         public function execute() {
             $sql = $this->sql;
+            // The statement that moves a review to the trash once, see deletereviewform()
+            if (preg_match('/^UPDATE #__flexicontent_reviews SET state = -2 WHERE id = (\d+) AND state <> -2$/', $sql, $m)) {
+                $row = $this->reviews[(int) $m[1]] ?? null;
+                // Another request of the same member trashed the review after this request had read it
+                if ($this->trashedByOther && $row) { $row->state = -2; $this->trashedByOther = false; }
+                $this->affected = $row && (int) $row->state !== -2 ? 1 : 0;
+                if ($this->affected) $row->state = -2;
+                return true;
+            }
             list($table, $content_id, $field_id) = $this->target();
 
             if (strpos($sql, 'INSERT ') === 0) {
@@ -383,6 +395,16 @@ namespace {
     $user = new Visitor(new FakeUser(31), $ip);
     $check($review($user, 5) && $main() === '25/6' && $counted($ownReview($user)) && $ownReview($user)->average_rating === 100, 'review of a new visitor is a vote of the item');
     $check($deleteOwn($user) && $main() === '20/5', 'deleting it removes its vote');
+
+    // 2b. Two delete requests of the same member that arrive together: both read the review as not trashed. The one
+    // that does not move it to the trash itself takes no vote away (the other request does that)
+    $world();
+    $user = new Visitor(new FakeUser(31), $ip);
+    $review($user, 5);
+    Factory::$db->trashedByOther = true;
+    $check(!$deleteOwn($user) && $main() === '25/6', 'a delete request that lost the race took a vote away');
+    $check((int) Factory::$db->reviews[Factory::$db->review_seq]->state === -2, 'the review of the race is not in the trash');
+    $check(!$deleteOwn($user) && $main() === '25/6', 'a later delete request of the trashed review took a vote away');
 
     // 3. Same address has just voted: the review is saved with its stars, but it is not a second vote, and deleting it removes nothing
     $world();

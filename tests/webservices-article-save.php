@@ -288,7 +288,7 @@ namespace {
 
     // The real plugin methods, with the plugin's surrounding jobs replaced by no-ops
     $methods = '';
-    foreach (array('onContentPrepareForm', 'onContentBeforeSave', 'onContentAfterSave', '_isInternalEvent', '_articleSaveRefusal', '_authorQuotaRefusal', '_releaseAuthorQuotaLock', '_storedCustomFieldValues', '_loadFcHelpersAndLanguage') as $name) {
+    foreach (array('onContentPrepareForm', 'onContentBeforeSave', 'onContentAfterSave', '_isInternalEvent', '_articleSaveRefusal', '_articleLanguageRefusal', '_authorQuotaRefusal', '_releaseAuthorQuotaLock', '_storedCustomFieldValues', '_loadFcHelpersAndLanguage') as $name) {
         if (strpos($pluginSource, 'function ' . $name . '(') !== false) $methods .= ' public ' . methodSource($pluginSource, $name);
     }
     eval('use Joomla\CMS\Factory; use Joomla\CMS\Language\Text; use Joomla\CMS\Component\ComponentHelper; use Joomla\Utilities\ArrayHelper; use Joomla\Registry\Registry; use Joomla\CMS\Form\Form;

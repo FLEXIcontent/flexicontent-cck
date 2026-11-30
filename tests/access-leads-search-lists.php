@@ -158,6 +158,9 @@ namespace {
         public static function limitSearchText($text) { return (string) $text; }
         public static function getListFilterText() { return trim((string) (\Joomla\CMS\Factory::$app->input->v['filter'] ?? '')); }
         public static function showUnauthorisedItems($show_noauth, $text) { return trim((string) $text) === '' ? $show_noauth : 0; }
+        // Null: the visitor may view every text-searchable field. Otherwise the sub-query on the per-field index
+        public static $scope = null;
+        public static function getViewableTextFieldsScope($user = null) { return self::$scope; }
         public static function useLikeSearch($like_any, $text) { return false; }
         public static function getFulltextSearch($phrase, $text, $words, $column, $tbl = 'flexicontent_items_ext', $prefix = '', $check_index = true) {
             if ($check_index) self::$tables[] = $tbl;

@@ -583,6 +583,93 @@ class flexicontent_db
 	const SEARCH_TEXT_MAX_CHARS = 200;
 
 	/**
+	 * Store new items within the item limit of their authors ("Maximum number of items" of the author profile).
+	 *
+	 * For every author with a limit, a lock of that author is held from the count of the items to the end of the store,
+	 * so that two saves at the same time can not both pass the count. Used by the item form, the batch copy and the CSV import.
+	 *
+	 * @param   object    $db                 The database driver
+	 * @param   array     $newItemsByAuthor   Author id => number of items that the store will add for that author
+	 * @param   callable  $store              Does the store, its result is returned
+	 *
+	 * @return  mixed
+	 *
+	 * @throws  DomainException  When a limit would be passed (403), or the lock of an author is busy (409)
+	 */
+	static function storeWithinAuthorQuotas($db, array $newItemsByAuthor, callable $store)
+	{
+		ksort($newItemsByAuthor, SORT_NUMERIC);
+		$locks = array();
+		$database = null;
+		try
+		{
+			foreach ($newItemsByAuthor as $authorId => $newItems)
+			{
+				$limit = $authorId > 0 ? (int) flexicontent_db::getUserConfig($authorId)->get('max_auth_limit', 0) : 0;
+				if ($limit <= 0)
+				{
+					continue;
+				}
+
+				$database ??= (string) $db->setQuery('SELECT DATABASE()')->loadResult();
+				$lock = $db->quote('fc_item_quota_' . substr(hash('sha256', $database . ':' . $db->getPrefix() . ':' . $authorId), 0, 40));
+				if (!$db->setQuery('SELECT GET_LOCK(' . $lock . ', 5)')->loadResult())
+				{
+					throw new \DomainException('Another item save is in progress. Please try again.', 409);
+				}
+				$locks[] = $lock;
+
+				$count = (int) $db->setQuery('SELECT COUNT(id) FROM #__content WHERE created_by = ' . $authorId)->loadResult();
+				if ($newItems > $limit - $count)
+				{
+					throw new \DomainException(\Joomla\CMS\Language\Text::sprintf('FLEXI_ALERTNOTAUTH_CREATE_MORE', $limit), 403);
+				}
+			}
+			return $store();
+		}
+		finally
+		{
+			foreach (array_reverse($locks) as $lock)
+			{
+				$db->setQuery('SELECT RELEASE_LOCK(' . $lock . ')')->loadResult();
+			}
+		}
+	}
+
+	/**
+	 * For the text filter of a list: where to search when the visitor may not view every text-searchable field.
+	 *
+	 * The merged basic index of an item (items_ext.search_index) has the text of all its text-searchable fields. A list
+	 * that matched it would show, by listing an item or not, whether a field that the visitor may not view has a word.
+	 * For such a visitor the list searches the basic index that has one row per field, in the fields of the visitor's
+	 * levels, as the search view does. The words of one search are then looked for inside one field.
+	 *
+	 * @param   object|null  $user  The visitor, the current user by default
+	 *
+	 * @return  string|null  Null when the visitor may view all text-searchable fields. Otherwise the FROM and WHERE of a
+	 *                       sub-query on the per-field index (alias ts) for the item of the row (alias ie of items_ext)
+	 */
+	static function getViewableTextFieldsScope($user = null)
+	{
+		$user   = $user ?: \Joomla\CMS\Factory::getApplication()->getIdentity();
+		$db     = \Joomla\CMS\Factory::getContainer()->get(\Joomla\Database\DatabaseInterface::class);
+		$levels = implode(',', array_unique(array_merge(array(0), array_map('intval', $user->getAuthorisedViewLevels()))));
+
+		$restricted = $db->setQuery('SELECT 1 FROM #__flexicontent_fields'
+			. ' WHERE published = 1 AND issearch IN (1,2) AND access NOT IN (' . $levels . ')', 0, 1)->loadResult();
+
+		if (!$restricted)
+		{
+			return null;
+		}
+
+		return ' FROM #__flexicontent_basicsearch_index AS ts'
+			. ' JOIN #__flexicontent_fields AS txtf ON txtf.id = ts.field_id AND txtf.published = 1 AND txtf.issearch IN (1,2)'
+			. ' AND txtf.access IN (' . $levels . ')'
+			. ' WHERE ts.item_id = ie.item_id';
+	}
+
+	/**
 	 * The text that the visitor typed into the filter of a list (category, tags, favourites), as their models read it
 	 *
 	 * @return  string

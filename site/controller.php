@@ -1336,13 +1336,23 @@ class FlexicontentController extends \Joomla\CMS\MVC\Controller\BaseController
 				$old_attribs = isset($review->attribs) ? $review->attribs : null;
 				$vote_counted = flexicontent_reviews::isVoteCounted($old_attribs);
 
+				// Two requests that arrive together both read the review as not trashed. Only the one that moves it to the
+				// trash goes on and takes its vote away: this statement changes the row for one of them only
+				$__tblDb->setQuery('UPDATE #__flexicontent_reviews SET state = -2 WHERE id = ' . (int) $review->id . ' AND state <> -2')->execute();
+				$trashed_now = (int) $__tblDb->getAffectedRows() === 1;
+
 				// The review is moved to the trash (it can be seen / restored in the backend), its rating is removed
 				$review->state = -2;
 				$review->average_rating = 0;
 				flexicontent_reviews::setVoteCounted($review, true);
 				flexicontent_reviews::setCharVotes($review, false);
 
-				if (!$review->store())
+				if (!$trashed_now)
+				{
+					$errors[] = \Joomla\CMS\Language\Text::_('FLEXI_VOTE_REVIEW_ERR_NOT_FOUND');
+				}
+
+				elseif (!$review->store())
 				{
 					$errors[] = \Joomla\CMS\Language\Text::sprintf('FLEXI_VOTE_REVIEW_ERR_STORE', htmlspecialchars((string) $review->getError(), ENT_QUOTES, 'UTF-8'));
 				}

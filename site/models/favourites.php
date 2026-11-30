@@ -510,18 +510,27 @@ class FlexicontentModelFavourites extends \Joomla\CMS\MVC\Model\BaseDatabaseMode
 
 		$si_tbl = 'flexicontent_items_ext';
 
+		// For a visitor who may not view every text-searchable field: the per-field index in the fields of the visitor,
+		// see flexicontent_db::getViewableTextFieldsScope()
+		$by_field = strlen(trim((string) $text)) ? flexicontent_db::getViewableTextFieldsScope() : null;
+
+		if ($by_field !== null)
+		{
+			$si_tbl = 'flexicontent_basicsearch_index';
+		}
+
 		$quoted_terms = flexicontent_db::getQuotedSearchTerms($text, $phrase);
 		$search_prefix = $this->_params->get('add_search_prefix') ? 'vvv' : '';   // SEARCH WORD Prefix
 		$text = !$search_prefix  ?  trim( $text )  :  preg_replace('/(\b[^\s,\.]+\b)/u', $search_prefix.'$0', trim($text));
-		$words = flexicontent_db::getBooleanSearchWords(preg_split('/\s\s*/u', $text));
+		$words = flexicontent_db::getBooleanSearchWords(preg_split('/\s\s*/u', $text), $si_tbl);
 
 		if( strlen($text) )
 		{
-			$ts = 'ie';
+			$ts = $by_field === null ? 'ie' : 'ts';
 
 			if ($quoted_terms !== null)
 			{
-				$_text_match = flexicontent_db::getQuotedFulltextCondition($ts . '.search_index', $quoted_terms, $phrase, $search_prefix);
+				$_text_match = flexicontent_db::getQuotedFulltextCondition($ts . '.search_index', $quoted_terms, $phrase, $search_prefix, $si_tbl);
 			}
 			else
 			{
@@ -535,6 +544,12 @@ class FlexicontentModelFavourites extends \Joomla\CMS\MVC\Model\BaseDatabaseMode
 
 				// No word can be searched: all words are missing or too common, or too short to be searched here
 				$_text_match = $search['match'] !== '' ? $search['match'] : ' 0=1 ';
+			}
+
+			// Per-field index: the item is listed when one of the fields that the visitor may view has the text
+			if ($by_field !== null)
+			{
+				$_text_match = ' EXISTS (SELECT 1' . $by_field . ' AND (' . $_text_match . ')) ';
 			}
 
 			$where .= ' AND '. $_text_match;

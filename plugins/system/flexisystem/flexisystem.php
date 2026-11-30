@@ -1999,7 +1999,9 @@ if ($document !== null && method_exists($document, 'getWebAssetManager')) {
 				}
 
 				foreach ($iflayout_params as $i => $v) {
-					if (!$config_xml || isset($config_fields[(string) $i])) {
+					// The name is a plain parameter name. The registry reads a dot in a name as a path, so "name." or
+					// ".name" would be written to the option "name" although it is not equal to it
+					if (!$config_xml || !preg_match('/^[A-Za-z0-9_]+$/D', (string) $i) || isset($config_fields[(string) $i])) {
 						continue;
 					}
 					$table->params[$i] = $v;
@@ -2963,6 +2965,10 @@ if ($document !== null && method_exists($document, 'getWebAssetManager')) {
 				return 'Article was not saved. Setting another user as its author needs the FLEXIcontent privilege to edit the creator';
 			}
 
+			if ($refusal = $this->_articleLanguageRefusal($user_id, isset($item->language) ? $item->language : '')) {
+				return $refusal;
+			}
+
 			return $this->_authorQuotaRefusal($user_id);
 		}
 
@@ -2976,6 +2982,16 @@ if ($document !== null && method_exists($document, 'getWebAssetManager')) {
 
 		if (!$canEditCreator && (int) $item->created_by !== (int) $record->created_by) {
 			return 'Article was not saved. Changing its author needs the FLEXIcontent privilege to edit the creator';
+		}
+
+		// As in the item form: the languages that the author may use (the language that the article has can be kept), and
+		// the right to create items in a new main category
+		if ($refusal = $this->_articleLanguageRefusal($user_id, isset($item->language) ? $item->language : '', isset($record->language) ? (string) $record->language : '')) {
+			return $refusal;
+		}
+
+		if ((int) $item->catid !== (int) $record->catid && !$user->authorise('core.create', 'com_content.category.' . (int) $item->catid)) {
+			return 'Article was not saved. Moving it to another category needs the right to create articles in that category';
 		}
 
 		// As in the item model: the right to edit the state is calculated for the owner and the category that will be stored
@@ -2997,6 +3013,29 @@ if ($document !== null && method_exists($document, 'getWebAssetManager')) {
 		}
 
 		return '';
+	}
+
+
+	/**
+	 * The "Languages allowed" setting of the author, for an article that is saved outside the FLEXIcontent item form
+	 *
+	 * @param   int          $user_id   The id of the saving user
+	 * @param   string       $language  The language that is being saved
+	 * @param   string|null  $stored    The language that the article has now, null for a new article
+	 *
+	 * @return  string  The reason why the save is refused, an empty string if it is allowed
+	 */
+	private function _articleLanguageRefusal($user_id, $language, $stored = null)
+	{
+		$language = (string) $language;
+		$allowed  = $user_id > 0 ? flexicontent_db::getUserConfig($user_id)->get('langs_allowed', null) : null;
+		$allowed  = !$allowed ? array() : FLEXIUtilities::paramToArray($allowed);
+
+		if (!$allowed || $language === '' || ($stored !== null && $language === (string) $stored) || in_array($language, $allowed)) {
+			return '';
+		}
+
+		return 'Article was not saved. You are not allowed to assign the language ' . htmlspecialchars($language, ENT_QUOTES, 'UTF-8') . ' to content items';
 	}
 
 

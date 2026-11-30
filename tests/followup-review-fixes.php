@@ -226,7 +226,11 @@ namespace {
         $check($less->_cleanLessValue($value, $text) === null, 'less: value is left out: ' . json_encode($value));
     }
     $check(strpos($system, "\$v = \$this->_cleanLessValue(\$v, \$field);") !== false && strpos($system, "\$less_data .= '@' . \$field->fieldname . ': ' . \$v . \";\\n\";") !== false, 'less: every written value goes through the check');
-    $check(strpos($system, "if (!\$config_xml || isset(\$config_fields[(string) \$i])) {") !== false, 'configuration: layout parameters do not replace component options');
+    $check(strpos($system, "if (!\$config_xml || !preg_match('/^[A-Za-z0-9_]+\$/D', (string) \$i) || isset(\$config_fields[(string) \$i])) {") !== false, 'configuration: layout parameters do not replace component options');
+    // A name with a dot is a path for the registry: "name." and ".name" reach the option "name" without being equal to it
+    foreach (array('subcat_pretext', 'iflayout_width', 'a1_B') as $key) $check(preg_match('/^[A-Za-z0-9_]+$/D', $key) === 1, 'configuration: plain layout parameter name is refused: ' . $key);
+    foreach (array('subcat_pretext.', '.subcat_pretext', 'a.b', 'a b', "a\n", '', 'a-b', 'a[b]') as $key) $check(preg_match('/^[A-Za-z0-9_]+$/D', $key) !== 1, 'configuration: name that is not plain is accepted: ' . json_encode($key));
+    $check(strpos(source('admin/models/type.php'), "if (!preg_match('/^[A-Za-z0-9_]+\$/D', (string) \$i))") !== false, 'type form: the layout parameters have plain names too');
     $check(strpos($system, "preg_match('/^(?:[A-Za-z0-9_-]+:)?[A-Za-z0-9_-]+\$/D', \$layout)") !== false, 'module save: the layout name is a plain name');
     $check(substr_count($system, '!$this->_canSaveModulePhpRule($table, $isNew)') === 2, 'module save: the PHP rule is checked again after the layout parameters are merged');
 

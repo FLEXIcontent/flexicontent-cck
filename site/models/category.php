@@ -1494,13 +1494,22 @@ class FlexicontentModelCategory extends \Joomla\CMS\MVC\Model\BaseDatabaseModel 
 		$text_np = trim($text);
 		$text = preg_replace('/(\b[^\s,\.]+\b)/u', $search_prefix.'$0', $text_np);
 
+		// The basic index: the merged text of the item, or for a visitor who may not view every text-searchable field
+		// the per-field index in the fields of the visitor, see flexicontent_db::getViewableTextFieldsScope()
+		$by_field = !$txtmode && strlen($text) ? flexicontent_db::getViewableTextFieldsScope() : null;
+
+		if ($by_field !== null)
+		{
+			$si_tbl = 'flexicontent_basicsearch_index';
+		}
+
 		// Split to words
 		$words_np = flexicontent_db::getBooleanSearchWords(preg_split('/\s\s*/u', $text_np), 'flexicontent_items_tmp', 'title');
 		$words = flexicontent_db::getBooleanSearchWords(preg_split('/\s\s*/u', $text), $si_tbl);
 
 		if (strlen($text))
 		{
-			$ts = !$txtmode ? 'ie' : 'ts';
+			$ts = !$txtmode && $by_field === null ? 'ie' : 'ts';
 			$stopwords = array();
 			$skippedwords = array();
 			$prefixwords = array();
@@ -1552,6 +1561,14 @@ class FlexicontentModelCategory extends \Joomla\CMS\MVC\Model\BaseDatabaseModel 
 				$_index_relev = $search['relev'];
 				$_title_relev = flexicontent_db::getTitleRelevance($phrase, $text_np, $words_np);
 				$_words_relev = $search['hits'] ? implode(' + ', $search['hits']) : '';
+			}
+
+			// Per-field index: the item is listed when one of the fields that the visitor may view has the text
+			if ($by_field !== null)
+			{
+				$_index_match = ' EXISTS (SELECT 1' . $by_field . ' AND (' . $_index_match . ')) ';
+				$_index_relev = ' (SELECT MAX(' . $_index_relev . ')' . $by_field . ') ';
+				$_words_relev = $_words_relev !== '' ? ' (SELECT MAX(' . $_words_relev . ')' . $by_field . ') ' : '';
 			}
 
 			// Any word, with short words that are matched outside of the index: the items that have more of the searched words come first

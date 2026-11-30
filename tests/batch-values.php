@@ -60,9 +60,10 @@ class BatchFixtureFactory
 }
 class_alias(BatchFixtureFactory::class, 'Joomla\\CMS\\Factory');
 
-class flexicontent_db
-{
-    public static $authorLimits = [];
+// The quota helper of the real class, with the stand-in for the author settings below
+$quotaSource = str_replace("\r\n", "\n", file_get_contents(__DIR__ . '/../site/classes/helpers/db.php'));
+if (!preg_match('/\tstatic function storeWithinAuthorQuotas\(.*?\n\t\}\n/s', $quotaSource, $quotaMethod)) throw new RuntimeException('storeWithinAuthorQuotas() not found');
+eval('class flexicontent_db { public static $authorLimits = []; public ' . $quotaMethod[0] . '
     public static function getUserConfig($id)
     {
         return new class($id) {
@@ -70,7 +71,7 @@ class flexicontent_db
             public function get($key, $default) { return flexicontent_db::$authorLimits[$this->id] ?? $default; }
         };
     }
-}
+}');
 
 require __DIR__ . '/../admin/controllers/items.php';
 class BatchCopyControllerFixture extends FlexicontentControllerItems

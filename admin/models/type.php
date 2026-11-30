@@ -363,6 +363,12 @@ class FlexicontentModelType extends FCModelAdmin
 			$iflayout_params = !empty($raw_data['iflayout']) ? $raw_data['iflayout'] : array();
 			foreach($iflayout_params as $i => $v)
 			{
+				// A plain parameter name: the registry reads a dot in a name as a path to another parameter
+				if (!preg_match('/^[A-Za-z0-9_]+$/D', (string) $i))
+				{
+					continue;
+				}
+
 				$record->attribs[$i] = $v;
 			}
 			$record->attribs = $record->attribs->toString();

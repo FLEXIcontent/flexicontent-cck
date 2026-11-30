@@ -1157,6 +1157,15 @@ abstract class FCModelAdminList extends \Joomla\CMS\MVC\Model\ListModel
 			->from('#__' . $this->records_dbtbl . ' AS c')
 			->where('c.' . $table->getKeyName() . ' IN (' . implode(',', $cid) . ')');
 
+		// A list that shows a part of its table only (the categories of Articles) acts on no other row of the table:
+		// a posted id of such a row is refused below, like a row that the user may not change
+		foreach ($this->hard_filters as $hard_col => $hard_val)
+		{
+			// The column name without the table alias of the list query ("a.extension")
+			$hard_name = substr(strrchr('.' . $hard_col, '.'), 1);
+			$query->where('c.' . $this->_db->quoteName($hard_name) . ' = ' . $this->_db->quote($hard_val));
+		}
+
 		if ($has_created_by_col)
 		{
 			$query->select('c.' . $this->created_by_col . ' AS created_by');
@@ -1164,7 +1173,7 @@ abstract class FCModelAdminList extends \Joomla\CMS\MVC\Model\ListModel
 
 		$rows = $this->_db->setQuery($query)->loadObjectList('id');
 
-		$cid_noauth   = array();
+		$cid_noauth   = $this->hard_filters ? array_values(array_diff(array_map('intval', $cid), array_map('intval', array_keys($rows)))) : array();
 		$asset_prefix = $has_assets_tracking ? $table->getAssetPrefix() : null;
 		$mapped_rule  = isset($this->rules_map[$rule]) ? $this->rules_map[$rule] : $rule;
 
