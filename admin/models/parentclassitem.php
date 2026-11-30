@@ -209,6 +209,12 @@ class ParentClassItem extends FCModelAdmin
 	);
 
 	/**
+	 * Field types whose handler does work that cannot be taken back when the item is not saved after all
+	 * (an account is created, mails are sent). They are handled after all other fields, see saveFields()
+	 */
+	protected static $handledLastTypes = array('account_via_submit');
+
+	/**
 	 * Constructor
 	 *
 	 * @since 3.3.0
@@ -2966,6 +2972,67 @@ class ParentClassItem extends FCModelAdmin
 
 
 	/**
+	 * The labels of the required custom fields for which the item form posted no value, before any field has handled
+	 * its data. Only the fields that the form lets this user fill are looked at: the same rule as in saveFields(),
+	 * where a field that is hidden in the form or not editable by the user keeps its stored value.
+	 *
+	 * @param   array    $fields    The fields of the item
+	 * @param   array    $data      The posted data
+	 * @param   boolean  $checkACL  Whether the save follows the form (hidden fields, edit rights of field values)
+	 * @param   boolean  $isSite    Site application
+	 * @param   boolean  $isAdmin   Back end
+	 * @param   object   $user      The user who saves
+	 *
+	 * @return  array
+	 */
+	protected function getRequiredFieldsNotPosted($fields, $data, $checkACL, $isSite, $isAdmin, $user)
+	{
+		$labels = array();
+
+		foreach ($fields as $field)
+		{
+			if ($field->iscore)
+			{
+				continue;
+			}
+
+			$is_editable  = !$checkACL || !$field->valueseditable || $user->authorise('flexicontent.editfieldvalues', 'com_flexicontent.field.' . $field->id);
+			$is_hidden_fe = $checkACL && $isSite && ($field->formhidden==1 || $field->formhidden==3 || $field->parameters->get('frontend_hidden'));
+			$is_hidden_be = $checkACL && $isAdmin && ($field->formhidden==2 || $field->formhidden==3 || $field->parameters->get('backend_hidden'));
+
+			if ($is_hidden_fe || $is_hidden_be || !$is_editable)
+			{
+				continue;
+			}
+
+			// The same question as after the handlers, asked of the posted value
+			$had   = property_exists($field, 'postdata');
+			$saved = $had ? $field->postdata : null;
+			$raw   = isset($data['custom'][$field->name]) ? $data['custom'][$field->name] : '';
+
+			$field->postdata = $this->formatToArray(is_array($raw) || is_object($raw) ? $raw : (string) $raw);
+			$empty = $this->isRequiredFieldEmpty($field);
+
+			if ($had)
+			{
+				$field->postdata = $saved;
+			}
+			else
+			{
+				unset($field->postdata);
+			}
+
+			if ($empty)
+			{
+				$labels[] = \Joomla\CMS\Language\Text::_($field->label);
+			}
+		}
+
+		return $labels;
+	}
+
+
+	/**
 	 * Check if field values (or the properties of a value) contain anything that is not an empty string
 	 *
 	 * @param   mixed  $values
@@ -3100,7 +3167,43 @@ class ParentClassItem extends FCModelAdmin
 		// Save main category id of the item
 		$this->_update_mcats($data, $item, true);
 
-		foreach($fields as $field)
+
+		// ***
+		// *** Item form only: a required custom field for which the form posted nothing is known already. Refuse the save
+		// *** now, before any field handles its data: a handler may do work that cannot be taken back (the "Account via
+		// *** submit" field creates the account and sends its mails). The check after the handlers stays, see below
+		// ***
+
+		if ($this->checkRequiredFields && ($isNew || (int) $old_item->type_id === (int) $item->type_id))
+		{
+			$not_posted = $this->getRequiredFieldsNotPosted($fields, $data, $checkACL, $isSite, $isAdmin, $user);
+
+			foreach ($not_posted as $label)
+			{
+				$app->enqueueMessage(\Joomla\CMS\Language\Text::sprintf('JLIB_FORM_VALIDATE_FIELD_REQUIRED', $label), 'error');
+			}
+
+			if ($not_posted)
+			{
+				$this->missingRequiredFields = $not_posted;
+
+				return 'abort';
+			}
+		}
+
+		// The fields that do such work are handled after all the others, so that a field which refuses its value stops
+		// the save before them
+		$handled_last = array();
+
+		foreach ($fields as $name => $field)
+		{
+			if (in_array($field->field_type, static::$handledLastTypes, true))
+			{
+				$handled_last[$name] = $field;
+			}
+		}
+
+		foreach(array_diff_key($fields, $handled_last) + $handled_last as $field)
 		{
 			// Set vstate property into the field object to allow this to be changed be the before saving  field event handler
 			$field->item_vstate = $data['vstate'];

@@ -139,6 +139,72 @@ namespace {
 
 
 	/**
+	 * 1b. Before any field handles its data: the required fields for which the form posted nothing. A field handler may
+	 * do work that cannot be taken back (the "Account via submit" field creates the account and sends its mails), so a
+	 * save that will be refused for a field left empty is refused before the handlers run
+	 */
+
+	$base = file_get_contents(__DIR__ . '/../admin/models/base/base.php');
+	if (!preg_match('/\tprotected function getRequiredFieldsNotPosted\(.*?\R\t\}\R/s', $model, $notPosted)) throw new \RuntimeException('Missing getRequiredFieldsNotPosted()');
+	if (!preg_match('/\tpublic function formatToArray\(\$value\)\R\t\{.*?\R\t\}\R/s', $base, $toArray)) throw new \RuntimeException('Missing formatToArray()');
+
+	class RequiredUser { public $may = true; public function authorise($action, $asset) { return $this->may; } }
+	eval('class NotPostedModel {
+		' . $types[0] . $isEmpty[0] . $hasValue[0] . $toArray[0] . $notPosted[0] . '
+		public function ask($fields, $data, $checkACL = true, $isSite = true, $user = null) { return $this->getRequiredFieldsNotPosted($fields, $data, $checkACL, $isSite, !$isSite, $user ?: new RequiredUser); }
+	}');
+	$f2 = static function ($type, array $params, $name, array $more = []) {
+		return (object) array_merge(['name' => $name, 'id' => 5, 'label' => 'Label of ' . $name, 'field_type' => $type, 'iscore' => 0, 'valueseditable' => 0, 'formhidden' => 0, 'parameters' => new Params($params)], $more);
+	};
+	$n = new NotPostedModel();
+	$form = [
+		'a' => $f2('text', ['required' => '1'], 'a'), 'b' => $f2('radio', ['required' => '1'], 'b'), 'c' => $f2('email', ['required' => '1'], 'c'),
+		'd' => $f2('text', [], 'd'), 'acc' => $f2('account_via_submit', ['required' => '1'], 'acc'), 'title' => $f2('title', ['required' => '1'], 'title', ['iscore' => 1]),
+	];
+	$check($n->ask($form, ['custom' => ['a' => ['x'], 'b' => ['1'], 'c' => ['a@b.c']]]) === [], 'A form with every required field posted was refused before the handlers');
+	$check($n->ask($form, ['custom' => ['a' => 'x', 'b' => '0', 'c' => ['addr' => 'a@b.c']]]) === [], 'Posted values that are not lists (a text, 0, a list of properties) were seen as empty');
+	$check($n->ask($form, ['custom' => ['b' => ['1'], 'c' => ['']]]) === ['Label of a', 'Label of c'], 'A field that was not posted, and a field posted empty, were not named');
+	$check($n->ask($form, []) === ['Label of a', 'Label of b', 'Label of c'], 'A form without custom values: the three required fields of checked types');
+	$check($n->ask($form, ['custom' => ['a' => '', 'b' => [], 'c' => [['addr' => '', 'text' => '']]]]) === ['Label of a', 'Label of b', 'Label of c'], 'Empty text, empty list and empty properties were seen as values');
+
+	// A field that the form does not let the user fill keeps its stored value: it is never named here
+	$hidden = static function (array $more, $isSite, $checkACL = true, $may = true) use ($n, $f2) {
+		$user = new RequiredUser; $user->may = $may;
+		return $n->ask(['a' => $f2('text', ['required' => '1'] + ($more['params'] ?? []), 'a', array_diff_key($more, ['params' => 1]))], [], $checkACL, $isSite, $user);
+	};
+	$check($hidden(['formhidden' => 1], true) === [] && $hidden(['formhidden' => 3], true) === [] && $hidden(['params' => ['frontend_hidden' => '1']], true) === [], 'A field hidden in the site form was required there');
+	$check($hidden(['formhidden' => 1], false) === ['Label of a'] && $hidden(['params' => ['frontend_hidden' => '1']], false) === ['Label of a'], 'A field hidden in the site form only is required in the back-end form');
+	$check($hidden(['formhidden' => 2], false) === [] && $hidden(['formhidden' => 3], false) === [] && $hidden(['params' => ['backend_hidden' => '1']], false) === [], 'A field hidden in the back-end form was required there');
+	$check($hidden(['formhidden' => 2], true) === ['Label of a'], 'A field hidden in the back-end form only is required in the site form');
+	$check($hidden(['valueseditable' => 1], true, true, false) === [] && $hidden(['valueseditable' => 1], true, true, true) === ['Label of a'], 'A field whose values the user may not edit was required, or one that the user may edit was skipped');
+	$check($hidden(['formhidden' => 3, 'valueseditable' => 1], true, false, false) === ['Label of a'], 'A save that does not follow the form rules (no ACL check) looks at every field');
+
+	// The question leaves the field objects as they were
+	$probe = $f2('text', ['required' => '1'], 'a');
+	$with  = $f2('text', ['required' => '1'], 'b', ['postdata' => ['kept']]);
+	$n->ask(['a' => $probe, 'b' => $with], []);
+	$check(!property_exists($probe, 'postdata') && $with->postdata === ['kept'], 'The early check changed the posted data of a field');
+
+	// In saveFields(): before the first field handler, with the same condition as the check after the handlers
+	$early = strpos($model, '$not_posted = $this->getRequiredFieldsNotPosted($fields, $data, $checkACL, $isSite, $isAdmin, $user);');
+	$check($early !== false && $early < strpos($model, "call_FC_Field_Func(\$field_type, 'onBeforeSaveField'") && $early > strpos($model, 'function saveFields('), 'The early check does not run before the field handlers');
+	$check(substr_count($model, 'if ($this->checkRequiredFields && ($isNew || (int) $old_item->type_id === (int) $item->type_id))') === 2, 'The early check and the check after the handlers do not have the same condition');
+	$check(preg_match('/if \(\$not_posted\)\s*\{\s*\$this->missingRequiredFields = \$not_posted;\s*return \'abort\';/', $model) === 1, 'The early check does not refuse the save');
+
+	// The account field is handled after all other fields: a field that refuses its value stops the save before it
+	$check(preg_match('/protected static \$handledLastTypes = array\(([^)]*)\);/', $model, $last) === 1 && strpos($last[1], "'account_via_submit'") !== false, 'The account field is not in the list of fields that are handled last');
+	$check(strpos($model, 'foreach(array_diff_key($fields, $handled_last) + $handled_last as $field)') < strpos($model, "call_FC_Field_Func(\$field_type, 'onBeforeSaveField'")
+		&& strpos($model, 'foreach(array_diff_key($fields, $handled_last) + $handled_last as $field)') > $early, 'The field handlers do not run in the order that puts these fields last');
+	$order = static function (array $fields, array $lastTypes) {
+		$handled_last = array();
+		foreach ($fields as $name => $f) if (in_array($f, $lastTypes, true)) $handled_last[$name] = $f;
+		return array_keys(array_diff_key($fields, $handled_last) + $handled_last);
+	};
+	$check($order(['title' => 'title', 'acc' => 'account_via_submit', 'price' => 'text', '12' => 'select'], ['account_via_submit']) === ['title', 'price', 12, 'acc'], 'The order of the other fields changed, or the account field is not last');
+	$check($order(['a' => 'text', 'b' => 'date'], ['account_via_submit']) === ['a', 'b'], 'A form without such a field changed its order');
+
+
+	/**
 	 * 2. The controller turns the check on for the item form only, and shows the form again
 	 */
 
