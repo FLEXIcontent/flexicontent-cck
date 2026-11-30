@@ -84,9 +84,16 @@ class FlexicontentViewItemcompare extends \Joomla\CMS\MVC\View\HtmlView {
 		$rows       = array();
 		$fsets      = array();
 
-		$rows[0]  = clone($model->getItem(null, false, true, 0));
+		$id = (int) ($model->getId() ?: $model->getState($model->getName() . '.id'));
+		$record = $id ? FLEXIUtilities::getVersionRecord($id) : null;
+		if (!$record || !$model->canEdit($record, $app->getIdentity()))
+		{
+			throw new \RuntimeException(\Joomla\CMS\Language\Text::_('JERROR_ALERTNOAUTHOR'), 403);
+		}
+
+		$rows[0] = clone($model->getItem($id, false, true, 0));
 		$fsets[0]	= $model->getExtrafields(true);
-		$rows[$version]  = clone($model->getItem(null, false, true, $version));
+		$rows[$version]  = clone($model->getItem($id, false, true, $version));
 		$fsets[$version] = $model->getExtrafields(true);
 		$rows[$version]->version_id = $version;
 

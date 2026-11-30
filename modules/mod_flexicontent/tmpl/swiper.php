@@ -837,7 +837,7 @@ $container_id = $module->id . (count($catdata_arr) > 1 && $catdata ? '_' . $catd
 				{
 					echo $item_placement_feat === 2
 						? \Joomla\CMS\HTML\HTMLHelper::_('bootstrap.addTab', $itemset_tagid, $itemset_tagid . '_' . $item->id, $item->title)
-						: \Joomla\CMS\HTML\HTMLHelper::_('bootstrap.addSlide', $itemset_tagid, $item->title, $itemset_tagid . '_' . $item->id);
+						: \Joomla\CMS\HTML\HTMLHelper::_('bootstrap.addSlide', $itemset_tagid, htmlspecialchars((string) $item->title, ENT_QUOTES, 'UTF-8'), $itemset_tagid . '_' . $item->id);
 				}
 
 				$img_force_dims_css_feat = $img_auto_dims_css_feat;
@@ -876,9 +876,9 @@ $container_id = $module->id . (count($catdata_arr) > 1 && $catdata ? '_' . $catd
 						<div class="fcitem_title_box">
 							<span class="fcitem_title">
 							<?php if ($link_title_feat) : ?>
-								<a href="<?php echo $item->link; ?>"><h3><?php echo $item->title; ?></h3></a>
+								<a href="<?php echo $item->link; ?>"><h3><?php echo htmlspecialchars((string) $item->title, ENT_QUOTES, 'UTF-8'); ?></h3></a>
 							<?php else : ?>
-								<h3><?php echo $item->title; ?></h3>
+								<h3><?php echo htmlspecialchars((string) $item->title, ENT_QUOTES, 'UTF-8'); ?></h3>
 							<?php endif; ?>
 							</span>
 						</div>
@@ -1099,9 +1099,9 @@ $container_id = $module->id . (count($catdata_arr) > 1 && $catdata ? '_' . $catd
 					<div class="fcitem_title_box">
 						<span class="fcitem_title">
 						<?php if ($link_title) : ?>
-							<a href="<?php echo $item->link; ?>"><h3><?php echo $item->title; ?></h3></a>
+							<a href="<?php echo $item->link; ?>"><h3><?php echo htmlspecialchars((string) $item->title, ENT_QUOTES, 'UTF-8'); ?></h3></a>
 						<?php else : ?>
-							<h3><?php echo $item->title; ?></h3>
+							<h3><?php echo htmlspecialchars((string) $item->title, ENT_QUOTES, 'UTF-8'); ?></h3>
 						<?php endif; ?>
 						</span>
 					</div>
@@ -1249,6 +1249,11 @@ $container_id = $module->id . (count($catdata_arr) > 1 && $catdata ? '_' . $catd
 				}
 			}
 
+			if (!flexicontent_images::phpThumbPublicImage($_sw_thumb_raw, true))
+			{
+				$_sw_thumb_raw = $mod_default_img_path ? $img_path . $mod_default_img_path : '';
+			}
+
 			// Pre-generated image sizes (s/m/l) from the FLEXIcontent image field, when available.
 			// The module keeps the first image value of the field ('[0]').
 			$_sw_fc_size = array('s' => 'small', 'm' => 'medium', 'l' => 'large');
@@ -1277,7 +1282,7 @@ $container_id = $module->id . (count($catdata_arr) > 1 && $catdata ? '_' . $catd
 				// Use the pre-generated FC thumbnail directly (faster, no on-the-fly resize)
 				$sw_thumbs[] = '<div class="swiper-slide"><img src="' . htmlspecialchars($_sw_use_pregen) . '" alt="" style="' . $_sw_style . '" loading="lazy" decoding="async" /></div>';
 			}
-			else
+			elseif ($_sw_thumb_raw && flexicontent_images::phpThumbPublicImage($_sw_thumb_raw, true))
 			{
 				$_sw_custom_width = $sw_thumb_size === 'custom' && $sw_thumb_custom_w > 0;
 				$_sw_params = array(
@@ -1290,6 +1295,10 @@ $container_id = $module->id . (count($catdata_arr) > 1 && $catdata ? '_' . $catd
 					. '<source type="image/webp" srcset="' . flexicontent_images::phpThumbURL($_sw_params + array('f' => 'webp')) . '">'
 					. '<img src="' . flexicontent_images::phpThumbURL($_sw_params + array('f' => 'jpg')) . '" alt="" style="'.$_sw_style.'" loading="lazy" decoding="async" />'
 					. '</picture></div>';
+			}
+			else
+			{
+				$sw_thumbs[] = '<div class="swiper-slide"></div>';
 			}
 			// EOF thumbnail
 

@@ -686,7 +686,7 @@ class plgFlexicontent_fieldsEmail extends FCField
         $values = $db->setQuery('SELECT value FROM #__flexicontent_fields_item_relations WHERE item_id = ' . (int) $item->id
             . ' AND field_id = ' . (int) $field->id . ' ORDER BY valueorder')->loadColumn();
         $recipient = flexicontent_email_security::recipient($item->id, $field, $values, $input->get('recipient_key', '', 'raw'), $app->get('secret'));
-        flexicontent_security::consumeMailQuota('field-mail');
+        flexicontent_security::consumeMailAttempt('field-mail');
         if ((int) $params->get('viewlayout_display_captcha', 0))
         {
             $plugin = $app->get('captcha');
@@ -732,6 +732,7 @@ class plgFlexicontent_fieldsEmail extends FCField
         $user = \Joomla\CMS\Factory::getApplication()->getIdentity();
         if ($pluginParams->get('email_user_copy', 0) && !$user->guest && !$user->block && strcasecmp($user->email, $fromemail) === 0)
             $mailer->addBCC($user->email);
+        flexicontent_security::consumeMailSendQuota('field-mail');
         $sent = $mailer->Send();
         $app->enqueueMessage(\Joomla\CMS\Language\Text::_($sent === true ? 'FLEXI_FIELD_EMAIL_MESSAGE_SEND_SUCCESS' : 'FLEXI_FIELD_EMAIL_MESSAGE_SEND_ERROR'), $sent === true ? 'message' : 'error');
     }

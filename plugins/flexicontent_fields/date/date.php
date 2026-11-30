@@ -659,6 +659,13 @@ class plgFlexicontent_fieldsDate extends FCField
 			$date_now->setTimezone($tz);
 
 			$date_now_value = $date_now->toSql();
+			// getExtrafields supplies this field's saved values, including the selected version or translation.
+			$timestamps = $field->value ?? null;
+			if ($timestamps === null)
+			{
+				$stored = empty($item->id) ? [] : FlexicontentFields::getFieldValsById([$field->id], [$item->id]);
+				$timestamps = $stored[$item->id ?? 0][$field->id] ?? [];
+			}
 		}
 
 		$use_ingroup = $field->parameters->get('use_ingroup', 0);
@@ -707,10 +714,10 @@ class plgFlexicontent_fieldsDate extends FCField
 				// Existing timestamps
 				else
 				{
-					$v = (int) $v;
-					$newpost[$new++] = isset($item->fieldvalues[$field->id][$v])
-						? $item->fieldvalues[$field->id][$v]
-						: $date_now_value;
+					// Editable rows post their original index. Hidden rows are passed through as stored dates.
+					$newpost[$new++] = ctype_digit((string) $v)
+						? ($timestamps[(int) $v] ?? $date_now_value)
+						: (in_array($v, $timestamps, true) ? $v : $date_now_value);
 				}
 
 				continue;

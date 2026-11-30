@@ -383,6 +383,11 @@ class FlexicontentModelItemelement extends FCModelAdminList
 	{
 		// Inherited filters : filter_state, filter_access, filter_lang, filter_author, filter_id, search
 		$where = parent::_buildContentWhere(false);
+		if ($category_query = flexicontent_security::pickerCategoryQuery())
+		{
+			$where[] = 'a.catid IN (' . $category_query . ')';
+		}
+
 
 		// Various filters
 		$filter_cats     = $this->getState('filter_cats');

@@ -28,6 +28,7 @@ namespace {
         class FinderStateFixture {
             public array $calls = [];
             public array $legacy = [];
+            public function onFinderCategoryChangeState($extension, $ids, $value) { $this->calls[] = [$extension, $ids, $value]; }
             private function removeLegacyLinks($pk, $removeTaxonomies = true) { return $this->legacy[$pk] ?? false; }
             public function reindex($pk) { $this->calls[] = ["reindex", $pk]; }
             public function itemStateChange($pks, $value) { $this->calls[] = ["state", $pks, $value]; }
@@ -38,6 +39,7 @@ namespace {
         [[new $event('com_content.article', [42], 0)], [['state', [42], 0]]],
         [[new $event('com_flexicontent.form', [42], 1)], [['state', [42], 1]]],
         [['com_content.form', [42], -2], [['state', [42], -2]]],
+        [[new $event('com_content.category', [9], 0)], [['com_content', [9], 0]]],
         [[new $event('unrelated.context', [42], 0)], []],
         [[new $event('com_plugins.plugin', [7], 0)], [['disable', [7]]]],
         [[new \Joomla\CMS\Event\Finder\AfterSaveEvent], []],

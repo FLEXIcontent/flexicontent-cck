@@ -14,6 +14,13 @@ namespace Joomla\CMS {
         }
     }
 }
+namespace Joomla\CMS\Component {
+    class ComponentHelper {
+        public static $versioning = true;
+        public static function getParams($component) { return new self; }
+        public function get($key, $default) { return self::$versioning; }
+    }
+}
 namespace Joomla\CMS\Table {
     // The assets table: asset name => parent asset id
     class Asset {
@@ -46,9 +53,14 @@ namespace {
         public $id = 7;
         public $edit = true;
         public $editOwn = false;
+        public $publish = true;
+        public $publishOwn = false;
+        public $approve = false;
         public function authorise($action, $asset) {
+            if ($action === 'flexicontent.autoapprovechanges' && $asset === 'com_flexicontent') return $this->approve;
             if ($asset !== 'com_content.article.2') throw new \RuntimeException('Wrong target asset');
-            return $action === 'core.edit' ? $this->edit : $this->editOwn;
+            return array('core.edit' => $this->edit, 'core.edit.own' => $this->editOwn,
+                'core.edit.state' => $this->publish, 'core.edit.state.own' => $this->publishOwn)[$action];
         }
     }
     class AssociationDatabase {
@@ -58,7 +70,7 @@ namespace {
         public $writes = 0;
         public $fallback = false;
         public $tmpCatid;
-        public function __construct() { $this->target = (object) array('catid'=>30, 'created_by'=>8, 'checked_out'=>0); }
+        public function __construct() { $this->target = (object) array('catid'=>30, 'created_by'=>8, 'checked_out'=>0, 'state'=>1); }
         public function setQuery($q) { $this->query = $q; return $this; }
         public function quote($s) { return "'" . $s . "'"; }
         public function qn($s) { return '`' . $s . '`'; }
@@ -66,7 +78,7 @@ namespace {
         public function loadResult() {
             if (preg_match('/asset_id FROM #__categories WHERE id = (\d+)/', $this->query, $m)) return 100 + (int) $m[1];
             // The source main category is 10; preserve the actual target value.
-            if (strpos($this->query, 'catid FROM #__content WHERE id = 2') !== false) return $this->target->catid;
+            if (strpos($this->query, 'catid FROM #__content WHERE id = 2') !== false) return $this->target->catid ?? null;
             return 10;
         }
         public function loadColumn() { return strpos($this->query, 'itemid = 1') !== false ? array(10, 11) : $this->relations; }
@@ -90,6 +102,8 @@ namespace {
     }
     class AssociationHelper extends flexicontent_db {
         public static $flags;
+        public static $reindexed = [];
+        protected static function reindexAssociatedArticle($id) { self::$reindexed[] = $id; }
         public static function getCategoriesUntranslatable() { return self::$flags; }
         public static function getLangAssocs($ids, $config = null) {
             return array(1 => array(1 => (object) array('language'=>'en-GB'), 2 => (object) array('language'=>'fr-FR')));
@@ -104,6 +118,7 @@ namespace {
     function resetCase($main = true, $secondary = true) {
         \Joomla\CMS\Factory::$db = new AssociationDatabase;
         \Joomla\CMS\Factory::$user = new AssociationUser;
+        AssociationHelper::$reindexed = [];
         AssociationHelper::$flags = array('main'=>$main, 'secondary'=>$secondary);
         // The target item's asset is under its category 30
         \Joomla\CMS\Table\Asset::$parents = array('com_content.article.2' => 130);
@@ -131,6 +146,7 @@ namespace {
     $db = resetCase(true, false); $assets::$parents = array();
     same(array(2), AssociationHelper::propagateCategoriesToAssocs(1), 'missing asset still updated');
     same(20, $db->target->catid, 'missing asset main category');
+    same([2], AssociationHelper::$reindexed, 'updated translation gets its own Finder notification');
     foreach (array('denied','own-not-owner','guest-own','other-checkout','missing') as $case) {
         $db = resetCase(); $user = \Joomla\CMS\Factory::$user;
         if ($case === 'denied' || $case === 'own-not-owner') $user->edit = false;
@@ -157,5 +173,28 @@ namespace {
     $db = resetCase();
     same(array(), AssociationHelper::propagateCategoriesToAssocs(0), 'invalid source');
     same(0, $db->writes, 'invalid source no writes');
+    $db = resetCase();
+    $user = \Joomla\CMS\Factory::$user;
+    $user->publish = false;
+    same(array(), AssociationHelper::propagateCategoriesToAssocs(1), 'published translation awaits an approver');
+    same(0, $db->writes, 'pending approval preserves live data');
+    $user->publishOwn = true;
+    same(false, AssociationHelper::canEditAssocItem(2, $user), 'own publishing requires ownership');
+    $db->target->created_by = $user->id;
+    same(true, AssociationHelper::canEditAssocItem(2, $user), 'owner may publish their translation');
+    $user->publishOwn = false;
+    $user->approve = true;
+    same(true, AssociationHelper::canEditAssocItem(2, $user), 'automatic approval permits synchronization');
+    $user->approve = false;
+    $db->target->state = -4;
+    same(true, AssociationHelper::canEditAssocItem(2, $user), 'draft translation accepts an edit');
+    $db->target->state = 1;
+    \Joomla\CMS\Component\ComponentHelper::$versioning = false;
+    same(true, AssociationHelper::canEditAssocItem(2, $user), 'unversioned site permits ordinary edits');
+    same(array(), AssociationHelper::propagateCategoriesToAssocs(1), 'published main category cannot change without publication rights when versioning is off');
+    $user->approve = true;
+    same(array(), AssociationHelper::propagateCategoriesToAssocs(1), 'auto approval alone does not permit a live main category move');
+    $user->publish = true;
+    same(array(2), AssociationHelper::propagateCategoriesToAssocs(1), 'publisher can move the unversioned translation');
     echo "$checks passed\n";
 }

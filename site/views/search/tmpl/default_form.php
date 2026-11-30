@@ -553,6 +553,11 @@ $js = '
    const form = document.getElementById("'.$form_id.'");
    if (!form) return;
    form.dataset.fcAutosubmit = "1";
+   // Update the warning while typing so it cannot move Go between pointer-down and pointer-up on blur.
+   // The tag-style Words box types into an input of type "search"
+   form.addEventListener("input", function(event) {
+     if (event.target.matches("input[type=text]:not(.fc_autosubmit_exclude):not(.select2-input), input[type=search]:not(.fc_autosubmit_exclude)")) adminFormPrepare(form, 1);
+   });
    form.addEventListener("change", function(event) {
      if (event.target.matches("input:not(.fc_autosubmit_exclude):not(.select2-input), select:not(.fc_autosubmit_exclude)")) adminFormPrepare(form, 1);
    });

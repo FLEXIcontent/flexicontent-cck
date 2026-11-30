@@ -336,8 +336,8 @@ jQuery(function() {
 				imagew = $thumb.attr('width') || '',
 				imageh = $thumb.attr('height') || '',
 				imagesrc = $thumb.data(slideshow_thumb_size),
-				title = $thumb.data('title'),
-				desc = $thumb.data('description');
+				title = $thumb.attr('data-title'),
+				desc = $thumb.attr('data-description');
 
 			var easing_name = slideshow_easing != 'linear' && slideshow_easing != 'swing' ?
 				slideshow_easing_inout + slideshow_easing.charAt(0).toUpperCase() + slideshow_easing.slice(1) :
@@ -421,37 +421,34 @@ jQuery(function() {
 
 		setCaption = function($image, title, desc)
 		{
-			// Show caption
-			var captionHtml = (title ? '<span class="rg-caption-title">' + title + '</span>' : '') + (desc ? '<span class="rg-caption-desc">' + desc + '</span>' : '');
+			var caption = $rgGallery.find('div.rg-caption').hide().children('p').empty();
+			if (title) jQuery('<span class="rg-caption-title">').text(title).appendTo(caption);
+			if (desc) jQuery('<span class="rg-caption-desc">').css('white-space', 'pre-line').text(desc).appendTo(caption);
 
-			captionHtml
-				? $rgGallery.find('div.rg-caption').hide().children('p').empty().html(captionHtml)
-				: $rgGallery.find('div.rg-caption').hide().children('p').empty();
-				
-				if (captionHtml)
-				{
-					var caption = $rgGallery.find('div.rg-caption').show().children('p'),
-						caption_el = caption.get(0),
-						slide = $image.parent(),
-						slideImage = $image
-						slidesBox = slide.closest('.rg-gallery')
-						hasBottomCarousel = slidesBox.hasClass('rg-bottom') ;
+			if (title || desc)
+			{
+				$rgGallery.find('div.rg-caption').show();
+				var caption_el = caption.get(0),
+					slide = $image.parent(),
+					slideImage = $image,
+					slidesBox = slide.closest('.rg-gallery'),
+					hasBottomCarousel = slidesBox.hasClass('rg-bottom') ;
 
-					var left = Math.ceil((slide.width() - slideImage.width()) / 2),
-						offTop = slideImage.get(0).offsetTop,
-						height = Math.floor( slideImage.outerHeight(true) ),
-						bottom = hasBottomCarousel ? 0: (Math.ceil(slide.height() - slideImage.outerHeight(true))),
-						left   = Math.ceil((slide.width() - slideImage.width()) / 2),
-						width  = slideImage.width() < slide.width() ? slideImage.width() : slide.width()
-						cMarg  = parseInt(caption.css('marginLeft')) + parseInt(caption.css('marginRight'));
+				var left = Math.ceil((slide.width() - slideImage.width()) / 2),
+					offTop = slideImage.get(0).offsetTop,
+					height = Math.floor( slideImage.outerHeight(true) ),
+					bottom = hasBottomCarousel ? 0: (Math.ceil(slide.height() - slideImage.outerHeight(true))),
+					left   = Math.ceil((slide.width() - slideImage.width()) / 2),
+					width  = slideImage.width() < slide.width() ? slideImage.width() : slide.width(),
+					cMarg  = parseInt(caption.css('marginLeft')) + parseInt(caption.css('marginRight'));
 
-					caption_el.style.width = (width - cMarg) + 'px';
-					caption_el.style.display = 'block';
-					caption_el.style.bottom = (bottom - (hasBottomCarousel ? 0 : offTop)) + 'px';
-					caption_el.style.left = left + 'px';
+				caption_el.style.width = (width - cMarg) + 'px';
+				caption_el.style.display = 'block';
+				caption_el.style.bottom = (bottom - (hasBottomCarousel ? 0 : offTop)) + 'px';
+				caption_el.style.left = left + 'px';
 
-					$rgGallery.find('div.rg-caption').show();
-				}
+				$rgGallery.find('div.rg-caption').show();
+			}
 		},
 
 

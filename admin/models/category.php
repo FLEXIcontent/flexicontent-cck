@@ -693,13 +693,32 @@ class FlexicontentModelCategory extends FCModelAdmin
 	{
 		$record  = $record ?: $this->_record;
 		$user    = $user ?: \Joomla\CMS\Factory::getApplication()->getIdentity();
-		$asset   = $record && !$record->id ? $this->type_alias . '.' . $record->id : $this->option;
+		$asset   = $record && $record->id ? $this->type_alias . '.' . $record->id : $this->option;
 		$isOwner = $record && $user->id && $record->created_user_id == $user->id;
 
 		$canDo    = $user->authorise('core.edit', $asset);
 		$canDoOwn	= $user->authorise('core.edit.own', $asset) && $isOwner;
 
 		return $canDo || $canDoOwn;
+	}
+
+
+	/** Check the exact parent of a new or moved content category. */
+	public function canCreateUnderParent($parentId, $user)
+	{
+		$parent = $this->getTable();
+		if ($parentId < 1 || !$parent->load($parentId))
+		{
+			return false;
+		}
+
+		if ($parentId === (int) $parent->getRootId())
+		{
+			return $user->authorise('core.create', 'com_content');
+		}
+
+		return $parent->extension === 'com_content'
+			&& $user->authorise('core.create', $this->type_alias . '.' . $parentId);
 	}
 
 
@@ -714,7 +733,7 @@ class FlexicontentModelCategory extends FCModelAdmin
 	{
 		$record  = $record ?: $this->_record;
 		$user    = $user ?: \Joomla\CMS\Factory::getApplication()->getIdentity();
-		$asset   = $record && !$record->id ? $this->type_alias . '.' . $record->id : $this->option;
+		$asset   = $record && $record->id ? $this->type_alias . '.' . $record->id : $this->option;
 		$isOwner = $record && $user->id && $record->created_user_id == $user->id;
 
 		$canDo    = $user->authorise('core.edit.state', $asset);
@@ -735,7 +754,7 @@ class FlexicontentModelCategory extends FCModelAdmin
 	{
 		$record  = $record ?: $this->_record;
 		$user    = \Joomla\CMS\Factory::getApplication()->getIdentity();
-		$asset   = $record && !$record->id ? $this->type_alias . '.' . $record->id : $this->option;
+		$asset   = $record && $record->id ? $this->type_alias . '.' . $record->id : $this->option;
 		$isOwner = $record && $user->id && $record->created_user_id == $user->id;
 
 		$canDo    = $user->authorise('core.delete', $asset);
@@ -757,6 +776,25 @@ class FlexicontentModelCategory extends FCModelAdmin
 	 */
 	protected function _prepareBind($record, & $data)
 	{
+		$perms = FlexicontentHelperPerm::getPerm();
+		$user = \Joomla\CMS\Factory::getApplication()->getIdentity();
+		$parentId = (int) ($data['parent_id'] ?? $record->parent_id);
+		$isNew = empty($record->id);
+		if (!$perms->CanCats || ($isNew && !empty($data['id']))
+			|| (!$isNew && ($record->extension !== 'com_content' || !$this->canEdit($record, $user)))
+			|| (($isNew || $parentId !== (int) $record->parent_id) && !$this->canCreateUnderParent($parentId, $user)))
+		{
+			$this->setError(\Joomla\CMS\Language\Text::_('JERROR_ALERTNOAUTHOR'));
+			return false;
+		}
+
+		$data['parent_id'] = $parentId;
+		$data['extension'] = 'com_content';
+		if (!$perms->CanRights)
+		{
+			unset($data['rules'], $data['created_user_id']);
+		}
+
 		// Merge template fieldset this should include at least 'clayout' and optionally 'clayout_mobile' parameters
 		if( !empty($data['templates']) )
 		{
@@ -798,7 +836,7 @@ class FlexicontentModelCategory extends FCModelAdmin
 		}
 
 		// Optionally copy parameters from another category
-		$copycid = (int) $data['copycid'];
+		$copycid = (int) ($data['copycid'] ?? 0);
 
 		if ($copycid)
 		{
@@ -807,7 +845,7 @@ class FlexicontentModelCategory extends FCModelAdmin
 		}
 
 		// Call parent class bind preparation
-		parent::_prepareBind($record, $data);
+		return parent::_prepareBind($record, $data);
 	}
 
 

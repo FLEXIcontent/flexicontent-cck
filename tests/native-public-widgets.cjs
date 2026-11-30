@@ -121,5 +121,31 @@ const {chromium} = require('playwright'), assert = require('node:assert/strict')
     assert.equal(await page.evaluate(()=>window.backdropClicked),true);
     console.log('PASS: favourite success/failure and two modules, safe cookie rendering, Sortable, Bootstrap state isolation, pagebreak navigation/show-all/hash/wrap without jQuery');
     console.log('PASS: Multibox close control and backdrop remain above Joomla navigation');
+
+    const {devices} = require('playwright');
+    const {readFileSync} = require('node:fs');
+    const caption = 'Summer reading '.repeat(5) + '<i>North Bay</i>';
+    for (const layout of ['glightbox', 'swiper']) {
+      const source = readFileSync(path.join(__dirname, '../plugins/flexicontent_fields/image/tmpl/value_gallery_' + layout + '.php'), 'utf8');
+      const option = source.match(/GLightbox\(\{[^}]*?moreLength:\s*(\d+)/);
+      assert.ok(option, layout + ' must configure mobile caption handling');
+      const mobile = await browser.newPage({...devices['Pixel 7']});
+      await mobile.setContent('<a class="gallery" href="https://fixture.invalid/sample.jpg" data-type="image">Open</a>');
+      await mobile.route('**/sample.jpg', route => route.fulfill({contentType: 'image/png',
+        body: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/V1kAAAAASUVORK5CYII=', 'base64')}));
+      await mobile.addScriptTag({path: path.join(__dirname, '../site/librairies/glightbox/dist/js/glightbox.min.js')});
+      await mobile.evaluate(({caption, moreLength}) => {
+        const span = document.createElement('span');
+        span.textContent = caption;
+        document.querySelector('.gallery').setAttribute('data-description', span.outerHTML);
+        GLightbox({selector: '.gallery', moreLength}).open();
+      }, {caption, moreLength: Number(option[1])});
+      const description = mobile.locator('.gslide-desc');
+      await description.waitFor({state: 'attached'});
+      assert.equal(await description.textContent(), caption, layout);
+      assert.equal(await description.locator('i').count(), 0, layout);
+      await mobile.close();
+    }
+    console.log('PASS: mobile GLightbox and Swiper preserve the full caption as text');
   } finally { await browser.close(); }
 })().catch(error => {console.error(error); process.exitCode=1;});

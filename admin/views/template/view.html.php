@@ -171,10 +171,13 @@ class FlexicontentViewTemplate extends \Joomla\CMS\MVC\View\HtmlView
 		$bar = \Joomla\CMS\Factory::getApplication()->getDocument()->getToolbar('toolbar');
 		\Joomla\CMS\Toolbar\ToolbarHelper::title( \Joomla\CMS\Language\Text::_( 'FLEXI_EDIT_TEMPLATE' ), 'paint-brush thememanager' );
 		if (!$ismodal) {
-			\Joomla\CMS\Toolbar\ToolbarHelper::apply('templates.apply');
-			\Joomla\CMS\Toolbar\ToolbarHelper::save('templates.save');
+			if (FlexicontentHelperPerm::canWriteTemplates())
+			{
+				\Joomla\CMS\Toolbar\ToolbarHelper::apply('templates.apply');
+				\Joomla\CMS\Toolbar\ToolbarHelper::save('templates.save');
+			}
 			\Joomla\CMS\Toolbar\ToolbarHelper::cancel('templates.cancel');
-		} else {
+		} elseif (FlexicontentHelperPerm::canWriteTemplates()) {
 			\Joomla\CMS\Toolbar\ToolbarHelper::apply('templates.apply_modal');
 			echo $bar->render();
 		}

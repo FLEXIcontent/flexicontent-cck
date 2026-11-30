@@ -718,8 +718,10 @@ class plgFlexicontent_fieldsFieldgroup extends FCField
 		$max_index = 0;
 		foreach($grouped_fields as $field_id => $grouped_field)
 		{
+			$grouped_field->value_from_request = !empty($item->fields[$grouped_field->name]->value_from_request);
+
 			// Item viewing
-			if ( isset($item->fieldvalues[$field_id]) ) {
+			if ( !$grouped_field->value_from_request && isset($item->fieldvalues[$field_id]) ) {
 				$grouped_field->value = is_array($item->fieldvalues[$field_id])  ?  $item->fieldvalues[$field_id]  :  array($item->fieldvalues[$field_id]);
 			}
 			// Item form
@@ -792,7 +794,7 @@ class plgFlexicontent_fieldsFieldgroup extends FCField
 					$grouped_field->value[$i] = $grouped_field->value[$n];
 					if ( isset($grouped_field->value[$n]) )
 					{
-						if ( isset($item->fieldvalues[$field_id]) )               $item->fieldvalues[$field_id][$i] = $grouped_field->value[$n];
+						if ( !$grouped_field->value_from_request && isset($item->fieldvalues[$field_id]) ) $item->fieldvalues[$field_id][$i] = $grouped_field->value[$n];
 						if ( isset($item->fields[$grouped_field->name]->value) )  $item->fields[$grouped_field->name]->value[$i] = $grouped_field->value[$n];
 					}
 				}
@@ -801,7 +803,7 @@ class plgFlexicontent_fieldsFieldgroup extends FCField
 				if ( $n > $i || isset($grp_isempty[$n]) )
 				{
 					unset($grouped_field->value[$n]);
-					if ( isset($item->fieldvalues[$field_id]) ) unset($item->fieldvalues[$field_id][$n]);
+					if ( !$grouped_field->value_from_request && isset($item->fieldvalues[$field_id]) ) unset($item->fieldvalues[$field_id][$n]);
 					if ( isset($item->fields[$grouped_field->name]->value) ) unset($item->fields[$grouped_field->name]->value[$n]);
 				}
 

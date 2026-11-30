@@ -158,7 +158,7 @@ else
 				' . $toggle . $btn_text . '
 			</label>
 			<span class="fav_item_id" style="display:none;">'.$item->id.'</span>
-			<span class="fav_item_title" style="display:none;">'.$item->title.'</span>
+			<span class="fav_item_title" style="display:none;">'.htmlspecialchars((string) $item->title, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8').'</span>
 			<span class="fav_item_url" style="display:none;">'.$item_url.'</span>
 		</span>';
 }
