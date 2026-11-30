@@ -62,6 +62,8 @@ jobs:
           php -d error_reporting=-1 tests/finder-parameters.php
           php -d error_reporting=-1 tests/finder-state-events.php
           php -d error_reporting=-1 tests/finder-identifiers.php
+          php -d error_reporting=-1 tests/finder-indexing-switch.php
+          php -d error_reporting=-1 tests/finder-plugin-failure.php
           php -d error_reporting=-1 tests/route-menu-context.php
           php -d error_reporting=-1 tests/site-missing-controller.php
           php -d error_reporting=-1 tests/relation-values.php
