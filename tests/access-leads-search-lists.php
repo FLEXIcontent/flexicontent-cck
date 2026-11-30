@@ -149,11 +149,12 @@ namespace {
     }
 
     final class flexicontent_db {
-        public static $tables = array(); public static $direct = array();
+        public static $tables = array(); public static $direct = array(); public static $searches = array();
         public static function getQuotedSearchTerms($text, $phrase) { return null; }
         public static function useLikeSearch($like_any, $text) { return false; }
         public static function getFulltextSearch($phrase, $text, $words, $column, $tbl = 'flexicontent_items_ext', $prefix = '', $check_index = true) {
             if ($check_index) self::$tables[] = $tbl;
+            self::$searches[] = array($phrase, $text, $words, $column, $tbl, $prefix);
             $match = ' MATCH (' . $column . ") AGAINST ('+" . implode('* +', $words) . "*' IN BOOLEAN MODE) ";
             return array('match' => $match, 'relev' => $match, 'hits' => array(), 'stopwords' => array(), 'prefixwords' => array(), 'skippedwords' => array());
         }
@@ -508,6 +509,23 @@ namespace {
         $model->_params = new ParamsFixture;
         $sql = $model->sql();
         $check(strpos($sql, ' AND ( ( c.published = 1 ) )') !== false && strpos($sql, 'NOT IN') === false, $name . ': no category list is added when no path is closed');
+
+        // The text filter of the tags and favourites lists is built by the helper of the category text filter and the search view
+        if ($name !== 'category')
+        {
+            foreach (array(array('all', ''), array('any', ''), array('exact', ''), array('all', 'vvv')) as list($phrase, $prefix))
+            {
+                \Joomla\CMS\Factory::$app->input->v = array('filter' => 'tonight un', 'searchphrase' => $phrase);
+                flexicontent_db::$searches = array();
+                $model->_params = new ParamsFixture(array('add_search_prefix' => $prefix ? 1 : 0));
+                $sql = $model->sql();
+                $text = $prefix . 'tonight ' . $prefix . 'un';
+                $check(flexicontent_db::$searches === array(array($phrase, $text, explode(' ', $text), 'ie.search_index', 'flexicontent_items_ext', $prefix)),
+                    $name . ': the text filter (' . $phrase . ($prefix ? ', search prefix' : '') . ') is built by the shared helper');
+                $check(strpos($sql, " AND  MATCH (ie.search_index) AGAINST ('+" . str_replace(' ', '* +', $text) . "*' IN BOOLEAN MODE) ") !== false, $name . ': the condition of the helper is in the list query');
+                $check(\Joomla\CMS\Factory::$app->input->v['prefixwords'] === '', $name . ': the words of the notice are handed to the request');
+            }
+        }
     }
 
     restore_error_handler();
