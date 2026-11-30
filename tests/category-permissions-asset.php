@@ -6,7 +6,7 @@ set_error_handler(static function ($severity, $message, $file, $line) {
 });
 
 $source = file_get_contents(__DIR__ . '/../plugins/system/flexisystem/flexisystem.php');
-if (!preg_match('/\tpublic static function getRecordAssetName\(\$name\)\R\t\{.*?\R\t\}\R/s', $source, $method)) throw new RuntimeException('Missing getRecordAssetName()');
+if (!preg_match('/\tpublic static function getRecordAssetName\(\$name, \$named = \'\'\)\R\t\{.*?\R\t\}\R/s', $source, $method)) throw new RuntimeException('Missing getRecordAssetName()');
 if (!preg_match('/\t\tif \(FLEXI_J40GE && \$task === \'application\.store\'[^\r\n]*\R\t\t\{.*?\R\t\t\}\R/s', $source, $block)) throw new RuntimeException('Missing the application.store block');
 
 define('FLEXI_J40GE', true);
