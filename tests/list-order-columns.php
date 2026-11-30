@@ -209,12 +209,22 @@ namespace
 	$search = new SearchOrderFixture;
 	foreach ([
 		['ext.search_index', true, true], ['ai.search_index', true, false], ['f.label', true, false], ['a.id', true, false], ['a.language', true, false],
-		['ai.search_index', false, true], ['f.label', false, true], ['ai.value_id', false, true], ['ext.search_index', false, false], ['a.id', false, false], ['a.title', false, false],
+		['ai.search_index', false, true], ['f.label', false, true], ['ai.value_id', false, true], ['ext.search_index', false, false], ['a.id', false, false], ['a.title', false, false], ['a.language', false, false],
 	] as [$order, $isADV, $cleared])
 	{
 		$search->order = $order;
 		if ($search->cleared($isADV) !== $cleared) throw new RuntimeException('search: order ' . $order . ' of the ' . ($isADV ? 'advanced' : 'basic') . ' index is ' . ($cleared ? 'not cleared' : 'cleared'));
 	}
+
+	// The query that finds the rows of the page joins the item for every sort key that is a column of the item
+	if (!preg_match('/\R\t\t\t\tif \(in_array\(\$filter_order, array\(([^)]+)\), true\) \|\| \$filter_state[^\r\n]*\R\t\t\t\t\t\$query \.= \' JOIN #__flexicontent_items_tmp as a ON \'/', $read('admin/models/search.php'), $m))
+	{
+		throw new RuntimeException('search: the item is not joined by a list of sort keys');
+	}
+	preg_match_all('/\'(a\.[a-z_]+)\'/', $m[1], $joined);
+	preg_match('/var \$order_cols\s*=\s*array\(([^)]+)\);/', $read('admin/models/search.php'), $cols);
+	preg_match_all('/\'(a\.[a-z_]+)\'/', $cols[1], $item_keys);
+	if (array_diff($item_keys[1], $joined[1])) throw new RuntimeException('search: the item is not joined for the sort key ' . implode(', ', array_diff($item_keys[1], $joined[1])));
 
 	/**
 	 * Every list model names its sort keys, and every column header of its list is one of them
