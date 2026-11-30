@@ -125,6 +125,9 @@ function fc_showSubmitProgress(messageKey = 'FLEXI_FORM_IS_BEING_SUBMITTED', own
 function fc_admin_progress(percent, element) {
   const bar = FlexiForm.element(element)?.querySelector('div');
   if (!bar) return;
+  // The screen has only just been shown. Lay it out first, or the transition has no start width
+  // and the bar appears at its final width at once instead of filling.
+  bar.getBoundingClientRect();
   bar.style.transition = 'width 5s'; bar.style.width = Math.max(0, Math.min(100, percent)) + '%';
   bar.textContent = '';
 }

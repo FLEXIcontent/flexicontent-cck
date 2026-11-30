@@ -476,7 +476,9 @@
 		if (!element) return;
 		var bar = element.querySelector ? element.querySelector('div') : null;
 		if (!bar) bar = element;
+		// Reading the width also lays out the screen that was just shown, so the transition starts from the bar's current width
 		var progressBarWidth = percent * (element.offsetWidth || 100) / 100;
+		bar.style.transition = 'width 5s';
 		bar.style.width = progressBarWidth + 'px';
 		bar.innerHTML = '';
 	}
