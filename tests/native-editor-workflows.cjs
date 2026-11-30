@@ -807,6 +807,53 @@ const source = file => fs.readFileSync(path.join(root, file), 'utf8');
     assert.deepEqual(await page.evaluate(() => ['seccats','type_id','access','prefix','state'].map(id => document.getElementById(id).disabled)), [false,false,false,true,false]);
     assert.equal(await page.inputValue('#state'), '');
   });
+  for (const superUser of [false, true]) {
+    await test(superUser ? 'Super User translations retain stepped progress' : 'Capped translations submit the whole selection and can retry a refusal', async page => {
+      await form(page, '<input type="hidden" name="cid[]" value="11"><input type="hidden" name="cid[]" value="12">'
+        + '<input type="checkbox" name="languages[]" value="fr-FR" checked><input type="checkbox" name="languages[]" value="de-DE" checked>'
+        + '<button type="submit" id="fc_add_translations_btn">Translate</button>'
+        + '<div id="fc_batch_progress"><div id="fc_bp_head">Working</div><div id="fc_bp_inside"></div><div id="fc_bp_percent"></div>'
+        + '<div id="fc_bp_status"></div><div id="fc_bp_errors"></div><button type="button" id="fc_bp_close" style="display:none">Close</button></div>');
+      const template = source('admin/views/items/tmpl/batch.php');
+      const anchor = template.indexOf('var stepped = ');
+      assert.ok(anchor >= 0);
+      const script = template.slice(template.lastIndexOf('<script>', anchor) + '<script>'.length, template.indexOf('</script>', anchor));
+      const rendered = script.replace(/<\?php[\s\S]*?\?>/g, php => {
+        if (php.includes('JSON_FORCE_OBJECT')) return '{}';
+        if (php.includes("authorise('core.admin')")) return String(superUser);
+        if (php.includes('$isQuicktranslateMode')) return 'true';
+        return JSON.stringify(php.includes('FLEXI_BATCH_TRANSLATING_DONE') ? 'Created %s' : 'Label');
+      });
+      const requests = [];
+      await page.route('https://fixture.invalid/save', route => {
+        const body = route.request().postData();
+        const values = name => body.split('name="' + name + '[]"\r\n\r\n').slice(1).map(part => part.split('\r\n', 1)[0]);
+        requests.push([values('cid'), values('languages')]);
+        const refused = !superUser && requests.length === 1;
+        return route.fulfill({json: {ok: !refused, created: refused ? 0 : superUser ? 1 : 4, rejected: refused, errors: refused ? ['Reduce the batch size'] : []}});
+      });
+      await page.addScriptTag({content: rendered});
+      const submit = () => page.evaluate(() => {
+        const form = document.getElementById('adminForm');
+        form.elements.task.value = 'items.batchprocess';
+        form.requestSubmit();
+      });
+      await submit();
+      await page.locator('#fc_bp_close').waitFor({state: 'visible'});
+      if (superUser) {
+        assert.deepEqual(requests, [[['11'], ['fr-FR']], [['11'], ['de-DE']], [['12'], ['fr-FR']], [['12'], ['de-DE']]]);
+      } else {
+        assert.deepEqual(requests, [[['11', '12'], ['fr-FR', 'de-DE']]]);
+        assert.equal(await page.locator('#fc_bp_errors').textContent(), 'Reduce the batch size');
+        assert.equal(await page.locator('#fc_add_translations_btn').isEnabled(), true);
+        await page.locator('#fc_bp_close').click();
+        await submit();
+        await page.locator('#fc_bp_close').waitFor({state: 'visible'});
+        assert.equal(requests.length, 2);
+      }
+      assert.equal(await page.locator('#fc_bp_head').textContent(), 'Created 4');
+    });
+  }
   if (process.env.FLEXI_TEST_JQUERY) await test('Legacy editor AJAX hooks receive the serialized request and success response', async page => {
     await form(page, '<label for="legacy-title">Title</label><input id="legacy-title" name="title" value="Legacy editor">', 'data-fc_force_serialization="1"');
     await validate(page);
