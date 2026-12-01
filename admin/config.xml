@@ -2090,6 +2090,38 @@
 			<field name="usergrps_notify_existing_reviewal" type="flexiusergroup" multiple="true" default="" label="FLEXI_USERGROUPS" description="FLEXI_USERGROUPS_DESC" class="disp_notifications" />
 			<field name="userlist_notify_existing_reviewal" type="text" default="" label="FLEXI_USERLIST" description="FLEXI_USERLIST_DESC" class="disp_notifications input-xxlarge" />
 			<field name="text_notify_existing_reviewal" type="textarea" rows="2" cols="60" default="" label="FLEXI_CUSTOM_NOTIFY_TEXT" description="FLEXI_CUSTOM_NOTIFY_TEXT_DESC" class="disp_notifications input-xxlarge" />
+
+			<field name="" type="separator" default="FLEXI_REVIEW_NOTIFICATIONS_CONF" label="" level="level3" class="alert alert-info fcpadded " />
+
+			<field name="" type="separator" default="FLEXI_NF_REVIEW_MAIL_TEMPLATES_INFO" label="" level="level3" class="alert alert-info fcpadded " />
+
+			<field name="enable_review_notifications" type="multilist" subtype="radio" default="0" label="FLEXI_ENABLE_REVIEW_NOTIFICATIONS" toggle_related="0" description="FLEXI_ENABLE_REVIEW_NOTIFICATIONS_DESC" class="btn-group btn-group-yesno">
+				<option value="0" show_list="" hide_list="disp_review_notifications">FLEXI_NO</option>
+				<option value="1" show_list="disp_review_notifications" hide_list="">FLEXI_YES</option>
+			</field>
+
+			<field name="" type="separator" default="FLEXI_NF_REVIEW_EVENTS" label="" level="level2" class="disp_review_notifications" />
+			<field name="rv_notify_new" type="fcradio" default="1" label="FLEXI_NF_REVIEW_NEW" description="FLEXI_NF_REVIEW_NEW_DESC" class="disp_review_notifications btn-group btn-group-yesno">
+				<option value="0">FLEXI_NO</option>
+				<option value="1">FLEXI_YES</option>
+			</field>
+			<field name="rv_notify_edited" type="fcradio" default="0" label="FLEXI_NF_REVIEW_EDITED" description="FLEXI_NF_REVIEW_EDITED_DESC" class="disp_review_notifications btn-group btn-group-yesno">
+				<option value="0">FLEXI_NO</option>
+				<option value="1">FLEXI_YES</option>
+			</field>
+			<field name="rv_notify_scope" type="fcradio" default="0" label="FLEXI_NF_REVIEW_SCOPE" description="FLEXI_NF_REVIEW_SCOPE_DESC" class="disp_review_notifications btn-group group-fcmethod">
+				<option value="0">FLEXI_NF_REVIEW_SCOPE_ALL</option>
+				<option value="1">FLEXI_NF_REVIEW_SCOPE_PENDING</option>
+			</field>
+
+			<field name="" type="separator" default="FLEXI_NF_REVIEW_RECIPIENTS" label="" level="level2" class="disp_review_notifications" />
+			<field name="usergrps_notify_review" type="flexiusergroup" multiple="true" default="" label="FLEXI_USERGROUPS" description="FLEXI_USERGROUPS_DESC" class="disp_review_notifications" />
+			<field name="userlist_notify_review" type="text" default="" label="FLEXI_USERLIST" description="FLEXI_USERLIST_DESC" class="disp_review_notifications input-xxlarge" />
+			<field name="rv_nf_send_as_bcc" type="fcradio" default="1" label="FLEXI_NF_SEND_AS_BCC" description="FLEXI_NF_SEND_AS_BCC_DESC" class="disp_review_notifications btn-group btn-group-yesno">
+				<option value="0">FLEXI_NO</option>
+				<option value="1">FLEXI_YES</option>
+			</field>
+			<field name="text_notify_review" type="textarea" rows="2" cols="60" default="" label="FLEXI_CUSTOM_NOTIFY_TEXT" description="FLEXI_CUSTOM_NOTIFY_TEXT_DESC" class="disp_review_notifications input-xxlarge" />
 			<!--
 			<field name="owner_notification" type="radio" default="1" label="FLEXI_OWNER_NOTIFY" description="FLEXI_OWNER_NOTIFY_DESC" class="disp_notifications btn-group">
 				<option value="0">FLEXI_NO</option>

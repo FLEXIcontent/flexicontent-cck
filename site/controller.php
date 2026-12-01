@@ -1265,9 +1265,13 @@ class FlexicontentController extends \Joomla\CMS\MVC\Controller\BaseController
 				$errors[] = \Joomla\CMS\Language\Text::sprintf('FLEXI_VOTE_REVIEW_ERR_STORE', htmlspecialchars((string) $review->getError(), ENT_QUOTES, 'UTF-8'));
 			}
 
-			// A review published without approval is translated now (if enabled in the voting field)
+			// Notify the configured recipients, before the translation that may take long (never fails the saving)
 			else
 			{
+				require_once JPATH_ADMINISTRATOR . '/components/com_flexicontent/helpers/reviewnotifier.php';
+				FlexicontentReviewNotifier::notify($review, $item, $user, (bool) $had_text, $rating_stars);
+
+				// A review published without approval is translated now (if enabled in the voting field)
 				require_once JPATH_ADMINISTRATOR . '/components/com_flexicontent/helpers/translation/reviewtranslator.php';
 				FlexicontentReviewTranslator::autoTranslate(array($review->id));
 			}

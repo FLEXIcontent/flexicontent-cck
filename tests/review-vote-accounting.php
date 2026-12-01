@@ -51,8 +51,9 @@ namespace {
     // Publishing a review translates it automatically when its voting field says so, these tests translate nothing
     mkdir($scratch . '/components/com_flexicontent/helpers/translation', 0700, true);
     file_put_contents($scratch . '/components/com_flexicontent/helpers/translation/reviewtranslator.php', "<?php\nfinal class FlexicontentReviewTranslator { public static function autoTranslate(array \$ids, array \$skip = array()) { return 0; } }\n");
+    file_put_contents($scratch . '/components/com_flexicontent/helpers/reviewnotifier.php', "<?php\nfinal class FlexicontentReviewNotifier { public static \$calls = array(); public static function notify(\$review, \$item, \$user, \$isUpdate, \$stars, \$params = null) { self::\$calls[] = array(\$isUpdate, \$stars); return null; } }\n");
     register_shutdown_function(static function () use ($scratch) {
-        array_map('unlink', array_merge(glob($scratch . '/components/com_flexicontent/tables/*.php'), glob($scratch . '/components/com_flexicontent/helpers/translation/*.php')));
+        array_map('unlink', array_merge(glob($scratch . '/components/com_flexicontent/tables/*.php'), glob($scratch . '/components/com_flexicontent/helpers/translation/*.php'), glob($scratch . '/components/com_flexicontent/helpers/*.php')));
         foreach (array('/components/com_flexicontent/helpers/translation', '/components/com_flexicontent/helpers', '/components/com_flexicontent/tables', '/components/com_flexicontent', '/components', '') as $dir) rmdir($scratch . $dir);
     });
 
