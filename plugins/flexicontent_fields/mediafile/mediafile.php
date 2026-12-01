@@ -264,6 +264,7 @@ class plgFlexicontent_fieldsMediafile extends FCField
 			{
 				foreach($field->value as $v)
 				{
+					if (!is_array($v) || !is_scalar($v['file-id'] ?? null)) continue;
 					if (!isset($v['secure'])) $v['secure'] = 0; //!$iform_dir   ? 0 : (int) $field->parameters->get('iform_dir_default', 0);
 					if (!isset($v['stamp']))  $v['stamp']  = 0; //!$iform_stamp ? 0 : (int) $field->parameters->get('iform_stamp_default', 0);
 					$file_ids[] = $v['file-id'];
@@ -276,6 +277,13 @@ class plgFlexicontent_fieldsMediafile extends FCField
 			}
 
 			// Get file data for given file ids
+			if (!empty($field->value_from_request))
+			{
+				$file_ids = array_filter($file_ids, static function ($id) use ($field, $item) {
+					return is_scalar($id) && (int) $id > 0
+						&& flexicontent_security::canAssignFileToField($field->id, (int) $id, (int) ($item->id ?? 0));
+				});
+			}
 			$files_data = $this->getFileData( $file_ids, $published=false );
 
 			// Do not skip values if in fieldgroup
@@ -284,7 +292,7 @@ class plgFlexicontent_fieldsMediafile extends FCField
 				foreach($field->value as $i => $v)
 				{
 					$file_id = is_array($v) && isset($v['file-id']) ?  $v['file-id']  :  $v;
-					$field->value[$i] = isset($files_data[$file_id]) ? (int)$file_id : 0;
+					$field->value[$i] = is_scalar($file_id) && isset($files_data[$file_id]) ? (int)$file_id : 0;
 				}
 			}
 			else
@@ -1192,6 +1200,14 @@ class plgFlexicontent_fieldsMediafile extends FCField
 			elseif (!is_array($v))
 			{
 				$file_id = (int) $v;
+
+				// A posted id is accepted only for a file that the user may use, see canAssignFileToField()
+				if ($file_id && !flexicontent_security::canAssignFileToField($field->id, $file_id, isset($item->id) ? $item->id : 0))
+				{
+					$file_id = 0;
+					$v = 0;
+				}
+
 				$v = $v ?: ($use_ingroup ? null : false);
 			}
 
@@ -1199,6 +1215,13 @@ class plgFlexicontent_fieldsMediafile extends FCField
 			else
 			{
 				$file_id = (int) $v['file-id'];
+
+				// A posted id is accepted only for a file that the user may use, see canAssignFileToField()
+				if ($file_id && !flexicontent_security::canAssignFileToField($field->id, $file_id, isset($item->id) ? $item->id : 0))
+				{
+					$file_id = 0;
+					$v['file-id'] = 0;
+				}
 
 				$err_code = isset($_FILES['custom']['error'][$field->name][$n]['file-data'])
 					? $_FILES['custom']['error'][$field->name][$n]['file-data']
@@ -1273,7 +1296,9 @@ class plgFlexicontent_fieldsMediafile extends FCField
 
 					if ($existing_file)
 					{
-						$file_id = $existing_file->id;
+						$file_id = flexicontent_security::canAssignFileToField($field->id, $existing_file->id, isset($item->id) ? $item->id : 0)
+							? (int) $existing_file->id
+							: 0;
 					}
 					else {
 						// Add file by calling filemanager controller upload() task, which will do the data filtering too
@@ -1334,11 +1359,10 @@ class plgFlexicontent_fieldsMediafile extends FCField
 					// Delete existing file if so requested
 					if ( $v['file-del'] )
 					{
-						$canDelete = $this->canDeleteFile($field, $file_id, $item);
-						if ($isAssigned && $canDelete)
+						// The file is deleted after the values are stored, see onAfterSaveField()
+						if ($isAssigned)
 						{
-							$fm = new FlexicontentModelFilemanager();
-							$fm->delete( array($file_id) );
+							$field->delete_file_ids[] = (int) $file_id;
 						}
 						if ($use_ingroup) $newpost[$new++] = null;
 						continue;  // Skip file since unloading / removal was requested
@@ -1347,10 +1371,11 @@ class plgFlexicontent_fieldsMediafile extends FCField
 					// Set the changed data into the object
 					foreach ($dbdata as $index => $data) $row->{$index} = $data;
 
-					// Only users that can edit all files, or the uploader of the file (edit own files), may change its properties
+					// Only users that can edit all files, or the uploader of the file (edit own files), may change its properties.
+					// Guests share uploader 0: for a guest, own is an upload of the guest's session
 					$_user = Factory::getApplication()->getIdentity();
 					$canEditFile = $_user->authorise('flexicontent.editfile', 'com_flexicontent')
-						|| ($_user->authorise('flexicontent.editownfile', 'com_flexicontent') && (int) $row->uploaded_by === (int) $_user->id);
+						|| ($_user->authorise('flexicontent.editownfile', 'com_flexicontent') && flexicontent_security::isOwnFileRecord($row, $_user));
 
 					// Update DB data of the file
 					if ( $canEditFile && (!$row->check() || !$row->store()) )
@@ -1368,6 +1393,7 @@ class plgFlexicontent_fieldsMediafile extends FCField
 				elseif( $new_file )
 				{
 					// new file was uploaded, but also handle previous selected file ...
+					$replaced_file_id = 0;
 					if ($file_id)
 					{
 						// Security concern, check file is assigned to current item
@@ -1380,17 +1406,17 @@ class plgFlexicontent_fieldsMediafile extends FCField
 							Factory::getApplication()->enqueueMessage("FILE FIELD: refusing to delete file: '".$_filename."', that is not assigned to current item", 'warning' );*/
 						}
 
-						// Delete previous file if no longer used
-						else if ( $this->canDeleteFile($field, $file_id, $item) )
+						// Delete previous file if no longer used: after the values are stored, see onAfterSaveField()
+						else
 						{
-							$fm = new FlexicontentModelFilemanager();
-							$fm->delete( array($file_id) );
+							$replaced_file_id = (int) $file_id;
 						}
 					}
 
 					// Skip file if unloading / removal was requested
 					if ( $v['file-del'] )
 					{
+						if ($replaced_file_id) $field->delete_file_ids[] = $replaced_file_id;
 						if ($use_ingroup) $newpost[$new++] = null;
 						continue;
 					}
@@ -1416,6 +1442,9 @@ class plgFlexicontent_fieldsMediafile extends FCField
 					$upload_errs = null;
 					$file_id = $fman->upload(null, $upload_errs);
 					$v = !empty($file_id) ? $file_id : ($use_ingroup ? null : false);
+
+					// The previous file is deleted only when its replacement arrived
+					if (!empty($file_id) && $replaced_file_id) $field->delete_file_ids[] = $replaced_file_id;
 
 					if (empty($file_id)) foreach ($upload_errs as $err_type => $upload_err)
 					{
@@ -1447,7 +1476,26 @@ class plgFlexicontent_fieldsMediafile extends FCField
 
 
 	// Method to take any actions/cleanups needed after field's values are saved into the DB
-	public function onAfterSaveField( &$field, &$post, &$file, &$item ) {
+	public function onAfterSaveField( &$field, &$post, &$file, &$item )
+	{
+		if ( !in_array($field->field_type, static::$field_types) ) return;
+
+		/**
+		 * Delete the files that were removed from the item with the request to delete them, or that were replaced by an upload.
+		 * This is done here, after the values of the item are stored: a save that was aborted deletes nothing, and a file
+		 * that the item still uses (other value, other field, version that was not approved) counts as used
+		 */
+		$file_ids = !empty($field->delete_file_ids) ? array_unique($field->delete_file_ids) : array();
+		unset($field->delete_file_ids);
+
+		foreach ($file_ids as $file_id)
+		{
+			if ($this->canDeleteFile($field, $file_id, $item))
+			{
+				$fm = new FlexicontentModelFilemanager();
+				$fm->delete( array($file_id) );
+			}
+		}
 	}
 
 
@@ -1871,25 +1919,27 @@ class plgFlexicontent_fieldsMediafile extends FCField
 
 
 	// ************************************************
-	// Returns an array of images that can be deleted
-	// e.g. of a specific field, or a specific uploader
+	// Check if a file that was removed from the item can be deleted:
+	// the user needs the right to delete it and nothing may use it.
+	// Must be called after the values of the item are stored
 	// ************************************************
 	function canDeleteFile( &$field, $file_id, &$item )
 	{
 		// Check file exists in DB
 		$db   = Factory::getContainer()->get(\Joomla\Database\DatabaseInterface::class);
-		$query = 'SELECT id'
+		$query = 'SELECT id, uploaded_by'
 			. ' FROM #__flexicontent_files'
-			. ' WHERE id='. $db->Quote($file_id)
+			. ' WHERE id='. (int) $file_id
 			;
-		$db->setQuery($query);
-		$file_id = $db->loadResult();
-		if (!$file_id)  return true;
+		$file = $db->setQuery($query)->loadObject();
+		if (!$file)  return false;
 
-		$ignored = array($item->id);
+		// The right of the file manager: delete any file, or delete own files for the uploader
+		if (!flexicontent_security::canDeleteFileRecord($file))  return false;
 
+		// No item is left out of the usage check: the item was saved, so what it still uses is counted too
 		$fm = new FlexicontentModelFilemanager();
-		return $fm->candelete( array($file_id), $ignored );
+		return $fm->candelete( array((int) $file->id) );
 	}
 
 
@@ -2130,30 +2180,12 @@ class plgFlexicontent_fieldsMediafile extends FCField
 			jexit( \Joomla\CMS\Language\Text::_( 'FLEXI_ALERTNOTAUTH' ). "File data not found OR no access for file #: ". $file_id ." of content #: ". $content_id ." in field #: ".$field_id );
 		}
 
-		flexicontent_security::consumeMailQuota('field-mail');
+		flexicontent_security::consumeMailAttempt('field-mail');
 		$session->set('com_flexicontent.formtime', 0);
-		$coupon_vars = '';
-		if ( $field_params->get('enable_coupons', 0) )
-		{
-			// Insert new download coupon into the DB, in the case the file is sent to a user with no ACCESS
-			$coupon_token = bin2hex(random_bytes(32));  // cryptographically random bearer token
-			$query = ' INSERT #__flexicontent_download_coupons '
-				. 'SET user_id = ' . (int)$user->id
-				. ', file_id = ' . $file_id
-				. ', token = ' . $db->Quote($coupon_token)
-				. ', hits = 0'
-				. ', hits_limit = '. (int)$field_params->get('coupon_hits_limit', 3)
-				. ', expire_on = NOW() + INTERVAL '. (int)$field_params->get('coupon_expiration_days', 15).' DAY'
-				;
-			$db->setQuery( $query );
-			$db->execute();
-			$coupon_id = $db->insertid();  // get id of newly created coupon
-			$coupon_vars = '&conid='.$coupon_id.'&contok='.$coupon_token;
-		}
 
 		$uri  = \Joomla\CMS\Uri\Uri::getInstance();
 		$base = $uri->toString( array('scheme', 'host', 'port'));
-		$vars = '&id='.$file_id.'&cid='.$content_id.'&fid='.$field_id . $coupon_vars;
+		$vars = '&id='.$file_id.'&cid='.$content_id.'&fid='.$field_id;
 		$link = $base . \Joomla\CMS\Router\Route::_( 'index.php?option=com_flexicontent&task=download'.$vars, false );
 
 		// Verify that this is a local link
@@ -2225,6 +2257,28 @@ class plgFlexicontent_fieldsMediafile extends FCField
 		if ($error)
 		{
 			return $this->share_file_form();
+		}
+
+		flexicontent_security::consumeMailSendQuota('field-mail');
+		if ( $field_params->get('enable_coupons', 0) )
+		{
+			// Insert new download coupon into the DB, in the case the file is sent to a user with no ACCESS
+			$coupon_token = bin2hex(random_bytes(32));  // cryptographically random bearer token
+			$query = ' INSERT #__flexicontent_download_coupons '
+				. 'SET user_id = ' . (int)$user->id
+				. ', file_id = ' . $file_id
+				. ', token = ' . $db->Quote($coupon_token)
+				. ', hits = 0'
+				. ', hits_limit = '. (int)$field_params->get('coupon_hits_limit', 3)
+				. ', expire_on = NOW() + INTERVAL '. (int)$field_params->get('coupon_expiration_days', 15).' DAY'
+				;
+			$db->setQuery( $query );
+			$db->execute();
+			$coupon_id = $db->insertid();  // get id of newly created coupon
+			$linkUri = new \Joomla\CMS\Uri\Uri($link);
+			$linkUri->setVar('conid', $coupon_id);
+			$linkUri->setVar('contok', $coupon_token);
+			$link = $linkUri->toString();
 		}
 
 		// Build the message to send

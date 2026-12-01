@@ -254,6 +254,41 @@ class plgFlexicontent_fieldsAccount_via_submit extends FCField
 	// *** METHODS HANDLING before & after saving / deleting field events
 	// ***
 
+	/**
+	 * Count the mail of one guest submission against the mail allowance: one attempt of the visitor's address, and
+	 * every mail to send against the allowance of the site
+	 *
+	 * @param   int  $mails  The number of mails that the submission sends
+	 *
+	 * @return  bool  False when the allowance is used up (or can not be counted): nothing may be sent
+	 */
+	protected static function consumeSubmitMailAllowance($mails)
+	{
+		if ((int) $mails < 1)
+		{
+			return true;
+		}
+
+		require_once JPATH_SITE . '/components/com_flexicontent/classes/helpers/security.php';
+
+		try
+		{
+			flexicontent_security::consumeMailAttempt('guest-submit');
+
+			for ($n = 0; $n < (int) $mails; $n++)
+			{
+				flexicontent_security::consumeMailSendQuota('guest-submit');
+			}
+		}
+		catch (\RuntimeException $e)
+		{
+			return false;
+		}
+
+		return true;
+	}
+
+
 	// Method to handle field's values before they are saved into the DB
 	public function onBeforeSaveField( &$field, &$post, &$file, &$item )
 	{
@@ -320,6 +355,16 @@ class plgFlexicontent_fieldsAccount_via_submit extends FCField
 		// Make sure field is initialized
 		$this->initialize($field);
 
+		// Every accepted submission sends mail to an address that the guest typed: the mail of a new account, the mail with
+		// the edit link, or both. That mail counts against the allowance of the other mail that a visitor can cause
+		$mails = ((int) $field->parameters->get('create_accounts', 0) ? 1 : 0) + ((int) $field->parameters->get('create_coupons', 0) ? 1 : 0);
+
+		if (!static::consumeSubmitMailAllowance($mails))
+		{
+			\Joomla\CMS\Factory::getApplication()->enqueueMessage(\Joomla\CMS\Language\Text::_('FLEXI_ACCOUNT_V_SUBMIT_TOO_MANY_SUBMISSIONS'), 'error');
+			return false;
+		}
+
 		// Check email already used
 		$db = \Joomla\CMS\Factory::getContainer()->get(\Joomla\Database\DatabaseInterface::class);
 		$db->setQuery('SELECT id FROM #__users WHERE email = ' . $db->Quote($email));
@@ -357,6 +402,16 @@ class plgFlexicontent_fieldsAccount_via_submit extends FCField
 		$create_coupons = $field->parameters->get( 'create_coupons', 0 ) ;
 		if ($create_coupons)
 		{
+			/**
+			 * A coupon gives edit access to the item that has its id. Remove what an earlier item left behind: a coupon of this id
+			 * (this item is new, so that coupon belongs to an item that is gone) and coupons of items that no longer exist,
+			 * e.g. because the save of a new item was aborted after its coupon was created
+			 */
+			$query = 'DELETE FROM #__flexicontent_edit_coupons'
+				. ' WHERE id = ' . (int) $item->id . ' OR id NOT IN (SELECT c.id FROM #__content AS c)';
+			$db->setQuery( $query );
+			$db->execute();
+
 			$token = bin2hex(random_bytes(32));
 			$query = 'INSERT #__flexicontent_edit_coupons '
 				. 'SET timestamp = '.time()
@@ -387,6 +442,20 @@ class plgFlexicontent_fieldsAccount_via_submit extends FCField
 	// Method called just before the item is deleted to remove custom item data related to the field
 	public function onBeforeDeleteField(&$field, &$item)
 	{
+		if ( !in_array($field->field_type, static::$field_types) ) return;
+
+		// The edit coupon of the item must not outlive it: a later item that gets the same id would be editable with it
+		if (empty($item->id)) return;
+
+		try
+		{
+			$db = \Joomla\CMS\Factory::getContainer()->get(\Joomla\Database\DatabaseInterface::class);
+			$db->setQuery('DELETE FROM #__flexicontent_edit_coupons WHERE id = ' . (int) $item->id)->execute();
+		}
+		catch (\Exception $e)
+		{
+			// The table is created when the field issues its first coupon, there is nothing to remove before that
+		}
 	}
 
 

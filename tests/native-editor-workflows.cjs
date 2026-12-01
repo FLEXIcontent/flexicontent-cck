@@ -58,6 +58,32 @@ const source = file => fs.readFileSync(path.join(root, file), 'utf8');
     assert.equal(await save(), true);
   });
 
+  await test('The OpenStreetMap editor keeps the zoom stored with the address', async page => {
+    await form(page, ['stored', 'fresh', 'zero'].map((name, index) => `<div id="${name}_addressint_map" style="display:none"><div id="map_canvas_${name}"></div></div>
+      <input id="${name}_zoom" value="${['8', '', '0'][index]}">`).join(''));
+    await page.evaluate(() => {
+      // A minimal Leaflet double: the editor only needs the view it sets and the zoom it reads back
+      const layer = {addTo() { return this; }, on() { return this; }, setLatLng() { return this; }};
+      window.views = {};
+      window.L = {
+        map: id => ({id, handlers: {}, setView(center, zoom) { window.views[id] = zoom; this.zoom = zoom; return this; }, getZoom() { return this.zoom; },
+          on(name, handler) { this.handlers[name] = handler; window.maps = {...window.maps, [id]: this}; return this; }, remove() {}, invalidateSize() {}}),
+        tileLayer: () => layer, marker: () => layer, icon: () => ({}), Icon: {Default: function () {}},
+      };
+    });
+    await page.addScriptTag({content: source('plugins/flexicontent_fields/addressint/js/form_osm.js')});
+    await page.evaluate(() => {
+      fcfield_addrint.map_zoom.address = 12;
+      for (const name of ['stored', 'fresh', 'zero']) fcfield_addrint.engines.nominatim.initMap(name, 'address');
+    });
+    // An existing value opens at its own zoom and an unchanged save posts it back; a new value starts at the field default
+    assert.deepEqual(await page.evaluate(() => window.views), {map_canvas_stored: 8, map_canvas_fresh: 12, map_canvas_zero: 12});
+    assert.deepEqual(await page.evaluate(() => ['stored', 'fresh', 'zero'].map(name => document.getElementById(name + '_zoom').value)), ['8', '12', '12']);
+    // Zooming the map still updates the value that is saved
+    await page.evaluate(() => { const map = window.maps.map_canvas_stored; map.zoom = 15; map.handlers.zoomend(); });
+    assert.equal(await page.locator('#stored_zoom').inputValue(), '15');
+  });
+
   await test('Nominatim searches require submission, cache results and ignore stale responses', async page => {
     await form(page, '<div><input id="address_0_autocomplete"><div id="address_0_messages"></div></div>');
     const requests=[];let fail=false;
@@ -130,10 +156,14 @@ const source = file => fs.readFileSync(path.join(root, file), 'utf8');
     const assign = file => page.evaluate(file => fcfield_file.assignFile('custom_docs_0_file-id', file, 1, 'docs'), file);
     const thumb = page.locator('.fc_preview_thumb').first();
     const fit = image => image.evaluate(element => getComputedStyle(element).objectFit);
-    const pdf = {id: 7, filename: 'book.pdf', ext: 'pdf', altname: 'Book'};
+    // The server issues a signed thumbnail URL per file, the form never builds one from a file id
+    const unsigned = {id: 7, filename: 'book.pdf', ext: 'pdf', altname: 'Book'};
+    const pdf = {...unsigned, pdf_preview: '/file/pdf_thumb.php?id=7&exp=1&k=signature'};
     await page.evaluate(() => { fcfield_file.pdf_thumb_url = '/file/pdf_thumb.php?id=__ID__'; });
+    assert.equal(await assign(unsigned), true);
+    assert.match(await thumb.getAttribute('src'), /^data:/);
     assert.equal(await assign(pdf), true);
-    assert.equal(await thumb.getAttribute('src'), '/file/pdf_thumb.php?id=7');
+    assert.equal(await thumb.getAttribute('src'), pdf.pdf_preview);
     assert.equal(await fit(thumb), 'contain');
     assert.equal(await page.locator('.fc_filetitle').inputValue(), 'Book');
     await page.evaluate(() => {
@@ -156,7 +186,7 @@ const source = file => fs.readFileSync(path.join(root, file), 'utf8');
     await page.evaluate(() => fcfield_file.clearField(document.getElementById('custom_docs_0_file-id'), {}, 'docs'));
     assert.match(await thumb.getAttribute('src'), /^data:/);
     assert.equal(await fit(thumb), 'cover');
-    await assign({...pdf, url: 1});
+    await assign({...unsigned, url: 1});
     assert.match(await thumb.getAttribute('src'), /^data:/);
     await page.locator('.fcfield_preview_box').first().evaluate(element => element.remove());
     let requests = 0;
@@ -195,6 +225,35 @@ const source = file => fs.readFileSync(path.join(root, file), 'utf8');
       assert.equal(await page.evaluate(() => document.activeElement.id), 'email');
       assert.equal(await page.locator('label .fc-field-invalid').count(), 1);
     }
+  });
+  await test('Validation summary names the field of an unfinished upload', async page => {
+    await page.evaluate(() => {
+      Joomla.Text._ = key => key === 'JLIB_FORM_FIELD_INVALID' ? 'Invalid field:&#160' : key;
+      window.rendered = 0;
+      Joomla.renderMessages = messages => {
+        window.rendered++;
+        document.getElementById('system-message-container').innerHTML = messages.error.join('');
+      };
+    });
+    await form(page, `<div class="control-group"><label id="label_fcfield_31">Brochure<span class="fc-field-invalid">old note</span></label>
+      <div class="container_fcfield" id="container_fcfield_31"><div class="fc_uploader_status_box">
+        <input type="text" id="custom_brochure_status" class="validate-fcuploader" style="display:none" value="done" data-error-mssg="Please wait">
+      </div></div></div>
+      <div><input type="text" id="orphan_status" class="validate-fcuploader" style="display:none" value="done"></div>`);
+    await validate(page);
+    const save = () => page.evaluate(() => document.formvalidator.isValid(document.forms.adminForm));
+    assert.equal(await save(), false);
+    const links = page.locator('#system-message-container a');
+    assert.deepEqual(await links.allTextContents(), ['Invalid field: Brochure: Please wait']);
+    assert.equal(await links.getAttribute('href'), '#custom_brochure_status');
+    // The uploader changes the attribute while the queue runs: the summary must show the current text
+    await page.evaluate(() => { document.getElementById('custom_brochure_status').dataset.errorMssg = 'Upload not finished'; });
+    assert.equal(await save(), false);
+    assert.deepEqual(await links.allTextContents(), ['Invalid field: Brochure: Upload not finished']);
+    // An invalid control without any label or message gives no empty error box
+    await page.evaluate(() => { document.getElementById('custom_brochure_status').value = ''; window.rendered = 0; document.getElementById('system-message-container').replaceChildren(); });
+    assert.equal(await save(), false);
+    assert.equal(await page.evaluate(() => window.rendered), 0);
   });
   await test('Native field groups keep paired values and restore an empty last row', async page => {
     const row = (index, left, right) => `<li class="fc-fieldgroup-collapsed" style="min-height:65px">
@@ -748,6 +807,53 @@ const source = file => fs.readFileSync(path.join(root, file), 'utf8');
     assert.deepEqual(await page.evaluate(() => ['seccats','type_id','access','prefix','state'].map(id => document.getElementById(id).disabled)), [false,false,false,true,false]);
     assert.equal(await page.inputValue('#state'), '');
   });
+  for (const superUser of [false, true]) {
+    await test(superUser ? 'Super User translations retain stepped progress' : 'Capped translations submit the whole selection and can retry a refusal', async page => {
+      await form(page, '<input type="hidden" name="cid[]" value="11"><input type="hidden" name="cid[]" value="12">'
+        + '<input type="checkbox" name="languages[]" value="fr-FR" checked><input type="checkbox" name="languages[]" value="de-DE" checked>'
+        + '<button type="submit" id="fc_add_translations_btn">Translate</button>'
+        + '<div id="fc_batch_progress"><div id="fc_bp_head">Working</div><div id="fc_bp_inside"></div><div id="fc_bp_percent"></div>'
+        + '<div id="fc_bp_status"></div><div id="fc_bp_errors"></div><button type="button" id="fc_bp_close" style="display:none">Close</button></div>');
+      const template = source('admin/views/items/tmpl/batch.php');
+      const anchor = template.indexOf('var stepped = ');
+      assert.ok(anchor >= 0);
+      const script = template.slice(template.lastIndexOf('<script>', anchor) + '<script>'.length, template.indexOf('</script>', anchor));
+      const rendered = script.replace(/<\?php[\s\S]*?\?>/g, php => {
+        if (php.includes('JSON_FORCE_OBJECT')) return '{}';
+        if (php.includes("authorise('core.admin')")) return String(superUser);
+        if (php.includes('$isQuicktranslateMode')) return 'true';
+        return JSON.stringify(php.includes('FLEXI_BATCH_TRANSLATING_DONE') ? 'Created %s' : 'Label');
+      });
+      const requests = [];
+      await page.route('https://fixture.invalid/save', route => {
+        const body = route.request().postData();
+        const values = name => body.split('name="' + name + '[]"\r\n\r\n').slice(1).map(part => part.split('\r\n', 1)[0]);
+        requests.push([values('cid'), values('languages')]);
+        const refused = !superUser && requests.length === 1;
+        return route.fulfill({json: {ok: !refused, created: refused ? 0 : superUser ? 1 : 4, rejected: refused, errors: refused ? ['Reduce the batch size'] : []}});
+      });
+      await page.addScriptTag({content: rendered});
+      const submit = () => page.evaluate(() => {
+        const form = document.getElementById('adminForm');
+        form.elements.task.value = 'items.batchprocess';
+        form.requestSubmit();
+      });
+      await submit();
+      await page.locator('#fc_bp_close').waitFor({state: 'visible'});
+      if (superUser) {
+        assert.deepEqual(requests, [[['11'], ['fr-FR']], [['11'], ['de-DE']], [['12'], ['fr-FR']], [['12'], ['de-DE']]]);
+      } else {
+        assert.deepEqual(requests, [[['11', '12'], ['fr-FR', 'de-DE']]]);
+        assert.equal(await page.locator('#fc_bp_errors').textContent(), 'Reduce the batch size');
+        assert.equal(await page.locator('#fc_add_translations_btn').isEnabled(), true);
+        await page.locator('#fc_bp_close').click();
+        await submit();
+        await page.locator('#fc_bp_close').waitFor({state: 'visible'});
+        assert.equal(requests.length, 2);
+      }
+      assert.equal(await page.locator('#fc_bp_head').textContent(), 'Created 4');
+    });
+  }
   if (process.env.FLEXI_TEST_JQUERY) await test('Legacy editor AJAX hooks receive the serialized request and success response', async page => {
     await form(page, '<label for="legacy-title">Title</label><input id="legacy-title" name="title" value="Legacy editor">', 'data-fc_force_serialization="1"');
     await validate(page);
@@ -967,18 +1073,18 @@ const source = file => fs.readFileSync(path.join(root, file), 'utf8');
     assert.equal(fields.get('added'), '27');
   });
 
-  await test('Web Link metadata ignores stale results and supports providers that require JSONP', async page => {
+  await test('Web Link metadata ignores stale results and never asks a provider through a script element', async page => {
+    const requests = [];
     await form(page, '<input id="link_link"><input id="link_image"><div id="fcfield_message_box_link"></div>');
     await page.route('https://noembed.com/embed?**', async route => {
       const endpoint = new URL(route.request().url());
-      const callback = endpoint.searchParams.get('callback');
+      requests.push({type: route.request().resourceType(), callback: endpoint.searchParams.get('callback')});
       const clip = new URL(endpoint.searchParams.get('url')).pathname;
-      if (callback) return route.fulfill({contentType:'text/javascript', body: callback + '({thumbnail_url:"https://fixture.invalid/thumb.png"})'});
       if (clip === '/old12345678') {
         await new Promise(resolve => setTimeout(resolve, 200));
         return route.fulfill({headers:{'Access-Control-Allow-Origin':'*'}, json:{thumbnail_url:'https://fixture.invalid/old.png'}}).catch(() => {});
       }
-      return route.abort();
+      return route.fulfill({headers:{'Access-Control-Allow-Origin':'*'}, json:{thumbnail_url:'https://fixture.invalid/thumb.png'}});
     });
     for (const file of ['site/assets/js/media-metadata.js', 'plugins/flexicontent_fields/weblink/js/form.js']) {
       await page.addScriptTag({content: source(file)});
@@ -992,6 +1098,21 @@ const source = file => fs.readFileSync(path.join(root, file), 'utf8');
     });
     assert.equal(await page.locator('#link_image').inputValue(), 'https://fixture.invalid/thumb.png');
     assert.equal(await page.evaluate(() => Object.keys(window).filter(key => /^fcMediaMetadata\d+$/.test(key)).length), 0);
+    assert.ok(requests.length >= 1 && requests.length <= 2);
+    const before = requests.length;
+    assert.deepEqual(requests.filter(request => request.type === 'script' || request.callback !== null), []);
+
+    // A provider that cannot be read as data gives an error message: its answer is never run as a script
+    await page.unroute('https://noembed.com/embed?**');
+    await page.route('https://noembed.com/embed?**', route => { requests.push({type: route.request().resourceType()}); return route.abort(); });
+    await page.evaluate(async () => {
+      document.getElementById('link_image').value = '';
+      document.getElementById('link_link').value = 'https://youtu.be/blocked4567';
+      await fcfield_weblink.fetchData('link');
+    });
+    assert.equal(await page.locator('#link_image').inputValue(), '');
+    assert.equal(requests.length, before + 1);
+    assert.equal(requests[before].type === 'script', false);
   });
 
   await test('Shared Media metadata fills native form values and clears the embed', async page => {

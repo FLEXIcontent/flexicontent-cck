@@ -87,7 +87,8 @@ class FlexicontentModelItem extends ParentClassItem
 		//*************************************************************
 
 		// (a) Calculate if owned by current user
-		$isOwner = $this->_record->created_by== $user->get('id');
+		// A guest owns nothing, also not a record that has no owner
+		$isOwner = (int) $user->get('id') > 0 && (int) $this->_record->created_by === (int) $user->get('id');
 
 		// (b) Calculate edit access ...
 		// NOTE: we will allow view access if current user can edit the item (but set a warning message about it, see bellow)
@@ -330,8 +331,8 @@ class FlexicontentModelItem extends ParentClassItem
 			else
 			{
 				$msg  = \Joomla\CMS\Language\Text::_( 'FLEXI_ALERTNOTAUTH_VIEW');
-				$msg .= $item->type_id && !$this->_record->has_type_access ? "<br/>".\Joomla\CMS\Language\Text::_("FLEXI_ALERTNOTAUTH_VIEW_TYPE") : '';
-				$msg .= $item->catid   && !$this->_record->has_mcat_access ? "<br/>".\Joomla\CMS\Language\Text::_("FLEXI_ALERTNOTAUTH_VIEW_MCAT") : '';
+				$msg .= $this->_record->type_id && !$this->_record->has_type_access ? "<br/>".\Joomla\CMS\Language\Text::_("FLEXI_ALERTNOTAUTH_VIEW_TYPE") : '';
+				$msg .= $this->_record->catid   && !$this->_record->has_mcat_access ? "<br/>".\Joomla\CMS\Language\Text::_("FLEXI_ALERTNOTAUTH_VIEW_MCAT") : '';
 				$msg .= $cid  && !$this->_record->ancestor_cats_accessible ? "<br/>".\Joomla\CMS\Language\Text::_("FLEXI_ALERTNOTAUTH_VIEW_MCAT") : '';
 
 				// (d) redirect unauthorized logged user to the unauthorized page (if this is set)

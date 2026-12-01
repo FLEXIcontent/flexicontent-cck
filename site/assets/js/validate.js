@@ -120,7 +120,9 @@ var JFormValidator_FC = function () {
     while (tab) {
       const set = tab.parentElement?.closest('div.tabberlive');
       if (!set) break;
-      window.fctabber?.[set.id]?.tabShow(Array.from(tab.parentElement.children).indexOf(tab) - 1);
+      // Group tab sets put separators between their panes: take the pane's index from the tab set itself.
+      const tabber = window.fctabber?.[set.id];
+      tabber?.tabShow(tabber.tabs.findIndex(pane => pane.div === tab));
       tab = set.parentElement?.closest('div.tabbertab');
     }
     const row = el.closest('li.fcfieldval_container');
@@ -248,7 +250,15 @@ var JFormValidator_FC = function () {
       for (const el of invalid) {
         const lbl = label(el), copy = lbl?.cloneNode(true);
         copy?.querySelectorAll('.fc-field-invalid, .form-control-feedback').forEach(note => note.remove());
-        const text = copy?.textContent.trim() || F.data(el, 'label_text');
+        let text = copy?.textContent.trim() || F.data(el, 'label_text');
+        if (!text) {
+          // Hidden status inputs (e.g. the upload queue) have no label: name the field from its container and give the reason.
+          // The uploader updates the data-error-mssg attribute, so read it first (a cached jQuery data value can be older).
+          const holder = el.closest('.container_fcfield');
+          const fieldLabel = holder?.id ? document.getElementById(holder.id.replace(/^container_/, 'label_'))?.cloneNode(true) : null;
+          fieldLabel?.querySelectorAll('.fc-field-invalid, .form-control-feedback').forEach(note => note.remove());
+          text = [fieldLabel?.textContent.trim(), el.dataset.errorMssg || F.data(el, 'error-mssg')].filter(Boolean).join(': ');
+        }
         if (lbl) F.show(lbl.closest('.control-group'));
         if (text && !errors.has(text)) errors.set(text, el);
       }
@@ -265,7 +275,7 @@ var JFormValidator_FC = function () {
         }
         messages.push(message.outerHTML);
       }
-      Joomla.renderMessages({error: messages});
+      if (messages.length) Joomla.renderMessages({error: messages});
       for (const link of document.querySelectorAll('#system-message-container a.fc-validation-link')) {
         const field = document.getElementById(decodeURIComponent(link.hash.slice(1)));
         if (field?.form !== form) continue;

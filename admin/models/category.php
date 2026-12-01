@@ -409,6 +409,7 @@ class FlexicontentModelCategory extends FCModelAdmin
 		$query 	= 'UPDATE #__categories'
 			. ' SET params = ' . $this->_db->Quote($params)
 			. ' WHERE id = ' . (int)$id
+			. ' AND extension = ' . $this->_db->Quote(FLEXI_CAT_EXTENSION)
 			;
 		$this->_db->setQuery($query);
 		$this->_db->execute();
@@ -683,6 +684,20 @@ class FlexicontentModelCategory extends FCModelAdmin
 
 
 	/**
+	 * Whether a record of the categories table belongs to another extension than the one this manager handles.
+	 * The table holds the categories of every extension, and a posted id can be any of them.
+	 *
+	 * @param   object  $record  The category record
+	 *
+	 * @return  boolean
+	 */
+	public function isOtherExtensionCategory($record)
+	{
+		return $record && !empty($record->id) && isset($record->extension) && (string) $record->extension !== FLEXI_CAT_EXTENSION;
+	}
+
+
+	/**
 	 * Method to check if the user can edit the record
 	 *
 	 * @return	boolean	True on success
@@ -693,13 +708,38 @@ class FlexicontentModelCategory extends FCModelAdmin
 	{
 		$record  = $record ?: $this->_record;
 		$user    = $user ?: \Joomla\CMS\Factory::getApplication()->getIdentity();
-		$asset   = $record && !$record->id ? $this->type_alias . '.' . $record->id : $this->option;
+		$asset   = $record && $record->id ? $this->type_alias . '.' . $record->id : $this->option;
 		$isOwner = $record && $user->id && $record->created_user_id == $user->id;
+
+		// A category of another extension is not a category of this manager: Articles rights say nothing about it
+		if ($this->isOtherExtensionCategory($record))
+		{
+			return false;
+		}
 
 		$canDo    = $user->authorise('core.edit', $asset);
 		$canDoOwn	= $user->authorise('core.edit.own', $asset) && $isOwner;
 
 		return $canDo || $canDoOwn;
+	}
+
+
+	/** Check the exact parent of a new or moved content category. */
+	public function canCreateUnderParent($parentId, $user)
+	{
+		$parent = $this->getTable();
+		if ($parentId < 1 || !$parent->load($parentId))
+		{
+			return false;
+		}
+
+		if ($parentId === (int) $parent->getRootId())
+		{
+			return $user->authorise('core.create', 'com_content');
+		}
+
+		return $parent->extension === 'com_content'
+			&& $user->authorise('core.create', $this->type_alias . '.' . $parentId);
 	}
 
 
@@ -714,8 +754,14 @@ class FlexicontentModelCategory extends FCModelAdmin
 	{
 		$record  = $record ?: $this->_record;
 		$user    = $user ?: \Joomla\CMS\Factory::getApplication()->getIdentity();
-		$asset   = $record && !$record->id ? $this->type_alias . '.' . $record->id : $this->option;
+		$asset   = $record && $record->id ? $this->type_alias . '.' . $record->id : $this->option;
 		$isOwner = $record && $user->id && $record->created_user_id == $user->id;
+
+		// A category of another extension is not a category of this manager: Articles rights say nothing about it
+		if ($this->isOtherExtensionCategory($record))
+		{
+			return false;
+		}
 
 		$canDo    = $user->authorise('core.edit.state', $asset);
 		$canDoOwn	= $user->authorise('core.edit.state.own', $asset) && $isOwner;
@@ -735,8 +781,14 @@ class FlexicontentModelCategory extends FCModelAdmin
 	{
 		$record  = $record ?: $this->_record;
 		$user    = \Joomla\CMS\Factory::getApplication()->getIdentity();
-		$asset   = $record && !$record->id ? $this->type_alias . '.' . $record->id : $this->option;
+		$asset   = $record && $record->id ? $this->type_alias . '.' . $record->id : $this->option;
 		$isOwner = $record && $user->id && $record->created_user_id == $user->id;
+
+		// A category of another extension is not a category of this manager: Articles rights say nothing about it
+		if ($this->isOtherExtensionCategory($record))
+		{
+			return false;
+		}
 
 		$canDo    = $user->authorise('core.delete', $asset);
 		$canDoOwn	= $user->authorise('core.delete.own', $asset) && $isOwner;
@@ -757,6 +809,25 @@ class FlexicontentModelCategory extends FCModelAdmin
 	 */
 	protected function _prepareBind($record, & $data)
 	{
+		$perms = FlexicontentHelperPerm::getPerm();
+		$user = \Joomla\CMS\Factory::getApplication()->getIdentity();
+		$parentId = (int) ($data['parent_id'] ?? $record->parent_id);
+		$isNew = empty($record->id);
+		if (!$perms->CanCats || ($isNew && !empty($data['id']))
+			|| (!$isNew && ($record->extension !== 'com_content' || !$this->canEdit($record, $user)))
+			|| (($isNew || $parentId !== (int) $record->parent_id) && !$this->canCreateUnderParent($parentId, $user)))
+		{
+			$this->setError(\Joomla\CMS\Language\Text::_('JERROR_ALERTNOAUTHOR'));
+			return false;
+		}
+
+		$data['parent_id'] = $parentId;
+		$data['extension'] = 'com_content';
+		if (!$perms->CanRights)
+		{
+			unset($data['rules'], $data['created_user_id']);
+		}
+
 		// Merge template fieldset this should include at least 'clayout' and optionally 'clayout_mobile' parameters
 		if( !empty($data['templates']) )
 		{
@@ -798,7 +869,7 @@ class FlexicontentModelCategory extends FCModelAdmin
 		}
 
 		// Optionally copy parameters from another category
-		$copycid = (int) $data['copycid'];
+		$copycid = (int) ($data['copycid'] ?? 0);
 
 		if ($copycid)
 		{
@@ -807,7 +878,7 @@ class FlexicontentModelCategory extends FCModelAdmin
 		}
 
 		// Call parent class bind preparation
-		parent::_prepareBind($record, $data);
+		return parent::_prepareBind($record, $data);
 	}
 
 
@@ -847,6 +918,69 @@ class FlexicontentModelCategory extends FCModelAdmin
 				. ' WHERE id = ' . (int)$record->id
 				;
 		}
+
+		// The category is saved, but say so when it did not get the state that was asked for
+		$notice = $this->getParentStateNotice($record);
+
+		if ($notice !== '')
+		{
+			\Joomla\CMS\Factory::getApplication()->enqueueMessage($notice, 'warning');
+		}
+	}
+
+
+	/**
+	 * The notice to show when the category was stored with another state than the one that was asked for
+	 *
+	 * Joomla's nested table gives a category the state of its parent categories when theirs is lower: a category saved
+	 * as published is stored as unpublished under an unpublished parent, as trashed under a trashed parent, and as
+	 * archived under an archived parent (\Joomla\CMS\Table\Nested::recursiveUpdatePublishedColumn)
+	 *
+	 * @param   object  $record  The category that was stored, having the state that was asked for
+	 *
+	 * @return  string  The notice, empty when the stored state is the state that was asked for
+	 */
+	protected function getParentStateNotice($record)
+	{
+		$query = $this->_db->getQuery(true)
+			->select('a.published, a.lft, a.rgt')
+			->from('#__categories AS a')
+			->where('a.id = ' . (int) $record->id);
+		$stored = $this->_db->setQuery($query)->loadObject();
+
+		if (!$stored || (int) $stored->published === (int) $record->published)
+		{
+			return '';
+		}
+
+		// The nearest parent category that has the stored state
+		$query = $this->_db->getQuery(true)
+			->select('a.title')
+			->from('#__categories AS a')
+			->where('a.lft < ' . (int) $stored->lft)
+			->where('a.rgt > ' . (int) $stored->rgt)
+			->where('a.level > 0')
+			->where('a.published = ' . (int) $stored->published)
+			->order('a.lft DESC');
+		$parent = $this->_db->setQuery($query, 0, 1)->loadResult();
+
+		if ($parent === null)
+		{
+			return '';
+		}
+
+		$names = array(1 => 'JPUBLISHED', 0 => 'JUNPUBLISHED', 2 => 'JARCHIVED', -2 => 'JTRASHED');
+		$name  = static function ($state) use ($names)
+		{
+			return isset($names[(int) $state]) ? \Joomla\CMS\Language\Text::_($names[(int) $state]) : (string) (int) $state;
+		};
+
+		return \Joomla\CMS\Language\Text::sprintf(
+			'FLEXI_CATEGORY_STATE_FOLLOWS_PARENT',
+			$name($stored->published),
+			$name($record->published),
+			htmlspecialchars((string) $parent, ENT_QUOTES, 'UTF-8')
+		);
 	}
 
 

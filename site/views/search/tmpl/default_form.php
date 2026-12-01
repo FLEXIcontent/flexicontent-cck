@@ -221,15 +221,12 @@ if ($disp_slide_filter)
 							<?php echo $this->lists['searchphrase']; ?>
 
 							<?php
-							$ignoredwords = $app->input->get('ignoredwords', '', 'string');
+							// The words that the search left out (missing or too common, with the words of the language's ignore list
+							// that the view took out of the text), could not search, or searched as the start of a word
+							$ignoredwords = $app->input->get('ignoredwords', '', 'string') . ' ' . $app->input->get('shortwords_sanitize', '', 'string');
 							$shortwords = $app->input->get('shortwords', '', 'string');
-							$shortwords_sanitize = $app->input->get('shortwords_sanitize', '', 'string');
-							$shortwords .= $shortwords_sanitize ? ' '.$shortwords_sanitize : '';
-							$min_word_len = $app->getUserState( $app->input->get('option', '', 'cmd').'.min_word_len', 0 );
-							$msg = '';
-							$msg .= $ignoredwords ? Text::_('FLEXI_WORDS_IGNORED_MISSING_COMMON').': <b>'.$ignoredwords.'</b>' : '';
-							$msg .= $ignoredwords && $shortwords ? ' <br/> ' : '';
-							$msg .= $shortwords ? Text::sprintf('FLEXI_WORDS_IGNORED_TOO_SHORT', $min_word_len) .': <b>'.$shortwords.'</b>' : '';
+							$prefixwords = $app->input->get('prefixwords', '', 'string');
+							$msg = flexicontent_html::searchWordsNotice($ignoredwords, $shortwords, $prefixwords);
 							?>
 							<?php if ( $msg ) : ?><span class="fc-mssg fc-note"><?php echo $msg; ?></span><?php endif; ?>
 
@@ -553,6 +550,11 @@ $js = '
    const form = document.getElementById("'.$form_id.'");
    if (!form) return;
    form.dataset.fcAutosubmit = "1";
+   // Update the warning while typing so it cannot move Go between pointer-down and pointer-up on blur.
+   // The tag-style Words box types into an input of type "search"
+   form.addEventListener("input", function(event) {
+     if (event.target.matches("input[type=text]:not(.fc_autosubmit_exclude):not(.select2-input), input[type=search]:not(.fc_autosubmit_exclude)")) adminFormPrepare(form, 1);
+   });
    form.addEventListener("change", function(event) {
      if (event.target.matches("input:not(.fc_autosubmit_exclude):not(.select2-input), select:not(.fc_autosubmit_exclude)")) adminFormPrepare(form, 1);
    });

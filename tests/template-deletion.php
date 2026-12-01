@@ -7,7 +7,14 @@ namespace Joomla\Filesystem {
     class Folder { public static $succeeds = true; public static $calls = []; public static function delete($path) { self::$calls[] = $path; return self::$succeeds; } }
 }
 namespace {
-    define('_JEXEC', 1); define('JPATH_SITE', '/fixture'); define('DS', '/');
+    define('_JEXEC', 1); define('JPATH_SITE', sys_get_temp_dir() . '/fc-template-' . bin2hex(random_bytes(6))); define('DS', '/');
+    $root = JPATH_SITE . '/components/com_flexicontent/templates';
+    mkdir($root . '/custom', 0700, true);
+    mkdir($root . '/grid');
+    register_shutdown_function(static function () use ($root) {
+        rmdir($root . '/custom'); rmdir($root . '/grid'); rmdir($root);
+        rmdir(dirname($root)); rmdir(dirname($root, 2)); rmdir(JPATH_SITE);
+    });
     require __DIR__ . '/../admin/models/templates.php';
     class TemplateDatabase {
         public $rows = ['#__flexicontent_templates' => ['custom', 'other'], '#__flexicontent_layouts_conf' => ['custom', 'custom', 'other']];
@@ -20,7 +27,7 @@ namespace {
         }
     }
     $db = new TemplateDatabase(); $model = new \FlexicontentModelTemplates(['db' => $db]); $before = $db->rows;
-    foreach (['', 'grid', 'table', 'faq', 'items-tabbed'] as $name) if ($model->delete($name)) throw new \RuntimeException('Built-in template deleted');
+    foreach (['', 'grid', 'table', 'faq', 'items-tabbed', '.', '..', 'custom/nested', 'custom\\nested', $root . '/custom'] as $name) if ($model->delete($name)) throw new \RuntimeException('Invalid or protected template accepted');
     if (\Joomla\Filesystem\Folder::$calls || $db->rows !== $before) throw new \RuntimeException('Protected templates mutated');
     \Joomla\Filesystem\Folder::$succeeds = false;
     if ($model->delete('custom') || $db->rows !== $before) throw new \RuntimeException('Failed filesystem deletion lost settings');

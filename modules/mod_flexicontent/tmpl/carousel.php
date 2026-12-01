@@ -57,6 +57,20 @@ $item_width_feat = $params->get($layout.'_item_width_feat', '200px');
 $item_fit_feat = $params->get($layout.'_content_width_fit_feat', 'auto-fill');
 $item_height_feat = $params->get($layout.'_content_height_fit_feat', 1); //0 Content height, 1 Force same height
 
+// Older module settings store spacing as bare numbers (e.g. "4"). A bare number makes the calc() of the featured
+// item width invalid, so the browser drops the rule. Treat bare numbers as pixels.
+foreach (array(
+	'padding_top_bottom_feat', 'padding_left_right_feat', 'margin_top_bottom_feat', 'margin_left_right_feat', 'border_width_feat', 'item_width_feat',
+) as $_css_length)
+{
+	$_css_value = trim((string) $$_css_length);
+
+	if ($_css_value !== '' && is_numeric($_css_value))
+	{
+		$$_css_length = ((float) $_css_value) . 'px';
+	}
+}
+
 // Item Dimensions standard
 // NOTE: standard items are positioned by the carousel JS (fcxSlide), not via CSS Grid,
 // so there is no column-mode/grid-width equivalent for them (no matching XML fields either).
@@ -336,6 +350,8 @@ $css_prefix = '#mod_flexicontent_' . $module->id;
 /**
  * Content display via Builder-based Layouts
  */
+$feat_builder_layout = '';
+$std_builder_layout = '';
 $feat_builder_layout_num = (int) $params->get($layout.'_builder_layout_feat', 1);
 $std_builder_layout_num  = (int) $params->get($layout.'_builder_layout', 1);
 
@@ -557,7 +573,7 @@ $container_id = $module->id . (count($catdata_arr) > 1 && $catdata ? '_' . $catd
 				{
 					echo $item_placement_feat === 2
 						? \Joomla\CMS\HTML\HTMLHelper::_('bootstrap.addTab', $itemset_tagid, $itemset_tagid . '_' . $item->id, $item->title)
-						: \Joomla\CMS\HTML\HTMLHelper::_('bootstrap.addSlide', $itemset_tagid, $item->title, $itemset_tagid . '_' . $item->id);
+						: \Joomla\CMS\HTML\HTMLHelper::_('bootstrap.addSlide', $itemset_tagid, htmlspecialchars((string) $item->title, ENT_QUOTES, 'UTF-8'), $itemset_tagid . '_' . $item->id);
 				}
 
 				$img_force_dims_css_feat = $img_auto_dims_css_feat;
@@ -596,9 +612,9 @@ $container_id = $module->id . (count($catdata_arr) > 1 && $catdata ? '_' . $catd
 						<div class="fcitem_title_box">
 							<span class="fcitem_title">
 							<?php if ($link_title_feat) : ?>
-								<a href="<?php echo $item->link; ?>"><h3><?php echo $item->title; ?></h3></a>
+								<a href="<?php echo $item->link; ?>"><h3><?php echo htmlspecialchars((string) $item->title, ENT_QUOTES, 'UTF-8'); ?></h3></a>
 							<?php else : ?>
-								<h3><?php echo $item->title; ?></h3>
+								<h3><?php echo htmlspecialchars((string) $item->title, ENT_QUOTES, 'UTF-8'); ?></h3>
 							<?php endif; ?>
 							</span>
 						</div>
@@ -849,9 +865,9 @@ $container_id = $module->id . (count($catdata_arr) > 1 && $catdata ? '_' . $catd
 						<div class="fcitem_title_box" <?php echo !$display_title ? 'style="display:none!important;"' : ''; ?> >
 							<span class="fcitem_title">
 							<?php if ($link_title) : ?>
-								<a href="<?php echo $item->link; ?>"><h3><?php echo $item->title; ?></h3></a>
+								<a href="<?php echo $item->link; ?>"><h3><?php echo htmlspecialchars((string) $item->title, ENT_QUOTES, 'UTF-8'); ?></h3></a>
 							<?php else : ?>
-								<h3><?php echo $item->title; ?></h3>
+								<h3><?php echo htmlspecialchars((string) $item->title, ENT_QUOTES, 'UTF-8'); ?></h3>
 							<?php endif; ?>
 							</span>
 						</div>
@@ -1105,7 +1121,10 @@ $container_id = $module->id . (count($catdata_arr) > 1 && $catdata ? '_' . $catd
 							} elseif (@ $item->image) {
 								$_handle_raw = $item->image;
 							}
-							if (!$_handle_raw) $_handle_raw = $img_path.$mod_default_img_path;
+							if (!$_handle_raw || !flexicontent_images::phpThumbPublicImage($_handle_raw, true))
+							{
+								$_handle_raw = $mod_default_img_path ? $img_path . $mod_default_img_path : '';
+							}
 							$_hw = (int) $item_handle_width;
 							$_hh = (int) $item_handle_height;
 							$_hb = (!preg_match("#^http|^https|^ftp|^/#i", $_handle_raw)) ? \Joomla\CMS\Uri\Uri::base(true).'/' : '';
@@ -1114,7 +1133,7 @@ $container_id = $module->id . (count($catdata_arr) > 1 && $catdata ? '_' . $catd
 								return flexicontent_images::phpThumbURL(array('src' => $_hb . $_handle_raw, 'w' => $_hw, 'h' => $_hh, 'aoe' => 1, 'q' => 85, 'zc' => 1, 'f' => $f));
 							};
 							$_style_h = 'width:'.$_hw.'px; height:'.$_hh.'px; display:block; object-fit:cover;';
-							echo '<picture>'
+							if ($_handle_raw && flexicontent_images::phpThumbPublicImage($_handle_raw, true)) echo '<picture>'
 								. '<source type="image/webp" srcset="'.$_hurl('webp').'">'
 								. '<img src="'.$_hurl('jpg').'" alt="" width="'.$_hw.'" height="'.$_hh.'" style="'.$_style_h.'" loading="lazy" decoding="async" />'
 								. '</picture>';

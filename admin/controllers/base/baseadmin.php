@@ -1025,7 +1025,7 @@ class FlexicontentControllerBaseAdmin extends FlexicontentController
 		{
 			$record = $record_model->getRecord($_id);
 
-			if (!$record_model->canEditState($record))
+			if (!$record || ($this->record_name === 'item' && (int) $record->id !== (int) $_id) || !$record_model->canEditState($record))
 			{
 				$cid_noauth[] = $_id;
 				unset($cid[$i]);

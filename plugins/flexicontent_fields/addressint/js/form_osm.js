@@ -122,11 +122,16 @@
 			link.id   = 'leaflet-css';
 			link.rel  = 'stylesheet';
 			link.href = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.css';
+			// Hash of the file of this version: the browser refuses other content
+			link.integrity = 'sha384-sHL9NAb7lN7rfvG5lfHpm643Xkcjzp4jFvuavGOndn6pjVqS6ny56CAt3nsEVT4H';
+			link.crossOrigin = 'anonymous';
 			document.head.appendChild(link);
 		}
 		// JS
 		var script = document.createElement('script');
 		script.src = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.js';
+		script.integrity = 'sha384-cxOPjt7s7Iz04uaHJceBmS+qpjv2JkIHNVcuOrM+YHwZOmJGBXI00mdUXEq65HTH';
+		script.crossOrigin = 'anonymous';
 		script.onload = cb;
 		document.head.appendChild(script);
 	}
@@ -418,7 +423,9 @@
 				delete _markers[elementid];
 			}
 
-			var zoom    = FC.map_zoom[field_name_js] || DEFAULT_ZOOM;
+			/* Keep the zoom stored with the item; use the field default only for a new value */
+			var storedZoom = parseInt((el(elementid + '_zoom') || {}).value, 10);
+			var zoom    = storedZoom > 0 ? storedZoom : (FC.map_zoom[field_name_js] || DEFAULT_ZOOM);
 			var latLon  = FC.LatLon[elementid] || {};
 			var lat     = latLon.lat || DEFAULT_LAT;
 			var lng     = latLon.lng || DEFAULT_LNG;

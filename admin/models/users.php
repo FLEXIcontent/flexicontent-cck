@@ -61,6 +61,7 @@ class FlexicontentModelUsers extends FCModelAdminList
 	);
 	var $default_order     = 'a.id';
 	var $default_order_dir = 'DESC';
+	var $order_cols        = array('a.name', 'a.username', 'loggedin', 'a.block', 'a.activation', 'itemscount', 'uploadssize', 'a.email', 'a.registerDate', 'a.lastvisitDate', 'a.id');
 
 	/**
 	 * List filters that are always applied
@@ -204,6 +205,38 @@ class FlexicontentModelUsers extends FCModelAdminList
 		$this->_buildContentOrderBy($query);
 
 		return $query;
+	}
+
+
+	/**
+	 * Method to build the orderby clause of the query for the records
+	 *
+	 * The "Activated" column shows a status: activated or not. The stored value is empty for an activated account and
+	 * the activation token for an account that waits. The list is ordered by the status that the column shows,
+	 * and then by name: never by the token itself, its order would say something about tokens that the list does not show
+	 *
+	 * @param   \Joomla\Database\DatabaseQuery|bool   $q   DB Query object or bool to indicate returning an array or rendering the clause
+	 *
+	 * @return  \Joomla\Database\DatabaseQuery|string
+	 */
+	protected function _buildContentOrderBy($q = false)
+	{
+		if ($this->getState('filter_order') !== 'a.activation')
+		{
+			return parent::_buildContentOrderBy($q);
+		}
+
+		$dir   = strtoupper((string) $this->getState('filter_order_Dir')) === 'DESC' ? 'DESC' : 'ASC';
+		$order = "CASE WHEN a.activation IN ('', '0') THEN 0 ELSE 1 END " . $dir . ', a.name ASC';
+
+		if ($q instanceof \JDatabaseQuery || (FLEXI_J40GE && $q instanceof \Joomla\Database\DatabaseQuery))
+		{
+			return $q->order($order);
+		}
+
+		return $q
+			? ' ORDER BY ' . $order
+			: $order;
 	}
 
 

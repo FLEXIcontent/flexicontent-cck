@@ -124,6 +124,7 @@ class plgFlexicontent_fieldsAddressint extends FCField
 
 		// MAP Engine to use in item form: 'googlemap' or 'nominatim'
 		$mapapi_edit = $field->parameters->get('mapapi_edit', 'googlemap');
+		if ($mapapi_edit === 'algolia') $mapapi_edit = 'nominatim';
 
 		// Width of the address card in the item edit form
 		$form_card_width = (int) $field->parameters->get('form_card_width', 600);
@@ -517,6 +518,27 @@ class plgFlexicontent_fieldsAddressint extends FCField
 		$ac_country_allowed_list = array_unique(FLEXIUtilities::paramToArray($ac_country_allowed_list, "/[\s]*,[\s]*/", false, true));
 		$ac_country_allowed_list = array_flip($ac_country_allowed_list);
 
+		// The form offers the default country together with the allowed ones
+		if (count($ac_country_allowed_list) && is_string($ac_country_default) && trim($ac_country_default) !== '')
+		{
+			$ac_country_allowed_list[trim($ac_country_default)] = 0;
+		}
+
+		// The countries of the addresses that the item already has. An address that was stored before its country was taken off
+		// the list is kept when it is posted again: refusing it would block every later save of the item, also for a user
+		// who does not see this field in the form
+		$stored_countries = array();
+
+		foreach ((isset($field->value) && is_array($field->value) ? $field->value : array()) as $stored_value)
+		{
+			$stored_value = is_string($stored_value) ? @unserialize($stored_value, array('allowed_classes' => false)) : $stored_value;
+
+			if (is_array($stored_value) && !empty($stored_value['country']) && is_scalar($stored_value['country']))
+			{
+				$stored_countries[(string) $stored_value['country']] = 1;
+			}
+		}
+
 		$new=0;
 		$newpost = array();
 		foreach ($post as $n => $v)
@@ -533,17 +555,27 @@ class plgFlexicontent_fieldsAddressint extends FCField
 				continue;
 			}
 
-			// validate data or empty/set default values
-			$newpost[$new] = array();
-
-			// Skip value if non-allowed country was passed
-			if ($use_country)
+			// An address of a country that is not allowed for this field is refused with a message, the item is not saved.
+			// Leaving the value out instead would remove the address without telling anyone
+			if ($use_country && !empty($v['country']) && count($ac_country_allowed_list))
 			{
-				if (!empty($v['country']) && count($ac_country_allowed_list) && !isset($ac_country_allowed_list[$v['country']]))
+				$country = is_scalar($v['country']) ? (string) $v['country'] : '';
+
+				if (!isset($ac_country_allowed_list[$country]) && !isset($stored_countries[$country]))
 				{
-					$continue;
+					\Joomla\CMS\Factory::getApplication()->enqueueMessage(
+						htmlspecialchars(\Joomla\CMS\Language\Text::_($field->label), ENT_QUOTES, 'UTF-8') . ': '
+						. \Joomla\CMS\Language\Text::_('PLG_FLEXICONTENT_FIELDS_ADDRESSINT_COUNTRY_NOT_ALLOWED_WARNING') . ': ' . htmlspecialchars($country, ENT_QUOTES, 'UTF-8') . '. '
+						. \Joomla\CMS\Language\Text::_('PLG_FLEXICONTENT_FIELDS_ADDRESSINT_PLEASE_USE_COUNTRIES') . ': ' . htmlspecialchars(implode(', ', array_keys($ac_country_allowed_list)), ENT_QUOTES, 'UTF-8'),
+						'error'
+					);
+
+					return false;
 				}
 			}
+
+			// validate data or empty/set default values
+			$newpost[$new] = array();
 
 			$newpost[$new]['addr_display']  = !isset($v['addr_display']) ? '' : flexicontent_html::dataFilter($v['addr_display'],   4000, 'STRING', '');
 			$newpost[$new]['addr_formatted']= !isset($v['addr_formatted']) ? '' : flexicontent_html::dataFilter($v['addr_formatted'], 4000, 'STRING', '');

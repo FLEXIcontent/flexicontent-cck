@@ -13,18 +13,31 @@ if (!defined('JPATH_BASE'))
 	define('_JEXEC', 1);
 	define('DS', DIRECTORY_SEPARATOR);
 
-	if (file_exists('defines.php'))
+	/**
+	 * defines.php holds the Joomla folder that the component stored, for installations that link to these files from outside
+	 * the Joomla folder. After the site was moved or copied to another folder it still names the old folder, so the stored
+	 * folder is used only if it leads to this file. Otherwise the Joomla folder is the one that this file is in
+	 */
+	$fc_defines = file_exists('defines.php') ? 'defines.php' : realpath(__DIR__) . '/' . 'defines.php';
+	$fc_stored  = null;
+
+	// The path that this file has inside the stored folder
+	if (is_file($fc_defines) && preg_match('/define\(\s*\'JPATH_BASE\'\s*,\s*\'(.*)\'\s*\)\s*;/', (string) file_get_contents($fc_defines), $fc_match))
 	{
-		require_once 'defines.php';
+		$fc_stored = (string) @realpath(strtr($fc_match[1], array('\\\\' => '\\', '\\\'' => '\'')) . '/components/com_flexicontent/tasks/' . basename(__FILE__));
 	}
-	elseif (file_exists(realpath(__DIR__) . '/' . 'defines.php'))
+
+	if (is_file($fc_defines) && ($fc_stored === null || (DIRECTORY_SEPARATOR === '\\' ? !strcasecmp($fc_stored, realpath(__FILE__)) : $fc_stored === realpath(__FILE__))))
 	{
-		require_once realpath(__DIR__) . '/' . 'defines.php';
+		require_once $fc_defines;
 	}
-	else
+
+	if (!defined('JPATH_BASE'))
 	{
 		define('JPATH_BASE', realpath(__DIR__ . '/../../..'));
 	}
+
+	unset($fc_defines, $fc_stored, $fc_match);
 }
 
 $task = new FlexicontentTasksCore();
@@ -361,6 +374,14 @@ class FlexicontentTasksCore
 			{
 				break;
 			}
+		}
+
+		$signature = $ac_str('ac_info_signature', '');
+		$expected = flexicontent_security::autocompleteInfoSignature($ac_info_source, implode(',', $ac_info_fields));
+		if (!hash_equals($expected, $signature))
+		{
+			$ac_info_source = 'module';
+			$ac_info_fields = array();
 		}
 
 		// Suggestion sources and their order (sortable option), e.g. "tags,words,titles"
@@ -1301,7 +1322,9 @@ class FlexicontentTasksCore
 	 */
 	private function _getInfoFieldEntries($item_ids, $names, $maxlen, $show_labels)
 	{
-		$fields = $this->_getFieldsByName($names);
+		$fields = array_filter($this->_getFieldsByName($names), function ($field) {
+			return $field->field_type !== 'email' || ($this->_decodeFieldParams($field)['viewlayout'] ?? '') !== 'form';
+		});
 
 		if (!$fields || !$item_ids)
 		{
@@ -1648,7 +1671,10 @@ class FlexicontentTasksCore
 
 			$_rel = rawurldecode(ltrim(preg_replace('/[?#].*$/', '', $_src), '/'));
 
-			if ($_rel !== '' && !preg_match('#(^|/)\.\.(/|$)#', $_rel) && is_file(JPATH_SITE . '/' . $_rel))
+			class_exists('flexicontent_images', false) || require_once JPATH_SITE . '/components/com_flexicontent/classes/helpers/images.php';
+
+			// The path was written by the author and a signed thumbnail URL is built for it: public images only
+			if ($_rel !== '' && !preg_match('#(^|/)\.\.(/|$)#', $_rel) && flexicontent_images::phpThumbPublicImage($_rel) && is_file(JPATH_SITE . '/' . $_rel))
 			{
 				return $_rel;
 			}
@@ -1699,9 +1725,15 @@ class FlexicontentTasksCore
 			return $image_subpath;
 		}
 
+		$is_media_path = !$using_default && in_array($image_source, array(-1, -2), true);
+		if (!$using_default && !$is_media_path && (strpbrk(rawurldecode($image_subpath), '/\\') !== false || $image_subpath[0] === '.'))
+		{
+			return '';
+		}
+
 		$subpath = str_replace('\\', '/', dirname($image_subpath));
 		$subpath = ($subpath === '.') ? '' : trim($subpath, '/');
-		$image_name = basename(!empty($value['originalname']) ? (string) $value['originalname'] : $image_subpath);
+		$image_name = basename($image_subpath);
 
 		$dir = isset($params['dir']) ? trim(str_replace('\\', '/', (string) $params['dir']), '/') : 'images/stories/flexicontent';
 
@@ -1731,8 +1763,7 @@ class FlexicontentTasksCore
 
 		$thumb_dir = $dir . ($extra_folder ? '/' . $extra_folder : '');
 		$multiple  = $using_default
-			|| ($image_source === 0 && !empty($params['list_all_media_files']) && empty($params['unique_thumb_method']))
-			|| !empty($value['default_image']);
+			|| ($image_source === 0 && !empty($params['list_all_media_files']) && empty($params['unique_thumb_method']));
 		$extra_prefix = $multiple ? 'fld' . (int) $field->id . '_' : '';
 
 		$candidates = array(
@@ -1774,19 +1805,13 @@ class FlexicontentTasksCore
 			$candidates[] = $base . '/' . ($subpath ? $subpath . '/' : '') . $image_name;
 		}
 
-		// The stored path itself may be relative to the site root (media manager / intro-full image)
-		$candidates[] = ltrim($image_subpath, '/');
-
-		if (!empty($value['default_image']))
-		{
-			$candidates[] = ltrim(explode('#', (string) $value['default_image'])[0], '/');
-		}
+		class_exists('flexicontent_images', false) || require_once JPATH_SITE . '/components/com_flexicontent/classes/helpers/images.php';
 
 		foreach ($candidates as $_rel)
 		{
 			$_rel = ltrim((string) $_rel, '/');
 
-			if ($_rel !== '' && is_file(JPATH_SITE . '/' . $_rel))
+			if ($_rel !== '' && (!$is_media_path || flexicontent_images::phpThumbPublicImage(rawurldecode($_rel))) && is_file(JPATH_SITE . '/' . $_rel))
 			{
 				return $_rel;
 			}

@@ -90,12 +90,42 @@ class JFormFieldClayoutlist extends JFormFieldList
 		}
 		$lays = implode("','", $lays);
 		
+		$layouts = array();
 		if ($tmpls !== false) {
 			foreach ($tmpls as $tmpl) {
 				$layouts[] = \Joomla\CMS\HTML\HTMLHelper::_('select.option', $tmpl->name, $tmpl->name);
 			}
 		}
 		
+		// Keep the stored names that this list cannot show (their template folder is missing). Without an option for them
+		// the browser does not post them: an unchanged save drops them, and a list that named only such templates is saved empty
+		$listed_layouts = array();
+		foreach ($tmpls as $tmpl)
+		{
+			$listed_layouts[] = (string) $tmpl->name;
+		}
+		$stored_layouts = $values;
+
+		// The XML default of a field without a stored value is not a stored list (some forms set the value on the field, their form data has none)
+		$default_layouts = array_values(array_filter(preg_split("/[\|,]/", (string) $this->element['default']), 'strlen'));
+		if ($this->form && $this->form->getValue($this->fieldname, $this->group) === null && array_values($stored_layouts) === $default_layouts)
+		{
+			$stored_layouts = array();
+		}
+
+		foreach ($stored_layouts as $stored_layout)
+		{
+			$stored_layout = is_scalar($stored_layout) ? (string) $stored_layout : '';
+
+			if ($stored_layout === '' || in_array($stored_layout, $listed_layouts, true))
+			{
+				continue;
+			}
+
+			$listed_layouts[] = $stored_layout;
+			$layouts[] = \Joomla\CMS\HTML\HTMLHelper::_('select.option', $stored_layout, \Joomla\CMS\Language\Text::sprintf('FLEXI_LAYOUT_NOT_INSTALLED', $stored_layout));
+		}
+
 		return \Joomla\CMS\HTML\HTMLHelper::_('select.genericlist', $layouts, $fieldname, $attribs, 'value', 'text', $values, $element_id);
 	}
 	

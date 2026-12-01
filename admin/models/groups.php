@@ -70,6 +70,7 @@ class FlexicontentModelGroups extends FCModelAdminList
 	);
 	var $default_order     = 'a.lft';
 	var $default_order_dir = 'ASC';
+	var $order_cols        = array('a.lft');
 
 	/**
 	 * List filters that are always applied

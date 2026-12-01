@@ -20,19 +20,27 @@ jobs:
       - uses: shivammathur/setup-php@v2
         with:
           php-version: ${{ matrix.php }}
-          extensions: simplexml, gd
+          extensions: simplexml, gd, pdo_sqlite
           coverage: none
       - name: Release regressions
         run: |
           php -d error_reporting=-1 tests/item-comments-selector.php
           php -d error_reporting=-1 tests/manager-checkin-controls.php
           php -d error_reporting=-1 tests/favourites-controller.php
+          php -d error_reporting=-1 tests/favourites-toggle-label.php
           php -d error_reporting=-1 tests/gallery-options.php
+          php -d error_reporting=-1 tests/date-timestamp-save.php
+          php -d error_reporting=-1 tests/version-restore-rules.php
           php -d error_reporting=-1 tests/phone-country-roundtrip.php
+          php -d error_reporting=-1 tests/email-consent-label.php
+          php -d error_reporting=-1 tests/phone-empty-value.php
           php -d error_reporting=-1 tests/flexibreak-layouts.php
+          php -d error_reporting=-1 tests/date-timestamp-form-format.php
           php -d error_reporting=-1 tests/module-tab-state.php
+          php -d error_reporting=-1 tests/module-css-lengths.php
           php -d error_reporting=-1 tests/upload-field-restrictions.php
           php -d error_reporting=-1 tests/template-deletion.php
+          php -d error_reporting=-1 tests/filemanager-script-paths.php
           php -d error_reporting=-1 tests/optional-jquery-assets.php fancybox auto defaults
           php -d error_reporting=-1 tests/optional-jquery-assets.php photoswipe auto defaults
           for framework in fancybox galleriffic elastislide multibox fcxSlide image-picker zTree photoswipe glightbox swiper; do
@@ -40,30 +48,86 @@ jobs:
             php -d error_reporting=-1 tests/optional-jquery-assets.php "$framework" manual
           done
           php -d error_reporting=-1 tests/statistics-data.php
+          php -d error_reporting=-1 tests/merge-params-list-values.php
           php -d error_reporting=-1 tests/group-by-columns.php
           php -d error_reporting=-1 tests/search-index-order.php
+          php -d error_reporting=-1 tests/field-search-flags.php
           php -d error_reporting=-1 tests/category-module-items-layout.php
+          php -d error_reporting=-1 tests/layout-select-keeps-stored-value.php
+          php -d error_reporting=-1 tests/layout-list-keeps-stored-names.php
           php -d error_reporting=-1 tests/tag-assignment-removal.php
+          php -d error_reporting=-1 tests/category-parent-state-notice.php
           php -d error_reporting=-1 tests/finder-query.php
+          php -d error_reporting=-1 tests/finder-native-visibility.php
           php -d error_reporting=-1 tests/finder-parameters.php
           php -d error_reporting=-1 tests/finder-state-events.php
           php -d error_reporting=-1 tests/finder-identifiers.php
+          php -d error_reporting=-1 tests/finder-indexing-switch.php
+          php -d error_reporting=-1 tests/finder-plugin-failure.php
           php -d error_reporting=-1 tests/route-menu-context.php
+          php -d error_reporting=-1 tests/site-missing-controller.php
           php -d error_reporting=-1 tests/relation-values.php
+          php -d error_reporting=-1 tests/relation-no-access-keeps-values.php
           php -d error_reporting=-1 tests/batch-values.php
+          php -d error_reporting=-1 tests/item-save-protected-values.php
           php -d error_reporting=-1 tests/strict-mode-records.php
           php -d error_reporting=-1 tests/sql-mode-untouched.php
           php -d error_reporting=-1 tests/category-csv.php
+          php -d error_reporting=-1 tests/options-rule-sync.php
           php -d error_reporting=-1 tests/cache-path.php
+          php -d error_reporting=-1 tests/category-permissions-asset.php
+          php -d error_reporting=-1 tests/record-permissions-asset.php
+          php -d error_reporting=-1 tests/site-item-permissions-field.php
+          php -d error_reporting=-1 tests/task-paths-moved-site.php
           php -d error_reporting=-1 tests/cache-invalidation.php
           php -d error_reporting=-1 tests/extra-votes-without-rating.php
+          php -d error_reporting=-1 tests/address-allowed-countries.php
           php -d error_reporting=-1 tests/plain-page-item-data.php
+          php -d error_reporting=-1 tests/item-save-core-index.php
           php -d error_reporting=-1 tests/items-stable-order.php
+          php -d error_reporting=-1 tests/list-order-columns.php
           php -d error_reporting=-1 tests/list-totals.php
           php -d error_reporting=-1 tests/like-search.php
+          php -d error_reporting=-1 tests/short-search-words.php
+          php -d error_reporting=-1 tests/category-ignored-words-notice.php
           php -d error_reporting=-1 tests/thumbnail-widths.php
           php -d error_reporting=-1 tests/webp-generation.php
+          php -d error_reporting=-1 tests/required-custom-fields.php
+          php -d error_reporting=-1 tests/php-warning-guards.php
+          php -d error_reporting=-1 tests/filter-empty-value.php
+          php -d error_reporting=-1 tests/owner-mail-state-line.php
           php -d error_reporting=-1 tests/pdftotext-php8.php
+          php -d error_reporting=-1 tests/field-output-escaping.php
+          php -d error_reporting=-1 tests/modal-and-meta-escaping.php
+          php -d error_reporting=-1 tests/system-plugin-leads.php
+          php -d error_reporting=-1 tests/controller-download-leads.php
+          php -d error_reporting=-1 tests/access-leads-fields-items.php
+          php -d error_reporting=-1 tests/access-leads-search-lists.php
+          php -d error_reporting=-1 tests/remote-url-leads.php
+          php -d error_reporting=-1 tests/review-vote-accounting.php
+          php -d error_reporting=-1 tests/plugin-manifest-files.php
+          php -d error_reporting=-1 tests/map-module-query-params.php
+          php -d error_reporting=-1 tests/followup-review-fixes.php
+          php -d error_reporting=-1 tests/second-review-fixes.php
+          php -d error_reporting=-1 tests/third-review-leads.php
+          php -d error_reporting=-1 tests/low-records-round5.php
+          php -d error_reporting=-1 tests/thumbnail-request-guard.php
+          php -d error_reporting=-1 tests/thumbnail-protected-sources.php
+          php -d error_reporting=-1 tests/article-save-rules.php
+          php -d error_reporting=-1 tests/types-list-access.php
+          php -d error_reporting=-1 tests/view-cache-author-routes.php
+          php -d error_reporting=-1 tests/notification-import-rules.php
+          php -d error_reporting=-1 tests/layout-output-encoding.php
+          php -d error_reporting=-1 tests/module-lists-and-builder-css.php
+          php -d error_reporting=-1 tests/file-reference-rules.php
+          php -d error_reporting=-1 tests/counters-and-coupons.php
+          php -d error_reporting=-1 tests/thumbnail-remote-hosts.php
+          php -d error_reporting=-1 tests/external-script-pins.php
+          php -d error_reporting=-1 tests/recorded-file-links-review.php
+          php -d error_reporting=-1 tests/jce-link-browser.php
+          php -d error_reporting=-1 tests/webservices-article-save.php
+          php -d error_reporting=-1 tests/article-batch-rules.php
+          php -d error_reporting=-1 tests/type-access-rules.php
           node tests/image-media-clone.cjs
           php -d error_reporting=-1 tests/installer-platform.php 4.4.0
           php -d error_reporting=-1 tests/installer-platform.php 5.0.0

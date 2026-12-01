@@ -339,6 +339,7 @@ $this->document->addScriptDeclaration($js);
 
 
 
+	<?php if ($this->perms->CanConfig) : /* As in the field form: the rules are saved for these users only */ ?>
 	<!-- Permissions tab -->
 	<div class="tabbertab" id="permissions-options" data-icon-class="icon-power-cord">
 		<h3 class="tabberheading"> <?php echo Text::_( 'FLEXI_PERMISSIONS' ); ?> </h3>
@@ -348,6 +349,7 @@ $this->document->addScriptDeclaration($js);
 		</div>
 
 	</div> <!-- end tab -->
+	<?php endif; ?>
 
 </div> <!-- end of tab set -->
 

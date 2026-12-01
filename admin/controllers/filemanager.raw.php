@@ -64,6 +64,12 @@ class FlexicontentControllerFilemanager extends FlexicontentControllerBaseAdmin
 
 		// Can manage ACL
 		$this->canManage = FlexicontentHelperPerm::getPerm()->CanFiles;
+
+		$raw_tasks = array('saveprops', 'countrows', 'index', 'orphanscount', 'orphansdelete');
+		foreach (array_diff(array_keys($this->taskMap), $raw_tasks) as $task)
+		{
+			$this->unregisterTask($task);
+		}
 	}
 
 

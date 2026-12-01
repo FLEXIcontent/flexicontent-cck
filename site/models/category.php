@@ -161,6 +161,14 @@ class FlexicontentModelCategory extends \Joomla\CMS\MVC\Model\BaseDatabaseModel 
 
 
 	/**
+	 * The words of the text filter that were not searched, see flexicontent_db::getFulltextSearch()
+	 *
+	 * @var array
+	 */
+	var $_ignored_words = null;
+
+
+	/**
 	 * Array of supported state conditions of the record
 	 */
 	var $supported_conditions = array(
@@ -542,6 +550,58 @@ class FlexicontentModelCategory extends \Joomla\CMS\MVC\Model\BaseDatabaseModel 
 		}
 
 		return $this->_total;
+	}
+
+
+	/**
+	 * Display name of the author of the AUTHOR layout, for the page heading
+	 *
+	 * The name is given only for an author who has at least one item in the list of the current visitor
+	 * (the configured list, before the text search and the filters of the request), and to the author himself.
+	 * Any other user id gets an empty name, like a user id that does not exist, thus the layout does not tell
+	 * visitors the names of accounts that have no content that the visitor may see
+	 *
+	 * @return string
+	 */
+	function getAuthorName()
+	{
+		if ($this->_layout !== 'author' || (int) $this->_authorid <= 0)
+		{
+			return '';
+		}
+
+		$user = \Joomla\CMS\Factory::getApplication()->getIdentity();
+		$is_own_page = (int) $user->id === (int) $this->_authorid;
+		$listed = $is_own_page || (int) $this->getTotal() > 0;
+
+		if (!$listed)
+		{
+			// The current list is empty, this may be due to the text search or the filters of the request: look at the list without them
+			global $fc_catview;
+
+			if (!empty($fc_catview['where_conf_only']) && isset($fc_catview['join_clauses']))
+			{
+				$query = 'SELECT 1 FROM #__flexicontent_items_tmp AS i ' . $fc_catview['join_clauses'] . $fc_catview['where_conf_only'];
+				$listed = (bool) $this->_db->setQuery($query, 0, 1)->loadResult();
+			}
+		}
+
+		if (!$listed)
+		{
+			return '';
+		}
+
+		if (!$is_own_page)
+		{
+			$levels = array_merge(array(0), array_map('intval', $user->getAuthorisedViewLevels()));
+			$query = "SELECT id FROM #__flexicontent_fields WHERE iscore = 1 AND published = 1 AND name = 'created_by'"
+				. ' AND access IN (' . implode(',', $levels) . ')';
+			if (!$this->_db->setQuery($query, 0, 1)->loadResult()) return '';
+		}
+
+		$author = \Joomla\CMS\Factory::getContainer()->get(\Joomla\CMS\User\UserFactoryInterface::class)->loadUserById((int) $this->_authorid);
+
+		return $author ? (string) $author->name : '';
 	}
 
 
@@ -967,6 +1027,45 @@ class FlexicontentModelCategory extends \Joomla\CMS\MVC\Model\BaseDatabaseModel 
 	}
 
 
+	/**
+	 * Get the categories having an unpublished category in their path (the category itself or an ancestor),
+	 * or if view levels are given, having a category of a view level other than these in their path.
+	 * The item view does not show the items of such a category
+	 *
+	 * @param   array|null  $aid_arr  The view levels to check the path against, null to check the published state instead
+	 *
+	 * @return  array  The category ids
+	 */
+	function _getClosedPathCats($aid_arr = null)
+	{
+		global $globalcats;
+
+		$closed  = array();
+		$allowed = $aid_arr === null ? null : array_flip($aid_arr);
+
+		foreach ((array) $globalcats as $cat)
+		{
+			foreach ($cat->ancestorsarray as $pcid)
+			{
+				if (!isset($globalcats[$pcid]))
+				{
+					continue;
+				}
+
+				$pcat = $globalcats[$pcid];
+
+				if ($allowed === null ? $pcat->published != 1 : ((int) $pcat->access && !isset($allowed[(int) $pcat->access])))
+				{
+					$closed[] = (int) $cat->id;
+					break;
+				}
+			}
+		}
+
+		return $closed;
+	}
+
+
 
 	/**
 	 * Method to build the part of SELECT clause that calculates item access
@@ -1147,6 +1246,9 @@ class FlexicontentModelCategory extends \Joomla\CMS\MVC\Model\BaseDatabaseModel 
 
 		// Show special state items
 		$show_noauth = $this->_params->get('show_noauth', 0);   // Show unauthorized items
+
+		// Not when a text is searched: the text of an item that the visitor may not view must not decide what is listed
+		$show_noauth = flexicontent_db::showUnauthorisedItems($show_noauth, flexicontent_db::getListFilterText());
 		$show_owned = $this->_params->get('show_owned', 1);     // Show items owned by current user, regardless of their state
 		$show_trashed = $this->_params->get('show_trashed', 1);   // Show trashed items (to authorized users)
 
@@ -1230,6 +1332,10 @@ class FlexicontentModelCategory extends \Joomla\CMS\MVC\Model\BaseDatabaseModel 
 			// Limit by publish up/down dates. Exception: when displaying personal user items or items modified by the user
 			$where .= ' AND ( ( i.publish_up is NULL OR i.publish_up = '.$db->Quote($nullDate).' OR i.publish_up <= '.$_nowDate.' ) ' . $OR_isOwner . ')';   // . $OR_isModifier
 			$where .= ' AND ( ( i.publish_down is NULL OR i.publish_down = '.$db->Quote($nullDate).' OR i.publish_down >= '.$_nowDate.' ) ' . $OR_isOwner . ')';   // . $OR_isModifier
+
+			// Limit to a published main category that has no unpublished ancestor, as the item view does (same exception for owned items)
+			$closed_cats = $this->_getClosedPathCats();
+			$where .= ' AND ( ( c.published = 1' . ($closed_cats ? ' AND i.catid NOT IN (' . implode(',', $closed_cats) . ')' : '') . ' ) ' . $OR_isOwner . ')';
 		}
 		else
 		{
@@ -1257,6 +1363,10 @@ class FlexicontentModelCategory extends \Joomla\CMS\MVC\Model\BaseDatabaseModel 
 			$where .= ' AND ty.access IN (0,'.$aid_list.')';
 			$where .= ' AND  c.access IN (0,'.$aid_list.')';
 			$where .= ' AND  i.access IN (0,'.$aid_list.')';
+
+			// Also the ancestors of the main category, as the item view does
+			$closed_cats = $this->_getClosedPathCats($aid_arr);
+			$where .= $closed_cats ? ' AND i.catid NOT IN (' . implode(',', $closed_cats) . ')' : '';
 		}
 
 
@@ -1348,6 +1458,9 @@ class FlexicontentModelCategory extends \Joomla\CMS\MVC\Model\BaseDatabaseModel 
 
 			$text = $app->input->get('filter', $q, 'string');
 			$text = preg_replace('/^[-]/', '', $text);
+
+			// As in the search view: a text filter has a longest length, every word of it is one more condition
+			$text = flexicontent_db::limitSearchText($text);
 		}
 
 		// Set _relevant _active_* FLAG
@@ -1381,23 +1494,29 @@ class FlexicontentModelCategory extends \Joomla\CMS\MVC\Model\BaseDatabaseModel 
 		$text_np = trim($text);
 		$text = preg_replace('/(\b[^\s,\.]+\b)/u', $search_prefix.'$0', $text_np);
 
+		// The basic index: the merged text of the item, or for a visitor who may not view every text-searchable field
+		// the per-field index in the fields of the visitor, see flexicontent_db::getViewableTextFieldsScope()
+		$by_field = !$txtmode && strlen($text) ? flexicontent_db::getViewableTextFieldsScope() : null;
+
+		if ($by_field !== null)
+		{
+			$si_tbl = 'flexicontent_basicsearch_index';
+		}
+
 		// Split to words
 		$words_np = flexicontent_db::getBooleanSearchWords(preg_split('/\s\s*/u', $text_np), 'flexicontent_items_tmp', 'title');
 		$words = flexicontent_db::getBooleanSearchWords(preg_split('/\s\s*/u', $text), $si_tbl);
 
 		if (strlen($text))
 		{
-			$ts = !$txtmode ? 'ie' : 'ts';
-			$escaped_text_np = $db->escape($text_np, true);
-			$quoted_text_np  = $db->Quote($escaped_text_np, false);
-
-			$escaped_text = $db->escape($text, true);
-			$quoted_text  = $db->Quote($escaped_text, false);
-			$exact_text   = $db->Quote('%' . $escaped_text . '%', false);
-
-			$isprefix = $phrase !== 'exact';
+			$ts = !$txtmode && $by_field === null ? 'ie' : 'ts';
 			$stopwords = array();
-			$shortwords = array();
+			$skippedwords = array();
+			$prefixwords = array();
+			$_words_relev = '';
+
+			// All words: the conditions of the words, one by one
+			$_index_terms = array();
 
 			/*
 			 * LIKE %word% search (needed by languages without spaces),
@@ -1407,7 +1526,7 @@ class FlexicontentModelCategory extends \Joomla\CMS\MVC\Model\BaseDatabaseModel 
 			if (flexicontent_db::useLikeSearch($filter_word_like_any, $text_np))
 			{
 				// The text without the search prefix, because it is also matched inside the words of the index
-				$_index_match = flexicontent_db::getLikeSearchCondition($ts . '.search_index', $text_np, $phrase, $search_prefix);
+				$_index_match = flexicontent_db::getLikeSearchCondition($ts . '.search_index', $text_np, $phrase, $search_prefix, $_index_terms);
 				$_title_relev = flexicontent_db::getLikeSearchCondition('i.title', $text_np, $phrase);
 
 				// Needed by "Most relevant first: Yes". Without it the relevance column was empty: an SQL syntax error
@@ -1416,8 +1535,8 @@ class FlexicontentModelCategory extends \Joomla\CMS\MVC\Model\BaseDatabaseModel 
 
 			elseif (($terms = flexicontent_db::getQuotedSearchTerms($text_np, $phrase)) !== null)
 			{
-				$_index_match = flexicontent_db::getQuotedFulltextCondition($ts . '.search_index', $terms, $phrase, $search_prefix);
-				$_title_relev = flexicontent_db::getQuotedFulltextCondition('i.title', $terms, $phrase);
+				$_index_match = flexicontent_db::getQuotedFulltextCondition($ts . '.search_index', $terms, $phrase, $search_prefix, $si_tbl, $_index_terms);
+				$_title_relev = flexicontent_db::getQuotedFulltextCondition('i.title', $terms, $phrase, '', 'content');
 				$_index_relev = $_index_match;
 			}
 
@@ -1426,78 +1545,41 @@ class FlexicontentModelCategory extends \Joomla\CMS\MVC\Model\BaseDatabaseModel 
 			 */
 			else
 			{
-				if (!$search_prefix)
-				{
-					$words = flexicontent_db::removeInvalidWords($words, $stopwords, $shortwords, $si_tbl, 'search_index', $isprefix);
-				}
+				// One set of rules for the category text filter and the search view, see flexicontent_db::getFulltextSearch()
+				$search = flexicontent_db::getFulltextSearch($phrase, $text, $words, $ts . '.search_index', $si_tbl, $search_prefix);
 
-				// Abort if all words are stop-words or too short, we could try to execute a query that only contains a LIKE %...% , but it would be too slow
-				if (empty($words))
+				$stopwords    = $search['stopwords'];
+				$skippedwords = $search['skippedwords'];
+				$prefixwords  = $search['prefixwords'];
+
+				// Abort if no word can be searched: all words are missing or too common, or too short to be searched here
+				if ($search['match'] === '')
 				{
+					$this->_setIgnoredWords($stopwords, $skippedwords, $prefixwords);
+
 					return ' AND 0 = 1 ';
 				}
 
-				switch ($phrase)
-				{
-				case 'natural':
-					$_index_match = ' MATCH ('.$ts.'.search_index) AGAINST ('.$quoted_text.' IN NATURAL LANGUAGE MODE) ';
-					$_title_relev = ' MATCH (i.title) AGAINST ('.$quoted_text_np.' IN NATURAL LANGUAGE MODE) ';
-					$_index_relev = ' MATCH ('.$ts.'.search_index) AGAINST ('.$quoted_text.' IN NATURAL LANGUAGE MODE) ';
-					break;
+				$_index_match = $search['match'];
+				$_index_relev = $search['relev'];
+				$_index_terms = $search['terms'];
+				$_title_relev = flexicontent_db::getTitleRelevance($phrase, $text_np, $words_np);
+				$_words_relev = $search['hits'] ? implode(' + ', $search['hits']) : '';
+			}
 
-				case 'natural_expanded':
-					$_index_match = ' MATCH ('.$ts.'.search_index) AGAINST ('.$quoted_text.' WITH QUERY EXPANSION) ';
-					$_title_relev = ' MATCH (i.title) AGAINST ('.$quoted_text_np.' WITH QUERY EXPANSION) ';
-					$_index_relev = ' MATCH ('.$ts.'.search_index) AGAINST ('.$quoted_text.' WITH QUERY EXPANSION) ';
-					break;
+			// Per-field index: the item is listed when one of the fields that the visitor may view has the text. All words:
+			// when these fields have every word, also in different fields, see flexicontent_db::getFieldScopeSearchCondition()
+			if ($by_field !== null)
+			{
+				$_index_relev = flexicontent_db::getFieldScopeSearchRelevance($by_field, $_index_relev, $_index_terms);
+				$_index_match = flexicontent_db::getFieldScopeSearchCondition($by_field, $_index_match, $_index_terms);
+				$_words_relev = $_words_relev !== '' ? ' (SELECT MAX(' . $_words_relev . ')' . $by_field . ') ' : '';
+			}
 
-				case 'exact':
-					// Speed optimization ... 2-level searching: first require ALL words via FULLTEXT index, then require exact text via LIKE %phrase%
-					$newtext = '+' . implode(' +', $words);
-					$escaped_text = $db->escape($newtext);
-					$quoted_text  = $db->Quote($escaped_text, false);
-
-					// Relevance by title, try to match (EXACT) words, via OR ignoring stop words and short words ...
-					$newtext_np = implode(' ', $words_np);
-					$escaped_text_np = $db->escape($newtext_np);
-					$quoted_text_np  = $db->Quote($escaped_text_np, false);
-
-					$_index_match = ' MATCH ('.$ts.'.search_index) AGAINST ('.$quoted_text.' IN BOOLEAN MODE) AND '.$ts.'.search_index LIKE '.$exact_text;
-					$_title_relev = ' MATCH (i.title) AGAINST ('.$quoted_text_np.' IN BOOLEAN MODE) ';
-					$_index_relev = ' MATCH ('.$ts.'.search_index) AGAINST ('.$quoted_text.' IN BOOLEAN MODE) ';
-					break;
-
-				case 'all':
-					$newtext = '+' . implode( '* +', $words ) . '*';
-					$escaped_text = $db->escape($newtext);
-					$quoted_text  = $db->Quote($escaped_text, false);
-
-					// Relevance by title, try to match (PREFIXED) words, via OR ignoring stop words and short words ...
-					$newtext_np = implode( '* ', $words_np ) . '*';
-					$escaped_text_np = $db->escape($newtext_np);
-					$quoted_text_np  = $db->Quote($escaped_text_np, false);
-
-					$_index_match = ' MATCH ('.$ts.'.search_index) AGAINST ('.$quoted_text.' IN BOOLEAN MODE) ';
-					$_title_relev = ' MATCH (i.title) AGAINST ('.$quoted_text_np.' IN BOOLEAN MODE) ';
-					$_index_relev = ' MATCH ('.$ts.'.search_index) AGAINST ('.$quoted_text.' IN BOOLEAN MODE) ';
-					break;
-
-				case 'any':
-				default:
-					$newtext = implode( '* ', $words ) . '*';
-					$escaped_text = $db->escape($newtext);
-					$quoted_text  = $db->Quote($escaped_text, false);
-
-					// Relevance by title, try to match (PREFIXED) words, via OR ignoring stop words and short words ...
-					$newtext_np = implode( '* ', $words_np ) . '*';
-					$escaped_text_np = $db->escape($newtext_np);
-					$quoted_text_np  = $db->Quote($escaped_text_np, false);
-
-					$_index_match = ' MATCH ('.$ts.'.search_index) AGAINST ('.$quoted_text.' IN BOOLEAN MODE) ';
-					$_title_relev = ' MATCH (i.title) AGAINST ('.$quoted_text_np.' IN BOOLEAN MODE) ';
-					$_index_relev = ' MATCH ('.$ts.'.search_index) AGAINST ('.$quoted_text.' IN BOOLEAN MODE) ';
-					break;
-				}
+			// Any word, with short words that are matched outside of the index: the items that have more of the searched words come first
+			if ($filter_word_relevance_order > 1 && $_words_relev !== '')
+			{
+				$select_relevance['rel_words'] = $_words_relev;
 			}
 
 			// Title relevance clause, Search index relevance clause ... (currently search index relevance not DONE)
@@ -1512,14 +1594,49 @@ class FlexicontentModelCategory extends \Joomla\CMS\MVC\Model\BaseDatabaseModel 
 			}
 
 			// Indicate ignored words
-			$app->input->set('ignoredwords', implode(' ', $stopwords));
-			$app->input->set('shortwords', implode(' ', $shortwords));
+			$this->_setIgnoredWords($stopwords, $skippedwords, $prefixwords);
 
 			// Construct TEXT SEARCH limitation clause
 			$text_search = ' AND '. $_index_match;
 		}
 
 		return $text_search;
+	}
+
+
+	/**
+	 * Remember the words of the text filter that were not searched, for the notice of the filter form
+	 *
+	 * @param   array   $stopwords     The words that were left out of the search: missing or too common
+	 * @param   array   $skippedwords  The short words that could not be searched
+	 * @param   array   $prefixwords   The short words that were searched as the start of a word
+	 */
+	protected function _setIgnoredWords($stopwords, $skippedwords, $prefixwords)
+	{
+		$this->_ignored_words = array(
+			'stopwords'    => array_values(array_unique($stopwords)),
+			'skippedwords' => array_values(array_unique($skippedwords)),
+			'prefixwords'  => array_values(array_unique($prefixwords)),
+		);
+
+		// The request values that the search view also sets
+		$app = \Joomla\CMS\Factory::getApplication();
+		$app->input->set('ignoredwords', implode(' ', $this->_ignored_words['stopwords']));
+		$app->input->set('shortwords', implode(' ', $this->_ignored_words['skippedwords']));
+		$app->input->set('prefixwords', implode(' ', $this->_ignored_words['prefixwords']));
+	}
+
+
+	/**
+	 * The words of the text filter that were not searched as they were typed, known after the items have been loaded
+	 *
+	 * @return  array  'stopwords': words that are missing or too common, 'skippedwords': short words that could not be searched,
+	 *                 'prefixwords': short words that were searched as the start of a word.
+	 *                 The lists are empty when every word was searched
+	 */
+	function getIgnoredWords()
+	{
+		return $this->_ignored_words ?: array('stopwords' => array(), 'skippedwords' => array(), 'prefixwords' => array());
 	}
 
 
@@ -2890,7 +3007,7 @@ class FlexicontentModelCategory extends \Joomla\CMS\MVC\Model\BaseDatabaseModel 
 				foreach ($values as $i => $v) if (isset($stateids[$v])) $filt_states[] = $stateids[$v];
 				$query  = 'SELECT id'
 						. ' FROM #__flexicontent_items_tmp'
-						. ' WHERE state IN ('. implode(",", $filt_states) .')';
+						. ' WHERE ' . ($filt_states ? 'state IN ('. implode(",", $filt_states) .')' : '0=1');  // An unknown state matches nothing
 				//$filter_query = !count($values) ? ' AND 1 ' : ' AND i.state IN ('. implode(",", $filt_states) .')';   // no db quoting needed since these were typecasted to ints
 				break;
 
@@ -2910,7 +3027,7 @@ class FlexicontentModelCategory extends \Joomla\CMS\MVC\Model\BaseDatabaseModel 
 				$query_catids = array_keys($query_catids);
 				$query  = 'SELECT itemid'
 						. ' FROM #__flexicontent_cats_item_relations'
-						. ' WHERE catid IN ('. implode(",", $query_catids) .')';
+						. ' WHERE ' . ($query_catids ? 'catid IN ('. implode(",", $query_catids) .')' : '0=1');  // An unknown category matches nothing
 						;
 				//$filter_query = ' AND rel.catid IN ('. implode(",", $values) .')';
 				break;

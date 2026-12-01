@@ -65,6 +65,7 @@ class FlexicontentModelTags extends FCModelAdminList
 	);
 	var $default_order     = 'a.name';
 	var $default_order_dir = 'ASC';
+	var $order_cols        = array('a.published', 'a.name', 'a.alias', 'nrassigned', 'a.id', 'a.jtag_id');
 
 	/**
 	 * List filters that are always applied

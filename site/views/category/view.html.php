@@ -302,7 +302,8 @@ class FlexicontentViewCategory extends \Joomla\CMS\MVC\View\HtmlView
 			{
 				case ''        :  $default_heading = $category->title;  break;
 				case 'myitems' :  $default_heading =Text::_('FLEXI_MY_CONTENT');  break;
-				case 'author'  :  $default_heading =Text::sprintf('FLEXI_ITEMS_OF_USER', \Joomla\CMS\Factory::getContainer()->get(\Joomla\CMS\User\UserFactoryInterface::class)->loadUserById((int) $authorid)->get('name'));  break;
+				// The name is given only for an author with at least one item listed for the current visitor, see getAuthorName()
+				case 'author'  :  $default_heading = ($author_name = $model->getAuthorName()) !== '' ? Text::sprintf('FLEXI_ITEMS_OF_USER', $author_name) : Text::_('FLEXI_AUTHOR');  break;
 				case 'tags'    :  $default_heading =Text::_('FLEXI_TAG') .': '. $tag->name;  break;
 				case 'favs'    :  $default_heading =Text::_('FLEXI_MY_FAVOURITES');  break;
 				default        :  $default_heading =Text::_('FLEXI_CONTENT_IN_CATEGORY');
@@ -953,6 +954,11 @@ class FlexicontentViewCategory extends \Joomla\CMS\MVC\View\HtmlView
 		$lists['filter_order']     = $jinput->get('filter_order', 'i.title', 'cmd');
 		$lists['filter_order_Dir'] = $jinput->get('filter_order_Dir', 'ASC', 'cmd');
 		$lists['filter']           = $jinput->get('filter', '', 'string');
+
+		// The words of the text filter that were not searched as they were typed: missing or too common, too short to be searched,
+		// or searched as the start of a word
+		$ignored_words = $model->getIgnoredWords();
+		$lists['filter_notice'] = flexicontent_html::searchWordsNotice($ignored_words['stopwords'], $ignored_words['skippedwords'], $ignored_words['prefixwords']);
 
 		// Add html to filter objects
 		$form_name = 'adminForm';

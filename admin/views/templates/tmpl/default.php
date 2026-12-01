@@ -17,6 +17,7 @@
  */
 
 defined('_JEXEC') or die('Restricted access');
+$canWriteTemplates = FlexicontentHelperPerm::canWriteTemplates();
 $cparams  = \Joomla\CMS\Component\ComponentHelper::getParams('com_flexicontent');
 
 $tip_class = FLEXI_J30GE ? ' hasTooltip' : ' hasTip';
@@ -185,6 +186,7 @@ foreach (array('FLEXI_TBL_MOVE_COL', 'FLEXI_TBL_HIDE_COL', 'FLEXI_TBL_SHOW_COL',
 				<label for="cb<?php echo $i; ?>" class="green single"></label>
 			</td>
 			<td class="right" data-col="actions">
+				<?php if ($canWriteTemplates) : ?>
 				<?php if (!in_array($row->name, $basetemplates)) :?>
 					<span class="<?php echo $this->btn_sm_class; ?> hasTooltip deletable-template" title="<?php echo \Joomla\CMS\Language\Text::_('FLEXI_REMOVE_TEMPLATE', true); ?>" id="<?php echo 'del-' . $row->name ?>">
 						<?php echo $delTmpl_icon; ?>
@@ -194,6 +196,7 @@ foreach (array('FLEXI_TBL_MOVE_COL', 'FLEXI_TBL_HIDE_COL', 'FLEXI_TBL_SHOW_COL',
 				<button type="button" class="<?php echo $this->btn_sm_class; ?> hasTooltip" title="<?php echo \Joomla\CMS\Language\Text::_('FLEXI_DUPLICATE_TEMPLATE', true); ?>" onclick="var url = this.getAttribute('data-href'); fc_tmpls_modal = fc_showDialog(url, 'fc_modal_popup_container', 0, 440, 300, fc_template_modal_close); return false;" data-href="<?php echo $copylink; ?>">
 					<?php echo $copyTmpl_icon; ?>
 				</button>
+				<?php endif; ?>
 			</td>
 			<td data-col="title">
 				<?php echo htmlspecialchars($row->name, ENT_QUOTES, 'UTF-8'); ?>

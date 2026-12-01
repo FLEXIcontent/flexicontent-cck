@@ -65,6 +65,10 @@ class FlexicontentModelFields extends FCModelAdminList
 	);
 	var $default_order     = 'a.ordering';
 	var $default_order_dir = 'ASC';
+	var $order_cols        = array(
+		'a.ordering', 'typeordering', 'a.published', 'a.description', 'a.label', 'a.name', 'a.field_type',
+		'a.issearch', 'a.isfilter', 'a.isadvsearch', 'a.isadvfilter', 'nrassigned', 'a.access', 'a.id',
+	);
 
 	/**
 	 * List filters that are always applied
@@ -856,6 +860,10 @@ class FlexicontentModelFields extends FCModelAdminList
 		$filter_type      = $fcform ? $jinput->get('filter_type', 0, 'int') : $app->getUserStateFromRequest($p . 'filter_type', 'filter_type', 0, 'int');
 		$filter_order     = $fcform ? $jinput->get('filter_order', $default_order, 'cmd') : $app->getUserStateFromRequest($p . 'filter_order', 'filter_order', $default_order, 'cmd');
 		$filter_order_Dir = $fcform ? $jinput->get('filter_order_Dir', $default_order_dir, 'word') : $app->getUserStateFromRequest($p . 'filter_order_Dir', 'filter_order_Dir', $default_order_dir, 'word');
+
+		// Only the sort keys of this list, and a real direction
+		$filter_order     = $this->_checkOrderCol($filter_order, $default_order);
+		$filter_order_Dir = $this->_checkOrderDir($filter_order_Dir);
 
 		if (!$filter_order)
 		{

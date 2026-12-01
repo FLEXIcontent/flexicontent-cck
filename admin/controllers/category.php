@@ -105,11 +105,19 @@ class FlexicontentControllerCategory extends \Joomla\CMS\MVC\Controller\FormCont
 	 */
 	public function save($key = null, $urlVar = null)
 	{
+		if (!FlexicontentHelperPerm::getPerm()->CanCats)
+		{
+			throw new \RuntimeException(\Joomla\CMS\Language\Text::_('JERROR_ALERTNOAUTHOR'), 403);
+		}
+
 		$result = parent::save($key, $urlVar);
 
 		if ($this->input->get('fc_doajax_submit'))
 		{
-			\Joomla\CMS\Factory::getApplication()->enqueueMessage(\Joomla\CMS\Language\Text::_('FLEXI_CATEGORY_SAVED'), 'message');
+			if ($result)
+			{
+				\Joomla\CMS\Factory::getApplication()->enqueueMessage(\Joomla\CMS\Language\Text::_('FLEXI_CATEGORY_SAVED'), 'message');
+			}
 
 			// Ajax submit, do not rerender the view
 			jexit(flexicontent_html::get_system_messages_html());
@@ -148,7 +156,18 @@ class FlexicontentControllerCategory extends \Joomla\CMS\MVC\Controller\FormCont
 	{
 		$user = \Joomla\CMS\Factory::getApplication()->getIdentity();
 
-		if ($user->authorise('core.create', $this->extension))
+		if (!FlexicontentHelperPerm::getPerm()->CanCats)
+		{
+			return false;
+		}
+
+		if ($data)
+		{
+			return $this->getModel()->canCreateUnderParent((int) ($data['parent_id'] ?? 0), $user);
+		}
+
+		// Opening the blank form has no destination yet.
+		if ($user->authorise('core.create', 'com_content'))
 		{
 			return true;
 		}
@@ -176,10 +195,10 @@ class FlexicontentControllerCategory extends \Joomla\CMS\MVC\Controller\FormCont
 	 * @return	boolean
 	 * @since	1.6
 	 */
-	protected function allowEdit($data = array(), $key = 'parent_id')
+	protected function allowEdit($data = array(), $key = 'id')
 	{
 		// Initialise variables.
-		$recordId = (int) isset($data[$key]) ? $data[$key] : 0;
+		$recordId = (int) ($data[$key] ?? 0);
 		$user = \Joomla\CMS\Factory::getApplication()->getIdentity();
 		$_extension = 'com_content';
 

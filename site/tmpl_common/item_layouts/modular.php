@@ -173,8 +173,9 @@ $microdata_itemtype_code = 'itemscope itemtype="http://schema.org/'.$microdata_i
 		<?php echo '<h'.$itemTitleHeaderLevel; ?> class="contentheading">
 			<span class="fc_item_title" itemprop="name">
 			<?php
-				echo ( StringHelper::strlen($item->title) > (int) $this->params->get('title_cut_text',200) ) ?
+				$heading = ( StringHelper::strlen($item->title) > (int) $this->params->get('title_cut_text',200) ) ?
 					StringHelper::substr($item->title, 0, (int) $this->params->get('title_cut_text',200)) . ' ...'  :  $item->title;
+				echo htmlspecialchars((string) $heading, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
 			?>
 			</span>
 		<?php echo '</h'.$itemTitleHeaderLevel; ?>>

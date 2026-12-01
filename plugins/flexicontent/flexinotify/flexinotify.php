@@ -317,19 +317,38 @@ class plgFlexicontentFlexinotify extends \Joomla\CMS\Plugin\CMSPlugin
 			? \Joomla\CMS\Mail\MailHelper::cleanSubject($params->get('mailsubject_owner'))
 			: \Joomla\CMS\Language\Text::_('FLEXI_SUBJECT_DEFAULT');
 
-		$body = $params->get('mailbody_owner', '')
-			? \Joomla\CMS\Mail\MailHelper::cleanSubject($params->get('mailsubject_owner'))
-			: \Joomla\CMS\Language\Text::_('FLEXI_SUBJECT_DEFAULT');
-
-		$message = \Joomla\CMS\Language\Text::sprintf('FLEXI_NOTIFICATION_MESSAGE_OWNER',
+		// The message is sent as HTML: encode the values that are placed into it
+		$message_values = array(
 			$subname,
 			$itemid,
-			$title,
-			$maincat,
+			htmlspecialchars((string) $title, ENT_QUOTES, 'UTF-8'),
+			htmlspecialchars((string) $maincat, ENT_QUOTES, 'UTF-8'),
 			$itemStateName,
 			'<a href="'.$item_url.'">'.$item_url.'</a>',
-			$site_info
+			htmlspecialchars((string) $site_info, ENT_QUOTES, 'UTF-8'),
 		);
+
+		// Use custom message body if this is set (same placeholders as the default text), but not a body that the placeholders do not fit
+		$message = '';
+		$body    = trim((string) $params->get('mailbody_owner', ''));
+
+		if ($body !== '')
+		{
+			try
+			{
+				$message = (string) @vsprintf($body, $message_values);
+			}
+			catch (\Throwable $e)
+			{
+				$message = '';
+			}
+		}
+
+		if ($message === '')
+		{
+			$message = \Joomla\CMS\Language\Text::sprintf('FLEXI_NOTIFICATION_MESSAGE_OWNER', ...$message_values);
+		}
+
 		$message  = nl2br($message);
 
 
@@ -342,7 +361,7 @@ class plgFlexicontentFlexinotify extends \Joomla\CMS\Plugin\CMSPlugin
 		$to = \Joomla\CMS\Mail\MailHelper::cleanAddress($owner->email);
 		$to_arr[] = $to;
 		$_message = $message;
-		$_message = str_replace('__OWNER_NAME__', $owner->name, $_message);
+		$_message = str_replace('__OWNER_NAME__', htmlspecialchars((string) $owner->name, ENT_QUOTES, 'UTF-8'), $_message);
 
 		$from      = $sendermail;
 		$fromname  = $sendername;
@@ -383,8 +402,7 @@ class plgFlexicontentFlexinotify extends \Joomla\CMS\Plugin\CMSPlugin
 		// Get the route helper
 		require_once (JPATH_SITE.DS.'components'.DS.'com_flexicontent'.DS.'helpers'.DS.'route.php');
 
-		$mailer = \Joomla\CMS\Factory::getContainer()->get(\Joomla\CMS\Mail\MailerFactoryInterface::class)->createMailer();
-		$mailer->Encoding = 'base64';
+		$mailerFactory = \Joomla\CMS\Factory::getContainer()->get(\Joomla\CMS\Mail\MailerFactoryInterface::class);
 
 		$debug_notifications = (int) $params->get('debug_notifications', 0);
 
@@ -455,13 +473,14 @@ class plgFlexicontentFlexinotify extends \Joomla\CMS\Plugin\CMSPlugin
 			? \Joomla\CMS\Mail\MailHelper::cleanSubject($params->get('mailsubject'))
 			: \Joomla\CMS\Language\Text::_('FLEXI_SUBJECT_DEFAULT');
 
+		// The message is sent as HTML: encode the values that are placed into it
 		$message = \Joomla\CMS\Language\Text::sprintf('FLEXI_NOTIFICATION_MESSAGE',
 			$subname,
 			$itemid,
-			$title,
-			$maincat,
+			htmlspecialchars((string) $title, ENT_QUOTES, 'UTF-8'),
+			htmlspecialchars((string) $maincat, ENT_QUOTES, 'UTF-8'),
 			'<a href="'.$item_url.'">'.$item_url.'</a>',
-			$site_info
+			htmlspecialchars((string) $site_info, ENT_QUOTES, 'UTF-8')
 		);
 		$message  = nl2br($message);
 
@@ -481,7 +500,7 @@ class plgFlexicontentFlexinotify extends \Joomla\CMS\Plugin\CMSPlugin
 				$to = \Joomla\CMS\Mail\MailHelper::cleanAddress($subscriber->email);
 				$to_arr[] = $to;
 				$_message = $message;
-				if ($include_fullname) $_message = str_replace('__SUBSCRIBER_NAME__', $subscriber->name, $_message);
+				if ($include_fullname) $_message = str_replace('__SUBSCRIBER_NAME__', htmlspecialchars((string) $subscriber->name, ENT_QUOTES, 'UTF-8'), $_message);
 
 				$from      = $sendermail;
 				$fromname  = $sendername;
@@ -490,6 +509,8 @@ class plgFlexicontentFlexinotify extends \Joomla\CMS\Plugin\CMSPlugin
 				$attachment=null; $replyto=null; $replytoname=null;
 
 				try {
+					$mailer = $mailerFactory->createMailer();
+					$mailer->Encoding = 'base64';
 					$send_result = $mailer->sendMail( $from, $fromname, $recipient, $subject, $_message, $html_mode, $cc, $bcc, $attachment, $replyto, $replytoname );
 				} catch(\Exception $e) {
 					$send_result = false;
@@ -528,6 +549,8 @@ class plgFlexicontentFlexinotify extends \Joomla\CMS\Plugin\CMSPlugin
 				$attachment=null; $replyto=null; $replytoname=null;
 
 				try {
+					$mailer = $mailerFactory->createMailer();
+					$mailer->Encoding = 'base64';
 					$send_result = $mailer->sendMail( $from, $fromname, $recipient, $subject, $message, $html_mode, $cc, $bcc, $attachment, $replyto, $replytoname );
 				} catch(\Exception $e) {
 					$send_result = false;

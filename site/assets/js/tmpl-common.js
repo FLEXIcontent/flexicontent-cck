@@ -40,6 +40,7 @@
 			ac_title_maxlen:  get('title_maxlen', 60),
 			ac_info_source:   get('info_source', 'module'),
 			ac_info_fields:   get('info_fields', ''),
+			ac_info_signature: get('info_signature', ''),
 			ac_info_labels:   get('info_labels', 1),
 			ac_info_maxlen:   get('info_maxlen', 80)
 		};
@@ -475,7 +476,9 @@
 		if (!element) return;
 		var bar = element.querySelector ? element.querySelector('div') : null;
 		if (!bar) bar = element;
+		// Reading the width also lays out the screen that was just shown, so the transition starts from the bar's current width
 		var progressBarWidth = percent * (element.offsetWidth || 100) / 100;
+		bar.style.transition = 'width 5s';
 		bar.style.width = progressBarWidth + 'px';
 		bar.innerHTML = '';
 	}
@@ -998,14 +1001,22 @@ function acClose() {
 						fc_ac_apply_dropdown_width(el, choicesInstance.dropdown.element);
 					}
 
+					// The submitted words are the picked words, followed by the text that is still in the box:
+					// text that was not picked from the suggestions is searched too, as it is with the plain text box
 					var syncValue = function() {
 						var values = choicesInstance.getValue(true);
 						if (!Array.isArray(values)) values = values ? [values] : [];
+						var typed = choicesInstance.input && choicesInstance.input.element ? choicesInstance.input.element.value.trim() : '';
+						if (typed && values.indexOf(typed) === -1) values = values.concat(typed);
 						el.value = values.join(' ');
 					};
 					select.addEventListener('change', syncValue);
 					select.addEventListener('addItem', syncValue);
 					select.addEventListener('removeItem', syncValue);
+					// Picking a suggestion empties the box without an input event, the "change" event that follows it updates the value
+					if (choicesInstance.input && choicesInstance.input.element) {
+						choicesInstance.input.element.addEventListener('input', syncValue);
+					}
 
 					// AJAX search
 					var searchTimeout = null;
@@ -1094,6 +1105,12 @@ function acClose() {
 				}
 			});
 		}
+	}
+
+	// No select library on the page: show the hidden input of the tag-style box as a plain text box, so that a text can be typed
+	else {
+		var tlikePlain = document.querySelectorAll('input.fc_index_complete_tlike[type=hidden]');
+		for (var tp = 0; tp < tlikePlain.length; tp++) tlikePlain[tp].type = 'text';
 	}
 
 

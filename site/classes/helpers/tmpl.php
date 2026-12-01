@@ -525,14 +525,21 @@ class flexicontent_tmpl
 	 */
 	static function validateLayoutData($raw_data, $params, $layout = array('type'=>'item', 'name'=>'default', 'fset'=>'attribs', 'cssprep_save' => true))
 	{
-		$layout_data = array( $layout->fset => array() );
 		$layout = !is_object($layout) ? (object) $layout : $layout;
+		$layout_data = array( $layout->fset => array() );
+
+		// The name is the name of a folder of templates: it becomes part of a file path below
+		if (!self::isLayoutName($layout->name) || !in_array($layout->type, array('item', 'category'), true))
+		{
+			return $layout_data[$layout->fset];
+		}
 
 		// Check layout file exists
 		$layout->path = Path::clean(JPATH_SITE.DS.'components'.DS.'com_flexicontent'.DS.'templates'.DS. $layout->name .DS. $layout->type .'.xml');
 		if ( !$layout->path || !file_exists($layout->path) )
 		{
-			return $layout_data;
+			// No layout parameters (like the return value at the end, not wrapped in the fieldset name: the caller merges this into the record's parameters)
+			return $layout_data[$layout->fset];
 		}
 
 		// Attempt to parse the XML file
@@ -540,7 +547,7 @@ class flexicontent_tmpl
 		if (!$xml)
 		{
 			Factory::getApplication()->enqueueMessage('Error parsing layout file of "' . $layout->name . '". Layout parameters were not saved', 'warning');
-			return $layout_data;
+			return $layout_data[$layout->fset];
 		}
 
 		// Create form object and load the relevant xml file
@@ -577,6 +584,20 @@ class flexicontent_tmpl
 		return $layout_data[$layout->fset];
 	}
 
+	/**
+	 * Whether a text can be the name of a layout: the name of one folder inside a templates folder.
+	 * A layout name is posted with a form and stored, and file paths are built from it
+	 *
+	 * @param   mixed  $name  The name to check
+	 *
+	 * @return  bool
+	 */
+	static function isLayoutName($name)
+	{
+		return is_string($name) && $name !== '' && $name !== '.' && strpos($name, '..') === false
+			&& !preg_match('#[/\\\\:\x00-\x1f]#', $name);
+	}
+
 	static function mergeLayoutParams(&$record, &$data, $options)
 	{
 		$params_fset = $options['params_fset'];
@@ -590,6 +611,13 @@ class flexicontent_tmpl
 		$layout_param = $layout_type == 'item' ? 'ilayout' : 'clayout';
 		$layout_name  = isset($data[$params_fset][$layout_param]) ? $data[$params_fset][$layout_param] : null;
 		$cssprep_save = isset($options['cssprep_save']) ? $options['cssprep_save'] : true;
+
+		// A name that is not the name of a folder is not stored: the record uses the layout of its "parent", as with no name
+		if ($layout_name && !self::isLayoutName($layout_name))
+		{
+			$data[$params_fset][$layout_param] = '';
+			$layout_name = null;
+		}
 
 		// If no layout name , it means use layout data from "parent" e.g. item type or parent categories, just return empty array to clear all layout data
 		if (!$layout_name)

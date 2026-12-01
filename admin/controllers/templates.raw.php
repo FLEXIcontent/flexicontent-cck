@@ -67,6 +67,18 @@ class FlexicontentControllerTemplates extends FlexicontentControllerBaseAdmin
 	}
 
 
+	/** The site item form uses this controller to load layout parameters. */
+	public function execute($task)
+	{
+		if (\Joomla\CMS\Factory::getApplication()->isClient('site') && strtolower((string) $task) !== 'getlayoutparams')
+		{
+			throw new \RuntimeException(\Joomla\CMS\Language\Text::_('FLEXI_ALERTNOTAUTH_TASK'), 403);
+		}
+
+		return parent::execute($task);
+	}
+
+
 	/**
 	 * Logic to duplicate a template
 	 *
@@ -80,7 +92,7 @@ class FlexicontentControllerTemplates extends FlexicontentControllerBaseAdmin
 		\Joomla\CMS\Session\Session::checkToken('request') or die(\Joomla\CMS\Language\Text::_('JINVALID_TOKEN'));
 
 		// Check access
-		if (!FlexicontentHelperPerm::getPerm()->CanTemplates)
+		if (!FlexicontentHelperPerm::canWriteTemplates())
 		{
 			jexit(\Joomla\CMS\Language\Text::_('FLEXI_ALERTNOTAUTH_TASK'));
 		}
@@ -119,7 +131,7 @@ class FlexicontentControllerTemplates extends FlexicontentControllerBaseAdmin
 		\Joomla\CMS\Session\Session::checkToken('request') or die(\Joomla\CMS\Language\Text::_('JINVALID_TOKEN'));
 
 		// Check access
-		if (!FlexicontentHelperPerm::getPerm()->CanTemplates)
+		if (!FlexicontentHelperPerm::canWriteTemplates())
 		{
 			jexit(\Joomla\CMS\Language\Text::_('FLEXI_ALERTNOTAUTH_TASK'));
 		}
@@ -127,9 +139,9 @@ class FlexicontentControllerTemplates extends FlexicontentControllerBaseAdmin
 		$dir    = $this->input->getString('dir');
 		$model  = $this->getModel($this->record_name_pl);
 
-		if (!$model->delete($dir))
+		if (!$this->_getLayoutPath($dir) || !$model->delete($dir))
 		{
-			echo \Joomla\CMS\Language\Text::sprintf('FLEXI_TEMPLATE_FAILED_DELETE', $dir);
+			echo \Joomla\CMS\Language\Text::sprintf('FLEXI_TEMPLATE_FAILED_DELETE', htmlspecialchars($dir, ENT_QUOTES, 'UTF-8'));
 
 			return;
 		}
@@ -718,9 +730,9 @@ class FlexicontentControllerTemplates extends FlexicontentControllerBaseAdmin
 	function savelayoutfile()
 	{
 		// Check access
-		if (!FlexicontentHelperPerm::getPerm()->CanTemplates)
+		if (!FlexicontentHelperPerm::canWriteTemplates())
 		{
-			jexit(\Joomla\CMS\Language\Text::_('FLEXI_ALERTNOTAUTH_TASK'));
+			throw new \RuntimeException(\Joomla\CMS\Language\Text::_('FLEXI_ALERTNOTAUTH_TASK'), 403);
 		}
 
 		$app  = \Joomla\CMS\Factory::getApplication();

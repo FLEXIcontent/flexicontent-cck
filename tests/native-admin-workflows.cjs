@@ -140,6 +140,21 @@ await test('Dialog parent submission creates one native progress overlay and pre
 await test('Dialog parent submission alerts on empty selection and respects disabled animation',parentForm,async page=>{
  await loadSubmit(page);await page.evaluate(()=>{window.alerts=[];FlexiForm.alert=text=>alerts.push(text);const form=document.getElementById('adminForm');form.boxchecked.value='0';fc_parent_form_submit('absent','adminForm',{},{is_list:true});form.boxchecked.value='1';form.doanimated_submit=0;fc_parent_form_submit('absent','adminForm',{task:'items.changestate'},{is_list:true});});assert.deepEqual(await page.evaluate(()=>alerts),['FLEXI_NO_ITEMS_SELECTED']);assert.equal(await page.evaluate(()=>submissions.length),1);assert.equal(await page.locator('#fc_filter_form_blocker').count(),0);
 });
+// The hidden overlay as helpers/html.php prints it, sized as FLEXIcontent's stylesheets size it (the bar starts empty)
+const hiddenBlocker='<style>#fc_filter_form_blocker{display:none}#fc_filter_form_blocker .fc_blocker_bar{width:280px;height:22px}#fc_filter_form_blocker .fc_blocker_bar div{width:0;height:100%}</style>'
+ +'<div id="fc_filter_form_blocker" style="display: none;"><div class="fc_blocker_overlay"></div><div class="fc_blocker_content"><div class="fc_blocker_mssg">Applying Filtering</div><div class="fc_blocker_bar"><div></div></div></div></div>';
+// Right after the overlay is shown: a width transition must be running, from the empty bar
+const barFill='const bar=document.querySelector(".fc_blocker_bar > div");return {transitions:bar.getAnimations().map(a=>a.transitionProperty),width:Math.round(bar.getBoundingClientRect().width),target:bar.style.width};';
+await test('Submit progress fills the bar from empty when the back-end overlay appears',hiddenBlocker,async page=>{
+ await page.evaluate(()=>{window.Joomla={Text:{_:key=>key},JText:{_:key=>key}};});await page.addScriptTag({path:path.join(root,'site/assets/js/admin.js')});
+ const fill=await page.evaluate(`(()=>{fc_showSubmitProgress();${barFill}})()`);
+ assert.deepEqual(fill.transitions,['width']);assert.ok(fill.width<133,`bar starts at ${fill.width}px of 280px`);assert.equal(fill.target,'95%');
+});
+await test('Submit progress fills the bar from empty when the site overlay appears',hiddenBlocker,async page=>{
+ await page.evaluate(()=>{window.jbase_url_fc='/';});await page.addScriptTag({path:path.join(root,'site/assets/js/tmpl-common.js')});
+ const fill=await page.evaluate(`(()=>{const blocker=document.getElementById("fc_filter_form_blocker");blocker.style.display="block";fc_progress(95,blocker.querySelector(".fc_blocker_bar"));${barFill}})()`);
+ assert.deepEqual(fill.transitions,['width']);assert.ok(fill.width<133,`bar starts at ${fill.width}px of 280px`);assert.equal(fill.target,'266px');
+});
 const panel='<div data-fc-versions-panel data-current-page="1" data-pagecount="3" data-ajax-url="/versions?item=5&amp;token=1" data-confirm-restore="Restore?"><div data-fc-versions-table><a class="fc-version-keep" data-keep-url="/keep?item=5&amp;version=1&amp;token=1" href="#">Keep</a></div><div id="fc_pager"></div></div>';
 await test('History pages preserve request parameters and refresh keep controls',panel,async page=>{
  const requests=[];await page.route('**/versions?**',r=>{requests.push(new URL(r.request().url()));return r.fulfill({body:'<a class="fc-version-keep" data-keep-url="/keep?token=1" href="#">Keep</a><span>Loaded</span>'})});await page.route('**/keep?**',r=>r.fulfill({contentType:'application/json',body:'{"success":true}'}));
@@ -228,5 +243,45 @@ await test('Layouts inserted by a field type change load and keep saved paramete
   assert.deepEqual(await page.evaluate(() => submissions.at(-1)), {
     task:'fields.save', gallery:'11', layout_setting:'value_gallery_glightbox'
   });
+});
+await test('The editor-button file picker inserts every ticked file and closes', `
+ <table><tbody>
+  <tr><td><input type="checkbox" name="cid[]" value="4"></td><td><a class="select-link" href="javascript:void(0)" data-function="jSelectFcfile" data-id="4" data-title="docs/plan &lt;v2&gt;.pdf" data-uri="index.php?task=download_file&amp;amp;id=4" data-language="*">plan</a></td></tr>
+  <tr><td><input type="checkbox" name="cid[]" value="3"></td><td><a class="select-link" href="javascript:void(0)" data-function="jSelectFcfile" data-id="3" data-title="photo.png" data-uri="index.php?task=download_file&amp;amp;id=3" data-language="">photo</a></td></tr>
+  <tr><td><input type="checkbox" name="cid[]" value="2"></td><td><a class="select-link" href="javascript:void(0)" data-function="jSelectFcfile" data-id="2" data-title="other.pdf" data-uri="index.php?task=download_file&amp;amp;id=2" data-language="">other</a></td></tr>
+ </tbody></table>`, async page => {
+ const fs = require('node:fs');
+ // Both scripts are PHP double-quoted strings: take the JavaScript and undo the PHP escapes
+ const unquote = text => text.replace(/\\(["\\])/g, '$1');
+ const layout = fs.readFileSync(path.join(root, 'admin/views/filemanager/tmpl/default.php'), 'utf8');
+ const picker = unquote(layout.slice(layout.indexOf('window.jSelectFcfile = function'), layout.indexOf("document.addEventListener('DOMContentLoaded', function(){")));
+ const view = fs.readFileSync(path.join(root, 'admin/views/fileselement/view.html.php'), 'utf8');
+ const start = view.indexOf('function fc_fileselement_assign_files()'), end = view.indexOf('const inputs = [', start);
+ assert(start > 0 && end > start, 'the Insert handler was not found');
+ const insert = unquote(view.slice(start, end)).replace(/" \. json_encode\([\s\S]*?\) \. "/, '"Please select files"') + ' window.fieldAssignReached = true; }';
+ await page.evaluate(() => {
+   window.inserted = []; window.framesClosed = 0; window.alerts = []; window.selection = '';
+   window.Joomla = {
+     getOptions: name => name === 'xtd-fcfiles' ? {editor: 'jform_text'} : null,
+     editors: {instances: {jform_text: {getSelection: () => window.selection, replaceSelection: html => window.inserted.push(html)}}},
+     Modal: {getCurrent: () => ({close: () => window.framesClosed++})},
+   };
+   FlexiForm.alert = text => window.alerts.push(text);
+ });
+ await page.addScriptTag({content: picker + '\n' + insert});
+ const state = () => page.evaluate(() => ({inserted: window.inserted, closed: window.framesClosed, alerts: window.alerts.length, field: !!window.fieldAssignReached}));
+
+ // Nothing ticked: a message, nothing inserted, and never the field-only code
+ await page.evaluate(() => fc_fileselement_assign_files());
+ assert.deepEqual(await state(), {inserted: [], closed: 0, alerts: 1, field: false});
+
+ // Two files ticked: one insertion with both links (file names escaped), then the frame closes once
+ await page.locator('input[value="4"]').check(); await page.locator('input[value="3"]').check();
+ await page.evaluate(() => { window.selection = 'selected words'; fc_fileselement_assign_files(); });
+ assert.deepEqual(await state(), {inserted: [' <a hreflang="*" href="index.php?task=download_file&amp;id=4">plan &lt;v2&gt;.pdf</a>  <a href="index.php?task=download_file&amp;id=3">photo.png</a> '], closed: 1, alerts: 1, field: false});
+
+ // A click on one file name keeps its behaviour: the text selected in the editor becomes the link text
+ await page.evaluate(() => { window.inserted = []; window.jSelectFcfile('2', 'other.pdf', '0', null, 'index.php?task=download_file&amp;id=2', ''); });
+ assert.deepEqual(await state(), {inserted: [' <a href="index.php?task=download_file&amp;id=2">selected words</a> '], closed: 2, alerts: 1, field: false});
 });
 }finally{await browser.close();console.log(JSON.stringify(results,null,2));}})().catch(e=>{console.error(e);process.exitCode=1});

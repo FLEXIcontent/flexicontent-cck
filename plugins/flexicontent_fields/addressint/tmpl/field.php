@@ -18,7 +18,7 @@ foreach ($values as $value)
 	$value['addr_formatted'] = isset($value['addr_formatted']) ? $value['addr_formatted'] : '';
 	$value['zip_suffix']     = isset($value['zip_suffix'])     ? $value['zip_suffix'] : '';
 	$value['custom_marker']  = isset($value['custom_marker'])  ? $value['custom_marker'] : '';
-	$value['marker_anchor']  = !empty($value['marker_anchor'])  ? $value['marker_anchor'] : 'BotC';
+	$value['marker_anchor']  = $value['marker_anchor'] ?? '';
 
 	$value['url']      = isset($value['url'])   ? $value['url'] : '';
 	$value['zoom']     = isset($value['zoom'])  ? $value['zoom'] : '';
@@ -211,11 +211,11 @@ foreach ($values as $value)
 				<td style="position: relative;">' .
 					\Joomla\CMS\HTML\HTMLHelper::_('select.genericlist', $marker_anchors, $fieldname_n.'[marker_anchor]',
 						' class="fc_gm_marker_anchor use_select2_lib" onchange="fcfield_addrint.updateMarkerIcon(this.id.replace(\'_marker_anchor\', \'\'), \''.$field_name_js.'\');" ',
-						'value', 'text', $value['marker_anchor'], $elementid_n.'_marker_anchor') . '
+						'value', 'text', $value['marker_anchor'] ?: 'BotC', $elementid_n.'_marker_anchor') . '
 				</td>
 			</tr>
 
-		' : '') . '
+		' : '<tr hidden><td colspan="2"><input type="hidden" name="'.$fieldname_n.'[marker_anchor]" value="'.htmlspecialchars($value['marker_anchor'], ENT_QUOTES, 'UTF-8').'"></td></tr>') . '
 
 		</tbody></table>
 
@@ -283,8 +283,16 @@ foreach ($values as $value)
 	 * — the loaded script (form.js or form_osm.js) provides the implementation.
 	 */
 
+	// Coordinates are printed inside a script: plain decimal numbers only
+	$_coord = static function ($v)
+	{
+		$f = is_scalar($v) ? (float) $v : 0.0;
+
+		return is_finite($f) ? rtrim(rtrim(sprintf('%.10F', $f), '0'), '.') : '0';
+	};
+
 	$js .= '
-	fcfield_addrint.LatLon["'.$elementid_n.'"] = {lat: '.($value['lat'] ? $value['lat'] : '0').', lng: '.($value['lon'] ? $value['lon'] : '0').'};
+	fcfield_addrint.LatLon["'.$elementid_n.'"] = {lat: '.$_coord($value['lat']).', lng: '.$_coord($value['lon']).'};
 	';
 
 	$dom_ready_js .= '

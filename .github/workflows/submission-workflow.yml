@@ -1,0 +1,45 @@
+name: Submission workflow
+
+on:
+  pull_request:
+  push:
+    branches: [master]
+
+permissions:
+  contents: read
+
+jobs:
+  contributor-submission:
+    runs-on: ubuntu-24.04
+    services:
+      database:
+        image: mariadb:10.11
+        env:
+          MARIADB_ROOT_PASSWORD: fixture-root
+          MARIADB_DATABASE: submission_test
+          MARIADB_USER: fixture
+          MARIADB_PASSWORD: fixture-pass
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="healthcheck.sh --connect --innodb_initialized"
+          --health-interval=5s --health-timeout=5s --health-retries=20
+    steps:
+      - uses: actions/checkout@v5
+      - name: Save a contributor listing through the Joomla site controller
+        run: |
+          git archive --format=zip --output="$RUNNER_TEMP/flexicontent.zip" HEAD flexicontent.xml script.php update.xml admin site plugins modules
+          docker run --rm --network=host \
+            -v "$RUNNER_TEMP/flexicontent.zip:/tmp/flexicontent.zip:ro" \
+            -v "$GITHUB_WORKSPACE/tests/submission-menu-category.php:/tmp/submission-menu-category.php:ro" \
+            --entrypoint sh joomla:6-php8.5-apache -ec '
+              cp -a /usr/src/joomla /tmp/joomla
+              cd /tmp/joomla
+              php installation/joomla.php install --no-interaction --site-name=Submission \
+                --admin-user="Fixture Admin" --admin-username=fixtureadmin --admin-email=admin@example.invalid \
+                --admin-password="$(php -r "echo bin2hex(random_bytes(24));")" --db-type=mysqli \
+                --db-host=127.0.0.1 --db-user=fixture --db-pass=fixture-pass --db-name=submission_test
+              php cli/joomla.php extension:install --path=/tmp/flexicontent.zip --no-interaction
+              php /tmp/submission-menu-category.php /tmp/joomla setup
+              php /tmp/submission-menu-category.php /tmp/joomla submit
+            '

@@ -289,7 +289,7 @@ class plgFlexicontent_fieldsPhonenumbers extends FCField
 				<div class="fc-phone-row">
 					<label class="fc-phone-lbl phonelabel-lbl" for="'.$elementid_n.'_label">' . \Joomla\CMS\Language\Text::_( 'PLG_FLEXICONTENT_FIELDS_PHONENUMBERS_PHONE_LABEL' ) . '</label>
 					<div class="fc-phone-fields">
-						<input class="fcfield_textval phonelabel" name="'.$fieldname_n.'[label]" id="'.$elementid_n.'_label" type="text" value="'.@$value['label'].'" '.$label_attribs.' />
+						<input class="fcfield_textval phonelabel" name="'.$fieldname_n.'[label]" id="'.$elementid_n.'_label" type="text" value="'.htmlspecialchars((string) ($value['label'] ?? ''), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8').'" '.$label_attribs.' />
 					</div>
 				</div>');
 
@@ -591,12 +591,13 @@ class plgFlexicontent_fieldsPhonenumbers extends FCField
 			$v['phone3'] = preg_replace($regex, '', strtoupper($v['phone3']));
 			$v['cc']     = static::normalizeCountryCode($v['cc'] ?? '');
 
+			// Skip empty values if not in field group (before the value gets its place in the new list, otherwise a last empty value is stored)
+			if (!strlen($v['phone1']) && !strlen($v['phone2']) && !strlen($v['phone3']) && !$use_ingroup ) continue;
+
 			// enforce max length
 			$newpost[$new]['phone1'] = $phone1_maxlength ? substr($v['phone1'], 0, $phone1_maxlength) : $v['phone1'];
 			$newpost[$new]['phone2'] = $phone2_maxlength ? substr($v['phone2'], 0, $phone2_maxlength) : $v['phone2'];
 			$newpost[$new]['phone3'] = $phone3_maxlength ? substr($v['phone3'], 0, $phone3_maxlength) : $v['phone3'];
-
-			if (!strlen($v['phone1']) && !strlen($v['phone2']) && !strlen($v['phone3']) && !$use_ingroup ) continue;  // Skip empty values if not in field group
 
 			// Validate other value properties
 			$newpost[$new]['label']  = flexicontent_html::dataFilter(@$v['label'],  $label_maxlength, 'STRING', 0);

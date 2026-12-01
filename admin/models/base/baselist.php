@@ -83,6 +83,12 @@ abstract class FCModelAdminList extends \Joomla\CMS\MVC\Model\ListModel
 	var $default_order_dir = 'ASC';
 
 	/**
+	 * The sort keys of the list: the only values of 'filter_order' that reach the query, besides the default order.
+	 * A list that leaves this empty accepts any column name
+	 */
+	var $order_cols = array();
+
+	/**
 	 * List filters that are always applied
 	 */
 	var $hard_filters = array();
@@ -522,6 +528,14 @@ abstract class FCModelAdminList extends \Joomla\CMS\MVC\Model\ListModel
 						$where[] = 'a.' . $this->state_col . ' = ' . (int) $filter_state;
 					}
 			}
+		}
+
+		// Reached from the site (the record pickers): a user without the backend manager right sees published records and own records
+		if (\Joomla\CMS\Factory::getApplication()->isClient('site') && property_exists($table, $this->state_col ?? '') && !$user->authorise('core.manage', 'com_flexicontent'))
+		{
+			$where[] = '(a.' . $this->state_col . ' IN (1, -5)'
+				. (property_exists($table, $this->created_by_col ?? '') && (int) $user->id ? ' OR a.' . $this->created_by_col . ' = ' . (int) $user->id : '')
+				. ')';
 		}
 
 		// Filter by language
@@ -1037,6 +1051,15 @@ abstract class FCModelAdminList extends \Joomla\CMS\MVC\Model\ListModel
 		// off, refused (Column 'access' cannot be null) with strict mode on
 		$accesses = is_array($access) ? $access : array_fill_keys($cid, $access);
 
+		// Smart Search stores an access level with every indexed item, taken from the item, its category and its type.
+		// A record form save tells it about a change, this list task has to do the same
+		$finder_contexts = array(
+			'flexicontent_items'      => 'com_flexicontent.form',
+			'flexicontent_categories' => 'com_categories.category',
+			'flexicontent_types'      => 'com_flexicontent.type',
+		);
+		$finder_context = isset($finder_contexts[$this->records_jtable]) ? $finder_contexts[$this->records_jtable] : null;
+
 		foreach ($cid as $id)
 		{
 			$table->load($id);
@@ -1050,15 +1073,51 @@ abstract class FCModelAdminList extends \Joomla\CMS\MVC\Model\ListModel
 				return false;
 			}
 
+			if ($finder_context)
+			{
+				$this->_triggerFinderSaveEvent('onFinderBeforeSave', $finder_context, $table);
+			}
+
 			if (!$table->store())
 			{
 				$this->setError($table->getError());
 
 				return false;
 			}
+
+			if ($finder_context)
+			{
+				$this->_triggerFinderSaveEvent('onFinderAfterSave', $finder_context, $table);
+			}
 		}
 
 		return true;
+	}
+
+
+	/**
+	 * Tell the Smart Search plugins that a record is saved, the way Joomla's "Content - Smart Search" plugin does
+	 *
+	 * @param   string  $name     onFinderBeforeSave or onFinderAfterSave
+	 * @param   string  $context  The context the Smart Search plugins know the record by
+	 * @param   object  $table    The record
+	 * @param   bool    $isNew    True for a record that was just created
+	 *
+	 * @return  void
+	 */
+	protected function _triggerFinderSaveEvent($name, $context, $table, $isNew = false)
+	{
+		require_once JPATH_ADMINISTRATOR . '/components/com_flexicontent/helpers/findervisibility.php';
+
+		$class = $name === 'onFinderBeforeSave'
+			? '\\Joomla\\CMS\\Event\\Finder\\BeforeSaveEvent'
+			: '\\Joomla\\CMS\\Event\\Finder\\AfterSaveEvent';
+
+		// Joomla 5 and later: typed events, they take named arguments
+		FlexicontentFinderVisibility::notify($name, class_exists($class)
+			? array('context' => $context, 'subject' => $table, 'isNew' => (bool) $isNew)
+			: array($context, $table, (bool) $isNew)
+		);
 	}
 
 
@@ -1098,6 +1157,15 @@ abstract class FCModelAdminList extends \Joomla\CMS\MVC\Model\ListModel
 			->from('#__' . $this->records_dbtbl . ' AS c')
 			->where('c.' . $table->getKeyName() . ' IN (' . implode(',', $cid) . ')');
 
+		// A list that shows a part of its table only (the categories of Articles) acts on no other row of the table:
+		// a posted id of such a row is refused below, like a row that the user may not change
+		foreach ($this->hard_filters as $hard_col => $hard_val)
+		{
+			// The column name without the table alias of the list query ("a.extension")
+			$hard_name = substr(strrchr('.' . $hard_col, '.'), 1);
+			$query->where('c.' . $this->_db->quoteName($hard_name) . ' = ' . $this->_db->quote($hard_val));
+		}
+
 		if ($has_created_by_col)
 		{
 			$query->select('c.' . $this->created_by_col . ' AS created_by');
@@ -1105,7 +1173,7 @@ abstract class FCModelAdminList extends \Joomla\CMS\MVC\Model\ListModel
 
 		$rows = $this->_db->setQuery($query)->loadObjectList('id');
 
-		$cid_noauth   = array();
+		$cid_noauth   = $this->hard_filters ? array_values(array_diff(array_map('intval', $cid), array_map('intval', array_keys($rows)))) : array();
 		$asset_prefix = $has_assets_tracking ? $table->getAssetPrefix() : null;
 		$mapped_rule  = isset($this->rules_map[$rule]) ? $this->rules_map[$rule] : $rule;
 
@@ -1187,6 +1255,20 @@ abstract class FCModelAdminList extends \Joomla\CMS\MVC\Model\ListModel
 		$filter_order     = $fcform ? $jinput->get('filter_order', $default_order, 'cmd') : $app->getUserStateFromRequest($p . 'filter_order', 'filter_order', $default_order, 'cmd');
 		$filter_order_Dir = $fcform ? $jinput->get('filter_order_Dir', $default_order_dir, 'word') : $app->getUserStateFromRequest($p . 'filter_order_Dir', 'filter_order_Dir', $default_order_dir, 'word');
 
+		// A column name, optionally with a table alias in front. Columns that hold credentials are never sort keys.
+		// Columns that hold contact data or dates of a user account are sort keys only of a list that names them as its own ($order_cols),
+		// like the Users list, which shows these columns. In any other list their order would show data that the list does not show
+		if (!is_string($filter_order) || !preg_match('/^(?:[A-Za-z_][A-Za-z0-9_]*\.)?[A-Za-z_][A-Za-z0-9_]*$/D', $filter_order)
+			|| preg_match('/(?:^|\.)(?:password|otpKey|otep|authProvider|params)$/i', $filter_order)
+			|| (preg_match('/(?:^|\.)(?:email|username|activation|registerDate|lastvisitDate)$/i', $filter_order) && !in_array($filter_order, (array) $this->order_cols, true)))
+		{
+			$filter_order = '';
+		}
+
+		// Only the sort keys of this list, and a real direction
+		$filter_order     = $this->_checkOrderCol($filter_order, $default_order);
+		$filter_order_Dir = $this->_checkOrderDir($filter_order_Dir);
+
 		if (!$filter_order)
 		{
 			$filter_order = $default_order;
@@ -1202,6 +1284,46 @@ abstract class FCModelAdminList extends \Joomla\CMS\MVC\Model\ListModel
 
 		$app->setUserState($p . 'filter_order', $filter_order);
 		$app->setUserState($p . 'filter_order_Dir', $filter_order_Dir);
+	}
+
+
+	/**
+	 * Method to check a requested order column against the sort keys of the list
+	 *
+	 * @param   mixed   $filter_order   The requested order column
+	 * @param   string  $default_order  The default order of the list, this is always accepted
+	 *
+	 * @return  string  The requested order column, or an empty string if the list can not be ordered by it
+	 *
+	 * @since 3.3.0
+	 */
+	protected function _checkOrderCol($filter_order, $default_order = '')
+	{
+		if (!is_string($filter_order) || $filter_order === '')
+		{
+			return '';
+		}
+
+		return $filter_order === $default_order || !$this->order_cols || in_array($filter_order, $this->order_cols, true)
+			? $filter_order
+			: '';
+	}
+
+
+	/**
+	 * Method to check a requested order direction
+	 *
+	 * @param   mixed   $filter_order_Dir   The requested order direction
+	 *
+	 * @return  string  The requested order direction, or an empty string if it is not a direction
+	 *
+	 * @since 3.3.0
+	 */
+	protected function _checkOrderDir($filter_order_Dir)
+	{
+		return is_string($filter_order_Dir) && in_array(strtoupper($filter_order_Dir), array('ASC', 'DESC'), true)
+			? $filter_order_Dir
+			: '';
 	}
 
 

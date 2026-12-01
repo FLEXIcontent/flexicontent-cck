@@ -167,7 +167,12 @@ if ( isset($forced_views[$controller]) )
 // ***
 
 // CASE 1: Use (if it exists) controller named as current view name
-if ( file_exists(JPATH_COMPONENT.'/controllers/'.$view . ($format !== 'html' ? '.' . $format : '') . '.php') )
+if (($controller === 'reviews' && $task === 'ajaxvote') || (!$controller && in_array($task, array('ajaxfav', 'ajaxvote', 'call_extfunc'), true)))
+{
+	// These public tasks live on the base controller, independently of the active menu view.
+	$controller = '';
+}
+else if ( file_exists(JPATH_COMPONENT.'/controllers/'.$view . ($format !== 'html' ? '.' . $format : '') . '.php') )
 {
 	$controller = $view;
 }
@@ -249,6 +254,23 @@ if ( $cparams->get('recompile_core_less', 0) && $format == 'html' )
 
 	if ( $print_logging_info)
 		@$fc_run_times['core_less_recompile'] += round(1000000 * 10 * (microtime(true) - $start_microtime)) / 10;
+}
+
+
+
+/**
+ * A task of a controller that the site does not have, e.g. the back-end task 'fields.save', is a page that does not exist.
+ * The controller loader of Joomla looks for the same file and answers with a server error (HTTP 500) if it is missing
+ */
+
+$controller_type   = strpos($controller_task, '.') !== false ? explode('.', $controller_task)[0] : '';
+$controller_format = (string) $jinput->getWord('format');
+$controller_file   = strtolower($controller_type . ($controller_format === '' || $controller_format === 'html' ? '' : '.' . $controller_format) . '.php');
+
+if ($controller_type !== '' && !class_exists('FlexicontentController' . ucfirst($controller_type))
+	&& !is_file(JPATH_COMPONENT . '/controllers/' . $controller_file) && !is_file(JPATH_COMPONENT . '/controller/' . $controller_file))
+{
+	throw new \Exception(\Joomla\CMS\Language\Text::sprintf('JLIB_APPLICATION_ERROR_INVALID_CONTROLLER', $controller_type, $controller_format), 404);
 }
 
 
