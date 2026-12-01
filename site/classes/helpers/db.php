@@ -494,9 +494,13 @@ class flexicontent_db
 		return $matches;
 	}
 
-	/** Build one boolean expression, keeping the words in a quoted phrase together. */
-	static function getQuotedFulltextCondition($column, $terms, $phrase, $prefix = '', $table = 'flexicontent_items_ext')
+	/**
+	 * Build one boolean expression, keeping the words in a quoted phrase together.
+	 * $conditions gets, for "all words", one condition per term, see getFieldScopeSearchCondition()
+	 */
+	static function getQuotedFulltextCondition($column, $terms, $phrase, $prefix = '', $table = 'flexicontent_items_ext', &$conditions = null)
 	{
+		$conditions = array();
 		$db = \Joomla\CMS\Factory::getContainer()->get(\Joomla\Database\DatabaseInterface::class);
 		$required = $phrase === 'all' ? '+' : '';
 		$groups = array();
@@ -548,6 +552,16 @@ class flexicontent_db
 					// A short word is absent from FULLTEXT: the whole word is looked up in the text
 					$shortConditions[] = self::getWholeWordCondition($column, $word);
 				}
+			}
+		}
+
+		if ($phrase === 'all')
+		{
+			$conditions = $shortConditions;
+
+			foreach ($groups as $group)
+			{
+				$conditions[] = 'MATCH (' . $column . ') AGAINST (' . $db->quote($group) . ' IN BOOLEAN MODE)';
 			}
 		}
 
@@ -642,7 +656,8 @@ class flexicontent_db
 	 * The merged basic index of an item (items_ext.search_index) has the text of all its text-searchable fields. A list
 	 * that matched it would show, by listing an item or not, whether a field that the visitor may not view has a word.
 	 * For such a visitor the list searches the basic index that has one row per field, in the fields of the visitor's
-	 * levels, as the search view does. The words of one search are then looked for inside one field.
+	 * levels, as the search view does. With "all words" every word is looked for in these fields on its own, so the words
+	 * of a text can be in different fields of the item, see getFieldScopeSearchCondition().
 	 *
 	 * @param   object|null  $user  The visitor, the current user by default
 	 *
@@ -667,6 +682,143 @@ class flexicontent_db
 			. ' JOIN #__flexicontent_fields AS txtf ON txtf.id = ts.field_id AND txtf.published = 1 AND txtf.issearch IN (1,2)'
 			. ' AND txtf.access IN (' . $levels . ')'
 			. ' WHERE ts.item_id = ie.item_id';
+	}
+
+	/**
+	 * The number of words of an "all words" search that the FULLTEXT index looks up first, see getFieldScopeSearchCondition()
+	 */
+	const FIELD_SCOPE_LOOKUPS = 3;
+
+	/**
+	 * The condition of a text search on the per-field index, see getViewableTextFieldsScope().
+	 *
+	 * One of the fields that the visitor may view has to match. With "all words" every word is a condition of its own,
+	 * and each of them is looked for in the fields of the visitor: an item with one word in its title and another word
+	 * in its description is found, as in the merged index. The other phrases are matched inside one field.
+	 *
+	 * How it is asked, for a query that every supported database server plans quickly and answers the same way:
+	 *  - A condition that the FULLTEXT index can answer is a list of its own: the items that have it in a field of the
+	 *    visitor, read from the index before the items of the page are joined. (Inside a sub-query per item, MariaDB 11.8
+	 *    uses the index in a way that leaves rows out.)
+	 *  - All words: the lists of the FIELD_SCOPE_LOOKUPS longest indexed words are joined in that order, then the field
+	 *    rows of the items that are left are read once, and every word has to be in one of them. The number of
+	 *    sub-queries does not grow with the number of words: a sub-query per word makes the planning of the query take
+	 *    minutes for a long text.
+	 *  - Conditions without the index (LIKE, a short whole word) are checked on the field rows of the item.
+	 *
+	 * @param   string  $scope       The FROM and WHERE of the sub-query, of getViewableTextFieldsScope()
+	 * @param   string  $match       The condition on the index text of one field (alias ts)
+	 * @param   array   $conditions  All words: the conditions of the words, see getFulltextSearch() 'terms',
+	 *                               getQuotedFulltextCondition() and getLikeSearchCondition()
+	 *
+	 * @return  string
+	 */
+	static function getFieldScopeSearchCondition($scope, $match, $conditions = array())
+	{
+		$conditions = self::getFieldScopeConditions($conditions);
+
+		// The tables of the scope without its condition on the item
+		$item = ' WHERE ts.item_id = ie.item_id';
+		$from = substr($scope, -strlen($item)) === $item ? substr($scope, 0, -strlen($item)) : null;
+
+		// The items that have a condition in a field of the visitor. The index table is read first, by its FULLTEXT index
+		$list = static function ($condition, $alias) use ($from)
+		{
+			return '(SELECT DISTINCT STRAIGHT_JOIN ts.item_id' . $from . ' WHERE ' . $condition . ') AS ' . $alias;
+		};
+
+		if (count($conditions) < 2)
+		{
+			return $from !== null && strpos($match, 'MATCH (') !== false
+				? ' ie.item_id IN (SELECT fd.item_id FROM ' . $list('(' . trim($match) . ')', 'fd') . ') '
+				: ' EXISTS (SELECT 1' . $scope . ' AND (' . $match . ')) ';
+		}
+
+		// Every word in one of the field rows of an item
+		$having = array();
+
+		foreach ($conditions as $condition)
+		{
+			$having[] = 'MAX(' . $condition . ') > 0';
+		}
+
+		$having = ' GROUP BY ts.item_id HAVING ' . implode(' AND ', $having);
+
+		// The longest of the words that the index can look up
+		$indexed = array_values(array_filter($conditions, static function ($condition)
+		{
+			return strpos($condition, 'MATCH (') === 0;
+		}));
+
+		usort($indexed, static function ($a, $b)
+		{
+			return strlen($b) <=> strlen($a);
+		});
+
+		$indexed = $from !== null ? array_slice($indexed, 0, self::FIELD_SCOPE_LOOKUPS) : array();
+
+		if (!$indexed)
+		{
+			return ' EXISTS (SELECT ts.item_id' . $scope . $having . ') ';
+		}
+
+		$lists = '';
+
+		foreach ($indexed as $n => $condition)
+		{
+			$lists .= $n === 0
+				? $list($condition, 'f1')
+				: ' JOIN ' . $list($condition, 'f' . ($n + 1)) . ' ON f' . ($n + 1) . '.item_id = f' . $n . '.item_id';
+		}
+
+		// The other words: checked on the items that all the lists have. Not needed when every word has a list
+		$rows = count($indexed) < count($conditions)
+			? ' WHERE EXISTS (SELECT ts.item_id' . $from . ' WHERE ts.item_id = f' . count($indexed) . '.item_id' . $having . ')'
+			: '';
+
+		return ' ie.item_id IN (SELECT fq.item_id FROM (SELECT DISTINCT STRAIGHT_JOIN f1.item_id FROM ' . $lists . $rows . ') AS fq) ';
+	}
+
+	/**
+	 * The relevance of an item in a text search on the per-field index: its best field. With the conditions of
+	 * "all words" a field counts the words that it has, because no single field needs to have all of them
+	 *
+	 * @param   string  $scope       The FROM and WHERE of the sub-query, of getViewableTextFieldsScope()
+	 * @param   string  $relev       The relevance expression on the index text of one field (alias ts)
+	 * @param   array   $conditions  All words: the conditions of the words
+	 *
+	 * @return  string
+	 */
+	static function getFieldScopeSearchRelevance($scope, $relev, $conditions = array())
+	{
+		return ' (SELECT MAX(' . self::getFieldRowRelevance($relev, $conditions) . ')' . $scope . ') ';
+	}
+
+	/**
+	 * The relevance of one row of the per-field index, see getFieldScopeSearchRelevance()
+	 *
+	 * @param   string  $relev       The relevance expression on the index text of one field
+	 * @param   array   $conditions  All words: the conditions of the words
+	 *
+	 * @return  string
+	 */
+	static function getFieldRowRelevance($relev, $conditions = array())
+	{
+		$conditions = self::getFieldScopeConditions($conditions);
+
+		return count($conditions) > 1 ? '(' . implode(') + (', $conditions) . ')' : $relev;
+	}
+
+	/**
+	 * The conditions of the words of an "all words" search, each of them once
+	 *
+	 * @param   array  $conditions  The conditions
+	 *
+	 * @return  array
+	 */
+	static function getFieldScopeConditions($conditions)
+	{
+		return array_values(array_unique(array_filter(array_map('trim', (array) $conditions), 'strlen')));
 	}
 
 	/**
@@ -755,10 +907,22 @@ class flexicontent_db
 			flexicontent_security::viewableItemConditions($app->getIdentity(), 'vi', 'vty')
 		);
 
+		// The basic index that has a row per field: the row also has to be of a field that the visitor may view, as in
+		// the search of a visitor who may not view every text-searchable field, see getViewableTextFieldsScope(). A word
+		// that only a field of another level has is then left out like a word that no item has
+		$field = '';
+
+		if ($tbl === 'flexicontent_basicsearch_index')
+		{
+			$levels = implode(',', array_unique(array_merge(array(0), array_map('intval', $app->getIdentity()->getAuthorisedViewLevels()))));
+			$field  = ' AND EXISTS (SELECT 1 FROM #__flexicontent_fields AS vf WHERE vf.id = ' . $alias . '.field_id'
+				. ' AND vf.published = 1 AND vf.issearch IN (1,2) AND vf.access IN (' . $levels . '))';
+		}
+
 		return ' AND EXISTS (SELECT 1 FROM #__content AS vi'
 			. ' LEFT JOIN #__flexicontent_items_ext AS vie ON vie.item_id = vi.id'
 			. ' LEFT JOIN #__flexicontent_types AS vty ON vty.id = vie.type_id'
-			. ' WHERE ' . implode(' AND ', $conditions) . ')';
+			. ' WHERE ' . implode(' AND ', $conditions) . ')' . $field;
 	}
 
 	/**
@@ -898,6 +1062,8 @@ class flexicontent_db
 	 * @param   bool    $check_index  False to keep the longer words that the index does not find (the advanced index)
 	 *
 	 * @return  array   'match': the condition, empty when nothing can be searched
+	 *                  'terms': all words: the same condition as one condition per searched word, for an index that has
+	 *                           the text of an item in several rows, see getFieldScopeSearchCondition()
 	 *                  'relev': the expression to order by relevance
 	 *                  'hits': any word, when the text has a short word that is searched as a whole word: one 0/1 expression
 	 *                          per searched word
@@ -910,7 +1076,7 @@ class flexicontent_db
 		$db  = \Joomla\CMS\Factory::getContainer()->get(\Joomla\Database\DatabaseInterface::class);
 		$min = self::getMinWordLen($tbl);
 
-		$search = array('match' => '', 'relev' => '', 'hits' => array(), 'stopwords' => array(), 'prefixwords' => array(), 'skippedwords' => array());
+		$search = array('match' => '', 'relev' => '', 'hits' => array(), 'stopwords' => array(), 'prefixwords' => array(), 'skippedwords' => array(), 'terms' => array());
 		$match  = static function ($expression, $mode = 'IN BOOLEAN MODE') use ($db, $column)
 		{
 			return ' MATCH (' . $column . ') AGAINST (' . $db->quote($expression) . ' ' . $mode . ') ';
@@ -963,6 +1129,14 @@ class flexicontent_db
 				}
 
 				$search['match'] = $match(implode(' ', $expression));
+
+				if ($phrase === 'all')
+				{
+					foreach (array_unique($expression) as $word)
+					{
+						$search['terms'][] = trim($match($word));
+					}
+				}
 
 				// Any word with a short word: the number of the searched words that a row has, as without the search prefix,
 				// so that the rows that have more of the words are listed first with and without it
@@ -1038,6 +1212,14 @@ class flexicontent_db
 			// As before: the longer words of the index that start with the short word
 			$search['match'] = $match($plus . implode('* ' . $plus, array_merge($long, array_keys($short))) . '*');
 			$search['prefixwords'] = array_keys($short);
+
+			if ($phrase === 'all')
+			{
+				foreach (array_merge($long, array_keys($short)) as $word)
+				{
+					$search['terms'][] = trim($match('+' . $word . '*'));
+				}
+			}
 		}
 		else
 		{
@@ -1054,6 +1236,16 @@ class flexicontent_db
 			$search['match'] = count($conditions) > 1
 				? ' (' . implode($phrase === 'all' ? ' AND ' : ' OR ', $conditions) . ') '
 				: ($conditions ? ' ' . $conditions[0] . ' ' : '');
+
+			if ($phrase === 'all')
+			{
+				foreach ($long as $word)
+				{
+					$search['terms'][] = trim($match('+' . $word . '*'));
+				}
+
+				$search['terms'] = array_merge($search['terms'], array_values($whole));
+			}
 
 			// Any word: the number of the searched words that a row has, to list the rows that have more of them first
 			if ($phrase === 'any' && $whole && count($long) + count($whole) > 1)
@@ -1151,11 +1343,13 @@ class flexicontent_db
 	 * @param   string  $text    The searched text, without the search prefix: it is matched inside words
 	 * @param   string  $phrase  The search phrase: all, any, exact ...
 	 * @param   string  $prefix  The search prefix, when the words of the column have it ("Small / common words searchable")
+	 * @param   array   $conditions  Gets the conditions of the words when all of them must be found, see getFieldScopeSearchCondition()
 	 *
 	 * @return  string
 	 */
-	static function getLikeSearchCondition($column, $text, $phrase = 'all', $prefix = '')
+	static function getLikeSearchCondition($column, $text, $phrase = 'all', $prefix = '', &$conditions = null)
 	{
+		$conditions = array();
 		$db    = \Joomla\CMS\Factory::getContainer()->get(\Joomla\Database\DatabaseInterface::class);
 		$text  = trim((string) $text);
 
@@ -1196,6 +1390,8 @@ class flexicontent_db
 		{
 			return ' 0=1 ';
 		}
+
+		$conditions = $phrase === 'any' ? array() : $conds;
 
 		return count($conds) === 1
 			? ' ' . $conds[0]

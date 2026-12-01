@@ -1515,6 +1515,9 @@ class FlexicontentModelCategory extends \Joomla\CMS\MVC\Model\BaseDatabaseModel 
 			$prefixwords = array();
 			$_words_relev = '';
 
+			// All words: the conditions of the words, one by one
+			$_index_terms = array();
+
 			/*
 			 * LIKE %word% search (needed by languages without spaces),
 			 * (1) Skip / Ignore this for languages with spaces, unless the searched text itself is Chinese or Japanese
@@ -1523,7 +1526,7 @@ class FlexicontentModelCategory extends \Joomla\CMS\MVC\Model\BaseDatabaseModel 
 			if (flexicontent_db::useLikeSearch($filter_word_like_any, $text_np))
 			{
 				// The text without the search prefix, because it is also matched inside the words of the index
-				$_index_match = flexicontent_db::getLikeSearchCondition($ts . '.search_index', $text_np, $phrase, $search_prefix);
+				$_index_match = flexicontent_db::getLikeSearchCondition($ts . '.search_index', $text_np, $phrase, $search_prefix, $_index_terms);
 				$_title_relev = flexicontent_db::getLikeSearchCondition('i.title', $text_np, $phrase);
 
 				// Needed by "Most relevant first: Yes". Without it the relevance column was empty: an SQL syntax error
@@ -1532,7 +1535,7 @@ class FlexicontentModelCategory extends \Joomla\CMS\MVC\Model\BaseDatabaseModel 
 
 			elseif (($terms = flexicontent_db::getQuotedSearchTerms($text_np, $phrase)) !== null)
 			{
-				$_index_match = flexicontent_db::getQuotedFulltextCondition($ts . '.search_index', $terms, $phrase, $search_prefix, $si_tbl);
+				$_index_match = flexicontent_db::getQuotedFulltextCondition($ts . '.search_index', $terms, $phrase, $search_prefix, $si_tbl, $_index_terms);
 				$_title_relev = flexicontent_db::getQuotedFulltextCondition('i.title', $terms, $phrase, '', 'content');
 				$_index_relev = $_index_match;
 			}
@@ -1559,15 +1562,17 @@ class FlexicontentModelCategory extends \Joomla\CMS\MVC\Model\BaseDatabaseModel 
 
 				$_index_match = $search['match'];
 				$_index_relev = $search['relev'];
+				$_index_terms = $search['terms'];
 				$_title_relev = flexicontent_db::getTitleRelevance($phrase, $text_np, $words_np);
 				$_words_relev = $search['hits'] ? implode(' + ', $search['hits']) : '';
 			}
 
-			// Per-field index: the item is listed when one of the fields that the visitor may view has the text
+			// Per-field index: the item is listed when one of the fields that the visitor may view has the text. All words:
+			// when these fields have every word, also in different fields, see flexicontent_db::getFieldScopeSearchCondition()
 			if ($by_field !== null)
 			{
-				$_index_match = ' EXISTS (SELECT 1' . $by_field . ' AND (' . $_index_match . ')) ';
-				$_index_relev = ' (SELECT MAX(' . $_index_relev . ')' . $by_field . ') ';
+				$_index_relev = flexicontent_db::getFieldScopeSearchRelevance($by_field, $_index_relev, $_index_terms);
+				$_index_match = flexicontent_db::getFieldScopeSearchCondition($by_field, $_index_match, $_index_terms);
 				$_words_relev = $_words_relev !== '' ? ' (SELECT MAX(' . $_words_relev . ')' . $by_field . ') ' : '';
 			}
 

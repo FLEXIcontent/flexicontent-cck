@@ -1079,6 +1079,9 @@ class plgSearchFlexiadvsearch extends \Joomla\CMS\Plugin\CMSPlugin
 			$prefixwords = array();
 			$_words_relev = array();
 
+			// All words: the conditions of the words, one by one
+			$_index_terms = array();
+
 			/*
 			 * LIKE %word% search (needed by languages without spaces),
 			 * (1) Skip / Ignore this for languages with spaces, unless the searched text itself is Chinese or Japanese
@@ -1087,7 +1090,7 @@ class plgSearchFlexiadvsearch extends \Joomla\CMS\Plugin\CMSPlugin
 			if (flexicontent_db::useLikeSearch($filter_word_like_any, $text_np))
 			{
 				// The text without the search prefix, because it is also matched inside the words of the index
-				$_index_match = flexicontent_db::getLikeSearchCondition($ts . '.search_index', $text_np, $phrase, $search_prefix);
+				$_index_match = flexicontent_db::getLikeSearchCondition($ts . '.search_index', $text_np, $phrase, $search_prefix, $_index_terms);
 				$_title_relev = flexicontent_db::getLikeSearchCondition('i.title', $text_np, $phrase);
 
 				// Needed by "Most relevant first: Yes". Without it the relevance column was empty: an SQL syntax error
@@ -1096,7 +1099,7 @@ class plgSearchFlexiadvsearch extends \Joomla\CMS\Plugin\CMSPlugin
 
 			elseif (($terms = flexicontent_db::getQuotedSearchTerms($text_np, $phrase)) !== null)
 			{
-				$_index_match = flexicontent_db::getQuotedFulltextCondition($ts . '.search_index', $terms, $phrase, $search_prefix, $si_tbl);
+				$_index_match = flexicontent_db::getQuotedFulltextCondition($ts . '.search_index', $terms, $phrase, $search_prefix, $si_tbl, $_index_terms);
 				$_title_relev = flexicontent_db::getQuotedFulltextCondition('i.title', $terms, $phrase, '', 'content');
 				$_index_relev = $_index_match;
 			}
@@ -1161,6 +1164,7 @@ class plgSearchFlexiadvsearch extends \Joomla\CMS\Plugin\CMSPlugin
 
 				$_index_match = $search['match'];
 				$_index_relev = $search['relev'];
+				$_index_terms = $search['terms'];
 				$_title_relev = flexicontent_db::getTitleRelevance($phrase, $text_np, $words_np);
 
 				// The best matching row of the item for every searched word
@@ -1168,6 +1172,18 @@ class plgSearchFlexiadvsearch extends \Joomla\CMS\Plugin\CMSPlugin
 				{
 					$_words_relev[] = 'MAX(' . $_hit . ')';
 				}
+			}
+
+			// Basic index that has a row per field, all words: every word has to be in one of the fields that the visitor may view,
+			// also in different fields, see flexicontent_db::getFieldScopeSearchCondition(). The joined rows of an item are then
+			// its fields that have one of the words, and a row counts the words that it has
+			$_index_terms = !$txtmode && $basic_by_field ? flexicontent_db::getFieldScopeConditions($_index_terms) : array();
+
+			if (count($_index_terms) > 1 && ($_by_field = flexicontent_db::getViewableTextFieldsScope()) !== null)
+			{
+				$_index_relev = flexicontent_db::getFieldRowRelevance($_index_relev, $_index_terms);
+				$_index_match = ' (' . implode(' OR ', $_index_terms) . ') AND'
+					. flexicontent_db::getFieldScopeSearchCondition($_by_field, $_index_match, $_index_terms);
 			}
 
 			// Field kind priority: the text search clause is part of the JOIN of the index rows, so the rows of an item are only the matching ones,

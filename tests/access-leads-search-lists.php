@@ -166,8 +166,12 @@ namespace {
             if ($check_index) self::$tables[] = $tbl;
             self::$searches[] = array($phrase, $text, $words, $column, $tbl, $prefix);
             $match = ' MATCH (' . $column . ") AGAINST ('+" . implode('* +', $words) . "*' IN BOOLEAN MODE) ";
-            return array('match' => $match, 'relev' => $match, 'hits' => array(), 'stopwords' => array(), 'prefixwords' => array(), 'skippedwords' => array());
+            return array('match' => $match, 'relev' => $match, 'hits' => array(), 'stopwords' => array(), 'prefixwords' => array(), 'skippedwords' => array(), 'terms' => array());
         }
+        public static function getFieldScopeSearchCondition($scope, $match, $conditions = array()) { return ' EXISTS (SELECT 1' . $scope . ' AND (' . $match . ')) '; }
+        public static function getFieldScopeSearchRelevance($scope, $relev, $conditions = array()) { return ' (SELECT MAX(' . $relev . ')' . $scope . ') '; }
+        public static function getFieldRowRelevance($relev, $conditions = array()) { return $relev; }
+        public static function getFieldScopeConditions($conditions) { return array_values((array) $conditions); }
         public static function getTitleRelevance($phrase, $text_np, $words_np) { return " MATCH (i.title) AGAINST ('" . implode('* ', $words_np) . "*' IN BOOLEAN MODE) "; }
         public static function getBooleanSearchWords($words, $tbl = 'flexicontent_items_ext', $col = 'search_index', $required = false) {
             return array_values(array_filter($words, 'strlen'));

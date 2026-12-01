@@ -528,9 +528,12 @@ class FlexicontentModelFavourites extends \Joomla\CMS\MVC\Model\BaseDatabaseMode
 		{
 			$ts = $by_field === null ? 'ie' : 'ts';
 
+			// All words: the conditions of the words, one by one
+			$_text_terms = array();
+
 			if ($quoted_terms !== null)
 			{
-				$_text_match = flexicontent_db::getQuotedFulltextCondition($ts . '.search_index', $quoted_terms, $phrase, $search_prefix, $si_tbl);
+				$_text_match = flexicontent_db::getQuotedFulltextCondition($ts . '.search_index', $quoted_terms, $phrase, $search_prefix, $si_tbl, $_text_terms);
 			}
 			else
 			{
@@ -544,12 +547,14 @@ class FlexicontentModelFavourites extends \Joomla\CMS\MVC\Model\BaseDatabaseMode
 
 				// No word can be searched: all words are missing or too common, or too short to be searched here
 				$_text_match = $search['match'] !== '' ? $search['match'] : ' 0=1 ';
+				$_text_terms = $search['match'] !== '' ? $search['terms'] : array();
 			}
 
-			// Per-field index: the item is listed when one of the fields that the visitor may view has the text
+			// Per-field index: the item is listed when one of the fields that the visitor may view has the text. All words:
+			// when these fields have every word, also in different fields, see flexicontent_db::getFieldScopeSearchCondition()
 			if ($by_field !== null)
 			{
-				$_text_match = ' EXISTS (SELECT 1' . $by_field . ' AND (' . $_text_match . ')) ';
+				$_text_match = flexicontent_db::getFieldScopeSearchCondition($by_field, $_text_match, $_text_terms);
 			}
 
 			$where .= ' AND '. $_text_match;

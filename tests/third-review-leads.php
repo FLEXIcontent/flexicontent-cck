@@ -219,6 +219,14 @@ namespace {
     $check(strpos($condition, '0000-00-00') === false, 'visible rows: the zero date is not written into the query (MySQL 8 with NO_ZERO_DATE refuses it)');
     $check(strpos(flexicontent_db::getVisibleIndexRowCondition('flexicontent_items_tmp', 'si'), 'vi.id = si.id AND') !== false, 'visible rows: the titles table has the item id as id');
     $check(strpos(flexicontent_db::getVisibleIndexRowCondition('flexicontent_advsearch_index', 'x'), 'vi.id = x.item_id AND') !== false, 'visible rows: the advanced index has item_id');
+    // The basic index that has a row per field: the field of the row has to be a field of the visitor too
+    $per_field = flexicontent_db::getVisibleIndexRowCondition('flexicontent_basicsearch_index', 'si');
+    $field_of_visitor = ' AND EXISTS (SELECT 1 FROM #__flexicontent_fields AS vf WHERE vf.id = si.field_id AND vf.published = 1 AND vf.issearch IN (1,2) AND vf.access IN (0,1,5))';
+    $check(strpos($per_field, ' AND EXISTS (SELECT 1 FROM #__content AS vi') === 0 && strpos($per_field, 'vi.id = si.item_id AND') !== false
+        && substr($per_field, -strlen($field_of_visitor)) === $field_of_visitor, 'visible rows: a row of the per-field index is a row of a viewable item and of a field of the visitor');
+    foreach (array('flexicontent_items_ext', 'flexicontent_items_tmp', 'flexicontent_advsearch_index', 'content') as $other) {
+        $check(strpos(flexicontent_db::getVisibleIndexRowCondition($other, 'si'), 'flexicontent_fields') === false, 'visible rows: ' . $other . ' has no field condition');
+    }
     $app->client = 'administrator';
     $check(flexicontent_db::getVisibleIndexRowCondition('flexicontent_items_ext', 'si') === '', 'visible rows: no condition outside the site application');
 
@@ -536,15 +544,111 @@ namespace {
     $cat = $source('site/models/category.php');
     $check(strpos($cat, "\$by_field = !\$txtmode && strlen(\$text) ? flexicontent_db::getViewableTextFieldsScope() : null;") !== false
         && strpos($cat, "\$ts = !\$txtmode && \$by_field === null ? 'ie' : 'ts';") !== false
-        && strpos($cat, "\$_index_match = ' EXISTS (SELECT 1' . \$by_field . ' AND (' . \$_index_match . ')) ';") !== false
-        && strpos($cat, "\$_index_relev = ' (SELECT MAX(' . \$_index_relev . ')' . \$by_field . ') ';") !== false, 'field scope: the category list matches and ranks inside the fields of the visitor');
+        && strpos($cat, "\$_index_match = flexicontent_db::getFieldScopeSearchCondition(\$by_field, \$_index_match, \$_index_terms);") !== false
+        && strpos($cat, "\$_index_relev = flexicontent_db::getFieldScopeSearchRelevance(\$by_field, \$_index_relev, \$_index_terms);") !== false
+        && strpos($cat, "\$_index_terms = \$search['terms'];") !== false
+        && strpos($cat, "getLikeSearchCondition(\$ts . '.search_index', \$text_np, \$phrase, \$search_prefix, \$_index_terms)") !== false
+        && strpos($cat, "getQuotedFulltextCondition(\$ts . '.search_index', \$terms, \$phrase, \$search_prefix, \$si_tbl, \$_index_terms)") !== false,
+        'field scope: the category list matches and ranks inside the fields of the visitor, all words one by one');
     foreach (array('site/models/tags.php', 'site/models/favourites.php') as $model) {
         $text = $source($model);
         $check(strpos($text, "\$by_field = strlen(trim((string) \$text)) ? flexicontent_db::getViewableTextFieldsScope() : null;") !== false
             && strpos($text, "\$ts = \$by_field === null ? 'ie' : 'ts';") !== false
-            && strpos($text, "\$_text_match = ' EXISTS (SELECT 1' . \$by_field . ' AND (' . \$_text_match . ')) ';") !== false
+            && strpos($text, "\$_text_match = flexicontent_db::getFieldScopeSearchCondition(\$by_field, \$_text_match, \$_text_terms);") !== false
+            && strpos($text, "\$_text_terms = \$search['match'] !== '' ? \$search['terms'] : array();") !== false
+            && strpos($text, "getQuotedFulltextCondition(\$ts . '.search_index', \$quoted_terms, \$phrase, \$search_prefix, \$si_tbl, \$_text_terms)") !== false
             && strpos($text, "getBooleanSearchWords(preg_split('/\\s\\s*/u', \$text), \$si_tbl)") !== false, 'field scope: ' . $model . ' matches inside the fields of the visitor');
     }
+
+    // All words on the per-field index: every word is looked for in the fields of the visitor on its own, so the words of
+    // a text can be in different fields of an item. The other phrases, and one word, are matched inside one field
+    $one = ' EXISTS (SELECT 1' . $scope . ' AND (M)) ';
+    $check(flexicontent_db::getFieldScopeSearchCondition($scope, 'M') === $one, 'field scope: one condition, one field of the visitor has to match');
+    $check(flexicontent_db::getFieldScopeSearchCondition($scope, 'M', array('A')) === $one && flexicontent_db::getFieldScopeSearchCondition($scope, 'M', array('A', ' A ', '')) === $one,
+        'field scope: one word is one condition');
+    // Conditions that the FULLTEXT index does not answer: one pass over the field rows of the item
+    $check(flexicontent_db::getFieldScopeSearchCondition($scope, 'M', array(' A ', 'B', 'A', ''))
+        === ' EXISTS (SELECT ts.item_id' . $scope . ' GROUP BY ts.item_id HAVING MAX(A) > 0 AND MAX(B) > 0) ', 'field scope, all words: each word is looked for in the fields of the visitor on its own');
+
+    // A condition that the index answers is a list of items, read from the index: not a sub-query per item
+    $tile    = "MATCH (ts.search_index) AGAINST ('+tile*' IN BOOLEAN MODE)";
+    $granite = "MATCH (ts.search_index) AGAINST ('+granite*' IN BOOLEAN MODE)";
+    $terrace = "MATCH (ts.search_index) AGAINST ('+terrace*' IN BOOLEAN MODE)";
+    $orchard = "MATCH (ts.search_index) AGAINST ('+orchard*' IN BOOLEAN MODE)";
+    $flat    = substr($scope, 0, -strlen(' WHERE ts.item_id = ie.item_id'));
+    $list    = static function ($condition, $alias) use ($flat) { return '(SELECT DISTINCT STRAIGHT_JOIN ts.item_id' . $flat . ' WHERE ' . $condition . ') AS ' . $alias; };
+    $check($flat . ' WHERE ts.item_id = ie.item_id' === $scope, 'field scope: the scope ends with its condition on the item');
+    $check(flexicontent_db::getFieldScopeSearchCondition($scope, ' ' . $granite . ' ') === ' ie.item_id IN (SELECT fd.item_id FROM ' . $list('(' . $granite . ')', 'fd') . ') ',
+        'field scope, one indexed condition: the items that have it in a field of the visitor, read from the index');
+    $check(strpos(flexicontent_db::getFieldScopeSearchCondition($scope, ' (X OR ' . $granite . ') '), ' ie.item_id IN (SELECT fd.item_id FROM (SELECT DISTINCT STRAIGHT_JOIN ts.item_id') === 0,
+        'field scope, a condition with an indexed part: a list too');
+    $check(flexicontent_db::getFieldScopeSearchCondition($scope, 'M', array($tile, $granite))
+        === ' ie.item_id IN (SELECT fq.item_id FROM (SELECT DISTINCT STRAIGHT_JOIN f1.item_id FROM ' . $list($granite, 'f1') . ' JOIN ' . $list($tile, 'f2') . ' ON f2.item_id = f1.item_id) AS fq) ',
+        'field scope, all words, two indexed words: the two lists are joined, the longer word first');
+    $check(flexicontent_db::getFieldScopeSearchCondition($scope, 'M', array($tile, 'X', $granite))
+        === ' ie.item_id IN (SELECT fq.item_id FROM (SELECT DISTINCT STRAIGHT_JOIN f1.item_id FROM ' . $list($granite, 'f1') . ' JOIN ' . $list($tile, 'f2') . ' ON f2.item_id = f1.item_id'
+        . ' WHERE EXISTS (SELECT ts.item_id' . $flat . ' WHERE ts.item_id = f2.item_id GROUP BY ts.item_id HAVING MAX(' . $tile . ') > 0 AND MAX(X) > 0 AND MAX(' . $granite . ') > 0)) AS fq) ',
+        'field scope, all words with a word that the index does not answer: the lists, then the field rows of the items that are left');
+    $four = flexicontent_db::getFieldScopeSearchCondition($scope, 'M', array($tile, $granite, $terrace, $orchard));
+    $check(flexicontent_db::FIELD_SCOPE_LOOKUPS === 3 && substr_count($four, 'SELECT DISTINCT STRAIGHT_JOIN ts.item_id') === 3 && strpos($four, ' AS f4') === false
+        && strpos($four, $list($granite, 'f1') . ' JOIN ' . $list($terrace, 'f2') . ' ON f2.item_id = f1.item_id JOIN ' . $list($orchard, 'f3') . ' ON f3.item_id = f2.item_id WHERE EXISTS (SELECT ts.item_id' . $flat . ' WHERE ts.item_id = f3.item_id GROUP BY') !== false
+        && substr_count($four, 'MAX(') === 4, 'field scope, all words, four indexed words: the lists of the three longest, every word in the field rows');
+    $forty = array();
+    for ($n = 0; $n < 40; $n++) $forty[] = "MATCH (ts.search_index) AGAINST ('+word" . $n . "*' IN BOOLEAN MODE)";
+    $long = flexicontent_db::getFieldScopeSearchCondition($scope, 'M', $forty);
+    $check(substr_count($long, 'SELECT ') === 6 && substr_count($long, 'MAX(') === 40, 'field scope, all words: six sub-queries for 40 words, the number does not grow with the words');
+    // A scope of another form (not of this class): no lists, the field rows of the item
+    $other = ' FROM t AS ts WHERE ts.item_id = i.id';
+    $check(flexicontent_db::getFieldScopeSearchCondition($other, 'M', array($tile, $granite)) === ' EXISTS (SELECT ts.item_id' . $other . ' GROUP BY ts.item_id HAVING MAX(' . $tile . ') > 0 AND MAX(' . $granite . ') > 0) '
+        && flexicontent_db::getFieldScopeSearchCondition($other, $granite) === ' EXISTS (SELECT 1' . $other . ' AND (' . $granite . ')) ', 'field scope: a scope of another form is asked per item');
+    $check(flexicontent_db::getFieldScopeSearchRelevance($scope, 'R') === ' (SELECT MAX(R)' . $scope . ') '
+        && flexicontent_db::getFieldScopeSearchRelevance($scope, 'R', array('A', 'B')) === ' (SELECT MAX((A) + (B))' . $scope . ') ', 'field scope: an item ranks by its best field, which counts the words that it has');
+    $check(flexicontent_db::getFieldRowRelevance('R', array('A')) === 'R' && flexicontent_db::getFieldRowRelevance('R', array('A', 'B', 'A')) === '(A) + (B)', 'field scope: the relevance of one field row');
+
+    // The conditions of the words, as the three kinds of text search give them
+    $app->client = 'administrator';
+    $db->answer  = function ($query, $kind) {
+        if (strpos($query, 'SHOW VARIABLES') !== false) return (object) array('Value' => 4);
+        if (strpos($query, 'DATA_LENGTH') !== false) return 1000000;
+        if (strpos($query, 'information_schema') !== false) return array('jos_flexicontent_items_ext' => 'myisam');
+        if (strpos($query, ' AGAINST (') !== false) return $kind === 'result' ? 1 : array(array('search_index' => 'a text'));
+        throw new RuntimeException('unexpected query: ' . $query);
+    };
+    $conditions = null;
+    $like = flexicontent_db::getLikeSearchCondition('ts.search_index', 'granite terrace', 'all', '', $conditions);
+    $check(is_array($conditions) && count($conditions) === 2 && strpos($conditions[0], '%granite%') !== false && strpos($conditions[1], '%terrace%') !== false
+        && $like === ' (' . implode(' AND ', $conditions) . ') ', 'LIKE search, all words: one condition per word');
+    flexicontent_db::getLikeSearchCondition('ts.search_index', 'granite terrace', 'any', '', $conditions);
+    $check($conditions === array(), 'LIKE search, any word: no conditions of single words');
+    flexicontent_db::getLikeSearchCondition('ts.search_index', 'granite terrace', 'exact', '', $conditions);
+    $check(count($conditions) === 1 && strpos($conditions[0], '%granite terrace%') !== false, 'LIKE search, exact phrase: one condition, the phrase in one field');
+    flexicontent_db::getLikeSearchCondition('ts.search_index', '', 'all', '', $conditions);
+    $check($conditions === array(), 'LIKE search, no text: no conditions');
+
+    $quoted = flexicontent_db::getQuotedFulltextCondition('ts.search_index', flexicontent_db::getQuotedSearchTerms('"cobalt terrace" granite ab', 'all'), 'all', '', 'flexicontent_items_ext', $conditions);
+    $check(count($conditions) === 3 && strpos($conditions[0], ' REGEXP ') !== false && strpos($conditions[1], 'cobalt terrace') !== false && strpos($conditions[1], 'granite') === false
+        && strpos($conditions[2], '+granite*') !== false && substr_count($quoted, 'MATCH (') === 1, 'quoted text, all words: the phrase, the word and the short word are a condition each');
+    flexicontent_db::getQuotedFulltextCondition('ts.search_index', flexicontent_db::getQuotedSearchTerms('"cobalt terrace" granite', 'any'), 'any', '', 'flexicontent_items_ext', $conditions);
+    $check($conditions === array(), 'quoted text, any word: no conditions of single terms');
+
+    $search = flexicontent_db::getFulltextSearch('all', 'tonight sauce ab', array('tonight', 'sauce', 'ab'), 'ts.search_index');
+    $check(count($search['terms']) === 3 && strpos($search['terms'][0], "'+tonight*'") !== false && strpos($search['terms'][1], "'+sauce*'") !== false && strpos($search['terms'][2], ' REGEXP ') !== false
+        && substr_count($search['match'], 'MATCH (') === 1, 'text search, all words: one condition per searched word, the condition on one text as before');
+    foreach (array('any', 'exact', 'natural') as $phrase) {
+        $search = flexicontent_db::getFulltextSearch($phrase, 'tonight sauce', array('tonight', 'sauce'), 'ts.search_index');
+        $check($search['terms'] === array(), 'text search, ' . $phrase . ': no conditions of single words');
+    }
+    $search = flexicontent_db::getFulltextSearch('all', 'vvvtonight vvvab', array('vvvtonight', 'vvvab'), 'ts.search_index', 'flexicontent_items_ext', 'vvv');
+    $check(count($search['terms']) === 2 && strpos($search['terms'][0], "'+vvvtonight*'") !== false && strpos($search['terms'][1], "'+vvvab'") !== false, 'text search with the search prefix, all words: one condition per word');
+
+    // The search view joins the rows of the per-field index: with all words it joins the rows that have one of the words
+    $plugin = $source('plugins/search/flexiadvsearch/flexiadvsearch.php');
+    $check(strpos($plugin, "\$_index_terms = !\$txtmode && \$basic_by_field ? flexicontent_db::getFieldScopeConditions(\$_index_terms) : array();") !== false
+        && strpos($plugin, "if (count(\$_index_terms) > 1 && (\$_by_field = flexicontent_db::getViewableTextFieldsScope()) !== null)") !== false
+        && strpos($plugin, "\$_index_match = ' (' . implode(' OR ', \$_index_terms) . ') AND'") !== false
+        && strpos($plugin, ". flexicontent_db::getFieldScopeSearchCondition(\$_by_field, \$_index_match, \$_index_terms);") !== false
+        && strpos($plugin, "\$_index_relev = flexicontent_db::getFieldRowRelevance(\$_index_relev, \$_index_terms);") !== false
+        && strpos($plugin, "\$_index_terms = \$search['terms'];") !== false, 'field scope: the search view looks for each word in the fields of the visitor');
     $app->client = 'administrator';
 
 
