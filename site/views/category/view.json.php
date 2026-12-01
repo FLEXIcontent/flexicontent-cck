@@ -80,6 +80,9 @@ class FlexicontentViewCategory extends \Joomla\CMS\MVC\View\HtmlView
 
 			flexicontent_security::redactCoreFields($item);
 
+			// An item that is listed although the user may not view it: the list teaser only, not the item's content
+			flexicontent_security::redactUnauthorisedItem($item);
+
 			$allowed_field_ids = array();
 			if (isset($item->fields) && is_array($item->fields))
 			{

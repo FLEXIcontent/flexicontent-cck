@@ -1352,7 +1352,12 @@ class FlexicontentControllerReviews extends FlexicontentControllerBaseAdmin
 		$vote_history = $session->get('vote_history', array(),'flexicontent');
 		//var_dump($vote_history); exit;
 
-		if (!isset($vote_history[$cid]) || !is_array($vote_history[$cid]))
+		// A vote that the session remembers is an old vote to change only if it was stored together with its mark.
+		// A session that began under a version without the mark may remember the vote of a review that was removed
+		// since, with its vote: changing that "old vote" would alter the vote of another voter
+		$vote_marks = (array) $session->get('vote_marks', array(), 'flexicontent');
+
+		if (!isset($vote_history[$cid]) || !is_array($vote_history[$cid]) || empty($vote_marks[$cid]))
 		{
 			$vote_history[$cid] = array();
 		}
@@ -1635,8 +1640,10 @@ class FlexicontentControllerReviews extends FlexicontentControllerBaseAdmin
 			$this->_storeUserRating($cid, $user, $user_rating, $rating_resolution, $store_rating_only);
 		}
 
-		// Set the voting data, into SESSION
+		// Set the voting data, into SESSION, with the mark that it was stored here
 		$session->set('vote_history', $vote_history, 'flexicontent');
+		$vote_marks[$cid] = 1;
+		$session->set('vote_marks', $vote_marks, 'flexicontent');
 
 		// Item average vote changed clean item-related caches
 		if ($voteIsComplete)

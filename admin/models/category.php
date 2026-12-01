@@ -409,6 +409,7 @@ class FlexicontentModelCategory extends FCModelAdmin
 		$query 	= 'UPDATE #__categories'
 			. ' SET params = ' . $this->_db->Quote($params)
 			. ' WHERE id = ' . (int)$id
+			. ' AND extension = ' . $this->_db->Quote(FLEXI_CAT_EXTENSION)
 			;
 		$this->_db->setQuery($query);
 		$this->_db->execute();
@@ -683,6 +684,20 @@ class FlexicontentModelCategory extends FCModelAdmin
 
 
 	/**
+	 * Whether a record of the categories table belongs to another extension than the one this manager handles.
+	 * The table holds the categories of every extension, and a posted id can be any of them.
+	 *
+	 * @param   object  $record  The category record
+	 *
+	 * @return  boolean
+	 */
+	public function isOtherExtensionCategory($record)
+	{
+		return $record && !empty($record->id) && isset($record->extension) && (string) $record->extension !== FLEXI_CAT_EXTENSION;
+	}
+
+
+	/**
 	 * Method to check if the user can edit the record
 	 *
 	 * @return	boolean	True on success
@@ -695,6 +710,12 @@ class FlexicontentModelCategory extends FCModelAdmin
 		$user    = $user ?: \Joomla\CMS\Factory::getApplication()->getIdentity();
 		$asset   = $record && $record->id ? $this->type_alias . '.' . $record->id : $this->option;
 		$isOwner = $record && $user->id && $record->created_user_id == $user->id;
+
+		// A category of another extension is not a category of this manager: Articles rights say nothing about it
+		if ($this->isOtherExtensionCategory($record))
+		{
+			return false;
+		}
 
 		$canDo    = $user->authorise('core.edit', $asset);
 		$canDoOwn	= $user->authorise('core.edit.own', $asset) && $isOwner;
@@ -736,6 +757,12 @@ class FlexicontentModelCategory extends FCModelAdmin
 		$asset   = $record && $record->id ? $this->type_alias . '.' . $record->id : $this->option;
 		$isOwner = $record && $user->id && $record->created_user_id == $user->id;
 
+		// A category of another extension is not a category of this manager: Articles rights say nothing about it
+		if ($this->isOtherExtensionCategory($record))
+		{
+			return false;
+		}
+
 		$canDo    = $user->authorise('core.edit.state', $asset);
 		$canDoOwn	= $user->authorise('core.edit.state.own', $asset) && $isOwner;
 
@@ -756,6 +783,12 @@ class FlexicontentModelCategory extends FCModelAdmin
 		$user    = \Joomla\CMS\Factory::getApplication()->getIdentity();
 		$asset   = $record && $record->id ? $this->type_alias . '.' . $record->id : $this->option;
 		$isOwner = $record && $user->id && $record->created_user_id == $user->id;
+
+		// A category of another extension is not a category of this manager: Articles rights say nothing about it
+		if ($this->isOtherExtensionCategory($record))
+		{
+			return false;
+		}
 
 		$canDo    = $user->authorise('core.delete', $asset);
 		$canDoOwn	= $user->authorise('core.delete.own', $asset) && $isOwner;

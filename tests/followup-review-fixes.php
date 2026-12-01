@@ -226,7 +226,11 @@ namespace {
         $check($less->_cleanLessValue($value, $text) === null, 'less: value is left out: ' . json_encode($value));
     }
     $check(strpos($system, "\$v = \$this->_cleanLessValue(\$v, \$field);") !== false && strpos($system, "\$less_data .= '@' . \$field->fieldname . ': ' . \$v . \";\\n\";") !== false, 'less: every written value goes through the check');
-    $check(strpos($system, "if (!\$config_xml || isset(\$config_fields[(string) \$i])) {") !== false, 'configuration: layout parameters do not replace component options');
+    $check(strpos($system, "if (!\$config_xml || !preg_match('/^[A-Za-z0-9_]+\$/D', (string) \$i) || isset(\$config_fields[(string) \$i])) {") !== false, 'configuration: layout parameters do not replace component options');
+    // A name with a dot is a path for the registry: "name." and ".name" reach the option "name" without being equal to it
+    foreach (array('subcat_pretext', 'iflayout_width', 'a1_B') as $key) $check(preg_match('/^[A-Za-z0-9_]+$/D', $key) === 1, 'configuration: plain layout parameter name is refused: ' . $key);
+    foreach (array('subcat_pretext.', '.subcat_pretext', 'a.b', 'a b', "a\n", '', 'a-b', 'a[b]') as $key) $check(preg_match('/^[A-Za-z0-9_]+$/D', $key) !== 1, 'configuration: name that is not plain is accepted: ' . json_encode($key));
+    $check(strpos(source('admin/models/type.php'), "if (!preg_match('/^[A-Za-z0-9_]+\$/D', (string) \$i))") !== false, 'type form: the layout parameters have plain names too');
     $check(strpos($system, "preg_match('/^(?:[A-Za-z0-9_-]+:)?[A-Za-z0-9_-]+\$/D', \$layout)") !== false, 'module save: the layout name is a plain name');
     $check(substr_count($system, '!$this->_canSaveModulePhpRule($table, $isNew)') === 2, 'module save: the PHP rule is checked again after the layout parameters are merged');
 
@@ -247,6 +251,24 @@ namespace {
     $check($replace("f = '{field->name}'", $item, (object) array('name' => "a'b")) === "f = ' a\\'b'", 'sql placeholders: field values are escaped, with the space they always had');
     $check($replace('<b>{item->title}</b>', $item, null, false) === "<b>O'Brien\\</b>", 'html templates: values are not SQL-escaped');
     $check(strpos($fields, 'eval (') === false || strpos(methodSource($fields, 'doQueryReplacements'), 'eval') === false, 'placeholders are replaced without eval');
+
+    // 7b. The value group clause of a cascaded field in SQL mode goes only where the query of the administrator has the
+    //     marker. Marker text inside an item value stays data, and the clause (values of the request) is not scanned again
+    eval('final class SqlModeFixture { static ' . methodSource($fields, 'doQueryReplacements') . ' static ' . methodSource($fields, 'sqlModeQuery') . ' }');
+    $sqlMode = function ($query, $clause, $item) { $field = null; $item_pros = true; $cache = null; return SqlModeFixture::sqlModeQuery($query, $clause, $field, $item, $item_pros, $cache); };
+    $clause  = "grp IN ('a','b')";
+    $marked  = (object) array('id' => 12, 'title' => 'x _valgrp_in_ y _VALGRP_IN_');
+    $built   = $sqlMode("SELECT id AS value, title AS text, grp AS valgrp FROM t WHERE note = '{item->title}' AND _valgrp_in_", $clause, $marked);
+    $check($built === "SELECT id AS value, title AS text, grp AS valgrp FROM t WHERE note = 'x _valgrp_in_ y _VALGRP_IN_' AND grp IN ('a','b')",
+        'value groups: marker text inside an item value is not replaced by the clause');
+    $check(substr_count($built, $clause) === 1, 'value groups: the clause is placed once, at the marker of the query');
+    $check($sqlMode('SELECT 1 FROM t WHERE _VALGRP_IN_ AND id = {item->id}', $clause, $marked) === "SELECT 1 FROM t WHERE grp IN ('a','b') AND id = 12", 'value groups: the marker of the query is found in any letter case');
+    $check($sqlMode('SELECT 1 FROM t WHERE _valgrp_in_', '', $marked) === 'SELECT 1 FROM t WHERE  1 ', 'value groups: without a clause the marker becomes a true condition');
+    $check($sqlMode('SELECT 1 FROM t WHERE _valgrp_in_', "grp IN ('{item->id}','{item->title}')", $marked) === "SELECT 1 FROM t WHERE grp IN ('{item->id}','{item->title}')",
+        'value groups: placeholders inside the values of the request are not replaced');
+    $check($sqlMode('', $clause, $marked) === '', 'value groups: no query, no statement');
+    $check(strpos(methodSource($fields, 'indexedField_getElements'), 'FlexicontentFields::sqlModeQuery(') !== false
+        && strpos(methodSource($fields, 'indexedField_getElements'), "str_ireplace('_valgrp_in_'") === false, 'value groups: the field elements use that method');
 
     // 8. One-line checks and encodings
     $check(strpos(source('site/views/tags/view.html.php'), "\$curr_url   = htmlspecialchars(\$_SERVER['REQUEST_URI'], ENT_QUOTES, 'UTF-8');") !== false, 'tags view: the request URI is encoded');

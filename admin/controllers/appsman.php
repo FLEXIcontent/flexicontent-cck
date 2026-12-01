@@ -69,6 +69,177 @@ class FlexicontentControllerAppsman extends FlexicontentControllerBaseAdmin
 
 	static $no_id_tables = array();
 
+	/**
+	 * Tables of Joomla itself. Only a Super User may add rows to them with an import file, and the columns that
+	 * place a row in the tree (or link it to an access asset) are never taken from the file: Joomla calculates them
+	 */
+	static $core_tree_tables = array(
+		'categories' => array('lft', 'rgt', 'level', 'path', 'asset_id'),
+		'usergroups' => array('lft', 'rgt'),
+	);
+
+
+	/**
+	 * Tell if the rows of a table of an import file may be added by the current user
+	 *
+	 * @param   string  $table_name   The table name without prefix
+	 * @param   bool    $isSuperUser  True if the user is a Super User
+	 *
+	 * @return  bool
+	 */
+	public static function canImportTable($table_name, $isSuperUser)
+	{
+		return $isSuperUser || !isset(self::$core_tree_tables[(string) $table_name]);
+	}
+
+
+	/**
+	 * Tell if a column of a row of an import file may be stored
+	 *
+	 * @param   string  $table_name  The table name without prefix
+	 * @param   string  $col         The column name
+	 *
+	 * @return  bool
+	 */
+	public static function canImportColumn($table_name, $col)
+	{
+		return !isset(self::$core_tree_tables[(string) $table_name])
+			|| !in_array(strtolower((string) $col), self::$core_tree_tables[(string) $table_name], true);
+	}
+
+
+	/**
+	 * Place the imported rows of a Joomla tree table (user groups, categories) in the tree of this site
+	 *
+	 * The parent of a row is the imported copy of its parent when the file has it, an existing row of this site
+	 * otherwise, and the top of the tree when neither exists. Then Joomla rebuilds the tree columns
+	 *
+	 * @param   object  $db          The database driver
+	 * @param   string  $table_name  The table name without prefix
+	 * @param   array   $id_map      Map of the row ids of the file to the new row ids
+	 * @param   array   $parents     Map of the new row ids to the parent ids that the file had
+	 * @param   object  $tree        A table object with a rebuild() method, or null
+	 *
+	 * @return  void
+	 */
+	public static function placeImportedTreeRows($db, $table_name, array $id_map, array $parents, $tree = null)
+	{
+		if (!isset(self::$core_tree_tables[(string) $table_name]) || !$parents)
+		{
+			return;
+		}
+
+		$top = (int) $db->setQuery(
+			'SELECT id FROM #__' . $table_name . ' WHERE parent_id = 0 ORDER BY id ASC',
+			0,
+			1
+		)->loadResult();
+
+		foreach ($parents as $new_id => $file_parent)
+		{
+			$file_parent = (int) $file_parent;
+
+			if (isset($id_map[(string) $file_parent]) && (int) $id_map[(string) $file_parent] !== (int) $new_id)
+			{
+				$parent_id = (int) $id_map[(string) $file_parent];
+			}
+			else
+			{
+				$parent_id = $file_parent > 0 && (int) $file_parent !== (int) $new_id
+					? (int) $db->setQuery('SELECT id FROM #__' . $table_name . ' WHERE id = ' . $file_parent)->loadResult()
+					: 0;
+			}
+
+			$db->setQuery(
+				'UPDATE #__' . $table_name
+				. ' SET parent_id = ' . (int) ($parent_id ?: $top)
+				. ' WHERE id = ' . (int) $new_id
+			)->execute();
+		}
+
+		if ($tree && method_exists($tree, 'rebuild'))
+		{
+			$tree->rebuild();
+		}
+	}
+
+
+	/**
+	 * Give the imported categories their permission asset
+	 *
+	 * The asset of a category is never taken from the file: the number would point to an asset of the site that the
+	 * file comes from. Without an asset the permissions of the category could not be set apart from the component,
+	 * and the items in it would not inherit from it. The asset lies under the asset of the parent category, or under
+	 * the asset of the component for a category of the first level, as Joomla's category table places it.
+	 *
+	 * @param   object         $db        The database driver
+	 * @param   array          $ids       The ids of the new categories
+	 * @param   callable|null  $newAsset  Returns an asset table object (for the tests)
+	 *
+	 * @return  int  The number of assets that were made
+	 */
+	public static function createImportedCategoryAssets($db, array $ids, $newAsset = null)
+	{
+		$ids = array_values(array_filter(array_map('intval', $ids)));
+
+		if (!$ids)
+		{
+			return 0;
+		}
+
+		$newAsset = $newAsset ?: static function () use ($db)
+		{
+			return new \Joomla\CMS\Table\Asset($db);
+		};
+
+		// Parents first: the asset of a child lies under the asset of its parent
+		$rows = $db->setQuery(
+			'SELECT id, parent_id, extension, title FROM #__categories'
+			. ' WHERE id IN (' . implode(',', $ids) . ') AND (asset_id IS NULL OR asset_id = 0)'
+			. ' ORDER BY lft ASC'
+		)->loadObjectList();
+		$made = 0;
+
+		foreach ($rows as $row)
+		{
+			$parent_asset = (int) $db->setQuery(
+				'SELECT a.id FROM #__categories AS c JOIN #__assets AS a ON a.id = c.asset_id'
+				. ' WHERE c.id = ' . (int) $row->parent_id . ' AND c.parent_id > 0'
+			)->loadResult();
+
+			if (!$parent_asset)
+			{
+				$parent_asset = (int) $db->setQuery('SELECT id FROM #__assets WHERE name = ' . $db->quote((string) $row->extension))->loadResult();
+			}
+
+			if (!$parent_asset)
+			{
+				continue;
+			}
+
+			$name  = $row->extension . '.category.' . (int) $row->id;
+			$asset = $newAsset();
+			$asset->loadByName($name);
+			$asset->setLocation($parent_asset, 'last-child');
+			$asset->parent_id = $parent_asset;
+			$asset->name      = $name;
+			$asset->title     = (string) $row->title;
+
+			if (empty($asset->rules))
+			{
+				$asset->rules = '{}';
+			}
+
+			if ($asset->check() && $asset->store())
+			{
+				$db->setQuery('UPDATE #__categories SET asset_id = ' . (int) $asset->id . ' WHERE id = ' . (int) $row->id)->execute();
+				$made++;
+			}
+		}
+
+		return $made;
+	}
+
 
 	/**
 	 * Constructor
@@ -405,9 +576,17 @@ class FlexicontentControllerAppsman extends FlexicontentControllerBaseAdmin
 						continue;
 					}
 
+					// User groups and categories belong to Joomla: adding them needs the Super User, as in Joomla's own managers
+					if (!self::canImportTable($table_name, $user->authorise('core.admin')))
+					{
+						$app->enqueueMessage(\Joomla\CMS\Language\Text::sprintf('FLEXI_APPSMAN_IMPORT_TABLE_NEEDS_SUPER_USER', $table_label), 'warning');
+						continue;
+					}
+
 					echo "Doing table: " . $table_name . "<br/>";
 
-					$id_colname = self::$table_idcols[$table_name];
+					$id_colname   = self::$table_idcols[$table_name];
+					$file_parents = array();
 
 					foreach ($rows as $row)
 					{
@@ -448,6 +627,12 @@ class FlexicontentControllerAppsman extends FlexicontentControllerBaseAdmin
 								$old_id = $val;
 							}
 
+							// The place of a row in a Joomla tree is never taken from the file
+							if (!self::canImportColumn($table_name, $col))
+							{
+								continue;
+							}
+
 							if ($col == 'checked_out_time')
 							{
 								$obj->$col = $nullDate;
@@ -473,6 +658,30 @@ class FlexicontentControllerAppsman extends FlexicontentControllerBaseAdmin
 						// Get id of the new record
 						$new_id = (int) $db->insertid();
 						$remap[$table_name][(string) $old_id] = $new_id;
+
+						if (isset(self::$core_tree_tables[$table_name]) && $new_id)
+						{
+							$file_parents[$new_id] = isset($obj->parent_id) ? (int) $obj->parent_id : 0;
+						}
+					}
+
+					// Let Joomla calculate the tree columns of the new user groups or categories
+					if ($file_parents)
+					{
+						$tree = $table_name === 'usergroups'
+							? new \Joomla\CMS\Table\Usergroup($db)
+							: new \Joomla\CMS\Table\Category($db);
+						self::placeImportedTreeRows($db, $table_name, $remap[$table_name], $file_parents, $tree);
+
+						// The new categories get their own permission asset, under the asset of their parent
+						if ($table_name === 'categories')
+						{
+							self::createImportedCategoryAssets($db, array_keys($file_parents));
+
+							// The lists and forms read the category tree from a cache: the system plugin empties it on the next
+							// page (site and back end), so that they know the new categories
+							$session->set('clear_cats_cache', 1, 'flexicontent');
+						}
 					}
 				}
 				//echo "<pre>"; print_r($remap); exit;

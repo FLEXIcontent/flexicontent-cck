@@ -517,7 +517,11 @@ class flexicontent_db
 				$short = array_filter($words, static fn($word) => StringHelper::strlen($word) < $minLength);
 				if ($short)
 				{
-					$shortConditions[] = self::getWholeWordCondition($column, $words);
+					// Only the first WHOLE_WORD_MAX_WORDS whole-word conditions of a text are searched
+					if (count($shortConditions) < self::WHOLE_WORD_MAX_WORDS)
+					{
+						$shortConditions[] = self::getWholeWordCondition($column, $words);
+					}
 				}
 				else
 				{
@@ -539,7 +543,7 @@ class flexicontent_db
 					// The index holds a short word with its prefix: the whole word, not the longer words that start with it
 					$groups[] = $required . $word;
 				}
-				else
+				elseif (count($shortConditions) < self::WHOLE_WORD_MAX_WORDS)
 				{
 					// A short word is absent from FULLTEXT: the whole word is looked up in the text
 					$shortConditions[] = self::getWholeWordCondition($column, $word);
@@ -566,6 +570,196 @@ class flexicontent_db
 	 * The number of characters at the start of an index text in which a short word is looked up, see getWholeWordCondition()
 	 */
 	const WHOLE_WORD_TEXT_MAX_CHARS = 100000;
+
+	/**
+	 * The number of short words of one search text that are looked up as whole words, see getWholeWordCondition().
+	 * Every such word is one more condition that reads the index text of every row that the list has left
+	 */
+	const WHOLE_WORD_MAX_WORDS = 10;
+
+	/**
+	 * The longest text of a list filter that is searched: the default of "Maximum characters" of the search view
+	 */
+	const SEARCH_TEXT_MAX_CHARS = 200;
+
+	/**
+	 * Store new items within the item limit of their authors ("Maximum number of items" of the author profile).
+	 *
+	 * For every author with a limit, a lock of that author is held from the count of the items to the end of the store,
+	 * so that two saves at the same time can not both pass the count. Used by the item form, the batch copy and the CSV import.
+	 *
+	 * @param   object    $db                 The database driver
+	 * @param   array     $newItemsByAuthor   Author id => number of items that the store will add for that author
+	 * @param   callable  $store              Does the store, its result is returned
+	 *
+	 * @return  mixed
+	 *
+	 * @throws  DomainException  When a limit would be passed (403), or the lock of an author is busy (409)
+	 */
+	static function storeWithinAuthorQuotas($db, array $newItemsByAuthor, callable $store)
+	{
+		ksort($newItemsByAuthor, SORT_NUMERIC);
+		$locks = array();
+		$database = null;
+		try
+		{
+			foreach ($newItemsByAuthor as $authorId => $newItems)
+			{
+				$limit = $authorId > 0 ? (int) flexicontent_db::getUserConfig($authorId)->get('max_auth_limit', 0) : 0;
+				if ($limit <= 0)
+				{
+					continue;
+				}
+
+				$database ??= (string) $db->setQuery('SELECT DATABASE()')->loadResult();
+				$lock = $db->quote('fc_item_quota_' . substr(hash('sha256', $database . ':' . $db->getPrefix() . ':' . $authorId), 0, 40));
+				if (!$db->setQuery('SELECT GET_LOCK(' . $lock . ', 5)')->loadResult())
+				{
+					throw new \DomainException('Another item save is in progress. Please try again.', 409);
+				}
+				$locks[] = $lock;
+
+				$count = (int) $db->setQuery('SELECT COUNT(id) FROM #__content WHERE created_by = ' . $authorId)->loadResult();
+				if ($newItems > $limit - $count)
+				{
+					throw new \DomainException(\Joomla\CMS\Language\Text::sprintf('FLEXI_ALERTNOTAUTH_CREATE_MORE', $limit), 403);
+				}
+			}
+			return $store();
+		}
+		finally
+		{
+			foreach (array_reverse($locks) as $lock)
+			{
+				$db->setQuery('SELECT RELEASE_LOCK(' . $lock . ')')->loadResult();
+			}
+		}
+	}
+
+	/**
+	 * For the text filter of a list: where to search when the visitor may not view every text-searchable field.
+	 *
+	 * The merged basic index of an item (items_ext.search_index) has the text of all its text-searchable fields. A list
+	 * that matched it would show, by listing an item or not, whether a field that the visitor may not view has a word.
+	 * For such a visitor the list searches the basic index that has one row per field, in the fields of the visitor's
+	 * levels, as the search view does. The words of one search are then looked for inside one field.
+	 *
+	 * @param   object|null  $user  The visitor, the current user by default
+	 *
+	 * @return  string|null  Null when the visitor may view all text-searchable fields. Otherwise the FROM and WHERE of a
+	 *                       sub-query on the per-field index (alias ts) for the item of the row (alias ie of items_ext)
+	 */
+	static function getViewableTextFieldsScope($user = null)
+	{
+		$user   = $user ?: \Joomla\CMS\Factory::getApplication()->getIdentity();
+		$db     = \Joomla\CMS\Factory::getContainer()->get(\Joomla\Database\DatabaseInterface::class);
+		$levels = implode(',', array_unique(array_merge(array(0), array_map('intval', $user->getAuthorisedViewLevels()))));
+
+		$restricted = $db->setQuery('SELECT 1 FROM #__flexicontent_fields'
+			. ' WHERE published = 1 AND issearch IN (1,2) AND access NOT IN (' . $levels . ')', 0, 1)->loadResult();
+
+		if (!$restricted)
+		{
+			return null;
+		}
+
+		return ' FROM #__flexicontent_basicsearch_index AS ts'
+			. ' JOIN #__flexicontent_fields AS txtf ON txtf.id = ts.field_id AND txtf.published = 1 AND txtf.issearch IN (1,2)'
+			. ' AND txtf.access IN (' . $levels . ')'
+			. ' WHERE ts.item_id = ie.item_id';
+	}
+
+	/**
+	 * The text that the visitor typed into the filter of a list (category, tags, favourites), as their models read it
+	 *
+	 * @return  string
+	 */
+	static function getListFilterText()
+	{
+		$input = \Joomla\CMS\Factory::getApplication()->input;
+		$q = $input->getString('q', '');
+		$q = $q !== parse_url((string) ($_SERVER['REQUEST_URI'] ?? ''), PHP_URL_PATH) ? $q : '';
+
+		return trim((string) $input->get('filter', $q, 'string'));
+	}
+
+	/**
+	 * The "Unauthorised items: Show" setting of a list, for a request that may search a text.
+	 *
+	 * With the setting a list shows the title and intro of items that the visitor may not view. A text search looks
+	 * into the whole text of an item, so with it the list would say which of these items have a word. A list that
+	 * searches a text therefore shows only the items that the visitor may view. Without a text the setting applies.
+	 *
+	 * @param   mixed   $show_noauth  The setting
+	 * @param   string  $text         The searched text
+	 *
+	 * @return  mixed   The setting, or 0 when a text is searched
+	 */
+	static function showUnauthorisedItems($show_noauth, $text)
+	{
+		return trim((string) $text) === '' ? $show_noauth : 0;
+	}
+
+	/**
+	 * The text of a list filter, cut to SEARCH_TEXT_MAX_CHARS characters. The search view has its own setting for this
+	 *
+	 * @param   string  $text  The text that the visitor typed
+	 *
+	 * @return  string
+	 */
+	static function limitSearchText($text)
+	{
+		$text = (string) $text;
+
+		return StringHelper::strlen($text) > self::SEARCH_TEXT_MAX_CHARS
+			? StringHelper::substr($text, 0, self::SEARCH_TEXT_MAX_CHARS)
+			: $text;
+	}
+
+	/**
+	 * The condition that a row of a search index belongs to an item that the visitor of the site may view: published,
+	 * inside its publishing dates, and with a level, content type and main category (with its parents) of the visitor.
+	 *
+	 * For the questions "does the index hold this word?", see removeInvalidWords() and getBooleanSearchWords(). A word
+	 * that the index does not hold is left out of the search and named to the visitor. Asked of all rows, the answer
+	 * would tell which words the items have that the visitor may not view.
+	 *
+	 * @param   string  $tbl    The table (without prefix) of the index
+	 * @param   string  $alias  The alias of that table in the query
+	 *
+	 * @return  string  Starts with " AND ". Empty outside the site application: the back-end lists are for managers
+	 */
+	static function getVisibleIndexRowCondition($tbl, $alias)
+	{
+		$app = \Joomla\CMS\Factory::getApplication();
+
+		if (!$app->isClient('site'))
+		{
+			return '';
+		}
+
+		$db   = \Joomla\CMS\Factory::getContainer()->get(\Joomla\Database\DatabaseInterface::class);
+		$key  = in_array($tbl, array('content', 'flexicontent_items_tmp'), true) ? 'id' : 'item_id';
+		$now  = $db->quote(\Joomla\CMS\Factory::getDate()->toSql());
+
+		// No date is NULL, or in rows of older versions the zero date. The zero date is not written here: with the
+		// NO_ZERO_DATE mode MySQL 8 refuses a query that compares with it. It is earlier than any date, so it passes
+		// "started" as it is, and "not ended" as a date before the year 1000
+		$conditions = array_merge(
+			array(
+				'vi.id = ' . $alias . '.' . $key,
+				'vi.state IN (1, -5)',
+				'(vi.publish_up IS NULL OR vi.publish_up <= ' . $now . ')',
+				"(vi.publish_down IS NULL OR vi.publish_down < '1000-01-01 00:00:00' OR vi.publish_down >= " . $now . ')',
+			),
+			flexicontent_security::viewableItemConditions($app->getIdentity(), 'vi', 'vty')
+		);
+
+		return ' AND EXISTS (SELECT 1 FROM #__content AS vi'
+			. ' LEFT JOIN #__flexicontent_items_ext AS vie ON vie.item_id = vi.id'
+			. ' LEFT JOIN #__flexicontent_types AS vty ON vty.id = vie.type_id'
+			. ' WHERE ' . implode(' AND ', $conditions) . ')';
+	}
 
 	/**
 	 * The letters that the collation of the search index (utf8mb4_unicode_ci) compares as equal to a base letter.
@@ -794,11 +988,21 @@ class flexicontent_db
 			$long = self::removeInvalidWords($long, $search['stopwords'], $dropped, $tbl, 'search_index', $phrase !== 'exact');
 		}
 
+		// All words and any word: only the first WHOLE_WORD_MAX_WORDS short words are searched, the others are named to the
+		// visitor as not searched. (An exact phrase of short words is one condition, the other modes do not search them)
+		$unsearched = array();
+
+		if (($phrase === 'all' || $phrase === 'any') && count($short) > self::WHOLE_WORD_MAX_WORDS)
+		{
+			$unsearched = array_map('strval', array_keys(array_slice($short, self::WHOLE_WORD_MAX_WORDS, null, true)));
+			$short      = array_slice($short, 0, self::WHOLE_WORD_MAX_WORDS, true);
+		}
+
 		$whole = array();
 
 		foreach ($short as $bare => $word)
 		{
-			$whole[$bare] = self::getWholeWordCondition($column, $bare);
+			$whole[$bare] = self::getWholeWordCondition($column, (string) $bare);
 		}
 
 		if (isset($natural[$phrase]))
@@ -867,7 +1071,7 @@ class flexicontent_db
 		}
 
 		$search['relev'] = $search['relev'] ?: $search['match'];
-		$search['skippedwords'] = array_merge($search['skippedwords'], $dropped);
+		$search['skippedwords'] = array_merge($search['skippedwords'], $dropped, $unsearched);
 
 		foreach (array('stopwords', 'prefixwords', 'skippedwords') as $list)
 		{
@@ -914,7 +1118,11 @@ class flexicontent_db
 				{
 					if (self::isTooShortWord($word, $min))
 					{
-						$short[(string) $word] = '(' . self::getWholeWordCondition('i.title', $word) . ')';
+						// As in getFulltextSearch(): the first WHOLE_WORD_MAX_WORDS short words count
+						if (count($short) < self::WHOLE_WORD_MAX_WORDS || isset($short[(string) $word]))
+						{
+							$short[(string) $word] = '(' . self::getWholeWordCondition('i.title', $word) . ')';
+						}
 					}
 					else
 					{
@@ -1028,12 +1236,13 @@ class flexicontent_db
 		$min_word_len = self::getMinWordLen($tbl);
 		$safe_words   = array();
 
-		// Does the index hold this word?
-		$is_indexed = function ($word) use ($db, $tbl, $col)
+		// Does the index hold this word, in an item that the visitor may view? See getVisibleIndexRowCondition()
+		$visible = self::getVisibleIndexRowCondition($tbl, 'si');
+		$is_indexed = function ($word) use ($db, $tbl, $col, $visible)
 		{
 			return (bool) $db->setQuery(
-				'SELECT 1 FROM #__' . $tbl
-				. ' WHERE MATCH (' . $col . ') AGAINST (' . $db->quote('+' . $word) . ' IN BOOLEAN MODE)', 0, 1
+				'SELECT 1 FROM #__' . $tbl . ' AS si'
+				. ' WHERE MATCH (si.' . $col . ') AGAINST (' . $db->quote('+' . $word) . ' IN BOOLEAN MODE)' . $visible, 0, 1
 			)->loadResult();
 		};
 
@@ -1098,17 +1307,20 @@ class flexicontent_db
 		$option = $app->input->get('option', '', 'cmd');
 		$min_word_len = $app->getUserState( $option.'.min_word_len', 0 );
 
+		// The word is looked up in the items that the visitor may view, see getVisibleIndexRowCondition(). The result
+		// decides what is searched and is named to the visitor, so it must not depend on the text of other items
+		$visible = self::getVisibleIndexRowCondition($tbl, 'si');
+
 		$_word_clause = $isprefix ? '+%s*' : '+%s';
-		$query = 'SELECT '.$col
-			.' FROM #__'.$tbl
-			.' WHERE MATCH ('.$col.') AGAINST ("'.$_word_clause.'" IN BOOLEAN MODE)'
-			.' LIMIT 1';
+		$query = 'SELECT si.'.$col
+			.' FROM #__'.$tbl.' AS si'
+			.' WHERE MATCH (si.'.$col.') AGAINST ("'.$_word_clause.'" IN BOOLEAN MODE)';
 
 		$_words = array();
 		foreach ($words as $word)
 		{
 			$quoted_word = $db->escape($word);
-			$q = sprintf($query, $quoted_word);
+			$q = sprintf($query, $quoted_word) . $visible . ' LIMIT 1';
 			$result = $db->setQuery($q)->loadAssocList();
 
 			// Word found

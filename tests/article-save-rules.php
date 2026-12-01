@@ -170,9 +170,14 @@ namespace {
     }
     final class flexicontent_db {
         public static $limits = array();
+        public static $langs = array();
         public static function getUserConfig($user_id) {
-            return new \Joomla\Registry\Registry(array('max_auth_limit' => isset(self::$limits[$user_id]) ? self::$limits[$user_id] : 0));
+            return new \Joomla\Registry\Registry(array('max_auth_limit' => isset(self::$limits[$user_id]) ? self::$limits[$user_id] : 0)
+                + (isset(self::$langs[$user_id]) ? array('langs_allowed' => self::$langs[$user_id]) : array()));
         }
+    }
+    if (!class_exists('FLEXIUtilities', false)) {
+        final class FLEXIUtilities { public static function paramToArray($value) { return is_array($value) ? $value : array_values(array_filter(explode('|', (string) $value), 'strlen')); } }
     }
     final class FlexicontentModelItems {
         public static $synced = 0;
@@ -214,7 +219,7 @@ namespace {
 
     // The real plugin methods, with the plugin's surrounding jobs replaced by no-ops
     $methods = '';
-    foreach (array('onContentBeforeSave', 'onContentAfterSave', 'renderFields', '_isInternalEvent', '_articleSaveRefusal', '_authorQuotaRefusal', '_releaseAuthorQuotaLock', '_storedCustomFieldValues') as $name) {
+    foreach (array('onContentBeforeSave', 'onContentAfterSave', 'renderFields', '_isInternalEvent', '_articleSaveRefusal', '_articleLanguageRefusal', '_authorQuotaRefusal', '_releaseAuthorQuotaLock', '_storedCustomFieldValues') as $name) {
         if (strpos($pluginSource, 'function ' . $name . '(') !== false) $methods .= ' public ' . methodSource($pluginSource, $name);
     }
     eval('use Joomla\CMS\Factory; use Joomla\CMS\Language\Text; use Joomla\CMS\Component\ComponentHelper; use Joomla\Utilities\ArrayHelper; use Joomla\Registry\Registry;
@@ -266,6 +271,26 @@ namespace {
     $check($refused($save($author, array('title' => 'New'), 'com_content.form', 'site'), 'FLEXI_NO_ACCESS_CREATE_CONTENT_OF_TYPE'), 'new: the frontend form is checked too');
     $check($save(new FixtureUser(31, array('core.create@com_flexicontent.type.3')), array('title' => 'New')) === 'stored', 'new: the create right of the type allows it');
     flexicontent_html::$types = array(2 => 0, 3 => 1);
+
+    // 1b. The languages that the author may use ("Languages allowed" of the author profile), as in the item form
+    flexicontent_db::$langs = array(31 => 'en-GB|fr-FR', 32 => array('en-GB'));
+    $check($save($author, array('title' => 'New', 'language' => 'fr-FR')) === 'stored', 'language: a new article in an allowed language is stored');
+    $check($refused($save($author, array('title' => 'New', 'language' => 'de-DE')), 'not allowed to assign the language de-DE'), 'language: a new article in another language is stored');
+    $check($refused($save($author, array('title' => 'New', 'language' => '*')), 'not allowed to assign the language *'), 'language: "all languages" is a language of its own, as in the item form');
+    $check($save($author, array('title' => 'New')) === 'stored', 'language: an article form that posts no language is not judged by this rule');
+    $check($refused($save($publisher, $edit(70, array('language' => 'fr-FR'))), 'not allowed to assign the language fr-FR'), 'language: an existing article is moved to a language that the user may not use');
+    $check($save($publisher, $edit(70, array('language' => 'en-GB'))) === 'stored', 'language: an allowed language for an existing article is refused');
+    flexicontent_items::$rows[70]['language'] = 'de-DE';
+    $check($save($publisher, $edit(70, array('language' => 'de-DE', 'title' => 'Changed'))) === 'stored', 'language: an article keeps the language that it has, also when the user may not use it for new articles');
+    unset(flexicontent_items::$rows[70]['language']);
+    $check($save($super, array('title' => 'New', 'language' => 'de-DE')) === 'stored', 'language: a Super User is not limited');
+    flexicontent_db::$langs = array();
+    $check($save($author, array('title' => 'New', 'language' => 'de-DE')) === 'stored', 'language: an author without the setting may use every language');
+
+    // 1c. A new main category for an existing article needs the right to create there, as in the item form
+    $check($refused($save($publisher, $edit(70, array('catid' => 9))), 'right to create articles in that category'), 'category: an article is moved to a category where the user may not create');
+    $check($save(new FixtureUser(32, array('core.edit@*', 'core.edit.state@*', 'core.create@com_content.category.9')), $edit(70, array('catid' => 9))) === 'stored', 'category: the right to create in the new category allows the move');
+    $check($save($publisher, $edit(70, array('title' => 'Same category'))) === 'stored', 'category: a save that keeps the category needs no create right');
 
     flexicontent_db::$limits = array(31 => 2);
     $db->authored = array(31 => 2);

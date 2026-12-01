@@ -20,7 +20,7 @@ jobs:
       - uses: shivammathur/setup-php@v2
         with:
           php-version: ${{ matrix.php }}
-          extensions: simplexml, gd
+          extensions: simplexml, gd, pdo_sqlite
           coverage: none
       - name: Release regressions
         run: |
@@ -108,6 +108,9 @@ jobs:
           php -d error_reporting=-1 tests/plugin-manifest-files.php
           php -d error_reporting=-1 tests/map-module-query-params.php
           php -d error_reporting=-1 tests/followup-review-fixes.php
+          php -d error_reporting=-1 tests/second-review-fixes.php
+          php -d error_reporting=-1 tests/third-review-leads.php
+          php -d error_reporting=-1 tests/low-records-round5.php
           php -d error_reporting=-1 tests/thumbnail-request-guard.php
           php -d error_reporting=-1 tests/thumbnail-protected-sources.php
           php -d error_reporting=-1 tests/article-save-rules.php

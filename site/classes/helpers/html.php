@@ -816,6 +816,12 @@ class flexicontent_html
 			$ilayout = $type->params->get('ilayout') ?: 'default';
 		}
 
+		// The name is included as a folder of templates below: a stored name that is not the name of a folder is not used
+		if (!flexicontent_tmpl::isLayoutName($ilayout))
+		{
+			$ilayout = 'default';
+		}
+
 		// Get cached template data, re-parsing XML/LESS files, also loading any template language files of a specific template
 		$themes = flexicontent_tmpl::getTemplates(array($ilayout));
 

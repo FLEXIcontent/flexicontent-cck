@@ -251,6 +251,111 @@ class flexicontent_security
     }
 
     /**
+     * Whether a file record is the user's own: uploaded by the user, or for a guest uploaded in the guest's session.
+     * Every guest has user id 0, so the uploader column alone would make each guest the owner of all guest uploads.
+     */
+    public static function isOwnFileRecord($file, $user = null, $app = null)
+    {
+        $user = $user ?: \Joomla\CMS\Factory::getApplication()->getIdentity();
+        if (!$file || !$user) return false;
+
+        if (!empty($user->id)) return (int) $file->uploaded_by === (int) $user->id;
+
+        return (int) $file->uploaded_by === 0 && self::isOwnGuestUpload(isset($file->attribs) ? $file->attribs : '', $user, $app);
+    }
+
+    /**
+     * The PHP rule that decides whether a module is shown, read from the stored module.
+     *
+     * The rule is PHP code. Who may save it is checked when the module is stored. The parameters that a module is given
+     * when it is displayed can differ from the stored ones (another extension can replace them, a translation of the
+     * module for example), so the rule is never taken from them: only from the row of the module in the modules table.
+     *
+     * @param   object  $module  The module that is displayed
+     *
+     * @return  string  The PHP code. Empty when the module is not a stored module or has no enabled rule
+     */
+    public static function storedModulePhpRule($module)
+    {
+        static $rules = array();
+
+        $id = is_object($module) && isset($module->id) ? (int) $module->id : 0;
+        if ($id <= 0) return '';
+
+        if (!isset($rules[$id]))
+        {
+            $db = \Joomla\CMS\Factory::getContainer()->get(\Joomla\Database\DatabaseInterface::class);
+            $params = json_decode(self::storedModuleParams($db, $id), true);
+            $rule = is_array($params) && !empty($params['enable_php_rule']) && isset($params['php_rule']) && is_string($params['php_rule'])
+                ? $params['php_rule']
+                : '';
+            $rules[$id] = trim($rule) === '' ? '' : $rule;
+        }
+
+        return $rules[$id];
+    }
+
+    /**
+     * The parameters of a module as they are stored, read over the database connection itself.
+     *
+     * An extension that translates content can stand in for the database object of the site and answer a query with
+     * its translation of the row. The connection below that object answers with the row of the modules table.
+     * A database object without such a connection is asked in the usual way.
+     *
+     * @param   object  $db  The database object of the site
+     * @param   int     $id  The id of the module
+     *
+     * @return  string  The stored parameters, an empty string when there is no such module
+     */
+    public static function storedModuleParams($db, $id)
+    {
+        $id = (int) $id;
+
+        try
+        {
+            if (method_exists($db, 'getConnection') && method_exists($db, 'getPrefix') && method_exists($db, 'quoteName'))
+            {
+                if (method_exists($db, 'connect')) $db->connect();
+
+                $connection = $db->getConnection();
+                $query = 'SELECT ' . $db->quoteName('params') . ' FROM ' . $db->quoteName($db->getPrefix() . 'modules')
+                    . ' WHERE ' . $db->quoteName('id') . ' = ' . $id;
+
+                if ($connection instanceof \mysqli)
+                {
+                    $result = $connection->query($query);
+
+                    if ($result instanceof \mysqli_result)
+                    {
+                        $row = $result->fetch_row();
+                        $result->free();
+
+                        return $row ? (string) $row[0] : '';
+                    }
+                }
+                elseif ($connection instanceof \PDO)
+                {
+                    $statement = $connection->query($query);
+
+                    if ($statement instanceof \PDOStatement)
+                    {
+                        $value = $statement->fetchColumn();
+                        $statement->closeCursor();
+
+                        return $value === false || $value === null ? '' : (string) $value;
+                    }
+                }
+            }
+        }
+        catch (\Throwable $e)
+        {
+            // The query below is the same read, made through the database object
+        }
+
+        return (string) $db->setQuery('SELECT params FROM #__modules WHERE id = ' . $id)->loadResult();
+    }
+
+    /**
      * Normalise a folder given relative to the site root and check that it is an existing folder inside the site.
      *
      * @return  string|false  The folder without leading and trailing separators (empty for the site root), false if refused
@@ -529,6 +634,35 @@ class flexicontent_security
         }
     }
 
+    /**
+     * Leave only the teaser of an item that a list shows although the user may not view it ("Unauthorised items: Show").
+     *
+     * Such an item has has_access = 0. A list shows its title, link and intro text; the full text, the meta data and
+     * the raw field values belong to the item view, which the user may not open.
+     *
+     * @return bool True when the item was reduced
+     */
+    public static function redactUnauthorisedItem($item)
+    {
+        if (!is_object($item) || !isset($item->has_access) || $item->has_access)
+        {
+            return false;
+        }
+
+        foreach (array('fulltext', 'fieldvalues', 'metakey', 'metadesc', 'metadata', 'description') as $property)
+        {
+            unset($item->$property);
+        }
+
+        // "text" is the intro text followed by the full text
+        if (isset($item->text))
+        {
+            $item->text = isset($item->introtext) ? $item->introtext : '';
+        }
+
+        return true;
+    }
+
     /** IDs of article categories whose entire category path is visible. */
     public static function viewableCategoryQuery($user, $publishedOnly, $includeRestricted = false)
     {
@@ -544,6 +678,24 @@ class flexicontent_security
         return $blocked ? $query
             . ' AND NOT EXISTS (SELECT 1 FROM #__categories AS ancestor WHERE ancestor.extension = c.extension'
             . ' AND ancestor.lft <= c.lft AND ancestor.rgt >= c.rgt AND (' . implode(' OR ', $blocked) . '))' : $query;
+    }
+
+    /**
+     * SQL conditions for the items that the item view shows to a user, as far as view levels and categories go: the
+     * level of the item, a published content type of the user's levels (an item without type is not limited by it),
+     * and a main category that is published and viewable together with all its parents.
+     *
+     * The query must name the article table as $item and LEFT JOIN the content type of the item as $type.
+     */
+    public static function viewableItemConditions($user, $item = 'i', $type = 'ty')
+    {
+        $levels = implode(',', array_unique(array_merge([0], array_map('intval', $user->getAuthorisedViewLevels()))));
+
+        return [
+            $item . '.access IN (' . $levels . ')',
+            '(' . $type . '.id IS NULL OR (' . $type . '.published = 1 AND ' . $type . '.access IN (' . $levels . ')))',
+            $item . '.catid IN (' . self::viewableCategoryQuery($user, true) . ')',
+        ];
     }
 
     public static function pickerCategoryQuery()

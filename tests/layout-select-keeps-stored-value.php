@@ -116,11 +116,22 @@ namespace {
 	define('JPATH_SITE', __DIR__ . DS . 'fixtures' . DS . 'no-such-site');
 	$source = file_get_contents(__DIR__ . '/../site/classes/helpers/tmpl.php');
 	if (!preg_match('/\tstatic function validateLayoutData\(.*?\R\t\}\R/s', $source, $match)) throw new RuntimeException('validateLayoutData() not found');
-	eval('use Joomla\CMS\Factory; use Joomla\Filesystem\Path; class flexicontent_tmpl_under_test {' . $match[0] . '}');
+	if (!preg_match('/\tstatic function isLayoutName\(.*?\R\t\}\R/s', $source, $is_name)) throw new RuntimeException('isLayoutName() not found');
+	eval('use Joomla\CMS\Factory; use Joomla\Filesystem\Path; class flexicontent_tmpl_under_test {' . $match[0] . $is_name[0] . '}');
 
 	$layout = (object) ['type' => 'item', 'name' => 'default', 'fset' => 'attribs', 'cssprep_save' => true];
 	$result = flexicontent_tmpl_under_test::validateLayoutData(['some_param' => '1'], new stdClass, $layout);
 	if ($result !== []) throw new RuntimeException('A layout without template folder adds to the saved parameters: ' . json_encode($result));
+
+	// A layout name is the name of one folder: a name that leads to another folder is not a layout name
+	foreach (['default', 'items-tabbed', 'my_layout', 'grid 2', 'blog.v2'] as $name)
+	{
+		if (!flexicontent_tmpl_under_test::isLayoutName($name)) throw new RuntimeException('A folder name is refused as layout name: ' . $name);
+	}
+	foreach (['', '.', '..', '../default', 'default/..', 'a/b', 'a\\b', '..\\x', 'c:x', "a\0b", "a\nb", null, 12, ['default']] as $name)
+	{
+		if (flexicontent_tmpl_under_test::isLayoutName($name)) throw new RuntimeException('Accepted as layout name: ' . json_encode($name));
+	}
 
 	echo "PASS: the layout selects keep a stored layout that is not installed or not allowed, and saving it adds no stray parameter\n";
 }

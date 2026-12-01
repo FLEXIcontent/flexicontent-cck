@@ -805,7 +805,183 @@ class plgFlexicontent_fieldsRelation extends FCField
 			}
 		}
 
+		// The form posts ids of items, and any id could be posted: keep the items that the user may relate
+		if ($field->field_type === 'relation')
+		{
+			$post = $this->keepSelectableItems($field, $post, $item);
+		}
+
 		//Factory::getApplication()->enqueueMessage($field->label . ' (after): <pre>' . print_r($post, true) . '</pre>', 'notice');
+	}
+
+
+	/**
+	 * The id of the related item of a value ("12" or "12:34", item id and category id), 0 for any other value
+	 */
+	protected static function relatedItemId($value)
+	{
+		return is_scalar($value) && preg_match('/^\s*(\d+)(?::\d+)?\s*$/', (string) $value, $m) ? (int) $m[1] : 0;
+	}
+
+
+	/**
+	 * Keep the posted related items that the user may relate with this field:
+	 *  - an item that is a value of the field already, in this item or in another item (a copy of an item keeps its values)
+	 *  - an item that the item selector of the form offers: viewable by the user, in a category of the field's scope,
+	 *    and inside the state and owner limits of the field.
+	 * The title of a related item is shown in the item form and in the list of related items, so relating an item must
+	 * not be a way to read the title of an item that the user may not view, or to step out of the field's scope.
+	 *
+	 * @param   object  $field  The field, with its stored values in ->value
+	 * @param   array   $post   The posted values: "itemid:catid" texts, or lists of them (multiple value sets, field group)
+	 * @param   object  $item   The item that is saved
+	 *
+	 * @return  array   The posted values without the items that are refused. Other values are left as they are
+	 */
+	protected function keepSelectableItems($field, $post, $item)
+	{
+		if (!is_array($post))
+		{
+			return $post;
+		}
+
+		$ids_of = static function ($values)
+		{
+			$ids = array();
+			array_walk_recursive($values, static function ($v) use (&$ids)
+			{
+				if ($id = self::relatedItemId($v))
+				{
+					$ids[$id] = true;
+				}
+			});
+
+			return $ids;
+		};
+
+		$posted = $ids_of($post);
+
+		if (!$posted)
+		{
+			return $post;
+		}
+
+		// The values that the item has for this field. A legacy value holds all its items in one serialized text
+		$stored_values = isset($field->value) ? (array) $field->value : array();
+
+		if (count($stored_values) === 1 && is_string(reset($stored_values)) && !self::relatedItemId(reset($stored_values)))
+		{
+			$stored_values = (array) flexicontent_db::unserialize_array(reset($stored_values), false, false);
+		}
+
+		$new  = array_diff_key($posted, $ids_of($stored_values));
+		$keep = $new ? $this->getSelectableItemIds($field, array_keys($new), $item) : array();
+		$drop = array_diff_key($new, $keep);
+
+		if (!$drop)
+		{
+			return $post;
+		}
+
+		$is_kept = static function ($v) use ($drop)
+		{
+			return !isset($drop[self::relatedItemId($v)]);
+		};
+
+		foreach ($post as $n => $v)
+		{
+			if (is_array($v))
+			{
+				// A set of items of one value (multiple value sets, field group): its place among the sets is kept
+				$post[$n] = array_values(array_filter($v, $is_kept));
+			}
+			elseif (!$is_kept($v))
+			{
+				unset($post[$n]);
+			}
+		}
+
+		Factory::getApplication()->enqueueMessage(Text::sprintf('FLEXI_RIFLD_ITEMS_NOT_SELECTABLE', $field->label, count($drop)), 'warning');
+
+		// A list of single items is numbered again, sets keep their numbers
+		return array_filter($post, 'is_array') ? $post : array_values($post);
+	}
+
+
+	/**
+	 * The ids, out of the given ones, of the items that the user may relate with this field, see keepSelectableItems()
+	 *
+	 * @return  array  The ids as keys
+	 */
+	protected function getSelectableItemIds($field, array $ids, $item)
+	{
+		$ids  = array_values(array_filter(array_map('intval', $ids)));
+		$user = Factory::getApplication()->getIdentity();
+		$db   = Factory::getContainer()->get(\Joomla\Database\DatabaseInterface::class);
+		$keep = array();
+
+		if (!$ids)
+		{
+			return $keep;
+		}
+
+		// Already a value of this field in an item
+		$value_is = array();
+
+		foreach ($ids as $id)
+		{
+			$value_is[] = 'r.value = ' . $db->quote((string) $id) . ' OR r.value LIKE ' . $db->quote($id . ':%');
+		}
+
+		$query = 'SELECT DISTINCT r.value FROM #__flexicontent_fields_item_relations AS r'
+			. ' WHERE r.field_id = ' . (int) $field->id . ' AND (' . implode(' OR ', $value_is) . ')';
+
+		foreach ($db->setQuery($query)->loadColumn() as $value)
+		{
+			$keep[self::relatedItemId($value)] = true;
+		}
+
+		// Offered by the item selector of the form, see getCategoryItems()
+		$cats = array_values(array_filter(array_map('intval', (array) $this->getAllowedCategories($field))));
+		$ids  = array_values(array_diff($ids, array_keys($keep)));
+
+		if (!$ids || !$cats)
+		{
+			return $keep;
+		}
+
+		$where   = flexicontent_security::viewableItemConditions($user, 'i', 'ty');
+		$where[] = 'i.id IN (' . implode(',', $ids) . ')';
+		$where[] = 'rel.catid IN (' . implode(',', $cats) . ')';
+
+		if ((int) $field->parameters->get('onlypublished', 1))
+		{
+			$where[] = 'i.state IN (1, -5)';
+		}
+
+		$ownedbyuser = (int) $field->parameters->get('ownedbyuser', 0);
+
+		if ($ownedbyuser === 1)
+		{
+			$where[] = 'i.created_by = ' . (int) $user->id;
+		}
+		elseif ($ownedbyuser === 2)
+		{
+			$where[] = 'i.created_by = ' . (int) (isset($item->created_by) ? $item->created_by : 0);
+		}
+
+		$query = 'SELECT DISTINCT i.id FROM #__content AS i'
+			. ' JOIN #__flexicontent_cats_item_relations AS rel ON rel.itemid = i.id'
+			. ' LEFT JOIN #__flexicontent_items_ext AS ie ON ie.item_id = i.id'
+			. ' LEFT JOIN #__flexicontent_types AS ty ON ty.id = ie.type_id'
+			. ' WHERE ' . implode(' AND ', $where);
+
+		foreach ($db->setQuery($query)->loadColumn() as $id)
+		{
+			$keep[(int) $id] = true;
+		}
+
+		return $keep;
 	}
 
 

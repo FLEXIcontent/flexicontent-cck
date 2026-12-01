@@ -84,7 +84,7 @@ namespace {
     final class FixtureDb {
         public $tables = array('#__flexicontent_file_usage' => array(), '#__flexicontent_files' => array(), '#__modules' => array(), '#__users' => array(), '#__flexicontent_fields_item_relations' => array());
         public $log = array();
-        public $articleDescriptions = array(), $joomlaFieldValues = array();
+        public $articleDescriptions = array(), $joomlaFieldValues = array(), $pendingVersionValues = array();
         private $query;
         public function getQuery($new = false) { return new FixtureQuery; }
         public function qn($name) { return '`' . $name . '`'; }
@@ -117,6 +117,11 @@ namespace {
         public function loadColumn() {
             if (is_string($this->query) && preg_match("/FROM #__fields_values AS v .*f.context = 'com_content.article' AND v.item_id = '(\\d+)'$/", $this->query, $match)) {
                 return $this->joomlaFieldValues[(int) $match[1]] ?? [];
+            }
+            if (is_string($this->query) && preg_match('/^SELECT v\.value FROM #__flexicontent_items_versions AS v WHERE v\.item_id = (\d+) AND v\.version > (\d+)$/', $this->query, $match)) {
+                $values = array();
+                foreach ($this->pendingVersionValues[(int) $match[1]] ?? [] as $row) if ($row['version'] > (int) $match[2]) $values[] = $row['value'];
+                return $values;
             }
             $column = trim($this->query->columns[0], '`');
             $values = array();
@@ -342,6 +347,17 @@ namespace {
     $check($save($fcadmin, 85, 0, $planted, $planted, 'com_modules.module') === array(), 'stored links: a record without an owner keeps a stored link refused');
     $check($save($fcadmin, 85, 0, $planted, array('introtext' => $link(4242) . $link(4300)), 'com_modules.module') === array('4300 in introtext'), 'stored links: and takes a new one');
     $check($save($fcadmin, 86, 99, $planted, $planted) === array(), 'stored links: an owner that no longer exists grants nothing');
+    // A link that waits in a version which is not approved yet was written by the author of that version
+    $db->pendingVersionValues[191] = array(array('version' => 4, 'value' => $link(4242)), array('version' => 2, 'value' => $link(4400)));
+    $live = array('introtext' => 'No link', 'version' => 3);
+    $check($save($files, 191, 31, $live, $planted) === array(), 'pending versions: a file manager approving the text of an author does not grant the link of the author');
+    $check($save($fcadmin, 191, 31, $live, $planted) === array(), 'pending versions: nor does an administrator');
+    $check($save($files, 191, 31, $live, array('introtext' => $link(4242) . $link(4400))) === array('4400 in introtext'), 'pending versions: a link of an older, approved version does not count as waiting, and a link the approver adds is recorded');
+    $db->tables['#__flexicontent_file_usage'] = array();
+    $check($save($files, 192, 34, array('introtext' => 'No link', 'version' => 3), $planted) === array('4242 in introtext'), 'pending versions: versions of other items do not count');
+    $db->pendingVersionValues[193] = array(array('version' => 2, 'value' => $link(4242)));
+    $check($save($files, 193, 34, array('introtext' => 'No link', 'version' => 1), $planted) === array('4242 in introtext'), 'pending versions: a waiting link is recorded when the owner of the record may link the file');
+    $db->pendingVersionValues = array();
     $db->articleDescriptions[88] = (object) ['introtext' => $link(4300), 'fulltext' => ''];
     $check($save($fcadmin, 88, 31, [], ['introtext' => $link(4300)]) === ['4300 in introtext'], 'full save records the persisted description');
     $check($save($author, 88, 31, [], ['title' => 'New title']) === ['4300 in introtext'], 'field-only save retains the recorded description');

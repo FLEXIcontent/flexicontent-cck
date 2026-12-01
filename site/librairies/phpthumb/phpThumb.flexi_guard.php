@@ -88,6 +88,20 @@ if (!function_exists('flexicontent_phpthumb_refusal'))
 			'rot' => [[-360, 360], $color], 'stc' => [$color, $percent, $percent],
 		];
 
+		// The filters that take a file or a text (it is checked as a file name by the caller), and the resize filter.
+		// Their numbers size a canvas or count the steps of a loop, like those of the filters above
+		$file  = '/^[^|]{0,255}$/D';
+		$align = '/^(?:[TBLRC]{1,2}|\*|-?[0-9]{1,4}x-?[0-9]{1,4})$/iD';
+		$rules += [
+			'size' => [[0, 6000, true], [0, 6000, true], [0, 1]],
+			'over' => [$file, [0, 1], [0, 2048, true], $percent],
+			'wmi'  => [$file, $align, $percent, [-2048, 2048], [-2048, 2048], [-360, 360]],
+			'wmt'  => [$file, [1, 200, true], $align, $color, $file, $percent, [0, 2048]],
+			'mask' => [$file, [0, 1]],
+			'hist' => ['/^(?:\*|[RGBA]{1,4})$/iD', '/^[0-9a-f;]{0,40}$/iD', $color, [0, 2048, true], [0, 2048, true], $align, $percent],
+		];
+		$with_file = ['over', 'wmi', 'wmt', 'mask'];
+
 		$count = 0;
 		$rotated = false;
 		foreach ($filters as $filter)
@@ -96,10 +110,12 @@ if (!function_exists('flexicontent_phpthumb_refusal'))
 			$args = explode('|', $filter, 8);
 			$name = array_shift($args);
 			if ($allowedNames !== null && (!in_array($name, $allowedNames, true) || !isset($rules[$name]))) return 'unsupported legacy filter';
-			if (!isset($rules[$name])) continue;
+
+			// A name without a rule is not a filter that is served: its arguments would be checked by nothing
+			if (!isset($rules[$name])) return 'unsupported filter';
 
 			if (++$count > 6) return 'too many legacy filters';
-			if (strlen($filter) > 96) return 'filter is too long';
+			if (strlen($filter) > (in_array($name, $with_file, true) ? 400 : 96)) return 'filter is too long';
 			if (count($args) > count($rules[$name])) return 'invalid filter arguments';
 			// Repeated rotations could enlarge an already expanded canvas.
 			if ($name === 'rot' && $rotated) return 'too many rotations';
@@ -109,7 +125,7 @@ if (!function_exists('flexicontent_phpthumb_refusal'))
 			foreach ($args as $i => $arg)
 			{
 				// These filters use fixed defaults when a positional argument is left empty.
-				if ($arg === '' && in_array($name, ['usm', 'drop', 'bvl', 'fram', 'lvl', 'clr', 'sep', 'rcd'], true)) continue;
+				if ($arg === '' && in_array($name, ['usm', 'drop', 'bvl', 'fram', 'lvl', 'clr', 'sep', 'rcd', 'size', 'over', 'wmi', 'wmt', 'mask', 'hist'], true)) continue;
 				$rule = $rules[$name][$i];
 				if (is_array($rule) ? !flexicontent_phpthumb_number($arg, ...$rule) : !preg_match($rule, $arg))
 					return 'invalid filter argument';
@@ -183,6 +199,12 @@ if (!function_exists('flexicontent_phpthumb_refusal'))
 			}
 		}
 
+		// The density that ImageMagick reads a vector or PDF source with: it sizes the picture that is read
+		if (isset($get['dpi']) && (!is_scalar($get['dpi']) || !flexicontent_phpthumb_number((string) $get['dpi'], 1, 1200)))
+		{
+			return 'parameter "dpi" is out of range';
+		}
+
 		return null;
 	}
 
@@ -241,7 +263,80 @@ if (!function_exists('flexicontent_phpthumb_refusal'))
 			return 'no host name of this site is configured for remote sources';
 		}
 
-		return $host !== '' && in_array($host, $valid, true) ? null : 'the host of the URL is not a host of this site';
+		if ($host === '' || !in_array($host, $valid, true))
+		{
+			return 'the host of the URL is not a host of this site';
+		}
+
+		// A script is not an image. With the thumbnail script as its own source, every level of such a request would
+		// keep one more PHP process of the site waiting
+		return flexicontent_phpthumb_script_path($url) ? 'the URL points to a script, not to an image' : null;
+	}
+
+
+	/**
+	 * Whether the path of a URL names a PHP script, in any of its segments ("/a.php", "/a.php/more"). The query string
+	 * is not looked at: an image URL of the site may carry one. Letter case and percent-encoding are ignored, and so
+	 * are the trailing dots and spaces that some file systems drop.
+	 *
+	 * @param   string  $url  An http or https URL
+	 *
+	 * @return  bool
+	 */
+	function flexicontent_phpthumb_script_path($url)
+	{
+		if (!is_string($url) || !preg_match('#^\s*[a-z][a-z0-9+.\-]*://[^/?\#]*([^?\#]*)#i', $url, $m))
+		{
+			return false;
+		}
+
+		$path = $m[1];
+
+		// The web server decodes once. A second and third round only cost a file name that nobody uses
+		for ($i = 0; $i < 3; $i++)
+		{
+			if (preg_match('#\.(?:php\d*|phtml|pht|phar|phps)[. ]*(?:/|$)#i', str_replace('\\', '/', $path)))
+			{
+				return true;
+			}
+
+			$decoded = rawurldecode($path);
+
+			if ($decoded === $path)
+			{
+				break;
+			}
+
+			$path = $decoded;
+		}
+
+		return false;
+	}
+
+
+	/**
+	 * The header that phpThumb sends with every request it makes to fetch a remote source or to follow a redirect
+	 *
+	 * @return  string  A header line, without line end
+	 */
+	function flexicontent_phpthumb_fetch_header()
+	{
+		return 'X-Flexicontent-Thumbnail-Fetch: 1';
+	}
+
+
+	/**
+	 * Whether the current request was sent by phpThumb itself while it fetched a remote source. The endpoint never
+	 * answers such a request: this holds also where a rewrite rule or a redirect leads to the script under an address
+	 * that does not look like one.
+	 *
+	 * @param   array  $server  The server variables of the request
+	 *
+	 * @return  bool
+	 */
+	function flexicontent_phpthumb_own_fetch(array $server)
+	{
+		return isset($server['HTTP_X_FLEXICONTENT_THUMBNAIL_FETCH']);
 	}
 
 

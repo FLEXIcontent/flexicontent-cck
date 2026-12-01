@@ -46,6 +46,16 @@ class FlexicontentViewUser extends FlexicontentViewBaseRecord
 		$cparams    = \Joomla\CMS\Component\ComponentHelper::getParams('com_flexicontent');
 		$perms      = FlexicontentHelperPerm::getPerm();
 
+		// The form shows account data: it needs the right to manage users, whichever controller displays this view
+		if (empty($perms->CanAuthors))
+		{
+			throw new \RuntimeException(\Joomla\CMS\Language\Text::_('JERROR_ALERTNOAUTHOR'), 403);
+		}
+
+		// This view has one layout. An address that does not name it (no task, another spelling of the format) asked
+		// for "default" and got the error page "Layout default not found"
+		$this->setLayout('form');
+
 		// Get url vars and some constants
 		$option     = $jinput->get('option', '', 'cmd');
 		$view       = $jinput->get('view', '', 'cmd');

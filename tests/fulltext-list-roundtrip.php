@@ -31,6 +31,7 @@ namespace Joomla\CMS {
 				public $input;
 				public function __construct() { $this->input = new class { public function get($name, $default = null, $filter = 'cmd') { return 'com_flexicontent'; } }; }
 				public function getUserState($key, $default = null) { return 3; }
+				public function isClient($name) { return false; }
 			};
 		}
 	}

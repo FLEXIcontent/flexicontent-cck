@@ -306,6 +306,9 @@ class FlexicontentModelTags extends \Joomla\CMS\MVC\Model\BaseDatabaseModel
 		// Show special state items
 		$show_noauth = $this->_params->get('show_noauth', 0);   // Show unauthorized items
 
+		// Not when a text is searched: the text of an item that the visitor may not view must not decide what is listed
+		$show_noauth = flexicontent_db::showUnauthorisedItems($show_noauth, flexicontent_db::getListFilterText());
+
 		// Select only items that user has view access, if listing of unauthorized content is not enabled
 		$joinaccess	 = '';
 		$andaccess   = '';
@@ -557,7 +560,8 @@ class FlexicontentModelTags extends \Joomla\CMS\MVC\Model\BaseDatabaseModel
 		$q = $jinput->getString('q', '');
 		$q = $q !== parse_url(@$_SERVER["REQUEST_URI"], PHP_URL_PATH) ? $q : '';
 
-		$text = $jinput->getString('filter', $q);
+		// As in the search view: a text filter has a longest length, every word of it is one more condition
+		$text = flexicontent_db::limitSearchText($jinput->getString('filter', $q));
 
 		// Check for LIKE %word% search, for languages without spaces
 		$filter_word_like_any = $this->_params->get('filter_word_like_any', 0);
@@ -568,18 +572,27 @@ class FlexicontentModelTags extends \Joomla\CMS\MVC\Model\BaseDatabaseModel
 
 		$si_tbl = 'flexicontent_items_ext';
 
+		// For a visitor who may not view every text-searchable field: the per-field index in the fields of the visitor,
+		// see flexicontent_db::getViewableTextFieldsScope()
+		$by_field = strlen(trim((string) $text)) ? flexicontent_db::getViewableTextFieldsScope() : null;
+
+		if ($by_field !== null)
+		{
+			$si_tbl = 'flexicontent_basicsearch_index';
+		}
+
 		$quoted_terms = flexicontent_db::getQuotedSearchTerms($text, $phrase);
 		$search_prefix = $this->_params->get('add_search_prefix') ? 'vvv' : '';   // SEARCH WORD Prefix
 		$text = !$search_prefix  ?  trim( $text )  :  preg_replace('/(\b[^\s,\.]+\b)/u', $search_prefix.'$0', trim($text));
-		$words = flexicontent_db::getBooleanSearchWords(preg_split('/\s\s*/u', $text));
+		$words = flexicontent_db::getBooleanSearchWords(preg_split('/\s\s*/u', $text), $si_tbl);
 
 		if( strlen($text) )
 		{
-			$ts = 'ie';
+			$ts = $by_field === null ? 'ie' : 'ts';
 
 			if ($quoted_terms !== null)
 			{
-				$_text_match = flexicontent_db::getQuotedFulltextCondition($ts . '.search_index', $quoted_terms, $phrase, $search_prefix);
+				$_text_match = flexicontent_db::getQuotedFulltextCondition($ts . '.search_index', $quoted_terms, $phrase, $search_prefix, $si_tbl);
 			}
 			else
 			{
@@ -593,6 +606,12 @@ class FlexicontentModelTags extends \Joomla\CMS\MVC\Model\BaseDatabaseModel
 
 				// No word can be searched: all words are missing or too common, or too short to be searched here
 				$_text_match = $search['match'] !== '' ? $search['match'] : ' 0=1 ';
+			}
+
+			// Per-field index: the item is listed when one of the fields that the visitor may view has the text
+			if ($by_field !== null)
+			{
+				$_text_match = ' EXISTS (SELECT 1' . $by_field . ' AND (' . $_text_match . ')) ';
 			}
 
 			$where .= ' AND '. $_text_match;

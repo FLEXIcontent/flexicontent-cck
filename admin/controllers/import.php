@@ -166,14 +166,9 @@ class FlexicontentControllerImport extends FlexicontentControllerBaseAdmin
 			case 'importcsv':
 
 				$conf   = $session->get('csvimport_config', "", 'flexicontent');
-				$conf_raw_len = strlen($conf);
 				$conf		= unserialize($conf ? ($has_zlib ? zlib_decode(base64_decode($conf)) : base64_decode($conf)) : "");
 
 				$lineno = $session->get('csvimport_lineno', 999999, 'flexicontent');
-
-				echo '<b>DEBUG session:</b> conf_raw_len=' . $conf_raw_len
-					. ' conf=' . (empty($conf) ? '<span style="color:red">EMPTY</span>' : '<span style="color:green">OK (' . count($conf['contents_parsed'] ?? []) . ' parsed records)</span>')
-					. ' lineno=' . $lineno . '<br/>';
 
 				if (empty($conf))
 				{
@@ -858,7 +853,6 @@ class FlexicontentControllerImport extends FlexicontentControllerBaseAdmin
 		$linelim = $items_per_call ? $lineno + $items_per_call - 1 : $itemcount;
 		$linelim = $linelim > $itemcount ? $itemcount : $linelim;
 
-		echo '<b>DEBUG loop:</b> task=' . $task . ' lineno=' . $lineno . ' linelim=' . $linelim . ' itemcount=' . $itemcount . ' items_per_call=' . $items_per_call . '<br/>';
 
 		// Try to prevent PHP timeouts, item saving can be slow when fields post-process media files
 		@set_time_limit(300);
@@ -1144,7 +1138,7 @@ class FlexicontentControllerImport extends FlexicontentControllerBaseAdmin
 				}
 
 				// Otherwise (if not testing) try to create / update the item by using Item Model's store() method
-				elseif (!$itemmodel->store($data, true, null, $importId))
+				elseif (!$this->storeImportedItem($itemmodel, $data, $importId, !empty($isUpdate)))
 				{
 					$conf['failure_count']++;
 					$msg = 'Failed item no: ' . $lineno . ". titled as: '" . $data['title'] . "' : " . $itemmodel->getError();
@@ -1206,6 +1200,48 @@ class FlexicontentControllerImport extends FlexicontentControllerBaseAdmin
 
 
 	/** Remove only this session's temporary copy, including the previous per-user format. */
+	/**
+	 * Store one row of the file. A new item counts against the item limit of its author ("Maximum number of items" of
+	 * the author profile), as a new item of the item form does. An import that is run by a Super User is not limited.
+	 *
+	 * @param   object   $itemmodel  The item model
+	 * @param   array    $data       The data of the row
+	 * @param   mixed    $importId   The id of the import, passed to the model
+	 * @param   boolean  $isUpdate   True when the row updates an existing item
+	 *
+	 * @return  boolean  The result of the store. A refusal by the limit is set as the error of the model
+	 */
+	protected function storeImportedItem($itemmodel, $data, $importId, $isUpdate)
+	{
+		$store = static function () use ($itemmodel, $data, $importId)
+		{
+			return $itemmodel->store($data, true, null, $importId);
+		};
+
+		$user = \Joomla\CMS\Factory::getApplication()->getIdentity();
+
+		if ($isUpdate || $user->authorise('core.admin'))
+		{
+			return $store();
+		}
+
+		$author = !empty($data['created_by']) ? (int) $data['created_by'] : (int) $user->id;
+
+		try
+		{
+			return flexicontent_db::storeWithinAuthorQuotas(
+				\Joomla\CMS\Factory::getContainer()->get(DatabaseInterface::class), array($author => 1), $store
+			);
+		}
+		catch (\DomainException $e)
+		{
+			$itemmodel->setError($e->getMessage());
+
+			return false;
+		}
+	}
+
+
 	private function clearRetainedCsv($app)
 	{
 		$key = 'com_flexicontent.import.csvfile';

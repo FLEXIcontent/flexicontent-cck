@@ -143,8 +143,20 @@ class FlexicontentlinksItems extends \Joomla\CMS\Object\CMSObject {
 			->from('#__content AS i')
 			->join('LEFT', '#__flexicontent_cats_item_relations AS rel ON rel.itemid = i.id')
 			->join('LEFT', '#__categories AS c ON c.id = rel.catid')
+			->join('LEFT', '#__flexicontent_items_ext AS ie ON ie.item_id = i.id')
+			->join('LEFT', '#__flexicontent_types AS ty ON ty.id = ie.type_id')
 			->where('c.id = ' . $categoryId);
-		if (!$viewAll) $query->where('i.access IN (' . $levels . ')');
+
+		// The item view also needs the content type and the main category of the item. An item that is only assigned
+		// to the category that was asked for, and has a main category or a type that the user may not view, is not listed
+		if (!$viewAll)
+		{
+			foreach (flexicontent_security::viewableItemConditions($user) as $condition)
+			{
+				$query->where($condition);
+			}
+		}
+
 		$query->order('i.title ASC');
 
 		$db->setQuery($query);

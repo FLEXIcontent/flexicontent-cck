@@ -932,6 +932,12 @@ class FLEXIcontentViewSearch extends \Joomla\CMS\MVC\View\HtmlView
 			{
 				$result = & $results[$i];
 
+				// A result that is listed although the user may not view the item: no excerpt of the item's indexed text
+				if (isset($result->has_access) && !$result->has_access)
+				{
+					$result->text = '';
+				}
+
 				if (strlen($searchwords[0]))
 				{
 					$parts = FLEXIadvsearchHelper::prepareSearchContent( $result->text, $params->get('text_chars', 200), $searchwords );

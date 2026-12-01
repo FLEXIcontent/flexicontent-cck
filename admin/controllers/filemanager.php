@@ -1431,6 +1431,13 @@ class FlexicontentControllerFilemanager extends FlexicontentControllerBaseAdmin
 		$fileObj->uploaded    = \Joomla\CMS\Factory::getDate('now')->toSql();
 		$fileObj->uploaded_by = $user->get('id');
 
+		// A guest has no user id: tie the link to this session as an upload is, see flexicontent_security::isOwnGuestUpload().
+		// Without it the guest's own link is refused when the form is posted again after a failed save
+		if (!$user->get('id'))
+		{
+			$fileObj->attribs = json_encode(array('guest_upload' => flexicontent_security::guestUploadMarker(\Joomla\CMS\Factory::getApplication())));
+		}
+
 		// A new row: its required columns (attribs) need a value and its title must fit, or strict mode refuses the INSERT
 		flexicontent_db::fitRecordToTable($fileObj, '#__' . $this->records_dbtbl, true);
 		$db->insertObject('#__' . $this->records_dbtbl, $fileObj);

@@ -197,13 +197,14 @@ class FlexicontentViewCategory extends \Joomla\CMS\MVC\View\HtmlView
 
 			$is_coreprops_form_field = $field->field_type === 'coreprops' && substr($field->name, 0 , 5) === 'form_';
 			$include_in_csv_export = (int) $field->parameters->get('include_in_csv_export', 0);
-			$include_in_csv_export = $csv_all_fields !== 2 ? $include_in_csv_export : ($is_coreprops_form_field ? 0 : 1);
+			// A "core properties" field named form_* places a part of the item form (categories, meta data ...): it has no
+			// value of its own, so it is never a column of the export, also when it is marked for export
+			$include_in_csv_export = $is_coreprops_form_field ? 0 : ($csv_all_fields !== 2 ? $include_in_csv_export : 1);
 
 			if (!$include_in_csv_export)
 			{
 				continue;
 			}
-			if ($field->field_type === 'coreprops' && substr($field->name, 0 , 5) === 'form_') die($field->name);
 
 			$total_fields++;
 		}
@@ -242,7 +243,7 @@ class FlexicontentViewCategory extends \Joomla\CMS\MVC\View\HtmlView
 		{
 			$is_coreprops_form_field = $field->field_type === 'coreprops' && substr($field->name, 0 , 5) === 'form_';
 			$include_in_csv_export = (int) $field->parameters->get('include_in_csv_export', 0);
-			$include_in_csv_export = $csv_all_fields !== 2 ? $include_in_csv_export : ($is_coreprops_form_field ? 0 : 1);
+			$include_in_csv_export = $is_coreprops_form_field ? 0 : ($csv_all_fields !== 2 ? $include_in_csv_export : 1);
 
 			if (!$include_in_csv_export)
 			{
@@ -271,6 +272,14 @@ class FlexicontentViewCategory extends \Joomla\CMS\MVC\View\HtmlView
 
 			foreach($items as $item)
 			{
+				// An item that the list shows although the visitor may not view it ("Unauthorised items: Show") is not exported:
+				// the export gives field values, and those belong to the item view
+				if ($app->isClient('site') && isset($item->has_access) && !$item->has_access)
+				{
+					$item_count--;
+					continue;
+				}
+
 				// Zero unneeded search index text
 				$item->search_index = '';
 
@@ -280,7 +289,7 @@ class FlexicontentViewCategory extends \Joomla\CMS\MVC\View\HtmlView
 				{
 					$is_coreprops_form_field = $field->field_type === 'coreprops' && substr($field->name, 0 , 5) === 'form_';
 					$include_in_csv_export = (int) $field->parameters->get('include_in_csv_export', 0);
-					$include_in_csv_export = $csv_all_fields !== 2 ? $include_in_csv_export : ($is_coreprops_form_field ? 0 : 1);
+					$include_in_csv_export = $is_coreprops_form_field ? 0 : ($csv_all_fields !== 2 ? $include_in_csv_export : 1);
 
 					$csv_strip_html = (int) $field->parameters->get('csv_strip_html', 0);
 

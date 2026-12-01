@@ -254,6 +254,41 @@ class plgFlexicontent_fieldsAccount_via_submit extends FCField
 	// *** METHODS HANDLING before & after saving / deleting field events
 	// ***
 
+	/**
+	 * Count the mail of one guest submission against the mail allowance: one attempt of the visitor's address, and
+	 * every mail to send against the allowance of the site
+	 *
+	 * @param   int  $mails  The number of mails that the submission sends
+	 *
+	 * @return  bool  False when the allowance is used up (or can not be counted): nothing may be sent
+	 */
+	protected static function consumeSubmitMailAllowance($mails)
+	{
+		if ((int) $mails < 1)
+		{
+			return true;
+		}
+
+		require_once JPATH_SITE . '/components/com_flexicontent/classes/helpers/security.php';
+
+		try
+		{
+			flexicontent_security::consumeMailAttempt('guest-submit');
+
+			for ($n = 0; $n < (int) $mails; $n++)
+			{
+				flexicontent_security::consumeMailSendQuota('guest-submit');
+			}
+		}
+		catch (\RuntimeException $e)
+		{
+			return false;
+		}
+
+		return true;
+	}
+
+
 	// Method to handle field's values before they are saved into the DB
 	public function onBeforeSaveField( &$field, &$post, &$file, &$item )
 	{
@@ -319,6 +354,16 @@ class plgFlexicontent_fieldsAccount_via_submit extends FCField
 
 		// Make sure field is initialized
 		$this->initialize($field);
+
+		// Every accepted submission sends mail to an address that the guest typed: the mail of a new account, the mail with
+		// the edit link, or both. That mail counts against the allowance of the other mail that a visitor can cause
+		$mails = ((int) $field->parameters->get('create_accounts', 0) ? 1 : 0) + ((int) $field->parameters->get('create_coupons', 0) ? 1 : 0);
+
+		if (!static::consumeSubmitMailAllowance($mails))
+		{
+			\Joomla\CMS\Factory::getApplication()->enqueueMessage(\Joomla\CMS\Language\Text::_('FLEXI_ACCOUNT_V_SUBMIT_TOO_MANY_SUBMISSIONS'), 'error');
+			return false;
+		}
 
 		// Check email already used
 		$db = \Joomla\CMS\Factory::getContainer()->get(\Joomla\Database\DatabaseInterface::class);

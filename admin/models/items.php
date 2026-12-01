@@ -2135,6 +2135,7 @@ class FlexicontentModelItems extends FCModelAdminList
 					$row->language	= $lang ? $lang : $row->language;
 					$lang_to				= substr($row->language,0,2);
 					$row->catid         = $target->catid;
+					$row->created_by    = $target->created_by ?? $item->created_by;
 					$row->state         = $target->state;
 					$row->type_id       = $target->type_id;
 					$row->access        = $target->access;

@@ -145,6 +145,9 @@ class plgSearchFlexiadvsearch extends \Joomla\CMS\Plugin\CMSPlugin
 
 		// some parameter shortcuts for SQL query
 		$show_noauth  = $params->get('show_noauth', 0);
+
+		// Not when a text is searched: the text of an item that the visitor may not view must not decide what is listed
+		$show_noauth  = flexicontent_db::showUnauthorisedItems($show_noauth, $text);
 		$orderby_override = $params->get('orderby_override', 0);
 		$orderby_override_2nd = $params->get('orderby_override_2nd', 0);
 		$search_prefix = $params->get('add_search_prefix') ? 'vvv' : '';

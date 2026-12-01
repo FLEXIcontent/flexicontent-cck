@@ -987,6 +987,16 @@ class FlexicontentController extends \Joomla\CMS\MVC\Controller\BaseController
 		// Composite voting: true if the votes of all characteristics are stored by this save, null if they are not voted now
 		$chars_stored = null;
 
+		// The vote that this session remembers for the item may be the vote of a review that the session saved before.
+		// A live review of this user has its rating in the DB, and that one is used. Otherwise the earlier review was
+		// removed, which removed its vote, or it is the review of another e-mail address: there is no old vote to change.
+		// Counting this rating as a change of it would mark the review as counted without adding a vote, and removing
+		// the review would then take away the vote of another voter
+		if (!count($errors))
+		{
+			$this->forgetReviewSessionVote($content_id);
+		}
+
 		if (!count($errors) && $char_votes)
 		{
 			// Composite voting: the overall rating is the average of the characteristics (as the voting does), every characteristic is a vote
@@ -1037,6 +1047,9 @@ class FlexicontentController extends \Joomla\CMS\MVC\Controller\BaseController
 					$vote_history = $session->get('vote_history', array(), 'flexicontent');
 					$vote_history[$content_id] = $char_votes + array('main' => $vote_value);
 					$session->set('vote_history', $vote_history, 'flexicontent');
+					$vote_marks = (array) $session->get('vote_marks', array(), 'flexicontent');
+					$vote_marks[$content_id] = 1;
+					$session->set('vote_marks', $vote_marks, 'flexicontent');
 				}
 				else
 				{
@@ -1205,6 +1218,15 @@ class FlexicontentController extends \Joomla\CMS\MVC\Controller\BaseController
 			}
 		}
 
+		// The vote that this session remembers for the item is now the vote of the saved review
+		if (!count($errors) && $vote_counted)
+		{
+			$session = \Joomla\CMS\Factory::getApplication()->getSession();
+			$review_votes = (array) $session->get('review_votes', array(), 'flexicontent');
+			$review_votes[$content_id] = 1;
+			$session->set('review_votes', $review_votes, 'flexicontent');
+		}
+
 		// Create success response
 		if (!count($errors))
 		{
@@ -1317,13 +1339,23 @@ class FlexicontentController extends \Joomla\CMS\MVC\Controller\BaseController
 				$old_attribs = isset($review->attribs) ? $review->attribs : null;
 				$vote_counted = flexicontent_reviews::isVoteCounted($old_attribs);
 
+				// Two requests that arrive together both read the review as not trashed. Only the one that moves it to the
+				// trash goes on and takes its vote away: this statement changes the row for one of them only
+				$__tblDb->setQuery('UPDATE #__flexicontent_reviews SET state = -2 WHERE id = ' . (int) $review->id . ' AND state <> -2')->execute();
+				$trashed_now = (int) $__tblDb->getAffectedRows() === 1;
+
 				// The review is moved to the trash (it can be seen / restored in the backend), its rating is removed
 				$review->state = -2;
 				$review->average_rating = 0;
 				flexicontent_reviews::setVoteCounted($review, true);
 				flexicontent_reviews::setCharVotes($review, false);
 
-				if (!$review->store())
+				if (!$trashed_now)
+				{
+					$errors[] = \Joomla\CMS\Language\Text::_('FLEXI_VOTE_REVIEW_ERR_NOT_FOUND');
+				}
+
+				elseif (!$review->store())
 				{
 					$errors[] = \Joomla\CMS\Language\Text::sprintf('FLEXI_VOTE_REVIEW_ERR_STORE', htmlspecialchars((string) $review->getError(), ENT_QUOTES, 'UTF-8'));
 				}
@@ -2086,9 +2118,51 @@ class FlexicontentController extends \Joomla\CMS\MVC\Controller\BaseController
 			$vote_history = $session->get('vote_history', array(), 'flexicontent');
 			unset($vote_history[$content_id]);
 			$session->set('vote_history', $vote_history, 'flexicontent');
+
+			$review_votes = (array) $session->get('review_votes', array(), 'flexicontent');
+			unset($review_votes[$content_id]);
+			$session->set('review_votes', $review_votes, 'flexicontent');
+
+			$vote_marks = (array) $session->get('vote_marks', array(), 'flexicontent');
+			unset($vote_marks[$content_id]);
+			$session->set('vote_marks', $vote_marks, 'flexicontent');
 		}
 
 		FLEXIUtilities::getCache($group = '', 0)->clean('com_flexicontent');
+	}
+
+
+	/**
+	 * Forget the vote that the session remembers for an item, if it was stored as the vote of a review of this session,
+	 * or without the mark that the voting stores with it (a session that began under a version without the mark: such
+	 * a vote may be the vote of a review that was removed since)
+	 *
+	 * @param   int  $content_id  The id of the item
+	 *
+	 * @return  void
+	 */
+	protected function forgetReviewSessionVote($content_id)
+	{
+		$session = \Joomla\CMS\Factory::getApplication()->getSession();
+		$review_votes = (array) $session->get('review_votes', array(), 'flexicontent');
+		$vote_marks   = (array) $session->get('vote_marks', array(), 'flexicontent');
+
+		if (empty($review_votes[$content_id]) && !empty($vote_marks[$content_id]))
+		{
+			return;
+		}
+
+		$vote_history = (array) $session->get('vote_history', array(), 'flexicontent');
+
+		if (!isset($vote_history[$content_id]) && empty($review_votes[$content_id]))
+		{
+			return;
+		}
+
+		unset($vote_history[$content_id], $review_votes[$content_id], $vote_marks[$content_id]);
+		$session->set('vote_history', $vote_history, 'flexicontent');
+		$session->set('review_votes', $review_votes, 'flexicontent');
+		$session->set('vote_marks', $vote_marks, 'flexicontent');
 	}
 
 

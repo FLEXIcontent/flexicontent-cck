@@ -106,6 +106,12 @@ namespace {
 		// canScanWholeWords(): the size of the table
 		public function loadResult()
 		{
+			// getViewableTextFieldsScope(): is a text-searchable field restricted for the visitor? Not on this stub site
+			if (strpos($this->query, 'SELECT 1 FROM #__flexicontent_fields WHERE published = 1 AND issearch IN (1,2) AND access NOT IN (') === 0)
+			{
+				return null;
+			}
+
 			if (!preg_match("/DATA_LENGTH FROM information_schema\.TABLES .* t\.TABLE_NAME = 'jos_(\w+)'$/", $this->query, $m))
 			{
 				throw new RuntimeException('Unexpected query: ' . $this->query);
@@ -162,6 +168,10 @@ namespace {
 		}
 
 		public function getUserState($key, $default = null) { return $this->state[$key] ?? $default; }
+		// Not the site application: the words are looked up in all rows, see tests/third-review-leads.php for the site
+		public function isClient($name) { return false; }
+		// A visitor of the public level, who may view every text-searchable field of this stub site
+		public function getIdentity() { return new class { public function getAuthorisedViewLevels() { return array(1); } }; }
 		public function getLanguage() { return new class { public function getTag() { return 'en-GB'; } }; }
 	}
 

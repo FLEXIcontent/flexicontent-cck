@@ -31,6 +31,8 @@ spl_autoload_register(static function ($class) {
  */
 class FlexicontentControllerItems extends FlexicontentControllerBaseAdmin
 {
+	private const BATCH_COPY_LIMIT = 20;
+
 	var $records_dbtbl  = 'content';
 	var $records_jtable = 'flexicontent_items';
 
@@ -1313,33 +1315,16 @@ class FlexicontentControllerItems extends FlexicontentControllerBaseAdmin
 	/** Keep the quota check and insert together for concurrent saves by the same author. */
 	protected function storeNewItem($model, $data, $db, $user)
 	{
-		$authorId = (int) $user->id;
-		$limit = $authorId > 0 ? (int) flexicontent_db::getUserConfig($authorId)->get('max_auth_limit', 0) : 0;
-		if ($limit <= 0)
+		return $this->storeWithinAuthorQuotas($db, array((int) $user->id => 1), static function () use ($model, $data)
 		{
 			return $model->store($data);
-		}
+		});
+	}
 
-		$database = (string) $db->setQuery('SELECT DATABASE()')->loadResult();
-		$lock = $db->quote('fc_item_quota_' . substr(hash('sha256', $database . ':' . $db->getPrefix() . ':' . $authorId), 0, 40));
-		if (!$db->setQuery('SELECT GET_LOCK(' . $lock . ', 5)')->loadResult())
-		{
-			throw new \RuntimeException('Another item save is in progress. Please try again.', 409);
-		}
-
-		try
-		{
-			$count = (int) $db->setQuery('SELECT COUNT(id) FROM #__content WHERE created_by = ' . $authorId)->loadResult();
-			if ($count >= $limit)
-			{
-				throw new \RuntimeException(\Joomla\CMS\Language\Text::sprintf('FLEXI_ALERTNOTAUTH_CREATE_MORE', $limit), 403);
-			}
-			return $model->store($data);
-		}
-		finally
-		{
-			$db->setQuery('SELECT RELEASE_LOCK(' . $lock . ')')->loadResult();
-		}
+	/** Hold each applicable author lock from the quota check through the insert, see flexicontent_db::storeWithinAuthorQuotas() */
+	protected function storeWithinAuthorQuotas($db, array $newItemsByAuthor, callable $store)
+	{
+		return flexicontent_db::storeWithinAuthorQuotas($db, $newItemsByAuthor, $store);
 	}
 
 
@@ -1974,7 +1959,29 @@ class FlexicontentControllerItems extends FlexicontentControllerBaseAdmin
 			case 1:
 			case 3:
 			case 99:
-				$total_cnt = $model->copyitems($targets, $keeptags, $prefix, $suffix, $copynr, $languages, $method, $tags);
+				try
+				{
+					$total_cnt = $this->storeBatchCopies($targets, $copynr, $user, static function () use ($model, $targets, $keeptags, $prefix, $suffix, $copynr, $languages, $method, $tags)
+					{
+						return $model->copyitems($targets, $keeptags, $prefix, $suffix, $copynr, $languages, $method, $tags);
+					});
+				}
+				catch (\DomainException $error)
+				{
+					$app->setHeader('status', $error->getCode(), true);
+					$message = $error->getMessage();
+					if ($this->input->getInt('fc_ajax', 0))
+					{
+						header('Content-Type: application/json; charset=utf-8');
+						jexit(json_encode(array('ok' => false, 'created' => 0, 'rejected' => true, 'message' => '', 'errors' => array($message))));
+					}
+					if ($lang_arr)
+					{
+						jexit('<div class="alert alert-danger">' . htmlspecialchars($message, ENT_QUOTES, 'UTF-8') . '</div>');
+					}
+					$this->setRedirect($this->returnURL, $message, 'error');
+					return false;
+				}
 				if ($total_cnt)
 				{
 					$key = $method === 1 ? 'FLEXI_ITEMS_COPY_SUCCESS' : 'FLEXI_ITEMS_COPYMOVE_SUCCESS';
@@ -2010,7 +2017,7 @@ class FlexicontentControllerItems extends FlexicontentControllerBaseAdmin
 			}
 		}
 
-		// AJAX step of the batch progress UI (one item, one language per request): reply with JSON, instead of HTML / redirect
+		// Reply to the batch progress UI with JSON instead of HTML or a redirect.
 		if ($this->input->getInt('fc_ajax', 0))
 		{
 			$errors = array();
@@ -2055,6 +2062,33 @@ class FlexicontentControllerItems extends FlexicontentControllerBaseAdmin
 		$this->setRedirect($link, $msg);
 	}
 
+	/** Count all authorized copy destinations before any item is created. */
+	protected function storeBatchCopies(array $targets, int $copiesPerTarget, $user, callable $store)
+	{
+		if ($copiesPerTarget < 1)
+		{
+			throw new \DomainException(\Joomla\CMS\Language\Text::_('JGLOBAL_VALIDATION_FORM_FAILED'), 400);
+		}
+
+		$destinations = array_sum(array_map('count', $targets));
+		if (!$user->authorise('core.admin') && $destinations > intdiv(self::BATCH_COPY_LIMIT, $copiesPerTarget))
+		{
+			throw new \DomainException(\Joomla\CMS\Language\Text::sprintf('FLEXI_BATCH_COPY_LIMIT', self::BATCH_COPY_LIMIT), 400);
+		}
+
+		$newItemsByAuthor = array();
+		foreach ($targets as $copies)
+		{
+			foreach ($copies as $target)
+			{
+				$authorId = (int) $target->created_by;
+				$newItemsByAuthor[$authorId] = ($newItemsByAuthor[$authorId] ?? 0) + $copiesPerTarget;
+			}
+		}
+
+		$db = \Joomla\CMS\Factory::getContainer()->get(\Joomla\Database\DatabaseInterface::class);
+		return $this->storeWithinAuthorQuotas($db, $newItemsByAuthor, $store);
+	}
 
 	/**
 	 * Set custom field values of the given items, as requested by the batch tool

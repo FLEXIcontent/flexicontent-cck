@@ -658,41 +658,67 @@ class phpthumb_functions {
 		if ($fp = @fsockopen((($port == 443) ? 'ssl://' : '').$host, $port, $errno, $errstr, $timeout)) { // https://github.com/JamesHeinrich/phpThumb/issues/39
 			$out  = 'GET '.$file.' HTTP/1.0'."\r\n";
 			$out .= 'Host: '.$host."\r\n";
+			// FLEXIcontent: mark the request, phpThumb.php does not answer its own fetches
+			$out .= (function_exists('flexicontent_phpthumb_fetch_header') ? flexicontent_phpthumb_fetch_header()."\r\n" : '');
 			$out .= 'Connection: Close'."\r\n\r\n";
 			fwrite($fp, $out);
+
+			// FLEXIcontent: the timeout above is for the connection only. Limit every read and the whole answer too,
+			// so that a silent or slow server does not keep this process waiting. The answer is read in pieces (a read of
+			// a line would wait for a line end, which a server may never send) and the time is looked at after each piece
+			$flexi_timeout  = max(1, (int) $timeout);
+			$flexi_deadline = microtime(true) + 3 * $flexi_timeout;
+			stream_set_timeout($fp, $flexi_timeout);
 
 			$isHeader = true;
 			$data_header = '';
 			$data_body   = '';
 			$header_newlocation = '';
+			$errno = 0;
 			while (!feof($fp)) {
-				$line = fgets($fp, 1024);
-				if ($isHeader) {
-					$data_header .= $line;
-				} else {
-					$data_body .= $line;
+				$flexi_left = $flexi_deadline - microtime(true);
+				if ($flexi_left > 0) {
+					stream_set_timeout($fp, (int) min($flexi_timeout, ceil($flexi_left)));
+					$flexi_piece = fread($fp, 8192);
+					$flexi_meta  = stream_get_meta_data($fp);
 				}
-				if (preg_match('#^HTTP/[\\.\d]+ ([\d]+)\s*(.+)?$#i', rtrim($line), $matches)) {
-					list( , $errno, $errstr) = $matches;
-					$errno = (int) $errno;
-				} elseif (preg_match('#^Location: (.*)$#i', rtrim($line), $matches)) {
-					$header_newlocation = $matches[1];
+				if ($flexi_left <= 0 || !empty($flexi_meta['timed_out'])) {
+					$errstr = 'URLreadFsock says: the server did not answer in time';
+					fclose($fp);
+					return false;
 				}
-				if ($isHeader && ($line == "\r\n")) {
-					$isHeader = false;
-					if ($successonly) {
-						switch ($errno) {
-							case 200:
-								// great, continue
-								break;
-
-							default:
-								$errstr = $errno.' '.$errstr.($header_newlocation ? '; Location: '.$header_newlocation : '');
-								fclose($fp);
-								return false;
-								break;
-						}
+				if ($flexi_piece === false || $flexi_piece === '') {
+					continue;
+				}
+				if (!$isHeader) {
+					$data_body .= $flexi_piece;
+					continue;
+				}
+				$data_header .= $flexi_piece;
+				if (!preg_match('#\r?\n\r?\n#', $data_header, $flexi_end, PREG_OFFSET_CAPTURE)) {
+					// A header block that does not end is not an answer
+					if (strlen($data_header) > 65536) {
+						$errstr = 'URLreadFsock says: the answer of the server has no end of its header';
+						fclose($fp);
+						return false;
 					}
+					continue;
+				}
+				$isHeader    = false;
+				$data_body   = (string) substr($data_header, $flexi_end[0][1] + strlen($flexi_end[0][0]));
+				$data_header = substr($data_header, 0, $flexi_end[0][1]);
+				foreach (preg_split('#\r?\n#', $data_header) as $line) {
+					if (preg_match('#^HTTP/[\\.\d]+ ([\d]+)\s*(.+)?$#i', rtrim($line), $matches)) {
+						$errno  = (int) $matches[1];
+						$errstr = isset($matches[2]) ? $matches[2] : '';
+					} elseif (preg_match('#^Location: (.*)$#i', rtrim($line), $matches)) {
+						$header_newlocation = $matches[1];
+					}
+				}
+				if ($successonly && $errno !== 200) {
+					$errstr = $errno.' '.$errstr.($header_newlocation ? '; Location: '.$header_newlocation : '');
+					fclose($fp);
+					return false;
 				}
 			}
 			fclose($fp);
@@ -808,6 +834,10 @@ class phpthumb_functions {
 			// FLEXIcontent: redirects are followed here one by one, each target is checked first
 			curl_setopt($ch, CURLOPT_FOLLOWLOCATION, false);
 			curl_setopt($ch, CURLOPT_TIMEOUT, $timeout);
+			// FLEXIcontent: mark the request, phpThumb.php does not answer its own fetches
+			if (function_exists('flexicontent_phpthumb_fetch_header')) {
+				curl_setopt($ch, CURLOPT_HTTPHEADER, array(flexicontent_phpthumb_fetch_header()));
+			}
 			$rawData = curl_exec($ch);
 			for ($flexi_hops = 0; $flexi_hops < 5; $flexi_hops++) {
 				$flexi_status = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
@@ -847,13 +877,28 @@ class phpthumb_functions {
 			$rawData = '';
 			$error_fopen = '';
 			ob_start();
-			// FLEXIcontent: the stream wrapper would follow redirects to any host
-			if ($fp = fopen($url, 'rb', false, stream_context_create(array('http' => array('follow_location' => 0, 'max_redirects' => 0))))) {
+			// FLEXIcontent: the stream wrapper would follow redirects to any host. The request is marked and has a time
+			// limit, as in the two readers above
+			$flexi_http = array('follow_location' => 0, 'max_redirects' => 0, 'timeout' => max(1, (int) $timeout));
+			if (function_exists('flexicontent_phpthumb_fetch_header')) {
+				$flexi_http['header'] = flexicontent_phpthumb_fetch_header()."\r\n";
+			}
+			if ($fp = fopen($url, 'rb', false, stream_context_create(array('http' => $flexi_http)))) {
+				// FLEXIcontent: the time limit of the context is for one read. The whole answer has a limit too, as in the
+				// socket reader, and an answer that is cut by a limit is not an image
+				$flexi_deadline = microtime(true) + 3 * max(1, (int) $timeout);
+				$flexi_late     = false;
 				do {
 					$buffer = fread($fp, 8192);
 					$rawData .= $buffer;
-				} while (strlen($buffer) > 0);
+					$flexi_meta = stream_get_meta_data($fp);
+					$flexi_late = !empty($flexi_meta['timed_out']) || microtime(true) > $flexi_deadline;
+				} while (!$flexi_late && $buffer !== false && !feof($fp));
 				fclose($fp);
+				if ($flexi_late) {
+					$rawData = '';
+					$error_fopen .= 'the server did not answer in time';
+				}
 			} else {
 				$error_fopen .= trim(strip_tags(ob_get_contents()));
 			}

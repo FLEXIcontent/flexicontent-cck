@@ -2453,9 +2453,7 @@ class FlexicontentFields
 
 			if ($query)
 			{
-				$query = FlexicontentFields::doQueryReplacements($query, $field, $item, $item_pros, $canCache);
-				// Replace the marker literally so the database driver's quoting stays intact.
-				$query = $query ? str_ireplace('_valgrp_in_', $and_clause ?: ' 1 ', $query) : '';
+				$query = FlexicontentFields::sqlModeQuery($query, $and_clause, $field, $item, $item_pros, $canCache);
 			}
 
 			// Execute SQL query to retrieve the field value - label pair, and any other extra properties
@@ -2603,6 +2601,28 @@ class FlexicontentFields
 		}
 
 		return $values;
+	}
+
+
+	/**
+	 * Put the item values and the value group clause in the SQL query of a field in SQL mode
+	 *
+	 * The clause holds values of the request inside quotes. It goes only where the query of the administrator has
+	 * the marker _valgrp_in_: a one-time token keeps that place while the item and field values are put in, so the
+	 * same marker text inside one of those values stays data and the clause is not scanned again
+	 *
+	 * @param   string  $query       The SQL query of the field
+	 * @param   string  $and_clause  The value group clause, or an empty string
+	 *
+	 * @return  string  The query to run, or an empty string
+	 */
+	static function sqlModeQuery($query, $and_clause, &$field, &$item, &$item_pros = true, &$canCache = null)
+	{
+		$token = '__fc_valgrp_' . bin2hex(random_bytes(16)) . '__';
+		$query = str_ireplace('_valgrp_in_', $token, (string) $query);
+		$query = static::doQueryReplacements($query, $field, $item, $item_pros, $canCache);
+
+		return $query ? str_replace($token, $and_clause ?: ' 1 ', $query) : '';
 	}
 
 
