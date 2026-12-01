@@ -121,6 +121,15 @@ class FlexicontentControllerReviews extends FlexicontentControllerBaseAdmin
 	 */
 	public function save()
 	{
+		$app = \Joomla\CMS\Factory::getApplication();
+
+		// If saving fails, the edit form is reloaded with the posted translations (as with the other posted data)
+		$translations = $this->input->post->get('review_translations', null, 'array');
+		$app->setUserState('com_flexicontent.edit.review.translations', $translations === null ? null : array(
+			'id'     => (int) ($this->input->get('jform', array(), 'array')['id'] ?? 0),
+			'values' => $translations,
+		));
+
 		$result = parent::save();
 
 		if ($result !== false && $this->task === 'save' && $this->input->getCmd('tmpl') === 'component')
@@ -307,6 +316,13 @@ class FlexicontentControllerReviews extends FlexicontentControllerBaseAdmin
 		{
 			$app->enqueueMessage($record_model->getError(), 'error');
 			$app->redirect($this->returnURL);
+		}
+
+		// Automatic translation of the approved reviews (if enabled in the voting field)
+		if ($value)
+		{
+			require_once JPATH_ADMINISTRATOR . '/components/com_flexicontent/helpers/translation/reviewtranslator.php';
+			FlexicontentReviewTranslator::autoTranslate($cid);
 		}
 
 		$message = $value == 1
@@ -1266,6 +1282,23 @@ class FlexicontentControllerReviews extends FlexicontentControllerBaseAdmin
 		}
 
 		/**
+		 * Language versions that share their rating: a vote already given to another version is changed, instead of counting one more vote.
+		 * (Not for internal calls, the review form has already selected the item)
+		 */
+		$shared_ids = array_keys(flexicontent_html::getReviewItemGroups($cid, $field)[(int) $cid] ?? array());
+
+		if (!$this->voteInternal && count($shared_ids) > 1)
+		{
+			$cid = flexicontent_html::getUserVoteItemId($cid, $field);
+
+			if (!isset($vote_history[$cid]) || !is_array($vote_history[$cid]))
+			{
+				$vote_history[$cid] = array();
+			}
+		}
+
+
+		/**
 		 * Allow user to change his vote. For the case that the browser was not closed,
 		 * we can get rating from user's session and thus allow user to change the vote
 		 */
@@ -1480,6 +1513,38 @@ class FlexicontentControllerReviews extends FlexicontentControllerBaseAdmin
 		}
 
 
+		// The response updates the stars of the page, which show the total of the language versions that share their rating
+		if (count($shared_ids) > 1)
+		{
+			$shared_totals = flexicontent_html::addRatingSums(flexicontent_html::getRatingSums($shared_ids), $shared_ids);
+
+			// Suffix of the response properties => voting type: the overall rating, and the voted characteristic (composite voting)
+			$response_types = array('_main' => 'main') + ($xid === 'main' ? array() : array('' => $xid));
+
+			foreach ($response_types as $suffix => $total_key)
+			{
+				if (!isset($result->{'percentage' . $suffix}) || !isset($shared_totals[$total_key]))
+				{
+					continue;
+				}
+
+				$total      = $shared_totals[$total_key];
+				$percentage = $total->rating_count ? ($total->rating_sum / $total->rating_count) * (100 / $rating_resolution) : 0;
+				$counter    = $suffix ? $main_counter : $extra_counter;
+				$show_label = $suffix ? $main_counter_show_label : $extra_counter_show_label;
+				$show_perc  = $suffix ? $main_counter_show_percentage : $extra_counter_show_percentage;
+
+				$result->{'rating_sum' . $suffix}  = $total->rating_sum;
+				$result->{'ratingcount' . $suffix} = $total->rating_count;
+				$result->{'percentage' . $suffix}  = $percentage;
+				$result->{'htmlrating' . $suffix}  = ($counter
+					? $total->rating_count . ($show_label ? ' ' . \Joomla\CMS\Language\Text::_($total->rating_count > 1 ? 'FLEXI_VOTES' : 'FLEXI_VOTE') : '') . ($show_perc ? ' - ' : '')
+					: '')
+					. ($show_perc ? (int) $percentage . '%' : '');
+			}
+		}
+
+
 		/**
 		 * Prepare response
 		 */
@@ -1624,6 +1689,7 @@ class FlexicontentControllerReviews extends FlexicontentControllerBaseAdmin
 			$review->text_old  = $review->text;
 			$review->title     = '';
 			$review->text      = '';
+			$review->language  = '';
 			$review->state     = 1;
 			$review->approved  = 1;
 		}

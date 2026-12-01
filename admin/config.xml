@@ -65,6 +65,78 @@
 				<option value="2">FLEXI_YES</option>
 			</field>
 
+			<field name="" type="separator" default="FLEXI_MACHINE_TRANSLATION" label="" level="level3" class="" />
+			<field name="translation_engine" type="list" default="" label="FLEXI_TRANSLATION_ENGINE" description="FLEXI_TRANSLATION_ENGINE_DESC">
+				<option value="">FLEXI_TRANSLATION_ENGINE_NONE</option>
+				<option value="deepl">DeepL</option>
+				<option value="google">Google Translate</option>
+				<option value="openai">OpenAI</option>
+				<option value="anthropic">Anthropic</option>
+			</field>
+			<field name="translation_rotation" type="fcradio" default="0" showon="translation_engine!:" label="FLEXI_TRANSLATION_ROTATION" description="FLEXI_TRANSLATION_ROTATION_DESC" class="btn-group group-fcmethod">
+				<option value="0">FLEXI_NO</option>
+				<option value="1">FLEXI_TRANSLATION_ROTATION_KEYS</option>
+				<option value="2">FLEXI_TRANSLATION_ROTATION_SERVICES</option>
+			</field>
+			<field name="translation_preserve_html" type="fcradio" default="1" label="FLEXI_TRANSLATION_PRESERVE_HTML" description="FLEXI_TRANSLATION_PRESERVE_HTML_DESC" class="btn-group group-fcmethod fcnoyes">
+				<option value="0">FLEXI_NO</option>
+				<option value="1">FLEXI_YES</option>
+			</field>
+
+			<field name="translation_deepl_on" type="fcradio" default="1" showon="translation_engine!:" label="FLEXI_TRANSLATION_DEEPL_ON" description="FLEXI_TRANSLATION_SERVICE_ON_DESC" class="btn-group group-fcmethod fcnoyes">
+				<option value="0">FLEXI_NO</option>
+				<option value="1">FLEXI_YES</option>
+			</field>
+			<field name="translation_deepl_key" type="fctranslationkey" engine="deepl" filter="raw" default="" showon="translation_engine!:[AND]translation_deepl_on:1" label="FLEXI_TRANSLATION_DEEPL_KEY" description="FLEXI_TRANSLATION_DEEPL_KEY_DESC" />
+			<field name="translation_deepl_keys" type="fctranslationkey" engine="deepl" multiple="true" filter="raw" default="" showon="translation_engine!:[AND]translation_deepl_on:1[AND]translation_rotation:1,2" label="FLEXI_TRANSLATION_MORE_DEEPL_KEYS" description="FLEXI_TRANSLATION_MORE_KEYS_DESC" />
+			<field name="translation_deepl_switch" type="fctranslationswitch" multiple="true" filter="raw" default="limit,key,other" showon="translation_engine!:[AND]translation_deepl_on:1[AND]translation_rotation:1,2" label="FLEXI_TRANSLATION_DEEPL_SWITCH" description="FLEXI_TRANSLATION_SWITCH_DESC" />
+
+			<field name="translation_google_on" type="fcradio" default="1" showon="translation_engine!:" label="FLEXI_TRANSLATION_GOOGLE_ON" description="FLEXI_TRANSLATION_SERVICE_ON_DESC" class="btn-group group-fcmethod fcnoyes">
+				<option value="0">FLEXI_NO</option>
+				<option value="1">FLEXI_YES</option>
+			</field>
+			<field name="translation_google_key" type="fctranslationkey" engine="google" filter="raw" default="" showon="translation_engine!:[AND]translation_google_on:1" label="FLEXI_TRANSLATION_GOOGLE_KEY" description="FLEXI_TRANSLATION_GOOGLE_KEY_DESC" />
+			<field name="translation_google_keys" type="fctranslationkey" engine="google" multiple="true" filter="raw" default="" showon="translation_engine!:[AND]translation_google_on:1[AND]translation_rotation:1,2" label="FLEXI_TRANSLATION_MORE_GOOGLE_KEYS" description="FLEXI_TRANSLATION_MORE_KEYS_DESC" />
+			<field name="translation_google_switch" type="fctranslationswitch" multiple="true" filter="raw" default="limit,key,other" showon="translation_engine!:[AND]translation_google_on:1[AND]translation_rotation:1,2" label="FLEXI_TRANSLATION_GOOGLE_SWITCH" description="FLEXI_TRANSLATION_SWITCH_DESC" />
+
+			<field name="translation_openai_on" type="fcradio" default="0" showon="translation_engine!:" label="FLEXI_TRANSLATION_OPENAI_ON" description="FLEXI_TRANSLATION_LLM_ON_DESC" class="btn-group group-fcmethod fcnoyes">
+				<option value="0">FLEXI_NO</option>
+				<option value="1">FLEXI_YES</option>
+			</field>
+			<field name="translation_openai_key" type="fctranslationkey" engine="openai" filter="raw" default="" showon="translation_engine!:[AND]translation_openai_on:1" label="FLEXI_TRANSLATION_OPENAI_KEY" description="FLEXI_TRANSLATION_OPENAI_KEY_DESC" />
+			<field name="translation_openai_models" type="textarea" rows="3" filter="string" default="" hint="gpt-6-luna" showon="translation_engine!:[AND]translation_openai_on:1" label="FLEXI_TRANSLATION_OPENAI_MODELS" description="FLEXI_TRANSLATION_MODELS_DESC" />
+			<field name="translation_openai_reasoning" type="list" default="" showon="translation_engine!:[AND]translation_openai_on:1" label="FLEXI_TRANSLATION_REASONING" description="FLEXI_TRANSLATION_OPENAI_REASONING_DESC">
+				<option value="">FLEXI_TRANSLATION_REASONING_DEFAULT</option>
+				<option value="none">none</option>
+				<option value="minimal">minimal</option>
+				<option value="low">low</option>
+				<option value="medium">medium</option>
+				<option value="high">high</option>
+				<option value="xhigh">xhigh</option>
+				<option value="max">max</option>
+			</field>
+
+			<field name="translation_anthropic_on" type="fcradio" default="0" showon="translation_engine!:" label="FLEXI_TRANSLATION_ANTHROPIC_ON" description="FLEXI_TRANSLATION_LLM_ON_DESC" class="btn-group group-fcmethod fcnoyes">
+				<option value="0">FLEXI_NO</option>
+				<option value="1">FLEXI_YES</option>
+			</field>
+			<field name="translation_anthropic_key" type="fctranslationkey" engine="anthropic" filter="raw" default="" showon="translation_engine!:[AND]translation_anthropic_on:1" label="FLEXI_TRANSLATION_ANTHROPIC_KEY" description="FLEXI_TRANSLATION_ANTHROPIC_KEY_DESC" />
+			<field name="translation_anthropic_models" type="textarea" rows="3" filter="string" default="" hint="claude-opus-5-5" showon="translation_engine!:[AND]translation_anthropic_on:1" label="FLEXI_TRANSLATION_ANTHROPIC_MODELS" description="FLEXI_TRANSLATION_MODELS_DESC" />
+			<field name="translation_anthropic_reasoning" type="list" default="" showon="translation_engine!:[AND]translation_anthropic_on:1" label="FLEXI_TRANSLATION_REASONING" description="FLEXI_TRANSLATION_ANTHROPIC_REASONING_DESC">
+				<option value="">FLEXI_TRANSLATION_REASONING_DEFAULT</option>
+				<option value="low">low</option>
+				<option value="medium">medium</option>
+				<option value="high">high</option>
+				<option value="xhigh">xhigh</option>
+				<option value="max">max</option>
+			</field>
+			<field name="translation_anthropic_fallback" type="fcradio" default="1" showon="translation_engine!:[AND]translation_anthropic_on:1" label="FLEXI_TRANSLATION_ANTHROPIC_FALLBACK" description="FLEXI_TRANSLATION_ANTHROPIC_FALLBACK_DESC" class="btn-group group-fcmethod fcnoyes">
+				<option value="0">FLEXI_NO</option>
+				<option value="1">FLEXI_YES</option>
+			</field>
+
+			<field name="translation_llm_prompt" type="fctranslationprompt" filter="raw" default="" showon="translation_openai_on:1[OR]translation_anthropic_on:1[AND]translation_engine!:" label="FLEXI_TRANSLATION_PROMPT" description="FLEXI_TRANSLATION_PROMPT_DESC" />
+
 		<field name="" type="separator" default="FLEXI_MOBILE_DEVICES_CONF" label="" level="level0" />
 
 			<field name="" type="separator" default="FLEXI_MOBILE_DEVICES_CONF_DESC" label="" level="level3" class="alert alert-info fcpadded" />
@@ -2079,8 +2151,8 @@
 				defaultvals=""
 				label="FLEXI_DASH_HIDE_BTNS" description="FLEXI_DASH_HIDE_BTNS_DESC" />
 			<field name="dashboard_sliders_disable" type="fccheckbox" default="" display_useglobal="0"
-				checkoptions="FLEXI_PENDING,FLEXI_REVISED,FLEXI_IN_PROGRESS,FLEXI_TO_WRITE,FLEXI_VERSION_CHECKING"
-				checkvals="pending,revised,inprogress,draft,version" defaultvals=""
+				checkoptions="FLEXI_PENDING,FLEXI_REVISED,FLEXI_IN_PROGRESS,FLEXI_TO_WRITE,FLEXI_REVIEWS,FLEXI_VERSION_CHECKING"
+				checkvals="pending,revised,inprogress,draft,reviews,version" defaultvals=""
 				label="FLEXI_DASH_DISABLE_SLIDERS" description="FLEXI_DASH_DISABLE_SLIDERS_DESC" class="fc-cleared"/>
 			<field name="dashboard_modal_item_edit" type="fcradio" default="1" label="FLEXI_DASH_MODAL_ITEM_EDIT" description="FLEXI_DASH_MODAL_ITEM_EDIT_DESC" class="btn-group btn-group-yesno">
 				<option value="0">FLEXI_NO</option>

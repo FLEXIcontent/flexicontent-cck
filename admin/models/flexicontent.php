@@ -242,6 +242,37 @@ class FlexicontentModelFlexicontent extends \Joomla\CMS\MVC\Model\BaseDatabaseMo
 
 
 	/**
+	 * Method to get reviews that are not approved, waiting to be moderated
+	 * (same rule as the default list of the reviews manager: trashed and archived reviews are excluded)
+	 *
+	 * @access public
+	 * @return array
+	 */
+	function getPendingReviews(&$total=null)
+	{
+		$query_from_where = ''
+				. ' FROM #__flexicontent_reviews AS r'
+				. ' LEFT JOIN #__users AS cr ON cr.id = r.user_id'
+				. ' WHERE r.approved = 0 AND r.state NOT IN (-2, 2)'
+				;
+
+		// Get total
+		$total = $this->_db->setQuery('SELECT COUNT(*)' . $query_from_where)->loadResult();
+
+		if (!$total)
+		{
+			return array();
+		}
+
+		$query = 'SELECT r.*, cr.name AS creator' . $query_from_where
+				. ' ORDER BY r.submit_date DESC, r.id DESC';
+		$this->_db->setQuery($query, 0, 5);
+
+		return $this->_db->loadObjectList();
+	}
+
+
+	/**
 	 * Method to check if default Flexi Menu Items exist
 	 *
 	 * @access public

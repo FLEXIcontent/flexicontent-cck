@@ -158,7 +158,7 @@ if ($isQuicktranslateSingle)
 
 
 // We will have either 3 or 2 columns ...
-$box_span_classes = !$isQuicktranslateMode || count($this->rows) === 1
+$box_span_classes = !$isQuicktranslateAll && (!$isQuicktranslateMode || count($this->rows) === 1)
 	? 'span6 col-6 '
 	: 'span4 col-4 ';
 ?>
@@ -275,8 +275,72 @@ ob_start(); ?>
 
 
 <?php if ($isQuicktranslateMode): ?>
+	<?php if ($isQuicktranslateAll) : /* A row with the columns of the boxes below it: button, engine, advanced options */ ?>
+	<div class="container-fluid row fc-translate-top" style="padding: 0px !important; margin: 0px 0px 16px 0px !important; max-width: 1200px; align-items: center;">
+	<div class="<?php echo $box_span_classes; ?> full_width_980">
+	<?php endif; ?>
+
 	<input type="submit" id="fc_add_translations_btn" value="<?php echo \Joomla\CMS\Language\Text::_('FLEXI_ADD_TRANSLATIONS') ?>" class="btn btn-success" onclick="this.form.task.value='batchprocess';" />
+
+	<?php if ($isQuicktranslateAll) : ?>
+	</div>
+
+	<div class="<?php echo $box_span_classes; ?> full_width_980" id="fc_translate_engine_box">
+		<div class="form-check form-switch" style="margin-bottom: 8px;">
+			<input type="checkbox" class="form-check-input" role="switch" id="fc_translate_on" checked="checked" />
+			<label class="form-check-label" for="fc_translate_on"><?php echo \Joomla\CMS\Language\Text::_('FLEXI_ITEM_TRANSLATE_ON'); ?></label>
+		</div>
+		<p class="text-muted" id="fc_translate_off_note" style="display: none; margin: 0 0 8px 0;"><small><?php echo \Joomla\CMS\Language\Text::_('FLEXI_ITEM_TRANSLATE_OFF_NOTE'); ?></small></p>
+
+		<div id="fc_translate_engine_choice">
+		<?php if ($this->translate_problem) : ?>
+
+		<div class="alert alert-warning" style="margin: 0;"><?php echo htmlspecialchars($this->translate_problem, ENT_QUOTES, 'UTF-8'); ?></div>
+
+		<?php elseif (count($this->translate_engines) > 1) : ?>
+
+		<label for="translate_engine" style="font-weight: bold;"><?php echo \Joomla\CMS\Language\Text::_('FLEXI_TRANSLATION_ENGINE'); ?></label>
+		<select name="translate_engine" id="translate_engine" class="form-select" style="max-width: 320px;">
+			<?php foreach ($this->translate_engines as $engine_name => $engine_label) : ?>
+			<option value="<?php echo $engine_name; ?>"><?php echo htmlspecialchars($engine_label, ENT_QUOTES, 'UTF-8'); ?></option>
+			<?php endforeach; ?>
+		</select>
+
+		<?php else : ?>
+
+		<div style="font-weight: bold;"><?php echo \Joomla\CMS\Language\Text::_('FLEXI_TRANSLATION_ENGINE'); ?></div>
+		<?php foreach ($this->translate_engines as $engine_name => $engine_label) : ?>
+		<div><?php echo htmlspecialchars($engine_label, ENT_QUOTES, 'UTF-8'); ?></div>
+		<input type="hidden" name="translate_engine" value="<?php echo $engine_name; ?>" />
+		<?php endforeach; ?>
+
+		<?php endif; ?>
+
+		<?php /* Shown and sent for the chosen service only, the first one is chosen at first */ ?>
+		<?php foreach ($this->translate_models as $engine_name => $models) : ?>
+		<?php $chosen = $engine_name === key($this->translate_engines); ?>
+		<div class="fc-translate-model" data-engine="<?php echo $engine_name; ?>" style="margin-top: 8px;<?php echo $chosen ? '' : ' display: none;'; ?>">
+			<label for="translate_model_<?php echo $engine_name; ?>" style="font-weight: bold;"><?php echo \Joomla\CMS\Language\Text::_('FLEXI_ITEM_TRANSLATE_MODEL'); ?></label>
+			<select name="translate_model" id="translate_model_<?php echo $engine_name; ?>" class="form-select" style="max-width: 320px;"<?php echo $chosen ? '' : ' disabled="disabled"'; ?>>
+				<?php foreach ($models as $model) : ?>
+				<option value="<?php echo htmlspecialchars($model, ENT_QUOTES, 'UTF-8'); ?>"><?php echo htmlspecialchars($model, ENT_QUOTES, 'UTF-8'); ?></option>
+				<?php endforeach; ?>
+			</select>
+		</div>
+		<?php endforeach; ?>
+
+		<?php if ($this->translate_rotation) : ?>
+		<div class="text-muted" id="fc_translate_rotation_note" data-engines="<?php echo implode(',', $this->translate_rotation); ?>" style="margin-top: 6px;<?php echo in_array(key($this->translate_engines), $this->translate_rotation, true) ? '' : ' display: none;'; ?>"><small><?php echo \Joomla\CMS\Language\Text::_('FLEXI_ITEM_TRANSLATE_ROTATION_NOTE'); ?></small></div>
+		<?php endif; ?>
+
+		<div class="text-muted" id="fc_translate_usage" style="margin-top: 6px; white-space: pre-line; font-size: .875em;" aria-live="polite"></div>
+		</div>
+	</div>
+
+	<div class="<?php echo $box_span_classes; ?> full_width_980">
+	<?php else : ?>
 	<div class="fcclear"></div>
+	<?php endif; ?>
 
 	<div class="toggle_all_values_buttons_box" style="display: inline-block; float: right;">
 		<button type="button" id="advanced_ops_hide_vals_btn" class="btn fc-hide-vals-btn" style="display:none;"
@@ -292,6 +356,11 @@ ob_start(); ?>
 			<i class="icon-downarrow"></i> <i class="icon-cog"></i>
 		</button>
 	</div>
+
+	<?php if ($isQuicktranslateAll) : ?>
+	</div>
+	</div>
+	<?php endif; ?>
 <?php endif; ?>
 
 
@@ -405,6 +474,193 @@ ob_start(); ?>
 	<?php endif; ?>
 
 
+	<?php if ($isQuicktranslateAll): ?>
+
+	<div class="<?php echo $box_span_classes; ?> full_width_980" style="margin-bottom: 16px !important;">
+		<fieldset id="fc_translate_box">
+			<legend><?php echo \Joomla\CMS\Language\Text::_('FLEXI_ITEM_TRANSLATE_WHAT'); ?></legend>
+
+			<?php /* Sent also when the translation is turned off: existing translations are skipped then too */ ?>
+			<input type="hidden" name="fc_translation" value="1" />
+
+			<div class="fc-translate-choices">
+
+			<?php foreach (array('title' => 'FLEXI_TITLE', 'description' => 'FLEXI_DESCRIPTION', 'seo' => 'FLEXI_ITEM_TRANSLATE_SEO', 'alias' => 'FLEXI_ITEM_TRANSLATE_ALIAS') as $part => $label) : ?>
+			<label class="fc-translate-choice">
+				<input type="checkbox" name="translate_parts[]" value="<?php echo $part; ?>" />
+				<?php echo \Joomla\CMS\Language\Text::_($label); ?>
+			</label>
+			<?php endforeach; ?>
+
+			<?php if ($this->translate_fields) : ?>
+			<div class="fc-translate-fields-title"><?php echo \Joomla\CMS\Language\Text::_('FLEXI_ITEM_TRANSLATE_FIELDS'); ?></div>
+			<?php foreach ($this->translate_fields as $translate_field) : ?>
+			<label class="fc-translate-choice">
+				<input type="checkbox" name="translate_fields[]" value="<?php echo (int) $translate_field->id; ?>" />
+				<?php echo htmlspecialchars(\Joomla\CMS\Language\Text::_($translate_field->label), ENT_QUOTES, 'UTF-8'); ?>
+				<small class="text-muted"><?php echo htmlspecialchars($translate_field->name, ENT_QUOTES, 'UTF-8'); ?></small>
+			</label>
+			<?php endforeach; ?>
+			<?php endif; ?>
+			</div>
+
+			<div class="form-check form-switch fc-translate-remember">
+				<input type="checkbox" class="form-check-input" role="switch" id="fc_translate_remember" />
+				<label class="form-check-label" for="fc_translate_remember"><?php echo \Joomla\CMS\Language\Text::_('FLEXI_ITEM_TRANSLATE_REMEMBER'); ?></label>
+			</div>
+
+			<p class="text-muted"><small><?php echo \Joomla\CMS\Language\Text::_('FLEXI_ITEM_TRANSLATE_NOTE'); ?></small></p>
+		</fieldset>
+	</div>
+
+	<style>
+	#fc_translate_box .fc-translate-choice { display: block; margin: 0 0 6px 0; cursor: pointer; }
+	#fc_translate_box .fc-translate-choice input { margin-inline-end: 8px; }
+	#fc_translate_box .fc-translate-fields-title { margin: 14px 0 8px 0; font-weight: bold; }
+	#fc_translate_box .fc-translate-remember { margin: 16px 0 10px 0; border-top: 1px solid #d5dce6; padding-top: 12px; }
+	#fc_translate_engine_choice.fc-translate-off, #fc_translate_box.fc-translate-off legend, #fc_translate_box.fc-translate-off .fc-translate-choices { opacity: .45; }
+	#fc_translate_box.fc-translate-off .fc-translate-choice { cursor: default; }
+	</style>
+
+	<script>
+	/* The usage that the chosen engine reports for its API key, read again after a translation */
+	(function () {
+		var target = document.getElementById('fc_translate_usage');
+		var number = 0;
+
+		window.fcTranslateUsage = function () {
+			var engine  = document.querySelector('[name="translate_engine"]');
+			var current = ++number;
+
+			target.textContent = '';
+			if (!engine || !window.fetch) return;
+
+			var data = new FormData();
+			data.append(<?php echo json_encode(\Joomla\CMS\Session\Session::getFormToken()); ?>, '1');
+			data.append('engine', engine.value);
+
+			fetch('index.php?option=com_flexicontent&task=translations.usage', { method: 'POST', body: data, credentials: 'same-origin' })
+				.then(function (r) { return r.json(); })
+				.then(function (reply) {
+					// A later request replaces the answer of this one
+					if (current === number) target.textContent = reply.error || reply.message || '';
+				})
+				.catch(function () {});
+		};
+
+		// The engine is chosen again by the script below, when its choice is remembered
+		window.addEventListener('DOMContentLoaded', window.fcTranslateUsage);
+		if (document.readyState !== 'loading') window.fcTranslateUsage();
+
+		var select = document.getElementById('translate_engine');
+		if (select) select.addEventListener('change', window.fcTranslateUsage);
+	})();
+
+	/* The choices are remembered in this browser only when asked to, otherwise nothing is checked */
+	(function () {
+		var box      = document.getElementById('fc_translate_box');
+		var remember = document.getElementById('fc_translate_remember');
+		var engine   = document.getElementById('translate_engine');   // Only when there is more than one engine
+		var on       = document.getElementById('fc_translate_on');
+		var key      = 'fcItemTranslateChoice';
+
+		function choices() {
+			return Array.prototype.slice.call(box.querySelectorAll('input[name="translate_parts[]"], input[name="translate_fields[]"]'));
+		}
+
+		function id(input) { return input.name + '=' + input.value; }
+
+		// The model selects of the language model services, and how their choices are remembered
+		var models = Array.prototype.slice.call(document.querySelectorAll('.fc-translate-model'));
+
+		function modelId(block) { return 'translate_model:' + block.getAttribute('data-engine') + '=' + block.querySelector('select').value; }
+
+		// Show what belongs to the chosen service
+		function showService() {
+			var field  = document.querySelector('[name="translate_engine"]');
+			var chosen = field ? field.value : '';
+			var note   = document.getElementById('fc_translate_rotation_note');
+
+			models.forEach(function (block) {
+				var shown = block.getAttribute('data-engine') === chosen;
+
+				block.style.display = shown ? '' : 'none';
+				block.querySelector('select').disabled = !shown || !on.checked;
+			});
+
+			if (note) note.style.display = note.getAttribute('data-engines').split(',').indexOf(chosen) === -1 ? 'none' : '';
+		}
+
+		function read() {
+			try { return JSON.parse(window.localStorage.getItem(key)); } catch (e) { return null; }
+		}
+
+		// Turned off, the choices are kept but disabled: they are not sent, so nothing is translated
+		function apply() {
+			var off = !on.checked;
+
+			choices().forEach(function (input) { input.disabled = off; });
+			if (engine) engine.disabled = off;
+			showService();
+
+			box.classList.toggle('fc-translate-off', off);
+			document.getElementById('fc_translate_engine_choice').classList.toggle('fc-translate-off', off);
+			document.getElementById('fc_translate_off_note').style.display = off ? '' : 'none';
+		}
+
+		// Choices that are not offered now (fields of other item types, the engine when there is a single one) are kept
+		function store() {
+			try {
+				if (!remember.checked) return window.localStorage.removeItem(key);
+
+				var listed = choices().map(id);
+				var kept   = (read() || []).filter(function (value) {
+					var offered = models.some(function (block) { return value.indexOf('translate_model:' + block.getAttribute('data-engine') + '=') === 0; });
+
+					return !offered && listed.indexOf(value) === -1 && value !== 'translate=off' && !(engine && value.indexOf('translate_engine=') === 0);
+				});
+				var chosen = choices().filter(function (input) { return input.checked; }).map(id).concat(models.map(modelId));
+
+				if (engine) chosen.push(id(engine));
+				if (!on.checked) chosen.push('translate=off');
+
+				window.localStorage.setItem(key, JSON.stringify(kept.concat(chosen)));
+			} catch (e) {}
+		}
+
+		var saved = read();
+
+		if (Array.isArray(saved)) {
+			remember.checked = true;
+			on.checked = saved.indexOf('translate=off') === -1;
+			choices().forEach(function (input) { input.checked = saved.indexOf(id(input)) !== -1; });
+
+			if (engine) {
+				Array.prototype.forEach.call(engine.options, function (option) {
+					if (saved.indexOf('translate_engine=' + option.value) !== -1) engine.value = option.value;
+				});
+			}
+
+			models.forEach(function (block) {
+				var select = block.querySelector('select');
+
+				Array.prototype.forEach.call(select.options, function (option) {
+					if (saved.indexOf('translate_model:' + block.getAttribute('data-engine') + '=' + option.value) !== -1) select.value = option.value;
+				});
+			});
+		}
+
+		apply();
+
+		box.addEventListener('change', store);
+		if (engine) engine.addEventListener('change', function () { showService(); store(); });
+		models.forEach(function (block) { block.querySelector('select').addEventListener('change', store); });
+		on.addEventListener('change', function () { apply(); store(); });
+	})();
+	</script>
+
+	<?php endif; ?>
+
 
 	<div class="<?php echo $box_span_classes; ?> full_width_980" style="margin-bottom: 16px !important;">
 
@@ -422,7 +678,13 @@ ob_start(); ?>
 
 				<div class="controls" style="margin: 0px 24px;">
 
-					<?php if ($this->behaviour == 'translate') : ?>
+					<?php if ($isQuicktranslateAll) : /* What is translated is chosen in its own box */ ?>
+
+						<input type="hidden" name="method" value="99" />
+						<input type="hidden" name="initial_behaviour" value="copymove" />
+						<input type="hidden" name="translate_method" value="1" />
+
+					<?php elseif ($this->behaviour == 'translate') : ?>
 
 						<input type="hidden" name="method" value="99" /> <!-- METHOD number for traslate -->
 						<input type="hidden" name="initial_behaviour" value="copymove" /> <!-- a hidden field to give info to JS initialization code -->
@@ -825,7 +1087,8 @@ ob_start(); ?>
 		items: <?php echo json_encode(\Joomla\CMS\Language\Text::_('FLEXI_ITEMS')); ?>,
 		created: <?php echo json_encode(\Joomla\CMS\Language\Text::_('FLEXI_BATCH_TRANSLATING_CREATED')); ?>,
 		time:  <?php echo json_encode(\Joomla\CMS\Language\Text::_('FLEXI_BATCH_TOTAL_TASK_TIME')); ?>,
-		back:  <?php echo json_encode(\Joomla\CMS\Language\Text::_('FLEXI_BATCH_BACK_TO_ITEMS')); ?>
+		back:  <?php echo json_encode(\Joomla\CMS\Language\Text::_('FLEXI_BATCH_BACK_TO_ITEMS')); ?>,
+		nothing: <?php echo json_encode(\Joomla\CMS\Language\Text::_('FLEXI_ITEM_TRANSLATE_NOTHING_CHOSEN')); ?>
 	};
 	var quick = <?php echo json_encode((bool) $isQuicktranslateMode); ?>;   // Modal: item(s) to multiple languages. Otherwise: items to the single chosen language
 	var returnUrl = 'index.php?option=com_flexicontent&view=items';
@@ -848,6 +1111,12 @@ ob_start(); ?>
 
 		if (!langs.length || !cids.length) return false;
 		if (running) return true;
+
+		// Nothing is checked: the new items would be copies of the originals (no question when the translation is turned off)
+		var box = $('fc_translate_box');
+		if (box && $('fc_translate_on').checked && !box.querySelector('input[name="translate_parts[]"]:not([value="alias"]):checked, input[name="translate_fields[]"]:checked')
+			&& !window.confirm(txt.nothing)) return true;
+
 		running = true;
 
 		var btn = $('fc_add_translations_btn');
@@ -856,7 +1125,7 @@ ob_start(); ?>
 		var jobs = [];
 		cids.forEach(function (id) { langs.forEach(function (lang) { jobs.push({ id: id, lang: lang }); }); });
 
-		var total = jobs.length, done = 0, created = 0, errors = [], t0 = Date.now();
+		var total = jobs.length, done = 0, created = 0, errors = [], skipped = [], stopped = false, t0 = Date.now();
 		$('fc_batch_progress').classList.add('fc-active');
 
 		function render(current) {
@@ -866,7 +1135,8 @@ ob_start(); ?>
 			$('fc_bp_status').innerHTML = done + ' / ' + total + ' ' + esc(txt.created)
 				+ (current ? '<br/><br/>' + current : '')
 				+ '<br/><br/>' + esc(txt.time) + ': ' + ((Date.now() - t0) / 1000).toFixed(2) + ' secs';
-			$('fc_bp_errors').innerHTML = errors.map(esc).join('<br/>');
+			$('fc_bp_errors').innerHTML = errors.map(esc).join('<br/>')
+				+ (skipped.length ? '<div class="text-muted">' + skipped.map(esc).join('<br/>') + '</div>' : '');
 		}
 
 		function finish() {
@@ -879,10 +1149,11 @@ ob_start(); ?>
 				: function () { window.location.href = returnUrl; };
 			if (!quick) closeBtn.textContent = txt.back;
 			running = false;
+			if (window.fcTranslateUsage) window.fcTranslateUsage();
 		}
 
 		function next() {
-			if (done >= total) return finish();
+			if (done >= total || stopped) return finish();
 
 			var job = jobs[done];
 			var title = itemTitles[job.id] || ('#' + job.id);
@@ -906,8 +1177,11 @@ ob_start(); ?>
 
 					if (data && data.ok) {
 						created += parseInt(data.created, 10) || 0;
+						if (data.skipped) skipped.push(title + ' (' + job.lang + '): ' + data.skipped);
 					} else if (data) {
 						errors.push(title + ' (' + job.lang + '): ' + ((data.errors || []).join(' ') || data.message || 'no translation created'));
+						// The other requests would fail too
+						if (data.fatal) stopped = true;
 					} else {
 						var tmp = document.createElement('div');
 						tmp.innerHTML = body;

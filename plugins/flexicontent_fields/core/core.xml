@@ -1267,6 +1267,18 @@
 				<option value="0">FLEXI_NO</option>
 				<option value="1">FLEXI_YES</option>
 			</field>
+			<field name="reviews_multilang" type="radio" default="0" label="FLEXI_FIELD_VOTE_REVIEWS_MULTILANG" description="FLEXI_FIELD_VOTE_REVIEWS_MULTILANG_DESC" class="btn-group btn-group-yesno">
+				<option value="0">FLEXI_NO</option>
+				<option value="1">FLEXI_YES</option>
+			</field>
+			<field name="reviews_show_untranslated" type="radio" default="0" label="FLEXI_FIELD_VOTE_REVIEWS_UNTRANSLATED" description="FLEXI_FIELD_VOTE_REVIEWS_UNTRANSLATED_DESC" class="btn-group group-fcinfo">
+				<option value="1">FLEXI_FIELD_VOTE_REVIEWS_UNTRANSLATED_SHOW</option>
+				<option value="0">FLEXI_FIELD_VOTE_REVIEWS_UNTRANSLATED_HIDE</option>
+			</field>
+			<field name="reviews_auto_translate" type="radio" default="0" label="FLEXI_FIELD_VOTE_REVIEWS_AUTO_TRANSLATE" description="FLEXI_FIELD_VOTE_REVIEWS_AUTO_TRANSLATE_DESC" class="btn-group btn-group-yesno">
+				<option value="0">FLEXI_NO</option>
+				<option value="1">FLEXI_YES</option>
+			</field>
 			<field name="reviews_max_length" type="text" size="5" default="500" label="FLEXI_FIELD_VOTE_REVIEWS_MAX_LENGTH" description="FLEXI_FIELD_VOTE_REVIEWS_MAX_LENGTH_DESC" />
 
 			<field name="" type="separator" default="reviews_conf" level="tabset_close" box_type="1" />

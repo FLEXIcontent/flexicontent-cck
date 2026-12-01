@@ -1850,6 +1850,13 @@ class FlexicontentControllerItems extends FlexicontentControllerBaseAdmin
 		$clean_cache_flag = false;
 
 
+		// Translation window of many items into many languages: one item and one language per request
+		if ($method == 99 && $this->input->getInt('fc_translation', 0) && $this->input->getInt('fc_ajax', 0))
+		{
+			$this->_prepareItemTranslation($model, $auth_cid, $lang_arr);
+		}
+
+
 		/**
 		 * Execute batch
 		 */
@@ -1986,6 +1993,102 @@ class FlexicontentControllerItems extends FlexicontentControllerBaseAdmin
 		}
 
 		$this->setRedirect($link, $msg);
+	}
+
+
+	/**
+	 * Before an item is copied into a language: skip what must not be copied, and translate the chosen texts.
+	 * It replies (JSON) and ends the request if the item is skipped or cannot be translated, nothing is saved then
+	 *
+	 * @param   object   $model   The items model, it receives the translation
+	 * @param   array    $cid     The item of the request
+	 * @param   array    $langs   The language of the request
+	 *
+	 * @return  void
+	 *
+	 * @since   5.3
+	 */
+	protected function _prepareItemTranslation($model, array $cid, array $langs)
+	{
+		require_once JPATH_ADMINISTRATOR . '/components/com_flexicontent/helpers/translation/itemtranslator.php';
+
+		$reply = function (array $data) {
+			header('Content-Type: application/json; charset=utf-8');
+			jexit(json_encode($data + array('ok' => false, 'created' => 0)));
+		};
+
+		$db = \Joomla\CMS\Factory::getContainer()->get(\Joomla\Database\DatabaseInterface::class);
+
+		if (count($cid) !== 1 || count($langs) !== 1)
+		{
+			$reply(array('errors' => array(\Joomla\CMS\Language\Text::_('FLEXI_ITEM_TRANSLATE_ONE_AT_A_TIME')), 'fatal' => true));
+		}
+
+		$id     = (int) reset($cid);
+		$target = reset($langs);
+
+		// The 3rd argument asks the Falang database driver to not translate the original, other drivers ignore it
+		$item = $db->setQuery('SELECT c.id, c.title, c.introtext, c.' . $db->quoteName('fulltext') . ', c.metadesc, c.metakey, c.attribs, c.language, e.type_id'
+			. ' FROM #__content AS c LEFT JOIN #__flexicontent_items_ext AS e ON e.item_id = c.id'
+			. ' WHERE c.id = ' . $id)->loadObject('stdClass', false);
+
+		if (!$item)
+		{
+			$reply(array('errors' => array(\Joomla\CMS\Language\Text::_('FLEXI_ITEM_TRANSLATE_NOT_FOUND'))));
+		}
+
+		if ($item->language === '*')
+		{
+			$reply(array('ok' => true, 'skipped' => \Joomla\CMS\Language\Text::_('FLEXI_ITEM_TRANSLATE_SKIP_ALL_LANGUAGES')));
+		}
+
+		if ($item->language === $target)
+		{
+			$reply(array('ok' => true, 'skipped' => \Joomla\CMS\Language\Text::_('FLEXI_ITEM_TRANSLATE_SKIP_OWN_LANGUAGE')));
+		}
+
+		if (flexicontent_db::useAssociations())
+		{
+			$associations = \Joomla\CMS\Language\Associations::getAssociations('com_content', '#__content', 'com_content.item', $id);
+
+			if (isset($associations[$target]))
+			{
+				$reply(array('ok' => true, 'skipped' => \Joomla\CMS\Language\Text::sprintf('FLEXI_ITEM_TRANSLATE_SKIP_EXISTS', (int) $associations[$target]->id)));
+			}
+		}
+
+		$parts  = array_values(array_intersect(FlexicontentItemTranslator::PARTS, (array) $this->input->post->get('translate_parts', array(), 'array')));
+		$fields = array_values(array_intersect(
+			array_keys(FlexicontentItemTranslator::getTranslatableFields(array($item->type_id))),
+			ArrayHelper::toInteger((array) $this->input->post->get('translate_fields', array(), 'array'))
+		));
+
+		// Nothing to translate: the new item is a copy
+		if (!array_diff($parts, array('alias')) && !$fields)
+		{
+			return;
+		}
+
+		$values = $fields
+			? $db->setQuery('SELECT field_id, valueorder, suborder, value FROM #__flexicontent_fields_item_relations'
+				. ' WHERE item_id = ' . $id . ' AND field_id IN (' . implode(',', $fields) . ')')->loadObjectList('', 'stdClass', false)
+			: array();
+
+		try
+		{
+			@set_time_limit(300);
+
+			// The engine chosen in the window, otherwise the one selected in the configuration
+			$engine = FlexicontentTranslator::getEngine($this->input->post->getCmd('translate_engine', '') ?: null, null,
+				$this->input->post->getString('translate_model', '') ?: null);
+
+			$model->itemTranslation = array($id, $target,
+				FlexicontentItemTranslator::translate($engine, $item, $values ?: array(), $parts, $fields, $item->language, $target));
+		}
+		catch (FlexicontentTranslationException $e)
+		{
+			$reply(array('errors' => array($e->getMessage()), 'fatal' => $e->fatal));
+		}
 	}
 
 

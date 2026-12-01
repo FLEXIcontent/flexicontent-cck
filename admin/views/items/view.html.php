@@ -1327,6 +1327,52 @@ class FlexicontentViewItems extends FlexicontentViewBaseRecords
 		$lists['access'] = \Joomla\CMS\HTML\HTMLHelper::_('select.genericlist', $levels, $fieldname, $attribs, 'value', 'text', $value='', $elementid, $translate = true);
 
 
+		// Translation of many items into many languages: the texts that can be translated by a machine
+		$this->translate_fields  = array();
+		$this->translate_problem = '';
+		$this->translate_engines = array();
+		$this->translate_rotation = array();
+		$this->translate_models   = array();
+
+		if ($this->task === 'quicktranslateall')
+		{
+			require_once JPATH_ADMINISTRATOR . '/components/com_flexicontent/helpers/translation/itemtranslator.php';
+
+			$this->translate_fields = FlexicontentItemTranslator::getTranslatableFields(array_map(function ($row) { return (int) $row->type_id; }, $rows ?: array()));
+
+			$this->translate_engines = FlexicontentTranslator::getAvailableEngines();
+
+			// With the rotation of all services, these take over from each other
+			if (FlexicontentTranslator::getRotation() === FlexicontentTranslator::ROTATION_SERVICES)
+			{
+				$rotating = array_values(array_filter(array_keys($this->translate_engines), array('FlexicontentTranslator', 'rotates')));
+
+				$this->translate_rotation = count($rotating) > 1 ? $rotating : array();
+			}
+
+			// The models of the language model services
+			foreach (array_keys($this->translate_engines) as $name)
+			{
+				if ($models = FlexicontentTranslator::getModels($name))
+				{
+					$this->translate_models[$name] = $models;
+				}
+			}
+
+			// Explain why no engine can translate
+			if (!$this->translate_engines)
+			{
+				try
+				{
+					FlexicontentTranslator::getEngine();
+				}
+				catch (FlexicontentTranslationException $e)
+				{
+					$this->translate_problem = $e->getMessage();
+				}
+			}
+		}
+
 		// Custom fields that can be set in batch, for the types of the selected items
 		$itemTypeIds = array();
 		foreach ($rows as $row)
@@ -1551,25 +1597,7 @@ class FlexicontentViewItems extends FlexicontentViewBaseRecords
 			if ($useAssocs)
 			{
 				/**
-				 * Add multiple translations
-				 */
-				$popup_load_url = \Joomla\CMS\Uri\Uri::base(true) . '/index.php?option=com_flexicontent&view=items&tmpl=component&task=quicktranslate';
-				$btn_name = 'quicktranslate';
-				$full_js = "" .
-					"var url = this.dataset.taskurl; " .
-					"var cid = Array.from(document.querySelectorAll(\"input[name='cid[]']:checked\"), input => input.value); " .
-					"url += '&' + cid.map(function(el, idx) { return 'cid[]=' + encodeURIComponent(el); }).join('&'); " .
-					"fc_showDialog(url, 'fc_modal_popup_container', 0, 1200, 0, fc_edit_batch_modal_close, {'title': '".flexicontent_html::encodeHTML(\Joomla\CMS\Language\Text::_('Add translations'), 2)."'}); return false;";
-				$btn_arr[] = flexicontent_html::addToolBarButton(
-					'FLEXI_VERIFY_N_TRANSLATE', $btn_name, $full_js,
-					$msg_alert = \Joomla\CMS\Language\Text::_("FLEXI_NO_ITEMS_SELECTED", true), $msg_confirm = '',
-					$btn_task='quicktranslate', $extra_js='', $btn_list=true, $btn_menu=true, $btn_confirm=false,
-					$this->btn_sm_class . ' btn-fcaction ' . ($newBtn_in_dropdown && FLEXI_J40GE ? '_DDI_class_ ' : '') .(FLEXI_J40GE ? $this->btn_iv_class : '') . ' ' . $this->tooltip_class, $btn_icon='icon-flag',
-					'data-placement="right" data-taskurl="' . $popup_load_url .'" data-title="' . flexicontent_html::encodeHTML(\Joomla\CMS\Language\Text::_('FLEXI_ADD_TRANSLATIONS'), 2) . '"', $auto_add = 0, $tag_type='button'
-				);
-
-				/**
-				 * Add translations for multiple items to multiple languages
+				 * Translate the selected items into other languages
 				 */
 				$popup_load_url = \Joomla\CMS\Uri\Uri::base(true) . '/index.php?option=com_flexicontent&view=items&tmpl=component&task=quicktranslateall';
 				$btn_name = 'quicktranslateall';
@@ -1582,21 +1610,8 @@ class FlexicontentViewItems extends FlexicontentViewBaseRecords
 					'FLEXI_TRANSLATE_SELECTED_ITEMS_ALL_LANGUAGES', $btn_name, $full_js,
 					$msg_alert = \Joomla\CMS\Language\Text::_("FLEXI_NO_ITEMS_SELECTED", true), $msg_confirm = '',
 					$btn_task='quicktranslateall', $extra_js='', $btn_list=true, $btn_menu=true, $btn_confirm=false,
-					$this->btn_sm_class . ' btn-fcaction ' . ($newBtn_in_dropdown && FLEXI_J40GE ? '_DDI_class_ ' : '') .(FLEXI_J40GE ? $this->btn_iv_class : '') . ' ' . $this->tooltip_class, $btn_icon='icon-flag',
+					$this->btn_sm_class . ' btn-fcaction ' . (FLEXI_J40GE ? '_DDI_class_ ' . $this->btn_iv_class : '') . ' ' . $this->tooltip_class, $btn_icon='icon-flag',
 					'data-placement="right" data-taskurl="' . $popup_load_url .'" data-title="' . flexicontent_html::encodeHTML(\Joomla\CMS\Language\Text::_('FLEXI_TRANSLATE_SELECTED_ITEMS_ALL_LANGUAGES'), 2) . '"', $auto_add = 0, $tag_type='button'
-				);
-
-				/**
-				 * Add single translation
-				 */
-				$btn_task = $contrl . 'translate';
-				//\Joomla\CMS\Toolbar\ToolbarHelper::custom($btn_task, 'flag', 'translate', 'FLEXI_TRANSLATE');
-				$btn_arr[] = flexicontent_html::addToolBarButton(
-					'FLEXI_TRANSLATE_MULTIPLE_ITEMS', $btn_name = 'translate', $full_js = '',
-					$msg_alert = '', $msg_confirm = '',
-					$btn_task, $extra_js = '', $btn_list=true, $btn_menu=true, $btn_confirm=false,
-					$this->btn_sm_class . ' btn-fcaction ' . (FLEXI_J40GE ? $this->btn_iv_class : '') . ' ' . $this->tooltip_class, $btn_icon='icon-flag',
-					'data-placement="right" data-title="' . flexicontent_html::encodeHTML(\Joomla\CMS\Language\Text::_('FLEXI_ADD_TRANSLATIONS'), 2) . '"', $auto_add = 0, $tag_type='button'
 				);
 
 				/**
@@ -1608,7 +1623,7 @@ class FlexicontentViewItems extends FlexicontentViewBaseRecords
 					'FLEXI_TRANSLATIONS_SET_AS_UPTODATE', $btn_name = 'set_uptodate', $full_js = '',
 					$msg_alert = '', $msg_confirm = '',
 					$btn_task, $extra_js = '', $btn_list=true, $btn_menu=true, $btn_confirm=false,
-					$this->btn_sm_class . ' btn-fcaction ' . (FLEXI_J40GE ? $this->btn_iv_class : '') . ' ' . $this->tooltip_class, $btn_icon='icon-flag',
+					$this->btn_sm_class . ' btn-fcaction ' . (FLEXI_J40GE ? '_DDI_class_ ' . $this->btn_iv_class : '') . ' ' . $this->tooltip_class, $btn_icon='icon-flag',
 					'data-placement="right" data-title="' . flexicontent_html::encodeHTML(\Joomla\CMS\Language\Text::_('FLEXI_TRANSLATIONS_SET_AS_UPTODATE_DESC'), 2) . '"', $auto_add = 0, $tag_type='button'
 				);
 			}
