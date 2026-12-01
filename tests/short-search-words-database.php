@@ -426,12 +426,205 @@ namespace {
 		\Joomla\CMS\Factory::$client = 'administrator';
 		$same(array('unicorn', 'tonight'), flexicontent_db::getBooleanSearchWords(array('unicorn-tonight'), 'flexicontent_advsearch_index'), 'back end: every row answers, as before');
 
+		/**
+		 * The basic index that has a row per field, for a visitor who may not view every text-searchable field, see
+		 * flexicontent_db::getViewableTextFieldsScope(). All words: an item is found when the fields of the visitor have
+		 * every word, also in different fields (its title and its description), as in a merged index of these fields.
+		 * A word that only a field of another level has does not count.
+		 *
+		 * Field 1 title, 2 description, 3 of level 5, 4 not text-searchable. Item 9 has 40 words in two fields
+		 */
+		$db->setQuery('CREATE TABLE #__flexicontent_fields (id INT PRIMARY KEY, access INT NOT NULL, published TINYINT NOT NULL, issearch TINYINT NOT NULL)')->execute();
+		$db->setQuery('INSERT INTO #__flexicontent_fields VALUES (1, 1, 1, 1), (2, 1, 1, 2), (3, 5, 1, 1), (4, 1, 1, 0)')->execute();
+
+		// A statement of this part that takes long is a failure, not a test that does not end (MySQL, then MariaDB)
+		foreach (array('SET SESSION MAX_EXECUTION_TIME = 60000', 'SET SESSION max_statement_time = 60') as $limit)
+		{
+			try
+			{
+				$db->setQuery($limit)->execute();
+			}
+			catch (mysqli_sql_exception $e)
+			{
+			}
+		}
+
+		$many = array();
+
+		for ($n = 0; $n < 40; $n++)
+		{
+			$many[] = 'm' . chr(97 + intdiv($n, 26)) . chr(97 + $n % 26) . 'x';
+		}
+
+		$field_texts = array(
+			1 => array(1 => 'Granite marble', 2 => 'cobalt terrace orchard'),
+			2 => array(1 => 'Granite terrace'),
+			3 => array(1 => 'Granite quarry'),
+			4 => array(1 => 'Granite cellar', 3 => 'terrace'),
+			5 => array(3 => 'granite terrace'),
+			6 => array(2 => 'terrace un'),
+			7 => array(1 => 'UK granite', 2 => 'delivery un'),
+			8 => array(1 => 'granite', 2 => 'un bol terrace', 4 => 'quarry'),
+			9 => array(1 => implode(' ', array_slice($many, 0, 20)), 2 => implode(' ', array_slice($many, 20))),
+		);
+
+		$same(null, flexicontent_db::getViewableTextFieldsScope($visitor(array(1, 5))), 'field scope: a visitor of all levels searches the merged index');
+		$field_scope = flexicontent_db::getViewableTextFieldsScope($visitor(array(1)));
+		$same(true, is_string($field_scope) && strpos($field_scope, 'txtf.access IN (0,1)') !== false, 'field scope: a visitor of the public level searches the per-field index');
+
+		// [phrase, text, items]. The same items as the merged index of the fields 1 and 2 finds (not compared for an exact phrase)
+		$field_cases = array(
+			array('all', 'granite terrace', array(1, 2, 8)),
+			array('all', 'terrace granite', array(1, 2, 8)),
+			array('all', 'granite cobalt terrace', array(1)),
+			array('all', 'granite', array(1, 2, 3, 4, 7, 8)),
+			// A short word, as a whole word, in another field than the longer word
+			array('all', 'granite un', array(7, 8)),
+			array('all', 'UK delivery', array(7)),
+			array('all', 'un terrace', array(6, 8)),
+			array('all', 'granite zq', array()),
+			// Item 4 has "terrace" only in the field of level 5, item 8 has "quarry" only in the field that is not text-searchable
+			array('all', 'terrace cellar', array()),
+			array('all', 'granite quarry', array(3)),
+			array('all', implode(' ', $many), array(9)),
+			array('any', 'granite terrace', array(1, 2, 3, 4, 6, 7, 8)),
+			array('any', 'cellar bol', array(4, 8)),
+			array('exact', 'granite terrace', array(2)),
+			array('exact', 'cobalt terrace', array(1)),
+		);
+
+		$field_tables = array();
+
+		foreach (array(array('MyISAM', ''), array('InnoDB', ''), array('MyISAM', 'vvv'), array('InnoDB', 'vvv')) as $n => list($engine, $prefix))
+		{
+			$rows   = 'flexicontent_field_rows_' . $n;
+			$merged = 'flexicontent_field_merged_' . $n;
+			$field_tables[] = $rows;
+			$field_tables[] = $merged;
+			$what   = 'per-field index, ' . $engine . ($prefix === '' ? '' : ' with prefix');
+			$stored = static function ($text) use ($prefix) { return $prefix === '' ? $text : preg_replace('/(\b[^\s,\.]+\b)/u', $prefix . '$0', $text); };
+
+			$db->setQuery('CREATE TABLE #__' . $rows . ' (item_id INT UNSIGNED NOT NULL, field_id INT UNSIGNED NOT NULL, search_index LONGTEXT NOT NULL,'
+				. ' PRIMARY KEY (item_id, field_id), KEY field_id (field_id), FULLTEXT KEY search_index (search_index))'
+				. ' ENGINE=' . $engine . ' DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci')->execute();
+			$db->setQuery('CREATE TABLE #__' . $merged . ' (item_id INT PRIMARY KEY, search_index MEDIUMTEXT NOT NULL, FULLTEXT KEY search_index (search_index))'
+				. ' ENGINE=' . $engine . ' DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci')->execute();
+
+			$row_values = $merged_values = array();
+
+			foreach ($field_texts as $item => $fields)
+			{
+				foreach ($fields as $field => $text)
+				{
+					$row_values[] = '(' . $item . ', ' . $field . ', ' . $db->quote($stored($text)) . ')';
+				}
+
+				// The text of the fields that the visitor may view
+				$merged_values[] = '(' . $item . ', ' . $db->quote($stored(implode(' ', array_intersect_key($fields, array(1 => 1, 2 => 1))))) . ')';
+			}
+
+			$db->setQuery('INSERT INTO #__' . $rows . ' VALUES ' . implode(', ', $row_values))->execute();
+			$db->setQuery('INSERT INTO #__' . $merged . ' VALUES ' . implode(', ', $merged_values))->execute();
+
+			$scope = str_replace('#__flexicontent_basicsearch_index', '#__' . $rows, $field_scope);
+			$find  = function ($table, $column, $phrase, $text) use ($stored, $prefix) {
+				$text  = $stored($text);
+				$words = flexicontent_db::getBooleanSearchWords(preg_split('/\s\s*/u', $text), $table);
+
+				return flexicontent_db::getFulltextSearch($phrase, $text, $words, $column, $table, $prefix);
+			};
+			$listed = function ($where, $order = 'ie.item_id') use ($db, $merged) {
+				return array_map('intval', $db->setQuery('SELECT ie.item_id FROM #__' . $merged . ' AS ie WHERE ' . $where . ' ORDER BY ' . $order)->loadColumn());
+			};
+
+			foreach ($field_cases as list($phrase, $text, $expected))
+			{
+				$label  = $what . ', ' . $phrase . ': ' . (strlen($text) > 40 ? '40 words' : $text);
+				$search = $find($rows, 'ts.search_index', $phrase, $text);
+				$where  = $search['match'] === '' ? '0=1' : flexicontent_db::getFieldScopeSearchCondition($scope, $search['match'], $search['terms']);
+				$same($expected, $listed($where), $label);
+				$same(array(array(), array(), array()), array($search['stopwords'], $search['prefixwords'], $search['skippedwords']), $label . ' (every word was searched as typed)');
+
+				if ($phrase !== 'exact')
+				{
+					$whole = $find($merged, 'ie.search_index', $phrase, $text);
+					$same($expected, $whole['match'] === '' ? array() : $listed($whole['match']), $label . ' (the merged index of these fields finds the same items)');
+				}
+			}
+
+			// The condition on one field row, as before this was looked at word by word: only the item with both words in one field
+			$search = $find($rows, 'ts.search_index', 'all', 'granite terrace');
+			$same(array(2), $listed(flexicontent_db::getFieldScopeSearchCondition($scope, $search['match'])), $what . ': without the conditions of the words, one field has to have all of them');
+
+			// Most relevant first: the item with both words in one field, then the others
+			$order = flexicontent_db::getFieldScopeSearchRelevance($scope, $search['relev'], $search['terms']) . ' DESC, ie.item_id';
+			$same(array(2, 1, 8), $listed(flexicontent_db::getFieldScopeSearchCondition($scope, $search['match'], $search['terms']), $order), $what . ': the item with both words in one field is first');
+
+			// A quoted phrase next to a word in another field, and a LIKE search (languages without spaces)
+			foreach (array(array('"cobalt terrace" granite', array(1)), array('"un bol" granite', array(8)), array('"granite" terrace', array(1, 2, 8)), array('"granite cellar" terrace', array())) as list($text, $expected))
+			{
+				$conditions = array();
+				$where = flexicontent_db::getQuotedFulltextCondition('ts.search_index', flexicontent_db::getQuotedSearchTerms($text, 'all'), 'all', $prefix, $rows, $conditions);
+				$same($expected, $listed(flexicontent_db::getFieldScopeSearchCondition($scope, $where, $conditions)), $what . ', quoted: ' . $text);
+			}
+
+			foreach (array(array('all', 'granite terrace', array(1, 2, 8)), array('all', 'ranit errac', array(1, 2, 8)), array('all', 'terrace cellar', array()), array('any', 'cellar bol', array(4, 8)),
+				array('exact', 'cobalt terrace', array(1)), array('all', implode(' ', $many), array(9))) as list($phrase, $text, $expected))
+			{
+				$conditions = array();
+				$where = flexicontent_db::getLikeSearchCondition('ts.search_index', $text, $phrase, $prefix, $conditions);
+				$same($expected, $listed(flexicontent_db::getFieldScopeSearchCondition($scope, $where, $conditions)), $what . ', LIKE search, ' . $phrase . ': ' . (strlen($text) > 40 ? '40 words' : $text));
+			}
+
+			// The search view joins the rows of the fields of the visitor: the rows that have one of the words, of the items that have all of them
+			$search = $find($rows, 'ts.search_index', 'all', 'granite terrace');
+			$terms  = flexicontent_db::getFieldScopeConditions($search['terms']);
+			$joined = array_map('intval', $db->setQuery('SELECT ie.item_id FROM #__' . $merged . ' AS ie'
+				. ' JOIN #__' . $rows . ' AS ts ON ts.item_id = ie.item_id AND (' . implode(' OR ', $terms) . ') AND' . flexicontent_db::getFieldScopeSearchCondition($scope, $search['match'], $terms)
+				. ' JOIN #__flexicontent_fields AS txtf ON txtf.id = ts.field_id AND txtf.published = 1 AND txtf.issearch IN (1,2) AND txtf.access IN (0,1)'
+				. ' GROUP BY ie.item_id ORDER BY MAX(' . flexicontent_db::getFieldRowRelevance($search['relev'], $terms) . ') DESC, ie.item_id')->loadColumn());
+			$same(array(2, 1, 8), $joined, $what . ': the search view finds the same items, the item with both words in one field first');
+
+			// Any word in the search view: the rows that have one of the words are joined
+			$search = $find($rows, 'ts.search_index', 'any', 'cellar bol');
+			$joined = array_map('intval', $db->setQuery('SELECT ie.item_id FROM #__' . $merged . ' AS ie'
+				. ' JOIN #__' . $rows . ' AS ts ON ts.item_id = ie.item_id AND ' . $search['match']
+				. ' JOIN #__flexicontent_fields AS txtf ON txtf.id = ts.field_id AND txtf.published = 1 AND txtf.issearch IN (1,2) AND txtf.access IN (0,1)'
+				. ' GROUP BY ie.item_id ORDER BY ie.item_id')->loadColumn());
+			$same(array(4, 8), $joined, $what . ': the search view, any word');
+		}
+
+		/**
+		 * "Does the index hold this word?" in the per-field index of the site: a row answers when its item and its field
+		 * are in view. Item 1 is viewable, item 2 has a restricted level. Field 3 has the level 5
+		 */
+		$db->setQuery('DROP TABLE #__flexicontent_basicsearch_index')->execute();
+		$db->setQuery('CREATE TABLE #__flexicontent_basicsearch_index (item_id INT UNSIGNED NOT NULL, field_id INT UNSIGNED NOT NULL, search_index LONGTEXT NOT NULL,'
+			. ' PRIMARY KEY (item_id, field_id), KEY field_id (field_id), FULLTEXT KEY search_index (search_index)) ENGINE=MyISAM DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci')->execute();
+		$db->setQuery("INSERT INTO #__flexicontent_basicsearch_index VALUES (1, 1, 'granite pasta'), (1, 3, 'lighthouse'), (1, 4, 'quarry'), (2, 1, 'merger')")->execute();
+
+		$field_words = function ($client, array $levels) use ($visitor) {
+			\Joomla\CMS\Factory::$client = $client;
+			\Joomla\CMS\Factory::$user   = $visitor($levels);
+			$stop = $short = array();
+			$kept = flexicontent_db::removeInvalidWords(array('granite', 'lighthouse', 'quarry', 'merger', 'zzzzqqqq'), $stop, $short, 'flexicontent_basicsearch_index', 'search_index', true);
+			\Joomla\CMS\Factory::$client = 'administrator';
+
+			return array($kept, $stop);
+		};
+
+		$same(array(array('granite'), array('lighthouse', 'quarry', 'merger', 'zzzzqqqq')), $field_words('site', array(1)),
+			'per-field index, site, a visitor of the public level: a word of a field of another level is left out like a word that no item has');
+		$same(array(array('granite', 'lighthouse', 'merger'), array('quarry', 'zzzzqqqq')), $field_words('site', array(1, 5)),
+			'per-field index, site, a user of the restricted level: also the words of that field and of the items of that level');
+		$same(array(array('granite', 'lighthouse', 'quarry', 'merger'), array('zzzzqqqq')), $field_words('administrator', array(1)), 'per-field index, back end: every row answers, as before');
+
 		echo $checks . ' short word search checks passed on ' . $link->server_info . "\n";
 	}
 	finally
 	{
-		foreach (array_merge(array_keys($tables), array('flexicontent_long_texts', 'flexicontent_titles', 'flexicontent_visible_myisam', 'flexicontent_visible_innodb',
-			'content', 'categories', 'flexicontent_types')) as $table)
+		foreach (array_merge(array_keys($tables), $field_tables ?? array(), array('flexicontent_long_texts', 'flexicontent_titles', 'flexicontent_visible_myisam', 'flexicontent_visible_innodb',
+			'content', 'categories', 'flexicontent_types', 'flexicontent_fields')) as $table)
 		{
 			$db->setQuery('DROP TABLE IF EXISTS #__' . $table)->execute();
 		}

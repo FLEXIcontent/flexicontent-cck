@@ -374,6 +374,26 @@ namespace {
 	$search = flexicontent_db::getFulltextSearch('all', 'un de', array('un', 'de'), $col, $ext);
 	$same($search['match'], $search['relev'], 'short words only: the condition is the relevance');
 
+	// All words: the same condition as one condition per searched word, for the index that has the text of an item in
+	// several rows (one per field). The other phrases have none
+	$same(array($un, $de), $search['terms'], 'all, short words only: one condition per word');
+	$search = flexicontent_db::getFulltextSearch('all', 'tonight dente un', array('tonight', 'dente', 'un'), $col, $ext);
+	$same(' (' . $match('+tonight* +dente*') . ' AND ' . $un . ') ', $search['match'], 'all: the condition on one text');
+	$same(array($match('+tonight*'), $match('+dente*'), $un), $search['terms'], 'all: one condition per searched word');
+	$search = flexicontent_db::getFulltextSearch('all', 'tonight', array('tonight'), $col, $ext);
+	$same(array($match('+tonight*')), $search['terms'], 'all, one word: one condition');
+
+	foreach (array('any', 'exact', 'natural', 'natural_expanded') as $phrase)
+	{
+		$search = flexicontent_db::getFulltextSearch($phrase, 'tonight dente un', array('tonight', 'dente', 'un'), $col, $ext);
+		$same(array(), $search['terms'], $phrase . ': no conditions of single words');
+	}
+
+	$search = flexicontent_db::getFulltextSearch('all', 'vvvUK vvvdelivery', array('vvvUK', 'vvvdelivery'), $col, $ext, 'vvv');
+	$same(array($match('+vvvUK'), $match('+vvvdelivery*')), $search['terms'], 'all, search prefix: one condition per word, a short word as a whole word');
+	$search = flexicontent_db::getFulltextSearch('any', 'vvvUK vvvdelivery', array('vvvUK', 'vvvdelivery'), $col, $ext, 'vvv');
+	$same(array(), $search['terms'], 'any, search prefix: no conditions of single words');
+
 	// The advanced index keeps the longer words that it does not find, as before
 	$db->asked = array();
 	$search = flexicontent_db::getFulltextSearch('all', 'tonight zzzzqqqq un', array('tonight', 'zzzzqqqq', 'un'), 'ts.search_index', $adv, '', false);
