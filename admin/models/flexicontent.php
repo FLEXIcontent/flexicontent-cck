@@ -24,6 +24,8 @@ use Joomla\Database\DatabaseInterface;
  */
 class FlexicontentModelFlexicontent extends \Joomla\CMS\MVC\Model\BaseDatabaseModel
 {
+	private const EDIT_FILE_PROPERTIES = 'flexicontent.editfileproperties';
+
 	/**
 	 * Constructor
 	 *
@@ -1989,6 +1991,30 @@ class FlexicontentModelFlexicontent extends \Joomla\CMS\MVC\Model\BaseDatabaseMo
 	}
 
 
+	/** Compare declared actions with the rules Joomla stored for this component. */
+	private function getComponentActionChanges($component_name, $rules)
+	{
+		$actions = \Joomla\CMS\Access\Access::getActionsFromFile(
+			JPATH_ADMINISTRATOR . '/components/' . $component_name . '/access.xml',
+			"/access/section[@name='component']/"
+		);
+		$declared = array();
+		$required = array();
+		foreach ($actions as $action)
+		{
+			$declared[] = $action->name;
+			// Joomla omits all-inherited rules. Advanced file properties are opt-in.
+			if (strpos($action->name, 'core.') !== 0 && $action->name !== self::EDIT_FILE_PROPERTIES)
+			{
+				$required[] = $action->name;
+			}
+		}
+
+		$stored = array_keys($rules->getData());
+		// Joomla can store core.api independently of the component's access.xml.
+		return array(array_diff($required, $stored), array_diff($stored, $declared, array('core.api')));
+	}
+
 	function checkInitialPermission()
 	{
 		$debug_initial_perms = \Joomla\CMS\Component\ComponentHelper::getParams('com_flexicontent')->get('debug_initial_perms');
@@ -2032,22 +2058,7 @@ class FlexicontentModelFlexicontent extends \Joomla\CMS\MVC\Model\BaseDatabaseMo
 
 			// ok, component asset not missing, proceed to cross check for deleted / added actions
 			$rules = new \Joomla\CMS\Access\Rules($asset->rules);
-			$rules_data = $rules->getData();
-			$component_actions = \Joomla\CMS\Access\Access::getActionsFromFile(
-				JPATH_ADMINISTRATOR . '/components/' . $component_name . '/access.xml',
-				"/access/section[@name='component']/"
-			);
-
-			$db_action_names = array();
-			foreach ($rules_data as $action_name => $data)  $db_action_names[]   = $action_name;
-			foreach ($component_actions as $action)         $file_action_names[] = $action->name;
-			// Joomla 6.2.1 adds core.api to component assets independently of their access.xml.
-			$deleted_actions = array_diff($db_action_names, $file_action_names, array('core.api'));
-			$added_actions   =  array_diff($file_action_names, $db_action_names  );
-			foreach($added_actions as $i => $action_name)
-			{
-				if (substr($action_name, 0, 5) === 'core.') unset($added_actions[$i]);
-			}
+			list($added_actions, $deleted_actions) = $this->getComponentActionChanges($component_name, $rules);
 
 			$comp_section = ! ( count($deleted_actions) || count($added_actions) );  // false if deleted or addeded actions exist
 			if ($debug_initial_perms) { echo "Deleted actions: "; print_r($deleted_actions); echo "<br> Added actions: "; print_r($added_actions); echo "<br>"; }
@@ -2161,23 +2172,7 @@ class FlexicontentModelFlexicontent extends \Joomla\CMS\MVC\Model\BaseDatabaseMo
 
 			// Get existing DB rules and component's actions from the access.xml file
 			$existing_rules = new \Joomla\CMS\Access\Rules($asset->rules);
-			$rules_data = $existing_rules->getData();
-			$component_actions = \Joomla\CMS\Access\Access::getActionsFromFile(
-				JPATH_ADMINISTRATOR . '/components/' . $component_name . '/access.xml',
-				"/access/section[@name='component']/"
-			);
-
-			// Find any deleted / added actions ...
-			$db_action_names = array();
-			foreach ($rules_data as $action_name => $data)  $db_action_names[]   = $action_name;
-			foreach ($component_actions as $action)         $file_action_names[] = $action->name;
-			// Joomla 6.2.1 adds core.api to component assets independently of their access.xml.
-			$deleted_actions = array_diff($db_action_names, $file_action_names, array('core.api'));
-			$added_actions   =  array_diff($file_action_names, $db_action_names  );
-			foreach($added_actions as $i => $action_name)
-			{
-				if (substr($action_name, 0, 5) === 'core.') unset($added_actions[$i]);
-			}
+			list($added_actions, $deleted_actions) = $this->getComponentActionChanges($component_name, $existing_rules);
 
 			if ( count($deleted_actions) || count($added_actions) )
 			{
@@ -2597,6 +2592,9 @@ class FlexicontentModelFlexicontent extends \Joomla\CMS\MVC\Model\BaseDatabaseMo
 		// ***
 		// *** Grant FLEXIcontent specific rules to user having GLOBAL "core.manage"
 		// ***
+
+		// Only an explicit component permission or an inherited grant should allow advanced file properties.
+		unset($new_actions[self::EDIT_FILE_PROPERTIES], $flexi_rules[self::EDIT_FILE_PROPERTIES]);
 
 		$groups = $this->_getUserGroups();
 		$added = false;
