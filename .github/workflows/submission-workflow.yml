@@ -32,6 +32,7 @@ jobs:
           docker run --rm --network=host \
             -v "$RUNNER_TEMP/flexicontent.zip:/tmp/flexicontent.zip:ro" \
             -v "$GITHUB_WORKSPACE/tests/submission-menu-category.php:/tmp/submission-menu-category.php:ro" \
+            -v "$GITHUB_WORKSPACE/tests/inherited-file-properties.php:/tmp/inherited-file-properties.php:ro" \
             --entrypoint sh joomla:6-php8.5-apache -ec '
               cp -a /usr/src/joomla /tmp/joomla
               cd /tmp/joomla
@@ -42,4 +43,7 @@ jobs:
               php cli/joomla.php extension:install --path=/tmp/flexicontent.zip --no-interaction
               php /tmp/submission-menu-category.php /tmp/joomla setup
               php /tmp/submission-menu-category.php /tmp/joomla submit
+              for acl_case in inherited repair defaults; do
+                php /tmp/inherited-file-properties.php /tmp/joomla "$acl_case"
+              done
             '
