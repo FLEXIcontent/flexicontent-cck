@@ -1,0 +1,1017 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FLEXIcontent 5.5 — Nouveautés</title>
+<style>
+body{font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;line-height:1.6;color:#1f2937;max-width:980px;margin:2rem auto;padding:0 1rem;background:#fff}
+h1,h2,h3{line-height:1.25;color:#111827} h1{font-size:2rem;margin-bottom:.5rem} h2{margin-top:2rem;border-bottom:1px solid #e5e7eb;padding-bottom:.3rem}
+a{color:#0b6aa2;text-decoration:none} a:hover{text-decoration:underline}
+table{border-collapse:collapse;width:100%;margin:1rem 0;font-size:.95rem} th,td{border:1px solid #d1d5db;padding:.5rem .6rem;vertical-align:top} th{background:#f3f4f6;text-align:left}
+code{background:#f3f4f6;padding:.1rem .3rem;border-radius:4px;font-size:.95em}
+blockquote,.tip{background:#f0f9ff;border-left:4px solid #0b6aa2;padding:.75rem 1rem;margin:1rem 0}
+hr{border:0;border-top:1px solid #e5e7eb;margin:2rem 0}
+ul{padding-left:1.4rem}
+</style>
+</head>
+<body>
+<h1>FLEXIcontent 5.5 — ce qui change depuis la 5.1</h1>
+<p>La version <strong>5.1</strong> a été publiée le <strong>20 octobre 2026</strong>. Depuis, la branche de développement n'a pas chômé : <strong>173 pull requests ont été fusionnées</strong> et <strong>225 commits</strong> ont été intégrés (état au 4 décembre 2026). La prochaine version porte le numéro <strong>5.5</strong> ; sa préparation a commencé avec la PR <a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1391">#1391</a>.</p>
+<p>Voici un tour d'horizon des évolutions, suivi de la liste exhaustive des PR fusionnées. Les titres des PR sont conservés dans leur langue d'origine (anglais) afin de pouvoir les retrouver facilement sur GitHub.</p>
+<h2>En bref</h2>
+<ul>
+<li><strong>Sécurité</strong> : droits d'accès vérifiés jusque dans les exports CSV, les résultats de recherche, les lots et les gestionnaires de fichiers ; actions sensibles protégées et URLs de miniatures signées.</li>
+<li><strong>Compatibilité</strong> : Joomla 6 et 6.2.1 stabilisés, préparation pour Joomla 7, PHP 8.4/8.5 sans avertissement, et moins de jQuery.</li>
+<li><strong>Base de données</strong> : passage à utf8mb4, migration optionnelle vers InnoDB, conformité au mode SQL strict et nettement moins de requêtes.</li>
+<li><strong>Fonctions</strong> : avis et notes pour le champ Vote, valeurs de champs en lot, quotas de téléchargement par groupe, autocomplétion Google Places, limites par catégorie pour les auteurs, imports CSV améliorés.</li>
+<li><strong>Interface</strong> : nouveau tableau de bord, cartes de champs et de médias, glisser-déposer avec Uppy, aperçus PDF/PowerPoint et meilleure accessibilité clavier.</li>
+<li><strong>Qualité</strong> : une CI GitHub Actions et deux campagnes de correction issues des sites de démonstration Joomla 6.2.1.</li>
+</ul>
+<h2>Sécurité et permissions : le fil rouge de cette version</h2>
+<p>C'est le thème le plus représenté : plus d'une PR sur cinq touche de près ou de loin aux droits. La PR <a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1470">#1470</a> rassemble les corrections de sécurité revues pour les contenus, les fichiers et l'administration.</p>
+<p>Les contrôles d'accès aux champs sont désormais appliqués là où les données sortent : exports CSV (<a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1305">#1305</a>), résultats de recherche avancée (<a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1306">#1306</a>) et suggestions de recherche (<a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1370">#1370</a>, <a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1377">#1377</a>). Côté administration, les requêtes exigent <code>core.manage</code> (<a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1374">#1374</a>) et les règles <code>core.api</code> de Joomla sont préservées lors des vérifications et réparations de permissions (<a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1459">#1459</a>). Les ACL et les flux de travail orphelins sont supprimés avec les enregistrements (<a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1328">#1328</a>).</p>
+<p>La gestion des fichiers est aussi durcie : accès direct au gestionnaire filtré selon les droits (<a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1354">#1354</a>), permission de modification vérifiée avant d'enregistrer les propriétés d'un fichier (<a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1382">#1382</a>), noms de fichiers échappés (<a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1336">#1336</a>, <a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1387">#1387</a>), téléchargements soumis à des quotas par groupe (<a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1433">#1433</a>) et URLs phpThumb signées selon les réglages de sécurité (<a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1289">#1289</a>). Les purges d'index et autres tâches sensibles nécessitent désormais un POST autorisé (<a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1343">#1343</a>).</p>
+Les derniers correctifs prolongent ce chantier : l'enregistrement d'une règle depuis les formulaires de type, de champ et d'élément utilise désormais l'asset de l'enregistrement lui-même (<a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1499">#1499</a>), et la PR <a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1504">#1504</a> reprend les points de sécurité restants de <a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1470">#1470</a> : import, formulaires utilisateur, miniatures, listes, recherche et votes.
+<h2>Joomla 6, cap sur Joomla 7, et PHP 8.5</h2>
+<p>La PR <a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1391">#1391</a> ouvre officiellement la préparation de la 5.5 en corrigeant l'édition, les mises à jour, la recherche et le cache sur Joomla 5 et 6. Plusieurs lots successifs remplacent les API dépréciées de Joomla (<a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1412">#1412</a>) et les flux d'édition et de gestion de Joomla 6 passent en JavaScript natif (<a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1421">#1421</a>). Le code déprécié de <code>JError</code> disparaît (<a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1401">#1401</a>) et les avertissements de <code>Joomla.editors.instances</code> sont éliminés (<a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1398">#1398</a>).</p>
+<p>Moins de jQuery également : le bouton Favoris (<a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1413">#1413</a>), le sélecteur d'état (<a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1414">#1414</a>) et le module <code>mod_flexicontent</code> (<a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1408">#1408</a>) fonctionnent sans lui. Les scripts du module ne sont plus chargés que pour les mises en page qui les utilisent. Les installations Joomla 6 (<a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1409">#1409</a>), les tags enregistrés lors de la sauvegarde d'un élément (<a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1390">#1390</a>) et l'installation par la CLI Joomla (<a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1364">#1364</a>) sont également corrigés.</p>
+<p>Côté PHP, la version 8.4 (<a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1367">#1367</a>) puis 8.5 (<a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1400">#1400</a>, <a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1411">#1411</a>, <a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1410">#1410</a>) sont nettoyées de leurs avertissements de dépréciation, et la CI fait désormais échouer la compilation si de nouveaux apparaissent.</p>
+<h2>Base de données : utf8mb4, InnoDB et SQL strict</h2>
+<p>Le chantier le plus structurant concerne les tables. Toutes les tables FLEXIcontent passent en <strong>utf8mb4</strong> (<a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1418">#1418</a>), puis un <strong>passage optionnel à InnoDB</strong> est proposé, avec les adaptations qu'il implique pour la recherche (<a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1419">#1419</a>). Une page dédiée affiche la progression et le résultat de la migration (<a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1422">#1422</a>), et les cas particuliers — retour à MyISAM, dates nulles, tables créées plus tard — sont traités (<a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1425">#1425</a>).</p>
+<p>Les sauvegardes fonctionnent avec un serveur en <strong>mode SQL strict</strong> (<a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1429">#1429</a>) : les requêtes problématiques avec <code>ONLY_FULL_GROUP_BY</code> sont réécrites (<a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1428">#1428</a>), le réglage <code>sql_mode</code> du plugin est supprimé (<a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1430">#1430</a>) et les <code>SQL_CALC_FOUND_ROWS</code> sont retirés du back-end comme du front-end (<a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1420">#1420</a>, <a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1423">#1423</a>). Enfin, le nombre de requêtes par affichage baisse sensiblement : chargement des données d'élément (<a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1396">#1396</a>), comptage des sous-catégories (<a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1405">#1405</a>) et listes du gestionnaire (<a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1406">#1406</a>). Les régressions détectées lors des migrations sont corrigées dans la foulée (<a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1432">#1432</a>).</p>
+Le chantier est suivi par le ticket <a href="https://github.com/FLEXIcontent/flexicontent-cck/issues/1399">#1399</a>.
+<h2>De nouvelles fonctionnalités bien concrètes</h2>
+<p>Le champ <strong>Vote</strong> s'étend avec de véritables avis : étoiles, modération, résumé et filtre (<a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1395">#1395</a>). Les microdonnées associées sont corrigées (<a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1457">#1457</a>) et un incident avec des votes orphelins est résolu (<a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1397">#1397</a>).</p>
+<p>L'administration gagne l'<strong>affectation de valeurs de champs personnalisés en lot</strong> depuis « Batch &gt; Update / Copy / Move » (<a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1303">#1303</a>), ainsi que des outils de lot pour le gestionnaire de fichiers (<a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1307">#1307</a>). Les auteurs peuvent être limités par nombre total d'éléments et par catégorie, y compris les descendants (<a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1351">#1351</a>, <a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1352">#1352</a>, <a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1371">#1371</a>).</p>
+<p>Le champ Adresse internationale migre vers l'<strong>autocomplétion Google Places</strong> (<a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1435">#1435</a>), les numéros de téléphone affichent tous les pays quand aucun n'est sélectionné (<a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1340">#1340</a>) et le champ Fichier accepte deux propriétés HTML supplémentaires (<a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1355">#1355</a>).</p>
+<p>Les allers-retours CSV sont améliorés : réimport de l'export de FLEXIcontent (<a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1385">#1385</a>), correspondance exacte des noms de fichiers locaux (<a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1384">#1384</a>), valeurs et séparateurs corrigés (<a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1394">#1394</a>). L'import de tags ignore les doublons et fournit un rapport exportable en CSV (<a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1453">#1453</a>). Les notifications peuvent être envoyées à des noms d'utilisateur (<a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1369">#1369</a>).</p>
+<h2>Interface, médias et accessibilité</h2>
+<p>Le back-end se refond avec un <strong>tableau de bord personnalisable</strong>, des outils de tableau communs à tous les gestionnaires, de nouveaux styles d'onglets et des cartes d'information pour le champ Fichier (<a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1440">#1440</a>). Le glisser-déposer est de retour dans les champs et dans « My Files », avec le tableau de bord Uppy (<a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1441">#1441</a>). Les aperçus s'enrichissent : PDF agrandis (<a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1442">#1442</a>), diagrammes PowerPoint (<a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1448">#1448</a>), fichiers audio (<a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1445">#1445</a>), bibliothèque au style JA6 (<a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1444">#1444</a>). Les actions des champs média sont unifiées et l'interface d'envoi est traduite (<a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1449">#1449</a>).</p>
+<p>Les gestionnaires gagnent des colonnes et des comptages utiles : colonnes <code>custom1</code>/<code>custom2</code> dans le gestionnaire de fichiers (<a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1455">#1455</a>), colonnes et actions de ligne dans le sélecteur de fichiers (<a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1458">#1458</a>), nombre d'éléments par catégorie et par tag (<a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1452">#1452</a>).</p>
+<p>L'accessibilité n'est pas oubliée : focus placé sur le champ invalide avec un lien depuis le résumé des erreurs (<a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1466">#1466</a>), navigation au clavier dans les boîtes de dialogue (<a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1335">#1335</a>), touches de focus dans GLightbox (<a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1451">#1451</a>) et fermeture de « My Files » avec Échap (<a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1467">#1467</a>). Les boutons d'administration deviennent de vrais boutons natifs (<a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1437">#1437</a>).</p>
+Dernières finitions : le back-end ne trie plus les listes que par leurs propres clés de tri (<a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1498">#1498</a>), les noms de modèles absents sont conservés dans les sélecteurs de mise en page (<a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1500">#1500</a>), et le formulaire d'élément s'ouvre avec la version chargée pour la restauration (<a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1503">#1503</a>).
+<h2>Recherche et multilingue</h2>
+<p>La recherche gagne en précision : les mots trop courts pour l'index sont retrouvés comme mots entiers (<a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1488">#1488</a>), les extraits de résultats sont améliorés (<a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1350">#1350</a>), l'autocomplétion de base est rétablie sur tous les champs autorisés (<a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1393">#1393</a>) et les erreurs 500 des suggestions et de l'autocomplétion de tags sont corrigées (<a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1417">#1417</a>). La recherche thaïlandaise « tous les mots » (<a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1403">#1403</a>) et les langues sans espaces comme le chinois (<a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1426">#1426</a>) sont pris en charge.</p>
+<p>Côté traductions : libellés des suggestions dans la langue de la page (<a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1454">#1454</a>), noms des types de champs traduits quand le plugin utilise une clé de langue (<a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1436">#1436</a>), options « robots » traduites (<a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1311">#1311</a>), fichier de langue des modèles d'e-mail rétabli (<a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1368">#1368</a>) et URL de l'image Open Graph corrigées sur les installations en sous-répertoire (<a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1461">#1461</a>).</p>
+La recherche textuelle est également nettoyée : les valeurs que le plugin de recherche ne lit plus sont supprimées (<a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1497">#1497</a>), et la recherche « tous les mots » du plugin visiteur couvre désormais tous les champs (<a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1505">#1505</a>).
+<h2>Qualité, tests et campagnes de correction</h2>
+<p>Un workflow <strong>GitHub Actions</strong> vérifie désormais la syntaxe et lance les scripts de régression à chaque changement (<a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1378">#1378</a>). Deux campagnes de correction menées sur les sites de démonstration Joomla 6.2.1 ont permis de régler de nombreux défauts : recherche, routage AJAX, relations inverses (<a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1469">#1469</a>) puis <strong>27 défauts</strong> dans les formulaires, champs, catégories, formulaires de recherche et sélecteurs de fichiers (<a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1496">#1496</a>).</p>
+<p>Une attention particulière est portée aux échecs de sauvegarde : les téléversements échoués ne sont plus silencieusement ignorés (<a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1468">#1468</a>), les erreurs restent affichées au lieu de provoquer un HTTP 500 (<a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1427">#1427</a>) et la catégorie imposée par le menu de soumission est validée avant la sauvegarde d'un nouvel élément (<a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1460">#1460</a>). Les avertissements et variables non définies sont traqués (<a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1372">#1372</a>, <a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1464">#1464</a>, <a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1366">#1366</a>).</p>
+Les derniers contrôles portent sur la mise à jour de Smart Search uniquement lorsque le plugin est activé (<a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1501">#1501</a>), la vérification côté serveur des champs personnalisés requis (<a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1502">#1502</a>) et les propriétés de fichiers héritées qui ne doivent plus bloquer le tableau de bord après installation (<a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1507">#1507</a>).
+<h2>Annexe — les 173 pull requests fusionnées depuis v5.1</h2>
+<p>Période couverte : du 20 octobre 2026 (publication de la v5.1) au 4 décembre 2026. Les PR sont regroupées par thème et classées par date de fusion.</p>
+<h3>Sécurité, permissions et protection des données (32 PR)</h3>
+<table>
+<thead>
+<tr>
+<th>PR</th>
+<th>Titre</th>
+<th>Fusionnée le</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1305">#1305</a></td>
+<td>Enforce field view access in CSV exports</td>
+<td>2026-11-01</td>
+</tr>
+<tr>
+<td><a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1306">#1306</a></td>
+<td>Respect field view access in advanced search results</td>
+<td>2026-11-01</td>
+</tr>
+<tr>
+<td><a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1322">#1322</a></td>
+<td>Make the permission reports work on Joomla 4/5</td>
+<td>2026-11-04</td>
+</tr>
+<tr>
+<td><a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1330">#1330</a></td>
+<td>Translate permission report legends and fix the global actions fallback</td>
+<td>2026-11-04</td>
+</tr>
+<tr>
+<td><a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1328">#1328</a></td>
+<td>Delete ACL assets and workflow rows with permanently removed records</td>
+<td>2026-11-04</td>
+</tr>
+<tr>
+<td><a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1334">#1334</a></td>
+<td>Show the no-access warning instead of an error page</td>
+<td>2026-11-05</td>
+</tr>
+<tr>
+<td><a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1342">#1342</a></td>
+<td>Escape field values in the radio, checkbox and slider filters</td>
+<td>2026-11-05</td>
+</tr>
+<tr>
+<td><a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1338">#1338</a></td>
+<td>Check the temporary file name of chunked uploads</td>
+<td>2026-11-05</td>
+</tr>
+<tr>
+<td><a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1336">#1336</a></td>
+<td>Escape stored values in the file edit form</td>
+<td>2026-11-05</td>
+</tr>
+<tr>
+<td><a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1343">#1343</a></td>
+<td>Require authorized POSTs for index purge and normalize task origins</td>
+<td>2026-11-05</td>
+</tr>
+<tr>
+<td><a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1354">#1354</a></td>
+<td>Gate direct frontend file-manager requests by management or authoring access</td>
+<td>2026-11-12</td>
+</tr>
+<tr>
+<td><a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1357">#1357</a></td>
+<td>Guard administrator layouts, maintenance tasks and template copies</td>
+<td>2026-11-12</td>
+</tr>
+<tr>
+<td><a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1358">#1358</a></td>
+<td>Enforce cache identity, batch permissions and file assignments</td>
+<td>2026-11-12</td>
+</tr>
+<tr>
+<td><a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1356">#1356</a></td>
+<td>Escape translated item fields and legacy select/media output</td>
+<td>2026-11-12</td>
+</tr>
+<tr>
+<td><a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1362">#1362</a></td>
+<td>Respect target edit permissions and independent category flags in association propagation</td>
+<td>2026-11-14</td>
+</tr>
+<tr>
+<td><a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1370">#1370</a></td>
+<td>Search suggestions: respect field, category and type view access</td>
+<td>2026-11-14</td>
+</tr>
+<tr>
+<td><a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1373">#1373</a></td>
+<td>Batch field values: check edit permission for each selected item</td>
+<td>2026-11-14</td>
+</tr>
+<tr>
+<td><a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1374">#1374</a></td>
+<td>Require core.manage for FLEXIcontent administrator requests</td>
+<td>2026-11-14</td>
+</tr>
+<tr>
+<td><a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1382">#1382</a></td>
+<td>File and Media file fields: check file edit permission before saving file properties</td>
+<td>2026-11-14</td>
+</tr>
+<tr>
+<td><a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1381">#1381</a></td>
+<td>Non-translatable tags: check edit permission on associated items</td>
+<td>2026-11-14</td>
+</tr>
+<tr>
+<td><a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1377">#1377</a></td>
+<td>Search suggestions: check field access in the fields source</td>
+<td>2026-11-14</td>
+</tr>
+<tr>
+<td><a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1379">#1379</a></td>
+<td>Escape item titles in the association field and the Items list badges</td>
+<td>2026-11-14</td>
+</tr>
+<tr>
+<td><a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1380">#1380</a></td>
+<td>Frontend item form: show the no-access message without markup</td>
+<td>2026-11-14</td>
+</tr>
+<tr>
+<td><a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1387">#1387</a></td>
+<td>Escape stored filenames in the file edit form</td>
+<td>2026-11-15</td>
+</tr>
+<tr>
+<td><a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1386">#1386</a></td>
+<td>Check edit permission of associated items when sharing non-translatable categories</td>
+<td>2026-11-15</td>
+</tr>
+<tr>
+<td><a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1404">#1404</a></td>
+<td>Escape the value shown in the &quot;invalid calendar date&quot; message</td>
+<td>2026-11-17</td>
+</tr>
+<tr>
+<td><a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1431">#1431</a></td>
+<td>Image field: remove the upload code that no request can reach</td>
+<td>2026-11-19</td>
+</tr>
+<tr>
+<td><a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1289">#1289</a></td>
+<td>Signed phpThumb thumbnail URLs with Thumbnail security settings</td>
+<td>2026-11-26</td>
+</tr>
+<tr>
+<td><a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1459">#1459</a></td>
+<td>Preserve Joomla core.api rules during permission checks and repairs</td>
+<td>2026-11-27</td>
+</tr>
+<tr>
+<td><a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1470">#1470</a></td>
+<td>Apply reviewed security fixes for content, files and administration</td>
+<td>2026-11-30</td>
+</tr>
+<tr>
+<td><a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1499">#1499</a></td>
+<td>Store a rule saved at once in the type, field and item forms on the record's own asset</td>
+<td>2026-11-30</td>
+</tr>
+<tr>
+<td><a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1504">#1504</a></td>
+<td>Follow-up to #1470: import, user forms, thumbnails, lists, text search, forms and review votes</td>
+<td>2026-12-01</td>
+</tr>
+</tbody>
+</table>
+<h3>Compatibilité Joomla et modernisation du code (30 PR)</h3>
+<table>
+<thead>
+<tr>
+<th>PR</th>
+<th>Titre</th>
+<th>Fusionnée le</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1308">#1308</a></td>
+<td>Restore native AJAX forms after failed save requests</td>
+<td>2026-11-01</td>
+</tr>
+<tr>
+<td><a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1313">#1313</a></td>
+<td>Fix Finder plugin constructor TypeError on Joomla 4/5</td>
+<td>2026-11-02</td>
+</tr>
+<tr>
+<td><a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1315">#1315</a></td>
+<td>Fix Choices.js conflict on Joomla 5</td>
+<td>2026-11-03</td>
+</tr>
+<tr>
+<td><a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1325">#1325</a></td>
+<td>flexi-lib.js: make the fc_init*() plugin checks work</td>
+<td>2026-11-04</td>
+</tr>
+<tr>
+<td><a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1324">#1324</a></td>
+<td>Attach Bootstrap tooltips to .hasTooltip on Joomla 4/5</td>
+<td>2026-11-04</td>
+</tr>
+<tr>
+<td><a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1323">#1323</a></td>
+<td>Pass HTMLHelper::image() attributes as an array</td>
+<td>2026-11-04</td>
+</tr>
+<tr>
+<td><a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1339">#1339</a></td>
+<td>Let templates and plugins adjust Choices.js and Select2 selects</td>
+<td>2026-11-05</td>
+</tr>
+<tr>
+<td><a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1361">#1361</a></td>
+<td>Render notification conditions through Joomla MailTemplate static loader</td>
+<td>2026-11-14</td>
+</tr>
+<tr>
+<td><a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1364">#1364</a></td>
+<td>Let the Joomla CLI install and update FLEXIcontent</td>
+<td>2026-11-14</td>
+</tr>
+<tr>
+<td><a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1367">#1367</a></td>
+<td>Remove PHP 8.4 deprecation notices</td>
+<td>2026-11-14</td>
+</tr>
+<tr>
+<td><a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1375">#1375</a></td>
+<td>New items: use the creation date as modification date on Joomla 4+</td>
+<td>2026-11-14</td>
+</tr>
+<tr>
+<td><a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1376">#1376</a></td>
+<td>Choices.js mode: no jQuery errors on site pages</td>
+<td>2026-11-14</td>
+</tr>
+<tr>
+<td><a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1388">#1388</a></td>
+<td>Search: fix &quot;Class ContentHelperRoute not found&quot; on Joomla 6</td>
+<td>2026-11-15</td>
+</tr>
+<tr>
+<td><a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1390">#1390</a></td>
+<td>Joomla 6: write the Joomla tags of an item again on save</td>
+<td>2026-11-15</td>
+</tr>
+<tr>
+<td><a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1389">#1389</a></td>
+<td>Choices.js mode: load jQuery for the search view form</td>
+<td>2026-11-15</td>
+</tr>
+<tr>
+<td><a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1391">#1391</a></td>
+<td>Prepare 5.5: fix Joomla 5/6 editing, upgrades, search and caching</td>
+<td>2026-11-15</td>
+</tr>
+<tr>
+<td><a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1398">#1398</a></td>
+<td>Item form: stop the Joomla.editors.instances deprecation warnings</td>
+<td>2026-11-17</td>
+</tr>
+<tr>
+<td><a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1401">#1401</a></td>
+<td>Replace calls of the removed JError class</td>
+<td>2026-11-17</td>
+</tr>
+<tr>
+<td><a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1400">#1400</a></td>
+<td>PHP 8.5: canonical cast names, and fail CI on deprecations</td>
+<td>2026-11-17</td>
+</tr>
+<tr>
+<td><a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1408">#1408</a></td>
+<td>mod_flexicontent: load scripts only for the layouts that use them; no jQuery errors on a jQuery-free front end</td>
+<td>2026-11-17</td>
+</tr>
+<tr>
+<td><a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1409">#1409</a></td>
+<td>Joomla 6 default install: fix the language pack task and the JSitemap data source</td>
+<td>2026-11-17</td>
+</tr>
+<tr>
+<td><a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1410">#1410</a></td>
+<td>Bundled libraries: remove the JSON fallback, PdfToText without PHP 8 deprecations</td>
+<td>2026-11-17</td>
+</tr>
+<tr>
+<td><a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1411">#1411</a></td>
+<td>PHP 8.5: no run-time deprecations from the item form, item save, file upload and Types list</td>
+<td>2026-11-17</td>
+</tr>
+<tr>
+<td><a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1412">#1412</a></td>
+<td>Joomla 7: replace the deprecated Factory calls that have an exact equivalent</td>
+<td>2026-11-17</td>
+</tr>
+<tr>
+<td><a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1414">#1414</a></td>
+<td>State selector: works without jQuery</td>
+<td>2026-11-17</td>
+</tr>
+<tr>
+<td><a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1413">#1413</a></td>
+<td>Favourites: the button works without jQuery, and draws an SVG heart instead of PNG images</td>
+<td>2026-11-17</td>
+</tr>
+<tr>
+<td><a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1427">#1427</a></td>
+<td>Back end: HTTP 500 instead of the message when a save is refused (setError() is gone in Joomla 5 and 6)</td>
+<td>2026-11-19</td>
+</tr>
+<tr>
+<td><a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1421">#1421</a></td>
+<td>Migrate Joomla 6 editor and manager workflows to native JavaScript</td>
+<td>2026-11-23</td>
+</tr>
+<tr>
+<td><a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1437">#1437</a></td>
+<td>Use native buttons for administrator actions</td>
+<td>2026-11-24</td>
+</tr>
+<tr>
+<td><a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1464">#1464</a></td>
+<td>Handle null indexed field values without a PHP deprecation</td>
+<td>2026-11-27</td>
+</tr>
+</tbody>
+</table>
+<h3>Base de données, migrations et performances (13 PR)</h3>
+<table>
+<thead>
+<tr>
+<th>PR</th>
+<th>Titre</th>
+<th>Fusionnée le</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1406">#1406</a></td>
+<td>Items manager: faster list and total queries, one state-button model per type</td>
+<td>2026-11-17</td>
+</tr>
+<tr>
+<td><a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1405">#1405</a></td>
+<td>Category view: count sub-category items with one query instead of one per category</td>
+<td>2026-11-17</td>
+</tr>
+<tr>
+<td><a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1396">#1396</a></td>
+<td>Run fewer queries per page view when loading item data</td>
+<td>2026-11-17</td>
+</tr>
+<tr>
+<td><a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1418">#1418</a></td>
+<td>utf8mb4 for all FLEXIcontent tables (#1399, step 1)</td>
+<td>2026-11-18</td>
+</tr>
+<tr>
+<td><a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1419">#1419</a></td>
+<td>Optional move to InnoDB, with the search changes it needs (#1399, step 2)</td>
+<td>2026-11-18</td>
+</tr>
+<tr>
+<td><a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1420">#1420</a></td>
+<td>SQL clean-up: SQL_CALC_FOUND_ROWS in the back end, row-existence checks, two GROUP BY queries</td>
+<td>2026-11-18</td>
+</tr>
+<tr>
+<td><a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1422">#1422</a></td>
+<td>InnoDB page: show progress and result in the table list (#1399)</td>
+<td>2026-11-19</td>
+</tr>
+<tr>
+<td><a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1423">#1423</a></td>
+<td>Front-end lists: total from the list query instead of SQL_CALC_FOUND_ROWS</td>
+<td>2026-11-19</td>
+</tr>
+<tr>
+<td><a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1425">#1425</a></td>
+<td>InnoDB follow-ups: the way back to MyISAM, zero-date defaults, tables created later</td>
+<td>2026-11-19</td>
+</tr>
+<tr>
+<td><a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1428">#1428</a></td>
+<td>SQL clean-up: the eleven grouped queries that ONLY_FULL_GROUP_BY still rejects</td>
+<td>2026-11-19</td>
+</tr>
+<tr>
+<td><a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1429">#1429</a></td>
+<td>Saves work with the database in strict mode: items, tags, files, CSV import, over-long names</td>
+<td>2026-11-19</td>
+</tr>
+<tr>
+<td><a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1430">#1430</a></td>
+<td>Run in Joomla's SQL mode: the plugin's sql_mode line removed, and the five saves that still needed it</td>
+<td>2026-11-19</td>
+</tr>
+<tr>
+<td><a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1432">#1432</a></td>
+<td>Fix database upgrade, migration and search regressions</td>
+<td>2026-11-20</td>
+</tr>
+</tbody>
+</table>
+<h3>Nouvelles fonctionnalités et contenu (28 PR)</h3>
+<table>
+<thead>
+<tr>
+<th>PR</th>
+<th>Titre</th>
+<th>Fusionnée le</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1303">#1303</a></td>
+<td>Add batch setting of custom field values in Batch &gt; Update / Copy / Move</td>
+<td>2026-10-22</td>
+</tr>
+<tr>
+<td><a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1307">#1307</a></td>
+<td>File manager batch tools and orphaned files, category paths, import separator hint</td>
+<td>2026-11-01</td>
+</tr>
+<tr>
+<td><a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1332">#1332</a></td>
+<td>Stop parallel requests from blocking new items with an expired upload session error</td>
+<td>2026-11-04</td>
+</tr>
+<tr>
+<td><a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1333">#1333</a></td>
+<td>Import tool: fix PHP 8.1+ crash on step &gt; 1 and keep form data after returning to the form</td>
+<td>2026-11-05</td>
+</tr>
+<tr>
+<td><a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1341">#1341</a></td>
+<td>Address field: show marker names and images in the custom marker list</td>
+<td>2026-11-05</td>
+</tr>
+<tr>
+<td><a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1340">#1340</a></td>
+<td>Phone numbers field: list all countries when none are chosen</td>
+<td>2026-11-05</td>
+</tr>
+<tr>
+<td><a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1337">#1337</a></td>
+<td>Remove front-page rows when items are deleted</td>
+<td>2026-11-05</td>
+</tr>
+<tr>
+<td><a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1345">#1345</a></td>
+<td>Report rejected field writes and accurate batch counts</td>
+<td>2026-11-05</td>
+</tr>
+<tr>
+<td><a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1346">#1346</a></td>
+<td>Edit file data from the item form and tidy the file edit form</td>
+<td>2026-11-05</td>
+</tr>
+<tr>
+<td><a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1348">#1348</a></td>
+<td>Fix file editor saves, download names and advanced settings</td>
+<td>2026-11-07</td>
+</tr>
+<tr>
+<td><a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1351">#1351</a></td>
+<td>Author's items: limit/exclude multiple categories incl. descendants</td>
+<td>2026-11-09</td>
+</tr>
+<tr>
+<td><a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1352">#1352</a></td>
+<td>Author's items: add total and per-category item limits</td>
+<td>2026-11-09</td>
+</tr>
+<tr>
+<td><a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1355">#1355</a></td>
+<td>Add two custom HTML properties to files (File field)</td>
+<td>2026-11-12</td>
+</tr>
+<tr>
+<td><a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1360">#1360</a></td>
+<td>Preserve custom file properties when rebuilding search indexes</td>
+<td>2026-11-14</td>
+</tr>
+<tr>
+<td><a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1365">#1365</a></td>
+<td>File manager: fix adding a file link from the Joomla media folders</td>
+<td>2026-11-14</td>
+</tr>
+<tr>
+<td><a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1369">#1369</a></td>
+<td>Notifications: send to usernames in the user id/names lists</td>
+<td>2026-11-14</td>
+</tr>
+<tr>
+<td><a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1371">#1371</a></td>
+<td>Author's items: apply the item limits without Override configuration</td>
+<td>2026-11-14</td>
+</tr>
+<tr>
+<td><a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1385">#1385</a></td>
+<td>Import: re-import FLEXIcontent's own CSV export</td>
+<td>2026-11-14</td>
+</tr>
+<tr>
+<td><a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1384">#1384</a></td>
+<td>Import: match local file names exactly</td>
+<td>2026-11-14</td>
+</tr>
+<tr>
+<td><a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1394">#1394</a></td>
+<td>Fix category CSV export values and delimiter quoting</td>
+<td>2026-11-16</td>
+</tr>
+<tr>
+<td><a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1402">#1402</a></td>
+<td>System plugin: mirror a Featured toggle only when Joomla's Articles manager makes it</td>
+<td>2026-11-17</td>
+</tr>
+<tr>
+<td><a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1395">#1395</a></td>
+<td>Reviews for the Voting field: rating stars, moderation, summary and filter</td>
+<td>2026-11-17</td>
+</tr>
+<tr>
+<td><a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1433">#1433</a></td>
+<td>Download limits: per-group quotas for File and MediaFile downloads</td>
+<td>2026-11-23</td>
+</tr>
+<tr>
+<td><a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1435">#1435</a></td>
+<td>Migrate the International Address field to the new Google Places autocomplete widget</td>
+<td>2026-11-23</td>
+</tr>
+<tr>
+<td><a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1453">#1453</a></td>
+<td>Tag import: skip duplicates and show a report with CSV export</td>
+<td>2026-11-25</td>
+</tr>
+<tr>
+<td><a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1457">#1457</a></td>
+<td>Voting: fix rating microdata (remove itemReviewed)</td>
+<td>2026-11-26</td>
+</tr>
+<tr>
+<td><a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1462">#1462</a></td>
+<td>Show the configured moderation state on new contributor items</td>
+<td>2026-11-27</td>
+</tr>
+<tr>
+<td><a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1468">#1468</a></td>
+<td>Prevent item saves from silently dropping failed uploads</td>
+<td>2026-11-27</td>
+</tr>
+</tbody>
+</table>
+<h3>Interface, médias et expérience utilisateur (40 PR)</h3>
+<table>
+<thead>
+<tr>
+<th>PR</th>
+<th>Titre</th>
+<th>Fusionnée le</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1304">#1304</a></td>
+<td>Rating fixes, Choices.js tag/filter improvements, stepped Translate progress, JSitemap plugin</td>
+<td>2026-10-23</td>
+</tr>
+<tr>
+<td><a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1309">#1309</a></td>
+<td>Remove undefined prefixes from version preview labels</td>
+<td>2026-11-01</td>
+</tr>
+<tr>
+<td><a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1312">#1312</a></td>
+<td>Column chooser: untick columns hidden on smaller screens</td>
+<td>2026-11-01</td>
+</tr>
+<tr>
+<td><a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1314">#1314</a></td>
+<td>Open the right category from the category Edit button and the com_categories redirect</td>
+<td>2026-11-03</td>
+</tr>
+<tr>
+<td><a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1316">#1316</a></td>
+<td>Use Joomla's icons for the Groups and Templates screens</td>
+<td>2026-11-04</td>
+</tr>
+<tr>
+<td><a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1317">#1317</a></td>
+<td>Open the inline form notes on Joomla 4 and 5</td>
+<td>2026-11-04</td>
+</tr>
+<tr>
+<td><a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1331">#1331</a></td>
+<td>Show a normal message for an invalid template folder</td>
+<td>2026-11-04</td>
+</tr>
+<tr>
+<td><a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1329">#1329</a></td>
+<td>Keep administrator menus and shortcuts working on Statistics</td>
+<td>2026-11-04</td>
+</tr>
+<tr>
+<td><a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1327">#1327</a></td>
+<td>Warn before leaving an item with unsaved changes</td>
+<td>2026-11-04</td>
+</tr>
+<tr>
+<td><a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1326">#1326</a></td>
+<td>Make item save buttons keyboard accessible</td>
+<td>2026-11-04</td>
+</tr>
+<tr>
+<td><a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1335">#1335</a></td>
+<td>Move keyboard focus into dialogs that load a page</td>
+<td>2026-11-05</td>
+</tr>
+<tr>
+<td><a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1347">#1347</a></td>
+<td>Keep checkout lock buttons inline in Atum</td>
+<td>2026-11-07</td>
+</tr>
+<tr>
+<td><a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1349">#1349</a></td>
+<td>Fix Choices relation picker and selected-item dragging</td>
+<td>2026-11-07</td>
+</tr>
+<tr>
+<td><a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1383">#1383</a></td>
+<td>Image field: new values start empty and open their own properties</td>
+<td>2026-11-14</td>
+</tr>
+<tr>
+<td><a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1407">#1407</a></td>
+<td>Use the real thumbnail widths in srcset (grid category template, mod_flexicontent)</td>
+<td>2026-11-17</td>
+</tr>
+<tr>
+<td><a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1434">#1434</a></td>
+<td>Fix false unsaved-changes prompts from idle item widgets</td>
+<td>2026-11-23</td>
+</tr>
+<tr>
+<td><a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1438">#1438</a></td>
+<td>Fix thumbnail resizing in the Image field and file picker</td>
+<td>2026-11-24</td>
+</tr>
+<tr>
+<td><a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1441">#1441</a></td>
+<td>Restore drag-and-drop uploads in fields and My Files with Uppy</td>
+<td>2026-11-24</td>
+</tr>
+<tr>
+<td><a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1442">#1442</a></td>
+<td>Keep upload cards open and expand PDF previews</td>
+<td>2026-11-24</td>
+</tr>
+<tr>
+<td><a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1444">#1444</a></td>
+<td>Open the JA6-style library from the My Files field icon</td>
+<td>2026-11-24</td>
+</tr>
+<tr>
+<td><a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1445">#1445</a></td>
+<td>Improve file and audio previews and link file deletion guidance</td>
+<td>2026-11-24</td>
+</tr>
+<tr>
+<td><a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1440">#1440</a></td>
+<td>Backend redesign: customizable dashboard, table tools for all managers, type tabs styles, File field info boxes and tooltip</td>
+<td>2026-11-24</td>
+</tr>
+<tr>
+<td><a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1447">#1447</a></td>
+<td>Polish media cards in the item editor</td>
+<td>2026-11-24</td>
+</tr>
+<tr>
+<td><a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1446">#1446</a></td>
+<td>Show the full placeholder in empty editor multiselects</td>
+<td>2026-11-24</td>
+</tr>
+<tr>
+<td><a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1448">#1448</a></td>
+<td>Preview PowerPoint slides in the upload dialog and lightbox</td>
+<td>2026-11-24</td>
+</tr>
+<tr>
+<td><a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1449">#1449</a></td>
+<td>Unify media field actions and translate the upload interface</td>
+<td>2026-11-24</td>
+</tr>
+<tr>
+<td><a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1450">#1450</a></td>
+<td>Fetch Shared Media on Enter and align the player toolbar</td>
+<td>2026-11-24</td>
+</tr>
+<tr>
+<td><a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1451">#1451</a></td>
+<td>Fix focus handling in GLightbox previews</td>
+<td>2026-11-24</td>
+</tr>
+<tr>
+<td><a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1452">#1452</a></td>
+<td>Items manager: item counts for categories and tags, tag chips, table joint, file card heading</td>
+<td>2026-11-24</td>
+</tr>
+<tr>
+<td><a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1456">#1456</a></td>
+<td>File field: remove the inline &quot;File properties&quot; panel</td>
+<td>2026-11-26</td>
+</tr>
+<tr>
+<td><a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1455">#1455</a></td>
+<td>File manager: custom1/custom2 columns, shown only when enabled</td>
+<td>2026-11-26</td>
+</tr>
+<tr>
+<td><a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1458">#1458</a></td>
+<td>File picker: fix filters panel, add columns and row actions</td>
+<td>2026-11-26</td>
+</tr>
+<tr>
+<td><a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1463">#1463</a></td>
+<td>Reveal and focus the required Shared Media URL on failed validation</td>
+<td>2026-11-27</td>
+</tr>
+<tr>
+<td><a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1467">#1467</a></td>
+<td>Close My Files with Escape inside the picker iframe</td>
+<td>2026-11-27</td>
+</tr>
+<tr>
+<td><a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1465">#1465</a></td>
+<td>Use the configured column count to initialize Masonry</td>
+<td>2026-11-27</td>
+</tr>
+<tr>
+<td><a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1466">#1466</a></td>
+<td>Focus the invalid editor field and link to it from the error summary</td>
+<td>2026-11-27</td>
+</tr>
+<tr>
+<td><a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1495">#1495</a></td>
+<td>Fill the &quot;Form is being submitted&quot; progress bar over five seconds again</td>
+<td>2026-11-30</td>
+</tr>
+<tr>
+<td><a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1498">#1498</a></td>
+<td>Back-end lists order only by their own sort keys</td>
+<td>2026-11-30</td>
+</tr>
+<tr>
+<td><a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1500">#1500</a></td>
+<td>Keep stored names of missing templates in the layout multi-selects</td>
+<td>2026-11-30</td>
+</tr>
+<tr>
+<td><a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1503">#1503</a></td>
+<td>Open the item form with the version loaded for the restore task</td>
+<td>2026-11-30</td>
+</tr>
+</tbody>
+</table>
+<h3>Recherche, autocomplétion et multilingue (15 PR)</h3>
+<table>
+<thead>
+<tr>
+<th>PR</th>
+<th>Titre</th>
+<th>Fusionnée le</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1311">#1311</a></td>
+<td>Translate robots options in the type form</td>
+<td>2026-11-01</td>
+</tr>
+<tr>
+<td><a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1350">#1350</a></td>
+<td>Improve search result snippets: highlighting, categories, per-type display</td>
+<td>2026-11-07</td>
+</tr>
+<tr>
+<td><a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1353">#1353</a></td>
+<td>Use content type settings in module rich search suggestions + Fix Descriptions</td>
+<td>2026-11-10</td>
+</tr>
+<tr>
+<td><a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1359">#1359</a></td>
+<td>Apply Non-translatable option to main and secondary categories</td>
+<td>2026-11-13</td>
+</tr>
+<tr>
+<td><a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1368">#1368</a></td>
+<td>Restore en-GB.flexicontent.ini for the mail templates</td>
+<td>2026-11-14</td>
+</tr>
+<tr>
+<td><a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1393">#1393</a></td>
+<td>Restore Basic autocomplete across permitted fields</td>
+<td>2026-11-16</td>
+</tr>
+<tr>
+<td><a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1403">#1403</a></td>
+<td>Advanced search: fix the title condition of the Thai &quot;all words&quot; search</td>
+<td>2026-11-17</td>
+</tr>
+<tr>
+<td><a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1417">#1417</a></td>
+<td>Search suggestions and tag autocomplete answer HTTP 500 on master</td>
+<td>2026-11-18</td>
+</tr>
+<tr>
+<td><a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1426">#1426</a></td>
+<td>&quot;No space languages&quot;: works for Chinese text on a site in another language</td>
+<td>2026-11-19</td>
+</tr>
+<tr>
+<td><a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1436">#1436</a></td>
+<td>Show translated names for field types whose plugin is named with a language key</td>
+<td>2026-11-23</td>
+</tr>
+<tr>
+<td><a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1454">#1454</a></td>
+<td>Translate search suggestion labels into the page language</td>
+<td>2026-11-25</td>
+</tr>
+<tr>
+<td><a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1461">#1461</a></td>
+<td>Resolve Open Graph image URLs correctly on subdirectory installs</td>
+<td>2026-11-27</td>
+</tr>
+<tr>
+<td><a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1488">#1488</a></td>
+<td>Search words that are too short for the index as whole words, on category pages and the search page</td>
+<td>2026-11-30</td>
+</tr>
+<tr>
+<td><a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1497">#1497</a></td>
+<td>Remove the values that the text search of the search plugin no longer reads</td>
+<td>2026-11-30</td>
+</tr>
+<tr>
+<td><a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1505">#1505</a></td>
+<td>Follow-up to #1504: text search in the fields of the visitor, all words across fields</td>
+<td>2026-12-01</td>
+</tr>
+</tbody>
+</table>
+<h3>Qualité, tests et correction de défauts (15 PR)</h3>
+<table>
+<thead>
+<tr>
+<th>PR</th>
+<th>Titre</th>
+<th>Fusionnée le</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1344">#1344</a></td>
+<td>Remove test files added by #1343</td>
+<td>2026-11-05</td>
+</tr>
+<tr>
+<td><a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1363">#1363</a></td>
+<td>Update the remote-size test for the file editor helper</td>
+<td>2026-11-14</td>
+</tr>
+<tr>
+<td><a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1366">#1366</a></td>
+<td>Reviews: avoid an undefined array key warning in the filters</td>
+<td>2026-11-14</td>
+</tr>
+<tr>
+<td><a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1372">#1372</a></td>
+<td>Avoid undefined variable warnings in search results, advanced search module and grid template</td>
+<td>2026-11-14</td>
+</tr>
+<tr>
+<td><a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1378">#1378</a></td>
+<td>Add a GitHub Actions workflow for the syntax check and regression scripts</td>
+<td>2026-11-15</td>
+</tr>
+<tr>
+<td><a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1397">#1397</a></td>
+<td>Fix fatal error when an item has extra votes but no row in the ratings table</td>
+<td>2026-11-17</td>
+</tr>
+<tr>
+<td><a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1415">#1415</a></td>
+<td>Follow-ups to #1396–#1411 from a second review, plus the voting field's page language</td>
+<td>2026-11-18</td>
+</tr>
+<tr>
+<td><a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1416">#1416</a></td>
+<td>Items manager: no rating for items without votes; nested folders are created again</td>
+<td>2026-11-18</td>
+</tr>
+<tr>
+<td><a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1443">#1443</a></td>
+<td>Update copyright year to 2026</td>
+<td>2026-11-24</td>
+</tr>
+<tr>
+<td><a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1460">#1460</a></td>
+<td>Validate the fixed submission-menu category before saving a new item</td>
+<td>2026-11-27</td>
+</tr>
+<tr>
+<td><a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1469">#1469</a></td>
+<td>Fix search, AJAX routing, reverse relations and other faults found on the Joomla 6.2.1 demo sites</td>
+<td>2026-11-28</td>
+</tr>
+<tr>
+<td><a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1496">#1496</a></td>
+<td>Fix 27 faults found on the Joomla 6.2.1 demo sites: forms, fields, categories, search form and file picker</td>
+<td>2026-11-30</td>
+</tr>
+<tr>
+<td><a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1501">#1501</a></td>
+<td>Update Smart Search only when the Content - Smart Search plugin is enabled, and keep a failing plugin from breaking a change</td>
+<td>2026-11-30</td>
+</tr>
+<tr>
+<td><a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1502">#1502</a></td>
+<td>Check required custom fields on the server when the item form is saved</td>
+<td>2026-11-30</td>
+</tr>
+<tr>
+<td><a href="https://github.com/FLEXIcontent/flexicontent-cck/pull/1507">#1507</a></td>
+<td>Keep inherited file properties from blocking the FLEXIcontent dashboard</td>
+<td>2026-12-03</td>
+</tr>
+</tbody>
+</table>
+<hr />
+<p><em>Article établi à partir des <a href="https://github.com/FLEXIcontent/flexicontent-cck/releases">releases</a> et des pull requests fusionnées du dépôt <a href="https://github.com/FLEXIcontent/flexicontent-cck">FLEXIcontent/flexicontent-cck</a>.</em></p>
+
+</body>
+</html>

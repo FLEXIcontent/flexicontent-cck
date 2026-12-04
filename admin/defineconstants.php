@@ -155,7 +155,7 @@ if (!defined('FLEXI_ICONPATH'))		define('FLEXI_ICONPATH'	, FLEXI_J16GE ? 'media/
 // Version constants
 define('FLEXI_PHP_NEEDED',	'8.2.0');
 define('FLEXI_PHP_RECOMMENDED',	'8.4.0');
-define('FLEXI_VERSION', '5.3');
+define('FLEXI_VERSION', '5.5');
 define('FLEXI_RELEASE',	'');
 // FLEXI_VHASH is used as cache-buster (version arg) for assets ;
 // include mtimes of the JS/CSS files most edited during development so
