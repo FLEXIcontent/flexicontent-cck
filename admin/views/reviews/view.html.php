@@ -100,6 +100,8 @@ class FlexicontentViewReviews extends FlexicontentViewBaseRecords
 		$filter_state     = $model->getState('filter_state');
 		$filter_approved  = $model->getState('filter_approved');
 		$filter_hastext   = $model->getState('filter_hastext');
+		$filter_lang      = $model->getState('filter_lang');
+		$filter_translation = (string) $model->getState('filter_translation');
 
 		$filter_item      = (array) $model->getState('filter_item');
 		$filter_user      = (array) $model->getState('filter_user');
@@ -107,6 +109,8 @@ class FlexicontentViewReviews extends FlexicontentViewBaseRecords
 		if (strlen($filter_state)) $count_filters++;
 		if (strlen($filter_approved)) $count_filters++;
 		if (strlen($filter_hastext)) $count_filters++;
+		if (strlen($filter_lang)) $count_filters++;
+		if (strlen($filter_translation)) $count_filters++;
 		if ($filter_item) $count_filters++;
 		if ($filter_user) $count_filters++;
 
@@ -307,6 +311,73 @@ class FlexicontentViewReviews extends FlexicontentViewBaseRecords
 		));
 
 
+		// Build language filter: the language that the reviews are written in
+		require_once JPATH_ADMINISTRATOR . '/components/com_flexicontent/helpers/reviewtranslations.php';
+		$review_languages = FlexicontentReviewTranslations::getLanguages();
+
+		$options   = array();
+		$options[] = \Joomla\CMS\HTML\HTMLHelper::_('select.option',  '', '-');
+
+		foreach ($review_languages as $tag => $language)
+		{
+			$options[] = \Joomla\CMS\HTML\HTMLHelper::_('select.option', $tag, $language->title);
+		}
+
+		$options[] = \Joomla\CMS\HTML\HTMLHelper::_('select.option', 'none', \Joomla\CMS\Language\Text::_('FLEXI_REVIEW_FILTER_NO_LANGUAGE'));
+
+		$fieldname = 'filter_lang';
+		$elementid = 'filter_lang';
+
+		$lists[$elementid] = $this->getFilterDisplay(array(
+			'label' => \Joomla\CMS\Language\Text::_('FLEXI_LANGUAGE'),
+			'label_extra_class' => (strlen($filter_lang) ? ' fc-lbl-inverted' : ''),
+			'html' => \Joomla\CMS\HTML\HTMLHelper::_('select.genericlist',
+				$options,
+				$fieldname,
+				array(
+					'class' => $this->select_class,
+					'onchange' => 'if (!!document.adminForm.limitstart) document.adminForm.limitstart.value=0; Joomla.submitform();',
+				),
+				'value',
+				'text',
+				$filter_lang,
+				$elementid,
+				$translate = false
+			)
+		));
+
+
+		// Build translation filter: the state of the translations of the reviews
+		$options   = array();
+		$options[] = \Joomla\CMS\HTML\HTMLHelper::_('select.option', '', '-');
+
+		foreach (array('missing', 'outdated', 'ok') as $value)
+		{
+			$options[] = \Joomla\CMS\HTML\HTMLHelper::_('select.option', $value, \Joomla\CMS\Language\Text::_('FLEXI_REVIEW_FILTER_TRANSLATION_' . strtoupper($value)));
+		}
+
+		$fieldname = 'filter_translation';
+		$elementid = 'filter_translation';
+
+		$lists[$elementid] = $this->getFilterDisplay(array(
+			'label' => \Joomla\CMS\Language\Text::_('FLEXI_REVIEW_FILTER_TRANSLATION'),
+			'label_extra_class' => (strlen($filter_translation) ? ' fc-lbl-inverted' : ''),
+			'html' => \Joomla\CMS\HTML\HTMLHelper::_('select.genericlist',
+				$options,
+				$fieldname,
+				array(
+					'class' => $this->select_class,
+					'onchange' => 'if (!!document.adminForm.limitstart) document.adminForm.limitstart.value=0; Joomla.submitform();',
+				),
+				'value',
+				'text',
+				$filter_translation,
+				$elementid,
+				$translate = false
+			)
+		));
+
+
 		// Build reviewed items filter (only items having reviews)
 		$options = array();
 
@@ -396,6 +467,12 @@ class FlexicontentViewReviews extends FlexicontentViewBaseRecords
 		 */
 
 		$this->count_filters = $count_filters;
+
+		// Languages, and the translations of the listed reviews
+		$this->langs            = FLEXIUtilities::getLanguages('code');
+		$this->review_languages = $review_languages;
+		$this->reviews_multilang = flexicontent_html::reviewsMultilang(flexicontent_html::getVotingFieldConfig());
+		$this->translations     = FlexicontentReviewTranslations::load(array_map(function ($_row) { return (int) $_row->id; }, $rows ?: array()));
 
 		$this->lists       = $lists;
 		$this->rows        = $rows;
@@ -553,6 +630,40 @@ class FlexicontentViewReviews extends FlexicontentViewBaseRecords
 
 		$btn_arr = $this->getStateButtons($states_applicable);
 		$this->addStateButtons($btn_arr);
+
+
+		/**
+		 * Batch translation of reviews (multilingual reviews)
+		 */
+
+		if ($hasEdit && flexicontent_html::reviewsMultilang(flexicontent_html::getVotingFieldConfig()))
+		{
+			require_once JPATH_ADMINISTRATOR . '/components/com_flexicontent/helpers/translation/reviewtranslator.php';
+			FlexicontentReviewTranslator::loadScript();
+
+			$btn_arr = array();
+
+			foreach (array('all' => 'FLEXI_REVIEW_BATCH_UNTRANSLATED', 'selected' => 'FLEXI_REVIEW_BATCH_SELECTED') as $mode => $label)
+			{
+				$btn_arr[] = flexicontent_html::addToolBarButton(
+					$label, 'translate_' . $mode, $full_js = "fcTranslate.batch('" . $mode . "')",
+					$msg_alert = '', $msg_confirm = '',
+					'', $extra_js = '', $btn_list = false, $btn_menu = true, $btn_confirm = false,
+					$this->btn_sm_class . ' btn-fcaction ' . (FLEXI_J40GE ? '_DDI_class_ ' . $this->btn_iv_class : '') . ' ' . $this->tooltip_class, $btn_icon = 'fa fa-language',
+					'data-placement="right" title="' . flexicontent_html::encodeHTML(\Joomla\CMS\Language\Text::_($label . '_DESC'), 2) . '"', $auto_add = 0, $tag_type = 'button'
+				);
+			}
+
+			$drop_btn = '
+				<button type="button" id="toolbar-batch-translate" class="' . $this->btn_sm_class . ' dropdown-toggle btn-fcaction" data-toggle="dropdown" data-bs-toggle="dropdown">
+					<span title="' . \Joomla\CMS\Language\Text::_('FLEXI_REVIEW_BATCH') . '" class="fa fa-language"></span>
+					' . \Joomla\CMS\Language\Text::_('FLEXI_REVIEW_BATCH') . '
+					<span class="caret"></span>
+				</button>';
+
+			array_unshift($btn_arr, $drop_btn);
+			flexicontent_html::addToolBarDropMenu($btn_arr, 'translate-btns-group', ' ');
+		}
 
 
 		/**

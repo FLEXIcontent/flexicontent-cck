@@ -1967,6 +1967,14 @@ class FlexicontentModelItems extends FCModelAdminList
 
 
 	/**
+	 * Machine translation of the items copied by copyitems(): source item id => language => result of
+	 * FlexicontentItemTranslator::translate(), null for plain copies
+	 *
+	 * @var array|null
+	 */
+	public $itemTranslation = null;
+
+	/**
 	 * Method to copy items
 	 *
 	 * @access	public
@@ -2094,7 +2102,9 @@ class FlexicontentModelItems extends FCModelAdminList
 		foreach ($processing_pairs as $processing_pair)
 		{
 			list($itemid, $lang) = $processing_pair;
-			if (!isset($items[$itemid]))
+
+			// A copy that the translation step has skipped is not in the targets any more
+			if (!isset($items[$itemid], $targets[$itemid][$lang]))
 			{
 				continue;
 			}
@@ -2117,10 +2127,13 @@ class FlexicontentModelItems extends FCModelAdminList
 					$row->item_id 	= null;    // force creation of new record in _flexicontent_ext DB table
 					$row->asset_id 	= null;  // force creation of new record in _assets DB table
 
+					// Texts translated by a machine, that the copy gets in place of the original ones
+					$translation = $method == 99 ? ($this->itemTranslation[$sourceid][$lang] ?? null) : null;
+
 					// (d) Start altering the properties of the cloned item
 					$row->title 		=
 						($prefix ? str_replace('_lang_code_', $lang, $prefix) . ' ' : '') .
-						$item->title .
+						($translation->properties['title'] ?? $item->title) .
 						($suffix ? ' ' . str_replace('_lang_code_', $lang, $suffix) : '');
 					$row->alias			= !$prefix && !$suffix ? $row->alias : '';
 					$row->hits 			= 0;
@@ -2246,6 +2259,11 @@ class FlexicontentModelItems extends FCModelAdminList
 					}
 					//print_r($row->fulltext); exit;
 
+					if ($translation)
+					{
+						FlexicontentItemTranslator::applyProperties($row, $translation);
+					}
+
 					// Not doing a translation, we start a new language group for the new item
 					if ($translate_method == 0)
 					{
@@ -2281,6 +2299,11 @@ class FlexicontentModelItems extends FCModelAdminList
 					{
 						if (strlen($field->value))
 						{
+							if ($translation)
+							{
+								$field->value = FlexicontentItemTranslator::fieldValue($translation, $field);
+							}
+
 							$field->item_id = $row->id;
 							$query 	= 'INSERT INTO #__flexicontent_fields_item_relations (`field_id`, `item_id`, `valueorder`, `suborder`, `value`)'
 								. ' VALUES(' . $field->field_id . ', ' . $field->item_id . ', ' . $field->valueorder . ', ' . $field->suborder . ', ' . $this->_db->Quote($field->value)
@@ -2318,8 +2341,18 @@ class FlexicontentModelItems extends FCModelAdminList
 					;
 					$curversions = $this->_db->setQuery($query)->loadObjectList();
 
+					// The title and the description are versioned as core fields
+					$core_ids = $translation
+						? $this->_db->setQuery('SELECT name, id FROM #__flexicontent_fields WHERE iscore = 1 AND name IN (' . $this->_db->Quote('title') . ', ' . $this->_db->Quote('text') . ')')->loadAssocList('name', 'id')
+						: array();
+
 					foreach ($curversions as $cv)
 					{
+						if ($translation)
+						{
+							$cv->value = FlexicontentItemTranslator::versionValue($translation, $cv, $row, $core_ids);
+						}
+
 						// Keep version 1 in sync with the new item's category assignments.
 						if ((int) $cv->field_id === 13 && (int) $cv->valueorder === 1 && (int) $cv->suborder === 1)
 						{

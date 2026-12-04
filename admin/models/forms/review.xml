@@ -6,10 +6,14 @@
 		<field name="user_id" type="user" default="0" filter="INT" label="FLEXI_REVIEW_ACCOUNT" description="FLEXI_REVIEW_ACCOUNT_DESC" labelclass="fc-prop-lbl" />
 		<field name="name" type="text" filter="STRING" maxlength="100" label="FLEXI_REVIEW_NAME" description="FLEXI_REVIEW_NAME_DESC" labelclass="fc-prop-lbl" />
 		<field name="email" type="text" filter="EMAIL" label="FLEXI_REVIEW_EMAIL" description="FLEXI_REVIEW_EMAIL_DESC" labelclass="fc-prop-lbl" />
-		<field name="title" type="text" filter="STRING" required="true" label="FLEXI_REVIEW_TITLE" description="FLEXI_REVIEW_TEXT_DESC" class="input-xxlarge" labelclass="fc-prop-lbl" />
+		<field name="title" type="text" filter="STRING" label="FLEXI_REVIEW_TITLE" description="FLEXI_REVIEW_TEXT_DESC" class="input-xxlarge" labelclass="fc-prop-lbl" />
 		<field name="average_rating" type="fcreviewrating" default="0" filter="INT" label="FLEXI_REVIEW_RATING" description="" labelclass="fc-prop-lbl" />
 		<field name="custom_ratings" type="fcreviewchars" filter="RAW" label="FLEXI_FIELD_VOTE_COMPOSITE_VOTING" description="" labelclass="fc-prop-lbl" />
 		<field name="text" type="textarea" filter="STRING" required="true" label="FLEXI_REVIEW_TEXT" description="FLEXI_REVIEW_TEXT_DESC" class="input-xxlarge" rows="4" cols="80" buttons="false" labelclass="fc-prop-lbl" />
+
+		<field name="language" type="contentlanguage" default="" filter="CMD" label="JFIELD_LANGUAGE_LABEL" description="FLEXI_REVIEW_LANGUAGE_DESC" class="use_select2_lib" labelclass="fc-prop-lbl">
+			<option value="">FLEXI_REVIEW_LANGUAGE_OF_ITEM</option>
+		</field>
 
 		<field name="state" type="list" default="1" filter="INT" label="FLEXI_REVIEW_STATE" description="FLEXI_REVIEW_STATE_DESC" class="use_select2_lib" labelclass="fc-prop-lbl">
 			<option value="1">JPUBLISHED</option>

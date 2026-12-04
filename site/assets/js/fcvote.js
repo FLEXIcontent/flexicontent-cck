@@ -810,6 +810,15 @@
 					tmp.innerHTML = data.item_html;
 					var fresh = tmp.firstElementChild;
 					if (fresh) {
+						// The original language mark depends on the displayed page, keep it as it was
+						var old_mark = row.querySelector('.fcvote-review-lang');
+						var new_mark = fresh.querySelector('.fcvote-review-lang');
+						var new_text = fresh.querySelector('.fcvote-review-text');
+						if (new_mark) new_mark.remove();
+						// The saved text is displayed now, the switch to the translation is removed
+						var old_switch = old_mark && old_mark.querySelector('.fcvote-review-original');
+						if (old_switch) old_mark.textContent = old_switch.getAttribute('data-original');
+						if (old_mark && new_text) new_text.after(old_mark);
 						fresh.classList.add('fcvote-review-flash');
 						row.parentNode.replaceChild(fresh, row);
 					}
@@ -826,6 +835,92 @@
 
 	window.fcvote_review_edit_open = fcvote_review_edit_open;
 	window.fcvote_review_edit_save = fcvote_review_edit_save;
+
+
+	/* ================================================================
+	 *  REVIEW LIST — A translated review: switch between the translation and the original
+	 *  (the original is loaded when it is requested the first time)
+	 * ================================================================ */
+
+	function fcvote_review_original(btn, reviewId) {
+		var row = btn.closest('.fcvote-review-item');
+		var text = row && row.querySelector('.fcvote-review-text');
+		if (!text || btn.disabled) return false;
+
+		function current() {
+			var title = row.querySelector('.fcvote-review-title');
+			return { title: title ? title.innerHTML : '', text: text.innerHTML, language: text.getAttribute('lang') || '' };
+		}
+
+		function show(version, is_original) {
+			var title = row.querySelector('.fcvote-review-title');
+			if (version.title) {
+				if (!title) {
+					title = document.createElement('h4');
+					title.className = 'fcvote-review-title';
+					text.before(title);
+				}
+				title.innerHTML = version.title;
+			} else if (title) {
+				title.remove();
+				title = null;
+			}
+			text.innerHTML = version.text;
+
+			[title, text].forEach(function(el) {
+				if (!el) return;
+				if (version.language) el.setAttribute('lang', version.language);
+				else el.removeAttribute('lang');
+			});
+
+			btn.textContent = btn.getAttribute(is_original ? 'data-translation' : 'data-original');
+			btn.setAttribute('aria-pressed', is_original ? 'true' : 'false');
+		}
+
+		function showOriginal() {
+			btn.fcvoteTranslation = current();
+			show(btn.fcvoteOriginal, true);
+		}
+
+		// The original is displayed: back to the translation
+		if (btn.fcvoteTranslation) {
+			show(btn.fcvoteTranslation, false);
+			btn.fcvoteTranslation = null;
+			return false;
+		}
+
+		if (btn.fcvoteOriginal) {
+			showOriginal();
+			return false;
+		}
+
+		var url = fcvote_root_url()
+			+ 'index.php?option=com_flexicontent&task=getreviewtext&format=raw&review_id=' + reviewId
+			+ '&lang=' + (typeof window.fc_sef_lang !== 'undefined' ? window.fc_sef_lang : '');
+
+		btn.disabled = true;
+
+		fetch(url, {
+			headers: { 'X-Requested-With': 'XMLHttpRequest' },
+			cache: 'no-store'
+		})
+		.then(function(r) { return r.json(); })
+		.then(function(data) {
+			if (!data || data.error) throw new Error((data && data.msg) || 'Error');
+			btn.fcvoteOriginal = data;
+			showOriginal();
+		})
+		.catch(function(err) {
+			FlexiForm.alert(err.message || String(err));
+		})
+		.finally(function() {
+			btn.disabled = false;
+		});
+
+		return false;
+	}
+
+	window.fcvote_review_original = fcvote_review_original;
 
 
 	/* ================================================================

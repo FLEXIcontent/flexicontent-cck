@@ -4169,28 +4169,378 @@ class flexicontent_html
 	}
 
 	/**
+	 * Are the reviews multilingual: shared by the language versions of items, marked with their language, and translatable
+	 *
+	 * @param   object   $field   The voting field (with its parameters)
+	 *
+	 * @return  boolean
+	 */
+	static function reviewsMultilang($field)
+	{
+		return $field && (int) $field->parameters->get('allow_reviews', 0) && (int) $field->parameters->get('reviews_multilang', 0);
+	}
+
+
+	/**
+	 * Get the language that the displayed reviews must be readable in: the language of the page, if the reviews of
+	 * other languages without translation are hidden, otherwise empty (reviews of every language are displayed)
+	 *
+	 * @param   object   $field      The voting field
+	 * @param   string   $language   The language tag of the page
+	 *
+	 * @return  string
+	 */
+	static function getReviewsReadableLanguage($field, $language)
+	{
+		return static::reviewsMultilang($field) && !(int) $field->parameters->get('reviews_show_untranslated', 0)
+			? (string) $language
+			: '';
+	}
+
+
+	/**
+	 * Language versions of items that share their rating and reviews: the items connected via (language) associations,
+	 * if the reviews are multilingual. Only the associated items that are published and viewable are included
+	 *
+	 * @param   array    $item_ids   The ids of the items
+	 * @param   object   $field      The voting field (with its parameters)
+	 *
+	 * @return  array    item id => array(content id => language tag), the item itself is always the first (without language)
+	 */
+	static function getReviewItemGroups($item_ids, $field)
+	{
+		static $associated = array();
+
+		$item_ids = array_values(array_unique(array_filter(array_map('intval', (array) $item_ids))));
+		$groups   = array();
+
+		foreach ($item_ids as $_id)
+		{
+			$groups[$_id] = array($_id => '');
+		}
+
+		if (!static::reviewsMultilang($field))
+		{
+			return $groups;
+		}
+
+		$missing = array_values(array_diff($item_ids, array_keys($associated)));
+
+		if ($missing)
+		{
+			$db     = \Joomla\CMS\Factory::getContainer()->get(\Joomla\Database\DatabaseInterface::class);
+			$levels = array_map('intval', \Joomla\CMS\Factory::getApplication()->getIdentity()->getAuthorisedViewLevels());
+
+			foreach ($missing as $_id)
+			{
+				$associated[$_id] = array();
+			}
+
+			$query = $db->getQuery(true)
+				->select('a.id AS item_id, c.id AS content_id, c.language')
+				->from('#__associations AS a')
+				->join('INNER', '#__associations AS b ON b.' . $db->quoteName('key') . ' = a.' . $db->quoteName('key') . ' AND b.context = a.context AND b.id <> a.id')
+				->join('INNER', '#__content AS c ON c.id = b.id')
+				->where('a.context = ' . $db->Quote('com_content.item'))
+				->where('a.id IN (' . implode(',', $missing) . ')')
+				->where('c.state IN (1, -5)')
+				->where('c.access IN (' . implode(',', $levels ?: array(0)) . ')')
+				->order('c.id');
+
+			foreach ($db->setQuery($query)->loadObjectList() ?: array() as $row)
+			{
+				$associated[(int) $row->item_id][(int) $row->content_id] = (string) $row->language;
+			}
+		}
+
+		foreach ($item_ids as $_id)
+		{
+			$groups[$_id] += $associated[$_id];
+		}
+
+		return $groups;
+	}
+
+
+	/**
+	 * Get the stored votes of items, per voting type
+	 *
+	 * @param   array   $content_ids   The ids of the items
+	 *
+	 * @return  array   content id => array('main' or id of the voting characteristic => object(rating_sum, rating_count))
+	 */
+	static function getRatingSums($content_ids)
+	{
+		$content_ids = array_values(array_unique(array_map('intval', (array) $content_ids)));
+		$sums        = array();
+
+		if (!$content_ids)
+		{
+			return $sums;
+		}
+
+		$db    = \Joomla\CMS\Factory::getContainer()->get(\Joomla\Database\DatabaseInterface::class);
+		$where = 'content_id IN (' . implode(',', $content_ids) . ')';
+
+		$query = $db->getQuery(true)->select('content_id, rating_sum, rating_count')->from('#__content_rating')->where($where);
+
+		foreach ($db->setQuery($query)->loadObjectList() ?: array() as $row)
+		{
+			$sums[(int) $row->content_id]['main'] = $row;
+		}
+
+		$query = $db->getQuery(true)->select('content_id, field_id, rating_sum, rating_count')->from('#__flexicontent_items_extravote')->where($where);
+
+		foreach ($db->setQuery($query)->loadObjectList() ?: array() as $row)
+		{
+			$sums[(int) $row->content_id][(int) $row->field_id] = $row;
+		}
+
+		return $sums;
+	}
+
+
+	/**
+	 * Add up the votes of items
+	 *
+	 * @param   array   $sums          The votes, as returned by getRatingSums()
+	 * @param   array   $content_ids   The items to add up
+	 *
+	 * @return  array   'main' or id of the voting characteristic => object(rating_sum, rating_count)
+	 */
+	static function addRatingSums($sums, $content_ids)
+	{
+		$total = array();
+
+		foreach ($content_ids as $_id)
+		{
+			foreach ($sums[$_id] ?? array() as $xid => $row)
+			{
+				if (!isset($total[$xid]))
+				{
+					$total[$xid] = (object) array('rating_sum' => 0, 'rating_count' => 0);
+				}
+
+				$total[$xid]->rating_sum   += (int) $row->rating_sum;
+				$total[$xid]->rating_count += (int) $row->rating_count;
+			}
+		}
+
+		return $total;
+	}
+
+
+	/**
+	 * Get the votes to display for an item: if the item shares its rating with its language versions, the votes of all of them
+	 *
+	 * @param   int      $item_id    The id of the item
+	 * @param   mixed    $vote       The votes of the item (object, or empty)
+	 * @param   object   $field      The voting field
+	 * @param   array    $page_ids   Other items of the page, to load their data with the same queries
+	 *
+	 * @return  mixed    The given votes, or a new object with the total votes
+	 */
+	static function getSharedVote($item_id, $vote, $field, $page_ids = array())
+	{
+		static $sums = array();
+
+		$item_id = (int) $item_id;
+		$groups  = static::getReviewItemGroups(array_merge(array($item_id), (array) $page_ids), $field);
+		$ids     = array_keys($groups[$item_id]);
+
+		if (count($ids) < 2)
+		{
+			return $vote;
+		}
+
+		$missing = array();
+
+		foreach ($groups as $group)
+		{
+			$missing += array_diff_key($group, $sums);
+		}
+
+		if ($missing)
+		{
+			$found = static::getRatingSums(array_keys($missing));
+
+			foreach (array_keys($missing) as $_id)
+			{
+				$sums[$_id] = $found[$_id] ?? array();
+			}
+		}
+
+		$total  = static::addRatingSums($sums, $ids);
+		$shared = is_object($vote) ? clone $vote : new \stdClass();
+
+		$shared->rating_sum   = isset($total['main']) ? $total['main']->rating_sum : 0;
+		$shared->rating_count = isset($total['main']) ? $total['main']->rating_count : 0;
+		unset($total['main']);
+
+		$shared->extra = array();
+
+		foreach ($total as $xid => $row)
+		{
+			$row->extra_id = $xid;
+			$shared->extra[$xid] = $row;
+		}
+
+		return $shared;
+	}
+
+
+	/**
+	 * Get the item that holds the review of the logged user, among the language versions that share their reviews.
+	 * The review form updates / deletes this review, instead of creating one more review
+	 *
+	 * @param   int      $item_id   The id of the item (displayed page)
+	 * @param   object   $field     The voting field
+	 *
+	 * @return  int      The id of the item with the review of the user, or the given item id if there is none
+	 */
+	static function getUserReviewItemId($item_id, $field)
+	{
+		$item_id = (int) $item_id;
+		$uid     = (int) \Joomla\CMS\Factory::getApplication()->getIdentity()->id;
+		$groups  = static::getReviewItemGroups($item_id, $field);
+
+		if (!$uid || !isset($groups[$item_id]) || count($groups[$item_id]) < 2)
+		{
+			return $item_id;
+		}
+
+		$db = \Joomla\CMS\Factory::getContainer()->get(\Joomla\Database\DatabaseInterface::class);
+
+		$query = $db->getQuery(true)
+			->select('r.content_id')
+			->from('#__flexicontent_reviews AS r')
+			->where('r.type = ' . $db->Quote('item'))
+			->where('r.user_id = ' . $uid)
+			->where('r.content_id IN (' . implode(',', array_keys($groups[$item_id])) . ')')
+			->where('r.state <> -2')
+			->where('CHAR_LENGTH(TRIM(r.text)) > 0')
+			// The same review that is displayed as the review of the user
+			->order('(r.state = 1) DESC, (r.content_id = ' . $item_id . ') DESC, r.id DESC');
+
+		return (int) $db->setQuery($query, 0, 1)->loadResult() ?: $item_id;
+	}
+
+
+	/**
+	 * Get the item that a vote (stars) must be applied to: if the user already voted for another language version
+	 * of the item, then that vote is changed, instead of counting one more vote
+	 *
+	 * @param   int      $item_id   The id of the item (displayed page)
+	 * @param   object   $field     The voting field
+	 *
+	 * @return  int      The id of the item
+	 */
+	static function getUserVoteItemId($item_id, $field)
+	{
+		$item_id = (int) $item_id;
+		$groups  = static::getReviewItemGroups($item_id, $field);
+
+		if (!isset($groups[$item_id]) || count($groups[$item_id]) < 2)
+		{
+			return $item_id;
+		}
+
+		$ids = array_keys($groups[$item_id]);
+		$uid = (int) \Joomla\CMS\Factory::getApplication()->getIdentity()->id;
+
+		// Logged users: their rating is stored in their review record
+		if ($uid)
+		{
+			$db = \Joomla\CMS\Factory::getContainer()->get(\Joomla\Database\DatabaseInterface::class);
+
+			$query = $db->getQuery(true)
+				->select('r.content_id')
+				->from('#__flexicontent_reviews AS r')
+				->where('r.type = ' . $db->Quote('item'))
+				->where('r.user_id = ' . $uid)
+				->where('r.content_id IN (' . implode(',', $ids) . ')')
+				->where('r.state <> -2')
+				->order('(r.content_id = ' . $item_id . ') DESC, (CHAR_LENGTH(TRIM(r.text)) > 0) DESC, r.id DESC');
+
+			$found = (int) $db->setQuery($query, 0, 1)->loadResult();
+
+			if ($found)
+			{
+				return $found;
+			}
+		}
+
+		// Votes of the current session (the given item is checked first)
+		$vote_history = \Joomla\CMS\Factory::getApplication()->getSession()->get('vote_history', array(), 'flexicontent');
+
+		foreach ($ids as $_id)
+		{
+			if (!empty($vote_history[$_id]))
+			{
+				return $_id;
+			}
+		}
+
+		return $item_id;
+	}
+
+
+	/**
+	 * Get the ratings without review (records without text) that the logged user gave to the given items
+	 *
+	 * @param   array   $content_ids   The ids of the items
+	 *
+	 * @return  array   Objects (id, content_id, average_rating)
+	 */
+	static function getUserRatingOnlyRecords($content_ids)
+	{
+		$content_ids = array_values(array_unique(array_map('intval', (array) $content_ids)));
+		$uid         = (int) \Joomla\CMS\Factory::getApplication()->getIdentity()->id;
+
+		if (!$uid || !$content_ids)
+		{
+			return array();
+		}
+
+		$db = \Joomla\CMS\Factory::getContainer()->get(\Joomla\Database\DatabaseInterface::class);
+
+		$query = $db->getQuery(true)
+			->select('r.id, r.content_id, r.average_rating')
+			->from('#__flexicontent_reviews AS r')
+			->where('r.type = ' . $db->Quote('item'))
+			->where('r.user_id = ' . $uid)
+			->where('r.content_id IN (' . implode(',', $content_ids) . ')')
+			->where('r.state <> -2')
+			->where('(r.text IS NULL OR CHAR_LENGTH(TRIM(r.text)) = 0)');
+
+		return $db->setQuery($query)->loadObjectList() ?: array();
+	}
+
+
+	/**
 	 * Get the WHERE conditions (array) selecting the reviews that the current user can see, for the given items:
 	 * the public sees published + approved reviews with text, the author also sees his own (pending) review,
 	 * and moderators (users that can change the state of the reviewed content) also see the pending reviews
 	 *
 	 * @param   object   $db         The database object
 	 * @param   array    $item_ids   The ids of the reviewed items
+	 * @param   string   $language   If given, only the reviews that can be read in this language: written in it, or with an
+	 *                               up to date translation (and the reviews of the user, and the pending ones for moderators)
 	 *
 	 * @return  array    The WHERE conditions
 	 */
-	static function reviewsVisibleWhere($db, $item_ids)
+	static function reviewsVisibleWhere($db, $item_ids, $language = '')
 	{
 		$user     = \Joomla\CMS\Factory::getApplication()->getIdentity();
 		$uid      = (int) $user->id;
 		$item_ids = array_values(array_unique(array_map('intval', (array) $item_ids)));
 
-		$visible = array('r.approved = 1');
+		$visible   = array('r.approved = 1');
+		$moderated = array();
 
 		if ($uid)
 		{
 			$visible[] = 'r.user_id = ' . $uid;
-
-			$moderated = array();
 
 			foreach ($item_ids as $_id)
 			{
@@ -4206,13 +4556,48 @@ class flexicontent_html
 			}
 		}
 
-		return array(
+		$where = array(
 			'r.type = ' . $db->Quote('item'),
 			'r.state = 1',
 			'CHAR_LENGTH(TRIM(r.text)) > 0',
 			'r.content_id IN (' . ($item_ids ? implode(',', $item_ids) : '0') . ')',
 			'(' . implode(' OR ', $visible) . ')',
 		);
+
+		if ((string) $language !== '')
+		{
+			require_once JPATH_ADMINISTRATOR . '/components/com_flexicontent/helpers/reviewtranslations.php';
+
+			$like = $db->Quote(explode('-', $language)[0] . '-%');
+
+			// Written in the language, a review without language is considered to have the language of its item
+			$readable = array(
+				'r.language LIKE ' . $like,
+				'(r.language = ' . $db->Quote('') . ' AND r.content_id IN (SELECT c.id FROM #__content AS c'
+					. ' WHERE c.language = ' . $db->Quote('*') . ' OR c.language LIKE ' . $like . '))',
+			);
+
+			$translated = FlexicontentReviewTranslations::getTranslatedReviewIds($item_ids, $language);
+
+			if ($translated)
+			{
+				$readable[] = 'r.id IN (' . implode(',', $translated) . ')';
+			}
+
+			if ($uid)
+			{
+				$readable[] = 'r.user_id = ' . $uid;
+			}
+
+			if ($moderated)
+			{
+				$readable[] = '(r.approved = 0 AND r.content_id IN (' . implode(',', $moderated) . '))';
+			}
+
+			$where[] = '(' . implode(' OR ', $readable) . ')';
+		}
+
+		return $where;
 	}
 
 
@@ -4220,15 +4605,27 @@ class flexicontent_html
 	 * Get the number of (visible) reviews of the given items, with a single query (used for the reviews counter)
 	 *
 	 * @param   array    $item_ids   The ids of the reviewed items
+	 * @param   object   $field      The voting field, if given: the reviews of the language versions that share their reviews are counted too
+	 * @param   string   $language   The language of the page (used if the field hides the reviews without translation)
 	 *
 	 * @return  array    Array of item id => number of reviews
 	 */
-	static function getItemReviewCounts($item_ids)
+	static function getItemReviewCounts($item_ids, $field = null, $language = '')
 	{
 		static $counts = array();
 
 		$item_ids = array_values(array_unique(array_map('intval', (array) $item_ids)));
-		$missing  = array_values(array_diff($item_ids, array_keys($counts)));
+		$groups   = static::getReviewItemGroups($item_ids, $field);
+		$all_ids  = $item_ids;
+
+		foreach ($groups as $group)
+		{
+			$all_ids = array_merge($all_ids, array_keys($group));
+		}
+
+		$all_ids  = array_values(array_unique($all_ids));
+		$readable = static::getReviewsReadableLanguage($field, $language);
+		$missing  = array_values(array_diff($all_ids, array_keys($counts[$readable] ?? array())));
 
 		if ($missing)
 		{
@@ -4237,18 +4634,25 @@ class flexicontent_html
 			$query = $db->getQuery(true)
 				->select('r.content_id, COUNT(*) AS total')
 				->from('#__flexicontent_reviews AS r')
-				->where(static::reviewsVisibleWhere($db, $missing))
+				->where(static::reviewsVisibleWhere($db, $missing, $readable))
 				->group('r.content_id');
 
 			$found = $db->setQuery($query)->loadAssocList('content_id', 'total');
 
 			foreach ($missing as $_id)
 			{
-				$counts[$_id] = (int) ($found[$_id] ?? 0);
+				$counts[$readable][$_id] = (int) ($found[$_id] ?? 0);
 			}
 		}
 
-		return array_intersect_key($counts, array_flip($item_ids));
+		$totals = array();
+
+		foreach ($item_ids as $_id)
+		{
+			$totals[$_id] = array_sum(array_intersect_key($counts[$readable] ?? array(), $groups[$_id] ?? array($_id => '')));
+		}
+
+		return $totals;
 	}
 
 
@@ -4284,12 +4688,13 @@ class flexicontent_html
 	/**
 	 * Get the distribution of the ratings of the (visible) reviews of an item: number of reviews for each number of stars
 	 *
-	 * @param   int   $item_id   The id of the reviewed item
-	 * @param   int   $stars     The number of stars of the rating
+	 * @param   int|array   $item_id   The id of the reviewed item, or the ids of the items that share their reviews
+	 * @param   int         $stars     The number of stars of the rating
+	 * @param   string      $readable  Only the reviews readable in this language, see getReviewsReadableLanguage()
 	 *
 	 * @return  array  Array of stars => number of reviews, for 1 to $stars (reviews without rating are not counted)
 	 */
-	static function getItemReviewDistribution($item_id, $stars = 5)
+	static function getItemReviewDistribution($item_id, $stars = 5, $readable = '')
 	{
 		$stars = max(1, (int) $stars);
 		$db    = \Joomla\CMS\Factory::getContainer()->get(\Joomla\Database\DatabaseInterface::class);
@@ -4297,7 +4702,7 @@ class flexicontent_html
 		$query = $db->getQuery(true)
 			->select('CAST(GREATEST(1, ROUND(r.average_rating * ' . $stars . ' / 100)) AS UNSIGNED) AS stars, COUNT(*) AS total')
 			->from('#__flexicontent_reviews AS r')
-			->where(static::reviewsVisibleWhere($db, array($item_id)))
+			->where(static::reviewsVisibleWhere($db, (array) $item_id, $readable))
 			->where('r.average_rating > 0')
 			->group('stars');
 
@@ -4316,12 +4721,13 @@ class flexicontent_html
 	/**
 	 * Get the review of the current (logged) user for the given item
 	 *
-	 * @param   int   $item_id   The id of the reviewed item
+	 * @param   int|array   $item_id   The id of the reviewed item, or the ids of the items that share their reviews (the displayed item first)
 	 *
 	 * @return  object|null   The review (with the author name) or null
 	 */
 	static function getItemOwnReview($item_id)
 	{
+		$item_ids = array_values(array_map('intval', (array) $item_id));
 		$uid = (int) \Joomla\CMS\Factory::getApplication()->getIdentity()->id;
 
 		if (!$uid)
@@ -4336,9 +4742,9 @@ class flexicontent_html
 			->select('CASE WHEN u.id IS NOT NULL THEN u.name ELSE r.name END AS author_name')
 			->from('#__flexicontent_reviews AS r')
 			->join('LEFT', '#__users AS u ON u.id = r.user_id')
-			->where(static::reviewsVisibleWhere($db, array($item_id)))
+			->where(static::reviewsVisibleWhere($db, $item_ids))
 			->where('r.user_id = ' . $uid)
-			->order('r.id DESC');
+			->order('(r.content_id = ' . (int) reset($item_ids) . ') DESC, r.id DESC');
 
 		return $db->setQuery($query, 0, 1)->loadObject() ?: null;
 	}
@@ -4347,28 +4753,51 @@ class flexicontent_html
 	/**
 	 * Get a page of the reviews of an item, newest first, without the review of the current user (it is displayed separately)
 	 *
-	 * @param   int   $item_id   The id of the reviewed item
+	 * @param   int|array   $item_id   The id of the reviewed item, or the ids of the items that share their reviews:
+	 *                                then the reviews in the language of the page are returned first
 	 * @param   int   $offset    Number of reviews to skip
 	 * @param   int   $limit     Number of reviews to return
 	 * @param   int   $star      Return only the reviews with this rating (number of stars), 0: all reviews
 	 * @param   int   $stars     The number of stars of the rating
+	 * @param   int   $own_id    The review displayed separately as the review of the user (used with several items)
+	 * @param   string  $language  The language tag of the page (used with several items)
+	 * @param   string  $readable  Only the reviews readable in this language, see getReviewsReadableLanguage()
 	 *
 	 * @return  array   The reviews (with the author name)
 	 */
-	static function getItemReviewsPage($item_id, $offset, $limit, $star = 0, $stars = 5)
+	static function getItemReviewsPage($item_id, $offset, $limit, $star = 0, $stars = 5, $own_id = 0, $language = '', $readable = '')
 	{
 		$uid = (int) \Joomla\CMS\Factory::getApplication()->getIdentity()->id;
 		$db  = \Joomla\CMS\Factory::getContainer()->get(\Joomla\Database\DatabaseInterface::class);
+
+		$item_ids = array_values(array_map('intval', (array) $item_id));
+		$shared   = count($item_ids) > 1;
+		$order    = '';
+
+		// Reviews in the language of the page first, for reviews without language: those of the displayed item
+		if ($shared)
+		{
+			$of_item = 'r.content_id = ' . (int) reset($item_ids);
+			$order   = $language !== ''
+				? '(CASE WHEN r.language = ' . $db->Quote('') . ' THEN (' . $of_item . ')'
+					. ' ELSE (r.language LIKE ' . $db->Quote(explode('-', $language)[0] . '-%') . ') END) DESC, '
+				: '(' . $of_item . ') DESC, ';
+		}
 
 		$query = $db->getQuery(true)
 			->select('r.*')
 			->select('CASE WHEN u.id IS NOT NULL THEN u.name ELSE r.name END AS author_name')
 			->from('#__flexicontent_reviews AS r')
 			->join('LEFT', '#__users AS u ON u.id = r.user_id')
-			->where(static::reviewsVisibleWhere($db, array($item_id)))
-			->order('r.submit_date DESC, r.id DESC');
+			->where(static::reviewsVisibleWhere($db, $item_ids, $readable))
+			->order($order . 'r.submit_date DESC, r.id DESC');
 
-		if ($uid)
+		// With several items the user can have more than one (older) review, only the separately displayed one is excluded
+		if ($shared && $own_id)
+		{
+			$query->where('r.id <> ' . (int) $own_id);
+		}
+		elseif (!$shared && $uid)
 		{
 			$query->where('r.user_id <> ' . $uid);
 		}

@@ -6,6 +6,20 @@
 // List-only mode ($prop = 'display_reviews'): used by the 'getreviewslist' task of the component, to load the list of reviews on demand
 $rv_list_only = ($prop === 'display_reviews');
 
+// The item and the other items of the page (lists), their data are loaded with the same queries
+$rv_ids = array((int) $item->id);
+
+foreach ((isset($items) && is_array($items)) ? $items : array() as $rv_other_item)
+{
+	$rv_ids[] = (int) $rv_other_item->id;
+}
+
+// Language versions of the item (connected via associations) can share their rating and reviews
+if ($allow_reviews)
+{
+	$vote = flexicontent_html::getSharedVote((int) $item->id, $vote, $field, $rv_ids);
+}
+
 $field->{$prop} = $rv_list_only
 	? ''
 	: $pretext
@@ -25,15 +39,20 @@ if ($allow_reviews)
 	// Number of reviews loaded at a time
 	$rv_page_size = max(1, min(50, (int) $field->parameters->get('reviews_page_size', 5)));
 
+	// Items whose reviews are displayed (content id => language), the item itself is the first
+	$rv_group     = flexicontent_html::getReviewItemGroups($rv_ids, $field)[$rv_item_id];
+	$rv_group_ids = array_keys($rv_group);
+
+	// Multilingual reviews: those written in other languages than the language of the page are marked and translated,
+	// or hidden if they have no translation (according to the field configuration)
+	$rv_multilang = flexicontent_html::reviewsMultilang($field);
+	$rv_page_lang = !empty($item->language) && $item->language !== '*'
+		? $item->language
+		: \Joomla\CMS\Factory::getApplication()->getLanguage()->getTag();
+	$rv_readable  = flexicontent_html::getReviewsReadableLanguage($field, $rv_page_lang);
+
 	// Number of (visible) reviews, a single query for all the items of the page
-	$rv_ids = array($rv_item_id);
-
-	foreach ((isset($items) && is_array($items)) ? $items : array() as $rv_other_item)
-	{
-		$rv_ids[] = (int) $rv_other_item->id;
-	}
-
-	$rv_counts     = flexicontent_html::getItemReviewCounts($rv_ids);
+	$rv_counts     = flexicontent_html::getItemReviewCounts($rv_ids, $field, $rv_page_lang);
 	$reviews_total = (int) ($rv_counts[$rv_item_id] ?? 0);
 
 	// Number of reviews, with plural: '1 Review', '2 Reviews'
@@ -140,7 +159,7 @@ if ($allow_reviews)
 	$rv_chars = flexicontent_html::getVotingCharacteristics($field);
 
 	// Renders a review of the list
-	$rv_render = function ($review, $rv_own) use ($rv_chars, $rv_user, $rv_stars, $rv_token, $rv_item_id, $rv_btn_style, $rv_btn_outline, $rv_icon_check, $rv_icon_trash, $rv_icon_edit, $rv_useful_mode, $rv_can_vote, $rv_useful_btn, &$rv_my_votes)
+	$rv_render = function ($review, $rv_own) use ($rv_group, $rv_multilang, $rv_page_lang, $rv_chars, $rv_user, $rv_stars, $rv_token, $rv_item_id, $rv_btn_style, $rv_btn_outline, $rv_icon_check, $rv_icon_trash, $rv_icon_edit, $rv_useful_mode, $rv_can_vote, $rv_useful_btn, &$rv_my_votes)
 	{
 		// Pending (unapproved) reviews are displayed dimmed, moderators can approve them or move them to the trash
 		$rv_pending = !(int) $review->approved;
@@ -164,7 +183,8 @@ if ($allow_reviews)
 		// (only for approved reviews of other users, the author of the review sees only the number)
 		$rv_useful_html = '';
 		$rv_useful_yes  = (int) $review->useful_yes;
-		$rv_show_vote   = $rv_can_vote && !$rv_own && !$rv_pending;
+		$rv_show_vote   = $rv_can_vote && !$rv_own && !$rv_pending
+			&& !($rv_user->id && (int) $review->user_id === (int) $rv_user->id);
 
 		if ($rv_useful_mode && !$rv_pending && ($rv_useful_yes || $rv_show_vote))
 		{
@@ -208,6 +228,30 @@ if ($allow_reviews)
 			$rv_extra_html = $rv_extra_html !== '' ? '<div class="fcvote-review-extra">' . $rv_extra_html . '</div>' : '';
 		}
 
+		// A review written in another language is marked, under its text, with the original language
+		// (if the review has no language, the language of the other item where it was written is used).
+		// If it is displayed translated, the mark is a button that switches between the original and the translation
+		$rv_lang = (string) ($review->language ?? '');
+		$rv_lang = $rv_lang !== '' ? $rv_lang : (string) ($rv_group[(int) $review->content_id] ?? '');
+		$rv_code = explode('-', $rv_lang)[0];
+
+		$rv_translated = $rv_multilang && !empty($review->translated) ? (string) $review->translated : '';
+		$rv_lang_html  = '';
+
+		if ($rv_multilang && $rv_code !== '' && $rv_code !== '*' && $rv_code !== explode('-', $rv_page_lang)[0])
+		{
+			$rv_lang_label = htmlspecialchars(\Joomla\CMS\Language\Text::sprintf('FLEXI_VOTE_REVIEW_ORIGINAL_LANG', strtoupper($rv_code)), ENT_QUOTES, 'UTF-8');
+
+			$rv_lang_html = '<div class="fcvote-review-lang" data-lang="' . htmlspecialchars($rv_lang, ENT_QUOTES, 'UTF-8') . '" style="margin:4px 0 0;color:#6b7280;font-size:0.8em;line-height:1.4;">'
+				. ($rv_translated
+					? '<button type="button" class="fcvote-review-original" aria-pressed="false" data-original="' . $rv_lang_label . '"'
+						. ' data-translation="' . htmlspecialchars(\Joomla\CMS\Language\Text::_('FLEXI_VOTE_REVIEW_SHOW_TRANSLATION'), ENT_QUOTES, 'UTF-8') . '"'
+						. ' style="display:inline;width:auto;height:auto;min-height:0;margin:0;padding:0;background:none;border:0;color:#2b6fd6;font:inherit;line-height:inherit;text-decoration:underline;text-transform:none;letter-spacing:normal;box-shadow:none;cursor:pointer;"'
+						. ' onclick="return fcvote_review_original(this, ' . (int) $review->id . ');">' . $rv_lang_label . '</button>'
+					: $rv_lang_label)
+				. '</div>';
+		}
+
 		return '
 			<div class="fcvote-review-item' . ($rv_pending ? ' fcvote-review-pending-item' : '') . '" id="review_' . (int) $review->id . '">
 				<div class="fcvote-review-head">
@@ -221,7 +265,8 @@ if ($allow_reviews)
 				</div>'
 				. $rv_extra_html
 				. ((string) $review->title !== '' ? '<h4 class="fcvote-review-title">' . htmlspecialchars((string) $review->title, ENT_QUOTES, 'UTF-8') . '</h4>' : '') . '
-				<p class="fcvote-review-text">' . nl2br(htmlspecialchars((string) $review->text, ENT_QUOTES, 'UTF-8')) . '</p>'
+				<p class="fcvote-review-text"' . ($rv_translated ? ' lang="' . htmlspecialchars($rv_translated, ENT_QUOTES, 'UTF-8') . '"' : '') . '>' . nl2br(htmlspecialchars((string) $review->text, ENT_QUOTES, 'UTF-8')) . '</p>'
+				. $rv_lang_html
 				. $rv_useful_html
 				. ($rv_own ? '
 				<div class="fcvote-review-actions" style="display:flex;justify-content:flex-start;align-items:center;gap:8px;margin-top:10px;">
@@ -288,6 +333,12 @@ if ($allow_reviews)
 
 		if ($rv_single)
 		{
+			if ($rv_multilang)
+			{
+				require_once JPATH_ADMINISTRATOR . '/components/com_flexicontent/helpers/reviewtranslations.php';
+				FlexicontentReviewTranslations::apply(array($rv_single), $rv_page_lang);
+			}
+
 			if ($rv_useful_mode && $rv_can_vote)
 			{
 				$rv_my_votes = flexicontent_html::getReviewUsefulVotes(array((int) $rv_single->id));
@@ -317,18 +368,25 @@ if ($allow_reviews)
 		$rv_filter = ($rv_filter >= 1 && $rv_filter <= $rv_stars) ? $rv_filter : 0;
 
 		// Distribution of the ratings of the reviews (summary bars), and number of reviews of the list (the filtered ones, if there is a filter)
-		$rv_dist           = flexicontent_html::getItemReviewDistribution($rv_item_id, $rv_stars);
+		$rv_dist           = flexicontent_html::getItemReviewDistribution($rv_group_ids, $rv_stars, $rv_readable);
 		$rv_dist_total     = array_sum($rv_dist);
 		$rv_filtered_total = $rv_filter ? (int) $rv_dist[$rv_filter] : $reviews_total;
 
 		// The review of the current user is displayed first, separated from the other reviews (only in the first page)
 		// With a filter it is displayed only if it has the same rating
-		$rv_own_row       = flexicontent_html::getItemOwnReview($rv_item_id);
+		$rv_own_row       = flexicontent_html::getItemOwnReview($rv_group_ids);
 		$rv_own_match     = $rv_own_row && (!$rv_filter || flexicontent_html::reviewStarBucket($rv_own_row->average_rating, $rv_stars) === $rv_filter);
 		$rv_own_review    = ($rv_offset || !$rv_own_match) ? null : $rv_own_row;
 		$rv_others_total  = $rv_filtered_total - ($rv_own_match ? 1 : 0);
-		$rv_other_reviews = flexicontent_html::getItemReviewsPage($rv_item_id, $rv_offset, $rv_page_size, $rv_filter, $rv_stars);
+		$rv_other_reviews = flexicontent_html::getItemReviewsPage($rv_group_ids, $rv_offset, $rv_page_size, $rv_filter, $rv_stars, $rv_own_row ? (int) $rv_own_row->id : 0, $rv_page_lang, $rv_readable);
 		$rv_has_more      = ($rv_offset + count($rv_other_reviews)) < $rv_others_total;
+
+		// Reviews written in other languages are displayed translated, if they have an up to date translation
+		if ($rv_multilang)
+		{
+			require_once JPATH_ADMINISTRATOR . '/components/com_flexicontent/helpers/reviewtranslations.php';
+			FlexicontentReviewTranslations::apply(array_merge($rv_own_review ? array($rv_own_review) : array(), $rv_other_reviews), $rv_page_lang);
+		}
 
 		// The box is displayed inline (page): 'All reviews' button, otherwise (modal window) the next reviews are loaded by scrolling
 		$rv_box_inline = !$rv_list_only || !empty($rv_inline_box);
