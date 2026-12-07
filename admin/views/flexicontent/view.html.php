@@ -155,6 +155,13 @@ class FlexicontentViewFlexicontent extends \Joomla\CMS\MVC\View\HtmlView
 
 		$perms = FlexicontentHelperPerm::getPerm();
 
+		// Reviews are shown only if they are enabled in the voting field and user can manage them
+		require_once JPATH_ADMINISTRATOR . '/components/com_flexicontent/helpers/dashboard.php';
+		$showReviews = FlexicontentDashboard::reviewsEnabled($perms);
+
+		$totalrows['reviews'] = 0;
+		$reviews = $showReviews ? $model->getPendingReviews($totalrows['reviews']) : array();
+
 		// Number of DB tables that an administrator could move to InnoDB (optional task, shown as a note)
 		$this->dbengine_pending = 0;
 
@@ -251,6 +258,8 @@ class FlexicontentViewFlexicontent extends \Joomla\CMS\MVC\View\HtmlView
 		$this->revised = $revised;
 		$this->draft = $draft;
 		$this->inprogress = $inprogress;
+		$this->reviews = $reviews;
+		$this->showReviews = $showReviews;
 		$this->totalrows = $totalrows;
 		$this->existcat = $existcat;
 		$this->existmenu = $existmenu;

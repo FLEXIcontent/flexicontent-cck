@@ -60,7 +60,7 @@ class FlexicontentModelReviews extends FCModelAdminList
 	);
 	var $default_order     = 'a.title';
 	var $default_order_dir = 'ASC';
-	var $order_cols        = array('a.state', 'a.title', 'a.average_rating', 'a.approved', 'a.verified', 'a.user_id', 'a.email', 'a.submit_date', 'a.update_date', 'a.id');
+	var $order_cols        = array('a.state', 'a.title', 'a.average_rating', 'a.approved', 'a.verified', 'a.user_id', 'a.email', 'a.language', 'a.submit_date', 'a.update_date', 'a.id');
 
 	/**
 	 * List filters that are always applied
@@ -87,6 +87,13 @@ class FlexicontentModelReviews extends FCModelAdminList
 	 * @var object
 	 */
 	var $_pagination = null;
+
+	/**
+	 * Ids of the reviews matching the translation filter
+	 *
+	 * @var array|null
+	 */
+	protected $translation_ids = null;
 
 
 	/**
@@ -159,6 +166,19 @@ class FlexicontentModelReviews extends FCModelAdminList
 		}
 
 
+		// Filter by the state of the translations: 'missing' | 'outdated' | 'ok'
+		$filter_translation = $fcform ? $jinput->get('filter_translation', '', 'cmd') : $app->getUserStateFromRequest($p . 'filter_translation', 'filter_translation', '', 'cmd');
+		$filter_translation = in_array($filter_translation, array('missing', 'outdated', 'ok'), true) ? $filter_translation : '';
+		$this->setState('filter_translation', $filter_translation);
+		$app->setUserState($p . 'filter_translation', $filter_translation);
+
+		// Without multilingual reviews the list has no language and translation filters
+		if (!flexicontent_html::reviewsMultilang(flexicontent_html::getVotingFieldConfig()))
+		{
+			$this->setState('filter_lang', '');
+			$this->setState('filter_translation', '');
+		}
+
 		// Manage view permission
 		$this->canManage = FlexicontentHelperPerm::getPerm()->CanReviews;
 	}
@@ -191,8 +211,22 @@ class FlexicontentModelReviews extends FCModelAdminList
 	 */
 	protected function _buildContentWhere($q = false)
 	{
-		// Inherited filters : filter_state, search
+		// Reviews without language: the inherited language filter matches only existing languages
+		$filter_lang = $this->getState('filter_lang');
+
+		if ($filter_lang === 'none')
+		{
+			$this->setState('filter_lang', '');
+		}
+
+		// Inherited filters : filter_state, filter_lang, search
 		$where = parent::_buildContentWhere(false);
+
+		if ($filter_lang === 'none')
+		{
+			$this->setState('filter_lang', $filter_lang);
+			$where[] = 'a.language = ' . $this->_db->Quote('');
+		}
 
 		// Various filters
 		$filter_approved = $this->getState('filter_approved');
@@ -214,6 +248,20 @@ class FlexicontentModelReviews extends FCModelAdminList
 		elseif ($filter_hastext === 'rating')
 		{
 			$where[] = '(CHAR_LENGTH(TRIM(a.text)) = 0 AND CHAR_LENGTH(TRIM(a.title)) = 0)';
+		}
+
+		// Filter by the state of the translations into the published content languages
+		$filter_translation = (string) $this->getState('filter_translation');
+
+		if ($filter_translation !== '')
+		{
+			if ($this->translation_ids === null)
+			{
+				require_once JPATH_ADMINISTRATOR . '/components/com_flexicontent/helpers/translation/reviewtranslator.php';
+				$this->translation_ids = FlexicontentReviewTranslations::findIds($filter_translation, FlexicontentReviewTranslator::publishedLanguages());
+			}
+
+			$where[] = $this->translation_ids ? 'a.id IN (' . implode(',', $this->translation_ids) . ')' : '1 = 0';
 		}
 
 		// Filter by reviewed items
@@ -297,7 +345,24 @@ class FlexicontentModelReviews extends FCModelAdminList
 	 */
 	protected function _copyRelatedData($ids_map)
 	{
-		
+		require_once JPATH_ADMINISTRATOR . '/components/com_flexicontent/helpers/reviewtranslations.php';
+		FlexicontentReviewTranslations::copy($ids_map);
+	}
+
+
+	/**
+	 * Method to delete the data related to deleted records: the translations of the reviews
+	 *
+	 * @param		array			$cid      array of record ids to delete their related data
+	 *
+	 * @return	bool      True on success
+	 */
+	public function delete_relations($cid)
+	{
+		require_once JPATH_ADMINISTRATOR . '/components/com_flexicontent/helpers/reviewtranslations.php';
+		FlexicontentReviewTranslations::delete($cid);
+
+		return true;
 	}
 
 
@@ -329,6 +394,28 @@ class FlexicontentModelReviews extends FCModelAdminList
 		}
 
 		return $cid_wassocs;
+	}
+
+
+	/**
+	 * Method to change the state of reviews, published reviews are translated automatically (if enabled in the voting field)
+	 *
+	 * @param   array    $cid     The reviews
+	 * @param   int      $state   The new state
+	 *
+	 * @return  int|boolean   The number of changed records, false on failure
+	 */
+	public function changestate($cid, $state = 1)
+	{
+		$result = parent::changestate($cid, $state);
+
+		if ($result !== false && (int) $state === 1)
+		{
+			require_once JPATH_ADMINISTRATOR . '/components/com_flexicontent/helpers/translation/reviewtranslator.php';
+			FlexicontentReviewTranslator::autoTranslate((array) $cid);
+		}
+
+		return $result;
 	}
 
 

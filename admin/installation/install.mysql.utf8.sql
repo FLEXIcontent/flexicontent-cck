@@ -69,6 +69,7 @@ CREATE TABLE IF NOT EXISTS `#__flexicontent_reviews` (
   `title_old` varchar(255) NULL,
   `text` mediumtext NULL,
   `text_old` mediumtext NULL,
+  `language` char(7) NOT NULL DEFAULT '',
   `state` tinyint(3) NOT NULL DEFAULT '0',
   `approved` tinyint(3) NOT NULL DEFAULT '0',
   `verified` tinyint(3) NOT NULL DEFAULT '0',
@@ -90,6 +91,18 @@ CREATE TABLE IF NOT EXISTS `#__flexicontent_reviews` (
   KEY `verified` (`verified`),
   KEY `useful_yes` (`useful_yes`),
   KEY `useful_no` (`useful_no`)
+) ENGINE=MyISAM CHARACTER SET `utf8mb4` COLLATE `utf8mb4_unicode_ci`;
+
+CREATE TABLE IF NOT EXISTS `#__flexicontent_reviews_translations` (
+  `review_id` int(11) NOT NULL,
+  `language` char(7) NOT NULL,
+  `title` varchar(255) NOT NULL DEFAULT '',
+  `text` mediumtext NULL,
+  `original_hash` char(32) NOT NULL DEFAULT '',
+  `engine` varchar(20) NOT NULL DEFAULT '',
+  `modified` datetime NOT NULL,
+  `modified_by` int(11) NOT NULL DEFAULT '0',
+  PRIMARY KEY  (`review_id`, `language`)
 ) ENGINE=MyISAM CHARACTER SET `utf8mb4` COLLATE `utf8mb4_unicode_ci`;
 
 CREATE TABLE IF NOT EXISTS `#__flexicontent_reviews_useful` (

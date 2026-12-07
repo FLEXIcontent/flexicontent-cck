@@ -102,6 +102,22 @@ class FlexicontentHelperNotificationMail
 
 
 	/**
+	 * Get the tags of the review notification templates (the list is kept by the review notifier).
+	 *
+	 * @return array
+	 */
+	public static function getReviewTags()
+	{
+		if (!class_exists('FlexicontentReviewNotifier', false))
+		{
+			require_once __DIR__ . '/reviewnotifier.php';
+		}
+
+		return FlexicontentReviewNotifier::getTags();
+	}
+
+
+	/**
 	 * Get the template definitions.
 	 *
 	 * @return array
@@ -145,6 +161,19 @@ class FlexicontentHelperNotificationMail
 				'subject'     => 'FLEXI_NF_MAIL_SUBJECT_APPROVAL_REQUEST',
 				'body'        => 'FLEXI_NF_MAIL_BODY_APPROVAL_REQUEST',
 				'tags'        => $commonTags,
+			),
+			// Reviews of the visitors, sent by FlexicontentReviewNotifier
+			'review_new' => array(
+				'template_id' => self::TEMPLATE_PREFIX . 'review_new',
+				'subject'     => 'FLEXI_NF_MAIL_SUBJECT_REVIEW_NEW',
+				'body'        => 'FLEXI_NF_MAIL_BODY_REVIEW_NEW',
+				'tags'        => static::getReviewTags(),
+			),
+			'review_updated' => array(
+				'template_id' => self::TEMPLATE_PREFIX . 'review_updated',
+				'subject'     => 'FLEXI_NF_MAIL_SUBJECT_REVIEW_UPDATED',
+				'body'        => 'FLEXI_NF_MAIL_BODY_REVIEW_UPDATED',
+				'tags'        => static::getReviewTags(),
 			),
 		);
 

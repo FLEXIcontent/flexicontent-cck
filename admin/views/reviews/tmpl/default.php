@@ -13,6 +13,7 @@ defined('_JEXEC') or die('Restricted access');
 
 use Joomla\String\StringHelper;
 require_once JPATH_ADMINISTRATOR . '/components/com_flexicontent/helpers/html/fc_service_registry.php';
+require_once JPATH_ADMINISTRATOR . '/components/com_flexicontent/helpers/translation/translator.php';
 flexicontent_register_html_helpers(JPATH_ADMINISTRATOR . '/components/com_flexicontent/helpers/html');
 
 global $globalcats;
@@ -83,6 +84,7 @@ $tools_state = isset($FcMansConf->$fc_man_name)
  */
 
 $list_total_cols = 13
+	+ ($this->reviews_multilang ? 2 : 0)
 	+ ($useAssocs ? 1 : 0);
 
 // Date format of the list, same as in the items list
@@ -162,7 +164,7 @@ function fcReviewsOfItem(id)
 	var sel  = form.elements['filter_item[]'];
 
 	// Reset the other filters so that the list matches the counter
-	['filter_state', 'filter_approved', 'filter_hastext', 'filter_verified', 'search'].forEach(function(name) {
+	['filter_state', 'filter_approved', 'filter_hastext', 'filter_lang', 'filter_translation', 'filter_verified', 'search'].forEach(function(name) {
 		if (form.elements[name]) form.elements[name].value = '';
 	});
 	if (form.elements['filter_user[]']) {
@@ -189,6 +191,8 @@ function delAllFilters()
 	delFilter('filter_state');
 	delFilter('filter_approved');
 	delFilter('filter_hastext');
+	delFilter('filter_lang');
+	delFilter('filter_translation');
 	delFilter('filter_verified');
 	delFilter('filter_item');
 	delFilter('filter_user');
@@ -197,6 +201,117 @@ function delAllFilters()
 }
 
 ";
+
+/**
+ * Quick view: the text of a review (and its translations) in a row under the review
+ */
+
+$js .= "
+function fcReviewPeek(btn, open)
+{
+	var row  = btn.closest('tr');
+	var next = row.nextElementSibling;
+	var peek = next && next.classList.contains('fc-review-peek-row') ? next : null;
+
+	if (open === undefined) open = !peek;
+
+	if (open && !peek)
+	{
+		var cell = document.createElement('td');
+		cell.appendChild(btn.parentNode.querySelector('template').content.cloneNode(true));
+
+		peek = document.createElement('tr');
+		peek.className = 'fc-review-peek-row';
+		peek.appendChild(cell);
+		row.parentNode.insertBefore(peek, row.nextSibling);
+		fcReviewPeekSpan(peek);
+
+		// The translation language chosen before
+		try { fcReviewPeekShow(peek, window.localStorage.getItem('fcReviewPeekLanguage')); } catch (e) {}
+	}
+	else if (!open && peek)
+	{
+		peek.remove();
+	}
+
+	btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+	btn.classList.toggle('active', open);
+	return false;
+}
+
+// Open all, or close all if all of them are open
+function fcReviewPeekAll(btn)
+{
+	var buttons = Array.prototype.slice.call(btn.closest('table').querySelectorAll('tbody .fc-review-peek-btn'));
+	var open    = buttons.some(function(b) { return b.getAttribute('aria-expanded') !== 'true'; });
+
+	buttons.forEach(function(b) { fcReviewPeek(b, open); });
+	return false;
+}
+
+// Display the translation of a language, if the review has it
+function fcReviewPeekShow(peek, language)
+{
+	var versions = Array.prototype.slice.call(peek.querySelectorAll('.fc-review-peek-version[data-language]'));
+	if (!versions.some(function(v) { return v.getAttribute('data-language') === language; })) return;
+
+	versions.forEach(function(v) { v.hidden = v.getAttribute('data-language') !== language; });
+
+	Array.prototype.forEach.call(peek.querySelectorAll('.fc-review-peek-lang'), function(b) {
+		b.setAttribute('aria-pressed', b.getAttribute('data-language') === language ? 'true' : 'false');
+	});
+}
+
+// The chosen language applies to all open reviews, and to those opened later
+function fcReviewPeekLanguage(btn)
+{
+	var language = btn.getAttribute('data-language');
+	var top      = btn.getBoundingClientRect().top;
+
+	try { window.localStorage.setItem('fcReviewPeekLanguage', language); } catch (e) {}
+
+	Array.prototype.forEach.call(btn.closest('table').querySelectorAll('.fc-review-peek-row'), function(peek) { fcReviewPeekShow(peek, language); });
+
+	// Rows above may change their height, the clicked button stays in its place
+	window.scrollBy(0, btn.getBoundingClientRect().top - top);
+	return false;
+}
+
+// The row spans the displayed columns (columns can be hidden)
+function fcReviewPeekSpan(peek)
+{
+	var cells = Array.prototype.filter.call(peek.previousElementSibling.children, function(c) { return window.getComputedStyle(c).display !== 'none'; });
+	peek.firstChild.colSpan = cells.length || 1;
+}
+
+document.addEventListener('DOMContentLoaded', function()
+{
+	var table = document.querySelector('#adminForm table.fcmanlist');
+	if (!table || !table.tHead) return;
+
+	new MutationObserver(function() {
+		Array.prototype.forEach.call(table.querySelectorAll('.fc-review-peek-row'), fcReviewPeekSpan);
+	}).observe(table.tHead, { subtree: true, attributes: true, attributeFilter: ['class'] });
+});
+";
+
+$document->addStyleDeclaration('
+	.fc-review-title { display:flex; align-items:center; gap:8px; }
+	.fc-review-title-icon, .fc-review-title-peek { flex:none; }
+	.fc-review-title-icon > a.btn { display:inline-flex; }
+	.fc-review-title-text { flex:1 1 auto; min-width:0; }
+	.fc-review-title-peek { margin-inline-start:auto; }
+	.fc-review-peek-btn { background:none; border:1px solid transparent; border-radius:4px; padding:0 5px; color:#457d9e; cursor:pointer; }
+	.fc-review-peek-btn:hover, .fc-review-peek-btn.active { border-color:currentColor; }
+	table.fcmanlist tr.fc-review-peek-row > td { white-space:normal !important; overflow:visible !important; background:#f4f8fb; text-align:start; }
+	.fc-review-peek { display:flex; flex-wrap:wrap; gap:16px; max-width:min(1100px, 85vw); position:sticky; inset-inline-start:16px; padding:6px 0; }
+	.fc-review-peek > div { flex:1 1 320px; min-width:0; overflow-wrap:anywhere; }
+	.fc-review-peek-head { margin-bottom:4px; }
+	.fc-review-peek-langs { display:flex; flex-wrap:wrap; gap:6px; margin-bottom:8px; }
+	.fc-review-peek-lang { border:0; margin:0; cursor:pointer; opacity:.55; }
+	.fc-review-peek-lang:hover { opacity:.85; }
+	.fc-review-peek-lang[aria-pressed="true"] { opacity:1; outline:2px solid #1d3557; outline-offset:1px; }
+');
 
 if ($js)
 {
@@ -259,6 +374,8 @@ if ($js)
 					echo $this->lists['filter_state'];
 					echo $this->lists['filter_approved'];
 					echo $this->lists['filter_hastext'];
+					echo $this->reviews_multilang ? $this->lists['filter_lang'] : '';
+					echo $this->reviews_multilang ? $this->lists['filter_translation'] : '';
 					echo $this->lists['filter_verified'] ?? '';
 					?>
 
@@ -367,12 +484,26 @@ if ($js)
 			</th>
 
 			<th class="hideOnDemandClass title" data-col="title">
-				<?php echo \Joomla\CMS\HTML\HTMLHelper::_('grid.sort', 'FLEXI_TITLE', 'a.' . $this->title_propname, $this->lists['order_Dir'], $this->lists['order'] ); ?>
+				<?php $peek_all = htmlspecialchars(\Joomla\CMS\Language\Text::_('FLEXI_REVIEW_PEEK_ALL'), ENT_QUOTES, 'UTF-8'); ?>
+				<div class="fc-review-title">
+					<span class="fc-review-title-text"><?php echo \Joomla\CMS\HTML\HTMLHelper::_('grid.sort', 'FLEXI_TITLE', 'a.' . $this->title_propname, $this->lists['order_Dir'], $this->lists['order'] ); ?></span>
+					<span class="fc-review-title-peek"><button type="button" class="fc-review-peek-btn" title="<?php echo $peek_all; ?>" aria-label="<?php echo $peek_all; ?>" onclick="return fcReviewPeekAll(this);"><span class="fa fa-eye" aria-hidden="true"></span></button></span>
+				</div>
 			</th>
 
 			<th class="hideOnDemandClass left" data-col="item">
 				<?php echo \Joomla\CMS\Language\Text::_('FLEXI_ITEM'); ?>
 			</th>
+
+			<?php if ($this->reviews_multilang) : ?>
+			<th class="col_lang hideOnDemandClass nowrap" data-col="lang">
+				<?php echo \Joomla\CMS\HTML\HTMLHelper::_('grid.sort', 'FLEXI_LANGUAGE', 'a.language', $this->lists['order_Dir'], $this->lists['order'] ); ?>
+			</th>
+
+			<th class="hideOnDemandClass center" data-col="translations">
+				<?php echo \Joomla\CMS\Language\Text::_('FLEXI_REVIEW_TRANSLATIONS'); ?>
+			</th>
+			<?php endif; ?>
 
 			<th class="hideOnDemandClass center" data-col="rating">
 				<?php echo \Joomla\CMS\HTML\HTMLHelper::_('grid.sort', 'FLEXI_REVIEW_RATING', 'a.average_rating', $this->lists['order_Dir'], $this->lists['order'] ); ?>
@@ -473,12 +604,13 @@ if ($js)
 			</td>
 
 			<td class="col_title smaller" data-col="title">
+				<div class="fc-review-title">
 				<?php
 				/**
 				 * Display an edit pencil or a check-in button if: either (a) current user has Global
 				 * Checkin privilege OR (b) record checked out by current user, otherwise display a lock
 				 */
-				echo \Joomla\CMS\HTML\HTMLHelper::_($hlpname . '.checkedout', $row, $user, $i);
+				echo '<span class="fc-review-title-icon">' . \Joomla\CMS\HTML\HTMLHelper::_($hlpname . '.checkedout', $row, $user, $i) . '</span>';
 
 				/**
 				 * Display title with edit link ... (row editable and not checked out)
@@ -490,8 +622,83 @@ if ($js)
 					$row->custom_title = \Joomla\CMS\Language\Text::_(trim((string) $row->text) === '' ? 'FLEXI_REVIEW_RATING_ONLY' : 'FLEXI_REVIEW_NO_TITLE');
 				}
 
-				echo \Joomla\CMS\HTML\HTMLHelper::_($hlpname . '.edit_link', $row, $i, $row->canEdit);
+				echo '<span class="fc-review-title-text">' . \Joomla\CMS\HTML\HTMLHelper::_($hlpname . '.edit_link', $row, $i, $row->canEdit) . '</span>';
+
+				/**
+				 * Quick view of the review text, without opening the edit form
+				 */
+				if (trim((string) $row->text) !== '')
+				{
+					// The original, followed by its translations
+					$peek_versions = array(array('language' => (string) $row->language, 'title' => $row->title, 'text' => $row->text, 'status' => '', 'engine' => ''));
+
+					if ($this->reviews_multilang)
+					{
+						foreach ($this->review_languages as $tag => $language)
+						{
+							$translation = $this->translations[(int) $row->id][$tag] ?? null;
+
+							if ($translation && $tag !== (string) $row->language)
+							{
+								$peek_versions[] = array('language' => $tag, 'title' => $translation->title, 'text' => $translation->text,
+									'status' => FlexicontentReviewTranslations::status($row, $translation), 'engine' => (string) ($translation->engine ?? ''));
+							}
+						}
+					}
+
+					$peek_label = htmlspecialchars(\Joomla\CMS\Language\Text::_('FLEXI_REVIEW_PEEK'), ENT_QUOTES, 'UTF-8');
+					?>
+					<span class="fc-review-title-peek">
+						<button type="button" class="fc-review-peek-btn" aria-expanded="false" title="<?php echo $peek_label; ?>" aria-label="<?php echo $peek_label; ?>" onclick="return fcReviewPeek(this);"><span class="fa fa-eye" aria-hidden="true"></span></button>
+						<template>
+							<div class="fc-review-peek">
+							<?php foreach ($peek_versions as $n => $version) : ?>
+								<?php
+								// The original is on the left, on the right one translation at a time is displayed, chosen by its language
+								if ($n === 1) : ?>
+								<div class="fc-review-peek-translations">
+									<?php if (count($peek_versions) > 2) : ?>
+									<div class="fc-review-peek-langs" role="group" aria-label="<?php echo htmlspecialchars(\Joomla\CMS\Language\Text::_('FLEXI_REVIEW_TRANSLATIONS'), ENT_QUOTES, 'UTF-8'); ?>">
+										<?php foreach (array_slice($peek_versions, 1) as $m => $choice) :
+											$choice_language = $this->review_languages[$choice['language']];
+											$choice_title    = htmlspecialchars($choice_language->title . ': ' . \Joomla\CMS\Language\Text::_('FLEXI_REVIEW_TRANSLATION_' . strtoupper($choice['status'])), ENT_QUOTES, 'UTF-8');
+										?>
+										<button type="button" class="fc-review-peek-lang badge <?php echo $choice['status'] === 'ok' ? 'bg-success' : 'bg-warning text-dark'; ?>" data-language="<?php echo htmlspecialchars($choice['language'], ENT_QUOTES, 'UTF-8'); ?>"
+											aria-pressed="<?php echo $m ? 'false' : 'true'; ?>" title="<?php echo $choice_title; ?>" onclick="return fcReviewPeekLanguage(this);"><?php echo htmlspecialchars(strtoupper($choice_language->sef), ENT_QUOTES, 'UTF-8'); ?></button>
+										<?php endforeach; ?>
+									</div>
+									<?php endif; ?>
+								<?php endif; ?>
+								<div class="fc-review-peek-version"<?php echo $n ? ' data-language="' . htmlspecialchars($version['language'], ENT_QUOTES, 'UTF-8') . '"' : ''; ?><?php echo $n > 1 ? ' hidden' : ''; ?>>
+									<?php if ($this->reviews_multilang) : ?>
+									<div class="fc-review-peek-head">
+										<strong><?php echo htmlspecialchars(isset($this->review_languages[$version['language']]) ? $this->review_languages[$version['language']]->title : \Joomla\CMS\Language\Text::_('FLEXI_REVIEW_FILTER_NO_LANGUAGE'), ENT_QUOTES, 'UTF-8'); ?></strong>
+										<?php if ($version['status'] !== '') : ?>
+										<span class="badge <?php echo $version['status'] === 'ok' ? 'bg-success' : 'bg-warning text-dark'; ?>"><?php echo \Joomla\CMS\Language\Text::_('FLEXI_REVIEW_TRANSLATION_' . strtoupper($version['status'])); ?></span>
+										<?php endif; ?>
+										<?php if ($version['engine'] !== '') : ?>
+										<span class="badge bg-primary"><?php echo htmlspecialchars(\Joomla\CMS\Language\Text::sprintf('FLEXI_REVIEW_TRANSLATION_MACHINE', FlexicontentTranslator::getLabel($version['engine'])), ENT_QUOTES, 'UTF-8'); ?></span>
+										<?php endif; ?>
+									</div>
+									<?php endif; ?>
+									<div<?php echo $version['language'] !== '' ? ' lang="' . htmlspecialchars($version['language'], ENT_QUOTES, 'UTF-8') . '"' : ''; ?>>
+										<?php if (trim((string) $version['title']) !== '') : ?>
+										<div><strong><?php echo htmlspecialchars((string) $version['title'], ENT_QUOTES, 'UTF-8'); ?></strong></div>
+										<?php endif; ?>
+										<div><?php echo nl2br(htmlspecialchars((string) $version['text'], ENT_QUOTES, 'UTF-8')); ?></div>
+									</div>
+								</div>
+							<?php endforeach; ?>
+							<?php if (count($peek_versions) > 1) : ?>
+								</div>
+							<?php endif; ?>
+							</div>
+						</template>
+					</span>
+					<?php
+				}
 				?>
+				</div>
 			</td>
 
 			<td class="left" data-col="item">
@@ -505,8 +712,10 @@ if ($js)
 						|| ($user->authorise('core.edit.own', 'com_content.article.' . (int) $content->id) && (int) $content->created_by === (int) $user->id);
 
 					// Edit pencil in front of the title (as in the Title column), only if the item can be edited
-					echo $canEditItem ? '<span class="icon-pencil" style="margin-inline-end: 0.4em;"></span>' : '';
-					echo \Joomla\CMS\HTML\HTMLHelper::_('fcitems.edit_link', $content, $i, $canEditItem);
+					echo '<div class="fc-review-title">'
+						. ($canEditItem ? '<span class="fc-review-title-icon"><span class="icon-pencil"></span></span>' : '')
+						. '<span class="fc-review-title-text">' . \Joomla\CMS\HTML\HTMLHelper::_('fcitems.edit_link', $content, $i, $canEditItem) . '</span>'
+						. '</div>';
 				}
 				else
 				{
@@ -514,6 +723,50 @@ if ($js)
 				}
 				?>
 			</td>
+
+			<?php if ($this->reviews_multilang) : ?>
+			<td class="col_lang small nowrap" data-col="lang">
+				<?php echo \Joomla\CMS\HTML\HTMLHelper::_($hlpname . '.lang_display', $row, $i, $this->langs, $use_icon = 2); ?>
+			</td>
+
+			<td class="center" data-col="translations">
+				<?php
+				/**
+				 * One button per other language (like the associations of items): up to date, outdated / incomplete, or missing translation,
+				 * it opens the translation in the edit form. Reviews that have only a rating have nothing to translate
+				 */
+				if (trim((string) $row->text) === '')
+				{
+					echo '-';
+				}
+				else
+				{
+					foreach ($this->review_languages as $tag => $language)
+					{
+						if ($tag === (string) $row->language)
+						{
+							continue;
+						}
+
+						$status = FlexicontentReviewTranslations::status($row, $this->translations[(int) $row->id][$tag] ?? null);
+						$badge  = array(
+							'ok'         => 'bg-success',
+							'outdated'   => 'bg-warning text-dark',
+							'incomplete' => 'bg-warning text-dark',
+							'none'       => 'bg-light text-muted border',
+						);
+						$title = htmlspecialchars($language->title . ': ' . \Joomla\CMS\Language\Text::_('FLEXI_REVIEW_TRANSLATION_' . strtoupper($status)), ENT_QUOTES, 'UTF-8');
+						$label = htmlspecialchars(strtoupper($language->sef), ENT_QUOTES, 'UTF-8');
+						$class = 'badge ' . $badge[$status] . ' ' . $this->tooltip_class;
+
+						echo $row->canEdit && $row->canCheckin
+							? '<a class="' . $class . '" style="margin: 1px;" title="' . $title . '" href="index.php?option=com_flexicontent&amp;task=review.edit&amp;view=review&amp;id=' . (int) $row->id . '#translation-' . htmlspecialchars($tag, ENT_QUOTES, 'UTF-8') . '">' . $label . '</a>'
+							: '<span class="' . $class . '" style="margin: 1px;" title="' . $title . '">' . $label . '</span>';
+					}
+				}
+				?>
+			</td>
+			<?php endif; ?>
 
 			<td class="center nowrap" data-col="rating">
 				<?php

@@ -10,6 +10,7 @@ DROP TABLE IF EXISTS
 `#__flexicontent_items_extravote`,
 `#__flexicontent_reviews`,
 `#__flexicontent_reviews_useful`,
+`#__flexicontent_reviews_translations`,
 `#__flexicontent_items_versions`,
 `#__flexicontent_tags`,
 `#__flexicontent_tags_item_relations`,

@@ -1928,6 +1928,13 @@ class FlexicontentControllerItems extends FlexicontentControllerBaseAdmin
 		$clean_cache_flag = false;
 
 
+		// Translation window of many items into many languages: the chosen texts are translated by a machine
+		if ($method == 99 && $this->input->getInt('fc_translation', 0) && $this->input->getInt('fc_ajax', 0))
+		{
+			$this->_prepareItemTranslation($model, $targets);
+		}
+
+
 		/**
 		 * Execute batch
 		 */
@@ -2035,12 +2042,16 @@ class FlexicontentControllerItems extends FlexicontentControllerBaseAdmin
 				$this->_cleanCache();
 			}
 
+			// The items that the translation step skipped, or could not translate
+			$errors = array_merge($this->translationNotes['errors'], $errors);
+
 			header('Content-Type: application/json; charset=utf-8');
 			jexit(json_encode(array(
 				'ok'      => !$errors && $total_cnt > 0,
 				'created' => (int) $total_cnt,
 				'message' => trim(strip_tags($msg)),
 				'errors'  => $errors,
+				'skipped' => implode(' ', $this->translationNotes['skipped']),
 			)));
 		}
 
@@ -2089,6 +2100,148 @@ class FlexicontentControllerItems extends FlexicontentControllerBaseAdmin
 		$db = \Joomla\CMS\Factory::getContainer()->get(\Joomla\Database\DatabaseInterface::class);
 		return $this->storeWithinAuthorQuotas($db, $newItemsByAuthor, $store);
 	}
+
+	/**
+	 * The messages of the translation step that the reply of the request adds: skipped items, items that failed
+	 *
+	 * @var array
+	 */
+	protected $translationNotes = array('skipped' => array(), 'errors' => array());
+
+	/**
+	 * Before items are copied into languages: skip what must not be copied, and translate the chosen texts.
+	 * A skipped item, or one that cannot be translated, is removed from the targets, nothing is saved for it.
+	 * It replies (JSON) and ends the request if no target is left, or if the translation is not possible at all
+	 *
+	 * @param   object   $model     The items model, it receives the translations
+	 * @param   array    $targets   The copies that the request makes: item id => language => target
+	 *
+	 * @return  void
+	 *
+	 * @since   5.3
+	 */
+	protected function _prepareItemTranslation($model, array &$targets)
+	{
+		require_once JPATH_ADMINISTRATOR . '/components/com_flexicontent/helpers/translation/itemtranslator.php';
+
+		$reply = function (array $data) {
+			header('Content-Type: application/json; charset=utf-8');
+			jexit(json_encode($data + array('ok' => false, 'created' => 0)));
+		};
+
+		$db     = \Joomla\CMS\Factory::getContainer()->get(\Joomla\Database\DatabaseInterface::class);
+		$pairs  = array_sum(array_map('count', $targets));
+		$parts  = array_values(array_intersect(FlexicontentItemTranslator::PARTS, (array) $this->input->post->get('translate_parts', array(), 'array')));
+		$chosen = ArrayHelper::toInteger((array) $this->input->post->get('translate_fields', array(), 'array'));
+
+		$translations = array();
+		$skipped      = array();
+		$errors       = array();
+		$engine       = null;
+
+		foreach ($targets as $id => $copies)
+		{
+			foreach (array_keys($copies) as $target)
+			{
+				// A request of one item and one language is told by the progress window, a larger one is told here
+				$label = $pairs > 1 ? '#' . (int) $id . ' (' . $target . '): ' : '';
+
+				// The 3rd argument asks the Falang database driver to not translate the original, other drivers ignore it
+				$item = $db->setQuery('SELECT c.id, c.title, c.introtext, c.' . $db->quoteName('fulltext') . ', c.metadesc, c.metakey, c.attribs, c.language, e.type_id'
+					. ' FROM #__content AS c LEFT JOIN #__flexicontent_items_ext AS e ON e.item_id = c.id'
+					. ' WHERE c.id = ' . (int) $id)->loadObject('stdClass', false);
+
+				$skip = null;
+
+				if (!$item)
+				{
+					$errors[] = $label . \Joomla\CMS\Language\Text::_('FLEXI_ITEM_TRANSLATE_NOT_FOUND');
+					$skip     = false;
+				}
+				elseif ($item->language === '*')
+				{
+					$skip = \Joomla\CMS\Language\Text::_('FLEXI_ITEM_TRANSLATE_SKIP_ALL_LANGUAGES');
+				}
+				elseif ($item->language === $target)
+				{
+					$skip = \Joomla\CMS\Language\Text::_('FLEXI_ITEM_TRANSLATE_SKIP_OWN_LANGUAGE');
+				}
+				elseif (flexicontent_db::useAssociations())
+				{
+					$associations = \Joomla\CMS\Language\Associations::getAssociations('com_content', '#__content', 'com_content.item', (int) $id);
+
+					if (isset($associations[$target]))
+					{
+						$skip = \Joomla\CMS\Language\Text::sprintf('FLEXI_ITEM_TRANSLATE_SKIP_EXISTS', (int) $associations[$target]->id);
+					}
+				}
+
+				if ($skip !== null)
+				{
+					if ($skip !== false)
+					{
+						$skipped[] = $label . $skip;
+					}
+
+					unset($targets[$id][$target]);
+
+					continue;
+				}
+
+				$fields = array_values(array_intersect(array_keys(FlexicontentItemTranslator::getTranslatableFields(array($item->type_id))), $chosen));
+
+				// Nothing to translate: the new item is a copy
+				if (!array_diff($parts, array('alias')) && !$fields)
+				{
+					continue;
+				}
+
+				$values = $fields
+					? $db->setQuery('SELECT field_id, valueorder, suborder, value FROM #__flexicontent_fields_item_relations'
+						. ' WHERE item_id = ' . (int) $id . ' AND field_id IN (' . implode(',', $fields) . ')')->loadObjectList('', 'stdClass', false)
+					: array();
+
+				try
+				{
+					// Every translation takes time, a request of the users with a limit has several
+					@set_time_limit(max(300, 120 * $pairs));
+
+					// The engine chosen in the window, otherwise the one selected in the configuration
+					$engine = $engine ?: FlexicontentTranslator::getEngine($this->input->post->getCmd('translate_engine', '') ?: null, null,
+						$this->input->post->getString('translate_model', '') ?: null);
+
+					$translations[(int) $id][$target] = FlexicontentItemTranslator::translate($engine, $item, $values ?: array(), $parts, $fields, $item->language, $target);
+				}
+				catch (FlexicontentTranslationException $e)
+				{
+					// The other items would fail too, nothing is saved
+					if ($e->fatal)
+					{
+						$reply(array('errors' => array($label . $e->getMessage()), 'fatal' => true));
+					}
+
+					$errors[] = $label . $e->getMessage();
+
+					unset($targets[$id][$target]);
+				}
+			}
+
+			if (empty($targets[$id]))
+			{
+				unset($targets[$id]);
+			}
+		}
+
+		// Nothing is left to copy
+		if (!$targets)
+		{
+			$reply(array('ok' => !$errors, 'skipped' => implode(' ', $skipped), 'errors' => $errors, 'fatal' => false));
+		}
+
+		$model->itemTranslation  = $translations ?: null;
+		$this->translationNotes = array('skipped' => $skipped, 'errors' => $errors);
+	}
+
 
 	/**
 	 * Set custom field values of the given items, as requested by the batch tool
