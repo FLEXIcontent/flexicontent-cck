@@ -909,6 +909,59 @@ CSS;
 				map.fitBounds(group.getBounds().pad(<?php echo $mappadding; ?>)) :
 				map.setZoom(1);
 
+			/**
+			 * Fix: map shows partially and markers are out of view on first load.
+			 *
+			 * Leaflet computes the map size and the fitBounds() viewport when the map is created.
+			 * If the container does not have its final size yet (late CSS, fonts/images shifting
+			 * the layout, tabs/accordions, AJAX re-initialization), the computed size is wrong
+			 * and the markers end up outside the visible area.
+			 *
+			 * Solution: recompute the size and re-fit the bounds every time the container is
+			 * resized, until the user interacts with the map.
+			 */
+			let fc_map_el_<?= $module->id; ?> = document.getElementById('fc_module_map_<?= $module->id; ?>');
+
+			// This script is re-executed after AJAX filtering (fcReinitModuleScripts):
+			// disconnect the observer of the previous run to avoid duplicated observers
+			if (window.__fcMapRO_<?= $module->id; ?>) window.__fcMapRO_<?= $module->id; ?>.disconnect();
+
+			// Once the user moves or zooms the map, stop re-fitting automatically
+			let fc_user_moved = false;
+			let fc_refit_timer;
+
+			// Recompute map size, then re-fit the markers (skipped while the container is hidden)
+			let fc_refit = function () {
+				map.invalidateSize();
+				if (!fc_user_moved && markers.length && fc_map_el_<?= $module->id; ?>.offsetHeight > 0)
+				{
+					map.fitBounds(group.getBounds().pad(<?php echo $mappadding; ?>), { animate: false });
+				}
+			};
+
+			if (fc_map_el_<?= $module->id; ?>)
+			{
+				// Any user interaction (mouse, touch, wheel, keyboard) disables the automatic re-fit
+				['mousedown', 'touchstart', 'wheel', 'keydown'].forEach(function (evt) {
+					fc_map_el_<?= $module->id; ?>.addEventListener(evt, function () { fc_user_moved = true; }, { passive: true });
+				});
+			}
+
+			if (window.ResizeObserver && fc_map_el_<?= $module->id; ?>)
+			{
+				// Re-fit on every container size change (debounced to group rapid successive changes,
+				// so the last, final size wins)
+				window.__fcMapRO_<?= $module->id; ?> = new ResizeObserver(function () {
+					clearTimeout(fc_refit_timer);
+					fc_refit_timer = setTimeout(fc_refit, 100);
+				});
+				window.__fcMapRO_<?= $module->id; ?>.observe(fc_map_el_<?= $module->id; ?>);
+			}
+
+			// Safety nets: page fully loaded, and a delayed check for late CSS
+			window.addEventListener('load', fc_refit);
+			setTimeout(fc_refit, 500);
+
 			// Try to geo-locate visitor
 			if (<?php echo $geo_locate ? 1 : 0; ?>) setTimeout(function() {
 				fc_MapMad_geolocateMe_<?= $module->id; ?>(map);
