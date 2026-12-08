@@ -353,6 +353,8 @@ namespace {
         }
         public static function getResetInfo(array $settings, $user = null) { return array('limit' => 1, 'used' => 1, 'window' => 3600, 'reset_in' => 60, 'reset_full_in' => 60); }
     }
+    // The category used by the session-grant cache check is a normal listing.
+    final class FlexicontentCategoryLanding { public static function itemId($id) { return 0; } }
     require JPATH_ROOT . '/site/classes/helpers/zip.php';
 
     $source = file_get_contents(JPATH_ROOT . '/site/controller.php');
