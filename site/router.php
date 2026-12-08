@@ -16,6 +16,8 @@ use Joomla\CMS\Version;
 
 defined( '_JEXEC' ) or die( 'Restricted access' );
 
+require_once __DIR__ . '/classes/helpers/categorylanding.php';
+
 
 function FLEXIcontentBuildRoute(&$query)
 {
@@ -211,6 +213,27 @@ class _FlexicontentSiteRouter
 		switch ($view)
 		{
 			case 'item':
+				// Under a category landing menu, direct child articles use their own aliases.
+				$menuCategory = (int) ($menu->query['cid'] ?? 0);
+				if ($mview === 'category' && $menuCategory && empty($menu->query['layout'])
+					&& (int) ($query['cid'] ?? 0) === $menuCategory && !empty($query['id'])
+					&& empty($query['layout']) && empty($query['preview']) && empty($query['version'])
+					&& ($landingId = FlexicontentCategoryLanding::itemId($menuCategory)))
+				{
+					$itemId = (int) $query['id'];
+					$db = Factory::getContainer()->get(\Joomla\Database\DatabaseInterface::class);
+					$item = $db->setQuery('SELECT alias, language FROM #__content WHERE id=' . $itemId . ' AND catid=' . $menuCategory)->loadObject();
+					if ($item && $item->alias !== '')
+					{
+						unset($query['view'], $query['cid'], $query['id']);
+						if (\Joomla\CMS\Language\Multilanguage::isEnabled())
+						{
+							$landingId = FlexicontentCategoryLanding::translatedId($menuCategory, $item->language);
+						}
+						return $itemId === $landingId ? [] : [$item->alias];
+					}
+				}
+
 				if ($remove_ids)
 				{
 					$menu = $this->_verifyItemQuery($query, ($menu ?? null), $mview);
@@ -639,6 +662,19 @@ class _FlexicontentSiteRouter
 		// Count route segments
 		$count = count($segments);
 
+		// Child aliases are scoped to the main category of this menu entry.
+		if ($count === 1 && ($menu->query['view'] ?? '') === 'category' && empty($menu->query['layout'])
+			&& FlexicontentCategoryLanding::itemId((int) ($menu->query['cid'] ?? 0)))
+		{
+			$categoryId = (int) $menu->query['cid'];
+			$language = \Joomla\CMS\Language\Multilanguage::isEnabled() ? Factory::getApplication()->getLanguage()->getTag() : '';
+			$alias = str_replace(':', '-', $segments[0]);
+			$itemId = FlexicontentCategoryLanding::childId($categoryId, $alias, $language);
+			if ($itemId)
+			{
+				return ['view' => 'item', 'cid' => $categoryId, 'id' => $itemId];
+			}
+		}
 
 		if (!empty($menu) && $menu->query['view'] == 'tasks')
 		{

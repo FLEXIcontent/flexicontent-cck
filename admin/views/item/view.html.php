@@ -2083,6 +2083,8 @@ class FlexicontentViewItem extends FlexicontentViewBaseRecord
 	 */
 	public function _displayItem($tpl = null)
 	{
+		require_once JPATH_SITE . '/components/com_flexicontent/classes/helpers/categorylanding.php';
+
 		// Get Content Types with no category links in item view pathways, and for unroutable (non-linkable) categories
 		global $globalnoroute, $globalnopath, $globalcats;
 		if (!is_array($globalnopath))  $globalnopath  = array();
@@ -2151,6 +2153,16 @@ class FlexicontentViewItem extends FlexicontentViewBaseRecord
 		$start_microtime = microtime(true);
 
 		$item = $model->getItem(null, $_check_view_access=2, $_no_cache=$version, $_force_version=$version);  // ZERO version means unversioned data
+		$landingCategory = (int) $app->get('flexicontent.landing_category', 0);
+		// Keep edit forms and version previews attached to the underlying item.
+		if (!$landingCategory && !$version && !$preview && !$jinput->getCmd('task') && !$jinput->getCmd('layout')
+			&& in_array($jinput->getMethod(), ['GET', 'HEAD'], true)
+			&& FlexicontentCategoryLanding::translatedId((int) $item->maincatid,
+				\Joomla\CMS\Language\Multilanguage::isEnabled() ? $app->getLanguage()->getTag() : '') === (int) $item->id)
+		{
+			$app->redirect(\Joomla\CMS\Router\Route::_(FlexicontentHelperRoute::getCategoryRoute($globalcats[$item->maincatid]->slug), false), 302);
+		}
+
 		$_run_time = round(1000000 * 10 * (microtime(true) - $start_microtime)) / 10;
 
 		// Get item parameters as VIEW's parameters (item parameters are merged parameters in order: layout(template-manager)/component/category/type/item/menu/access)
@@ -2202,8 +2214,13 @@ class FlexicontentViewItem extends FlexicontentViewBaseRecord
 		// Get current pathway
 		$pathway = $app->getPathWay();
 
-		// Clear pathway, if automatic pathways are enabled
-		if ( $params->get('automatic_pathways', 0) ) {
+		// The active category menu already supplies the landing page breadcrumb.
+		$hasLandingPath = ($menu->query['view'] ?? '') === 'category'
+			&& (int) ($menu->query['cid'] ?? 0) === (int) $item->maincatid
+			&& FlexicontentCategoryLanding::itemId((int) $item->maincatid);
+		if ($hasLandingPath) {
+			$item_depth = count($parents);
+		} elseif ( $params->get('automatic_pathways', 0) ) {
 			$pathway_arr = $pathway->getPathway();
 			$pathway->setPathway( array() );
 			//$pathway->set('_count', 0);  // not needed ??
@@ -2225,7 +2242,7 @@ class FlexicontentViewItem extends FlexicontentViewBaseRecord
 			$pathway->addItem(Text::_($parents[$p]->title), \Joomla\CMS\Router\Route::_( FlexicontentHelperRoute::getCategoryRoute($parents[$p]->slug) ) );
 			$p++;
 		}
-		if ($params->get('add_item_pathway', 1)) {
+		if (!$landingCategory && $params->get('add_item_pathway', 1)) {
 			$pathway->addItem( $item->title, \Joomla\CMS\Router\Route::_(FlexicontentHelperRoute::getItemRoute($item->slug, $item->categoryslug, 0, $item)) );
 		}
 
@@ -2428,7 +2445,11 @@ class FlexicontentViewItem extends FlexicontentViewBaseRecord
 		// *** For item view this must be after the TOC table creation
 		// ***
 
-		if ($params->get('add_canonical'))
+		if ($landingCategory)
+		{
+			flexicontent_html::setRelCanonical(\Joomla\CMS\Router\Route::_(FlexicontentHelperRoute::getCategoryRoute($globalcats[$landingCategory]->slug)));
+		}
+		elseif ($params->get('add_canonical'))
 		{
 			// Create desired REL canonical URL
 			$ucanonical = \Joomla\CMS\Router\Route::_(FlexicontentHelperRoute::getItemRoute($item->slug, $globalcats[$item->maincatid]->slug, 0, $item));  // $item->categoryslug

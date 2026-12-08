@@ -13,6 +13,7 @@ defined('_JEXEC') or die;
 
 // Public handlers may run before the database helper is autoloaded.
 require_once JPATH_SITE . '/components/com_flexicontent/classes/helpers/security.php';
+require_once __DIR__ . '/classes/helpers/categorylanding.php';
 
 use Joomla\Filesystem\Path;
 use Joomla\String\StringHelper;
@@ -180,6 +181,35 @@ class FlexicontentController extends \Joomla\CMS\MVC\Controller\BaseController
 		$layout = $this->input->get('layout', '', 'cmd');
 
 
+		$landingCategory = 0;
+		if ($view === 'category' && in_array($layout, ['', 'default'], true) && $this->input->get('format', 'html', 'cmd') === 'html')
+		{
+			$categoryId = (int) $this->input->get('cid', 0, 'int');
+			$landingId = FlexicontentCategoryLanding::itemId($categoryId);
+			if ($landingId)
+			{
+				// Apply the normal category and ancestor access checks before displaying the item.
+				$category = $this->getModel('category')->getCategory($categoryId);
+				$app = \Joomla\CMS\Factory::getApplication();
+				if (\Joomla\CMS\Language\Multilanguage::isEnabled())
+				{
+					$language = $app->getLanguage()->getTag();
+					$landingId = $category->language === '*' || $category->language === $language
+						? FlexicontentCategoryLanding::translatedId($categoryId, $language) : 0;
+				}
+				FlexicontentCategoryLanding::assertPublished($landingId, $categoryId);
+				$landingCategory = $categoryId;
+				$app->set('flexicontent.landing_category', $categoryId);
+				$categoryInput = ['view' => $view, 'id' => $this->input->get('id'),
+					'version' => $this->input->get('version'), 'preview' => $this->input->get('preview')];
+				$view = 'item';
+				$this->input->set('view', $view);
+				$this->input->set('id', $landingId);
+				$this->input->set('version', 0);
+				$this->input->set('preview', 0);
+			}
+		}
+
 		// Access checking for --items-- viewing, will be handled by the items model, this is because THIS display() TASK is used by other views too
 		// in future it maybe moved here to the controller, e.g. create a special task item_display() for item viewing, or insert some IF bellow
 
@@ -340,7 +370,25 @@ class FlexicontentController extends \Joomla\CMS\MVC\Controller\BaseController
 		$this->input->set('browser_cachable', $browser_cachable);
 
 		//echo "cacheable: ".(int)$cachable." - " . print_r($safeurlparams, true) ."<br/>";
-		parent::display($cachable, $safeurlparams);
+		if (!$landingCategory)
+		{
+			parent::display($cachable, $safeurlparams);
+			return;
+		}
+
+		try
+		{
+			parent::display(false, $safeurlparams);
+		}
+		finally
+		{
+			// Language switchers and modules run after the component and need the original category.
+			foreach ($categoryInput as $key => $value)
+			{
+				$this->input->set($key, $value);
+			}
+			$app->set('flexicontent.landing_category', 0);
+		}
 	}
 
 

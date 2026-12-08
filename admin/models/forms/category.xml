@@ -44,6 +44,7 @@
 	<fields name="params">
 
 		<fieldset name="basic">
+			<field name="landing_item_id" type="item" filter="uint" clear="true" label="FLEXI_CATEGORY_LANDING_ITEM" description="FLEXI_CATEGORY_LANDING_ITEM_DESC" not_inherited="1" addfieldpath="/administrator/components/com_flexicontent/elements" />
 			<!--field name="category_layout" type="componentlayout" label="JFIELD_ALT_LAYOUT_LABEL" description="JFIELD_ALT_COMPONENT_LAYOUT_DESC" view="category" useglobal="true" /-->
 
 			<field name="" type="separator" default="FLEXI_CAT_IMAGE" level="level2" />
