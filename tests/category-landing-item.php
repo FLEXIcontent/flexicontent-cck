@@ -2,12 +2,26 @@
 /** Exercise the category selection and child-alias queries without a Joomla installation. */
 namespace Joomla\CMS {
 	class Factory {
-		public static $db;
+		public static $db, $app;
+		public static function getApplication() { return self::$app; }
 		public static function getContainer() { return new class { public function get($name) { return Factory::$db; } }; }
 		public static function getDate() { return new class { public function toSql() { return '2020-06-01 00:00:00'; } }; }
 	}
 }
+namespace Joomla\CMS\Component {
+	class ComponentHelper {
+		public static $itemSegment = 1;
+		public static function getParams($name) {
+			return new class {
+				public function get($key, $default) {
+					return $key === 'add_item_sef_segment' ? ComponentHelper::$itemSegment : $default;
+				}
+			};
+		}
+	}
+}
 namespace Joomla\CMS\Language {
+	class Multilanguage { public static function isEnabled() { return true; } }
 	class Associations {
 		public static function getAssociations($component, $table, $context, $id) {
 			if ([$component, $table, $context, $id] !== ['com_content', '#__content', 'com_content.item', 3]) {
@@ -23,7 +37,7 @@ namespace Joomla\CMS\Language {
 }
 namespace {
 	define('_JEXEC', 1);
-	require __DIR__ . '/../site/classes/helpers/categorylanding.php';
+	require __DIR__ . '/../site/router.php';
 	$db = new class('sqlite::memory:') extends \PDO {
 		private $queryText;
 		public function setQuery($sql, $offset = 0, $limit = 0) {
@@ -31,6 +45,7 @@ namespace {
 			return $this;
 		}
 		public function loadResult() { return $this->query($this->queryText)->fetchColumn(); }
+		public function loadObject() { return $this->query($this->queryText)->fetchObject(); }
 		public function getNullDate() { return '0000-00-00 00:00:00'; }
 	};
 	\Joomla\CMS\Factory::$db = $db;
@@ -71,5 +86,55 @@ namespace {
 			expect($e->getCode(), 404, $change);
 		}
 	}
+	$form = simplexml_load_file(__DIR__ . '/../admin/models/forms/category.xml');
+	$fields = $form->xpath('//fields[@name="params"]/fieldset[@name="basic"]/field[@name="short_child_urls"]');
+	expect(count($fields), 1, 'category editor exposes the short URL setting');
+	expect((string) $fields[0]['default'], '0', 'short URL override is off by default');
+	expect((string) $fields[0]['not_inherited'], '1', 'short URL override applies only to this category');
+
+	// Exercise the real route builder and parser with both global item-segment settings.
+	$menu = new class {
+		public $active;
+		public function getActive() { return $this->active; }
+		public function getItem($id) { return $this->active; }
+	};
+	\Joomla\CMS\Factory::$app = new class($menu) {
+		public function __construct(private $menu) {}
+		public function getMenu($name, $options) { return $this->menu; }
+		public function getLanguage() { return new class { public function getTag() { return 'en-GB'; } }; }
+	};
+	$build = static function ($cat, $slug) {
+		$query = ['Itemid' => 100, 'view' => 'item', 'cid' => $cat, 'id' => $slug];
+		$segments = FLEXIcontentBuildRoute($query);
+		expect($query, ['Itemid' => 100], 'only the menu id remains after building the route');
+		return $segments;
+	};
+	foreach ([[20, false, false], [21, true, false], [22, false, true], [23, true, true]] as [$cat, $landing, $short]) {
+		$overview = $cat * 10;
+		$story = $overview + 1;
+		$params = $landing ? ['landing_item_id' => $overview] : [];
+		if ($short || $cat === 21) {
+			$params['short_child_urls'] = (int) $short;
+		}
+		$category->execute([$cat, 'com_content', json_encode($params)]);
+		$item->execute([$overview, $cat, 'overview', 'en-GB']);
+		$item->execute([$story, $cat, 'school-reopens', 'en-GB']);
+		$menu->active = (object) ['query' => ['view' => 'category', 'cid' => $cat]];
+		expect(FlexicontentCategoryLanding::itemId($cat), $landing ? $overview : 0, 'landing selection');
+		foreach ([1, 0] as $globalSegment) {
+			\Joomla\CMS\Component\ComponentHelper::$itemSegment = $globalSegment;
+			$prefix = $globalSegment ? ['item'] : [];
+			$childPath = $short ? ['school-reopens'] : array_merge($prefix, ["$story:school-reopens"]);
+			expect($build($cat, "$story:school-reopens"), $childPath, 'child path in category ' . $cat);
+			$overviewPath = $short ? ['overview'] : array_merge($prefix, ["$overview:overview"]);
+			expect($build($cat, "$overview:overview"), $landing ? [] : $overviewPath, 'overview path in category ' . $cat);
+			$segments = ['school-reopens'];
+			$parsed = FLEXIcontentParseRoute($segments);
+			expect((int) ($parsed['id'] ?? 0), $short ? $story : 0, 'short child lookup in category ' . $cat);
+		}
+	}
+	// Even with the override off, the associated landing article links to the category menu.
+	$menu->active = (object) ['query' => ['view' => 'category', 'cid' => 12]];
+	expect($build(12, '4:overview-zh'), [], 'translated landing address with global routing');
 	echo "Category landing item checks passed\n";
 }

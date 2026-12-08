@@ -15,22 +15,32 @@ final class FlexicontentCategoryLanding
 	/** Only an explicit selection on this category enables the landing page. */
 	public static function itemId(int $categoryId): int
 	{
-		static $items = [];
+		return (int) (self::categoryParams($categoryId)['landing_item_id'] ?? 0);
+	}
+
+	public static function shortChildUrls(int $categoryId): bool
+	{
+		return (int) (self::categoryParams($categoryId)['short_child_urls'] ?? 0) === 1;
+	}
+
+	private static function categoryParams(int $categoryId): array
+	{
+		static $settings = [];
 
 		if (!$categoryId)
 		{
-			return 0;
+			return [];
 		}
 
-		if (!isset($items[$categoryId]))
+		if (!isset($settings[$categoryId]))
 		{
 			$db = Factory::getContainer()->get(DatabaseInterface::class);
 			$params = $db->setQuery('SELECT params FROM #__categories WHERE extension = ' . $db->quote('com_content')
 				. ' AND id = ' . $categoryId)->loadResult();
-			$items[$categoryId] = (int) (json_decode($params ?: '{}', true)['landing_item_id'] ?? 0);
+			$settings[$categoryId] = (array) json_decode($params ?: '{}', true);
 		}
 
-		return $items[$categoryId];
+		return $settings[$categoryId];
 	}
 
 	/** On a shared category, follow the selected item's Joomla association in the requested language. */

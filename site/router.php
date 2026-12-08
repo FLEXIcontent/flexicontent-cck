@@ -213,24 +213,28 @@ class _FlexicontentSiteRouter
 		switch ($view)
 		{
 			case 'item':
-				// Under a category landing menu, direct child articles use their own aliases.
+				// The landing item uses the menu address. Other items can opt into alias-only URLs.
 				$menuCategory = (int) ($menu->query['cid'] ?? 0);
 				if ($mview === 'category' && $menuCategory && empty($menu->query['layout'])
 					&& (int) ($query['cid'] ?? 0) === $menuCategory && !empty($query['id'])
-					&& empty($query['layout']) && empty($query['preview']) && empty($query['version'])
-					&& ($landingId = FlexicontentCategoryLanding::itemId($menuCategory)))
+					&& empty($query['layout']) && empty($query['preview']) && empty($query['version']))
 				{
 					$itemId = (int) $query['id'];
-					$db = Factory::getContainer()->get(\Joomla\Database\DatabaseInterface::class);
-					$item = $db->setQuery('SELECT alias, language FROM #__content WHERE id=' . $itemId . ' AND catid=' . $menuCategory)->loadObject();
-					if ($item && $item->alias !== '')
+					$landingId = FlexicontentCategoryLanding::itemId($menuCategory);
+					$shortUrls = FlexicontentCategoryLanding::shortChildUrls($menuCategory);
+					if ($shortUrls || $landingId)
 					{
-						unset($query['view'], $query['cid'], $query['id']);
-						if (\Joomla\CMS\Language\Multilanguage::isEnabled())
+						$db = Factory::getContainer()->get(\Joomla\Database\DatabaseInterface::class);
+						$item = $db->setQuery('SELECT alias, language FROM #__content WHERE id=' . $itemId . ' AND catid=' . $menuCategory)->loadObject();
+						if ($item && $landingId && \Joomla\CMS\Language\Multilanguage::isEnabled())
 						{
 							$landingId = FlexicontentCategoryLanding::translatedId($menuCategory, $item->language);
 						}
-						return $itemId === $landingId ? [] : [$item->alias];
+						if ($item && ($itemId === $landingId || ($shortUrls && $item->alias !== '')))
+						{
+							unset($query['view'], $query['cid'], $query['id']);
+							return $itemId === $landingId ? [] : [$item->alias];
+						}
 					}
 				}
 
@@ -664,7 +668,7 @@ class _FlexicontentSiteRouter
 
 		// Child aliases are scoped to the main category of this menu entry.
 		if ($count === 1 && ($menu->query['view'] ?? '') === 'category' && empty($menu->query['layout'])
-			&& FlexicontentCategoryLanding::itemId((int) ($menu->query['cid'] ?? 0)))
+			&& FlexicontentCategoryLanding::shortChildUrls((int) ($menu->query['cid'] ?? 0)))
 		{
 			$categoryId = (int) $menu->query['cid'];
 			$language = \Joomla\CMS\Language\Multilanguage::isEnabled() ? Factory::getApplication()->getLanguage()->getTag() : '';
