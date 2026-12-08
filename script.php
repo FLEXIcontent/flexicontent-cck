@@ -2312,6 +2312,7 @@ class com_flexicontentInstallerScript
 			JPATH_SITE . '/components/com_flexicontent/layouts/html/com_media/imageslist' => array('default_fc.php'),
 			// json_encode() / json_decode() fallback for PHP < 5.2, removed in 5.3
 			JPATH_SITE . '/components/com_flexicontent/librairies/json' => array('JSON.php', 'jsonwrapper_inner.php'),
+			JPATH_SITE . '/components/com_flexicontent/librairies/lessphp' => array('lessify', 'lessify.inc.php'),
 		);
 
 		foreach ($obsolete as $folder => $files)
