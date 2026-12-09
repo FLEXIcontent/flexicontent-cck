@@ -77,19 +77,16 @@ foreach ($values as $n => $value)
 	$caption_str = '';
 	if ($PPFX_show_caption)
 	{
-		// Flexi stocke le desc/titre passés par dataFilter() (InputFilter Joomla) : le contenu peut
-		// être encodé 1..N fois (sauvegardes répétées). On décode jusqu'à stabilité puis on encode
-		// UNE seule fois pour l'attribut ; le navigateur redécode l'attribut et GLightbox l'injecte
-		// via innerHTML, ainsi les balises comme <br /> sont rendues au lieu d'être affichées en texte.
-		$_glight_title = nl2br(fc_glight_decode_until_stable((string) $title));
-		$_glight_desc  = nl2br(fc_glight_decode_until_stable((string) $desc));
+		$_glight_title = nl2br(htmlspecialchars(fc_glight_decode_until_stable((string) $title), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'));
+		$_glight_desc  = nl2br(htmlspecialchars(fc_glight_decode_until_stable((string) $desc), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'));
+		// The browser reads the attribute first and the lightbox then renders its HTML.
 		$caption_str   = ' data-title="' . htmlspecialchars($_glight_title, ENT_COMPAT, 'UTF-8') . '"'
-			. ' data-description="' . htmlspecialchars($_glight_desc, ENT_COMPAT, 'UTF-8') . '"';
+			. ' data-description="' . htmlspecialchars($_glight_desc === '' ? '' : '<span>' . $_glight_desc . '</span>', ENT_COMPAT, 'UTF-8') . '"';
 	}
 
 	if (!empty($usemediaurl) && !empty($value['mediaurl']))
 	{
-		$attribs = 'href="' . $value['mediaurl'] . '"  ';
+		$attribs = 'href="' . htmlspecialchars($value['mediaurl'], ENT_QUOTES, 'UTF-8') . '"  ';
 
 		// Video providers natively supported by this JS gallery
 		if (strpos($value['mediaurl'], 'youtube') !== false || strpos($value['mediaurl'], 'vimeo') !== false)
@@ -191,6 +188,7 @@ if ( !isset(static::$js_added['glightbox'][__FILE__]) )
 			}
 			GLightbox({
 				selector: '.fc_glightbox',
+				moreLength: 0, // Keep the escaped description intact on mobile.
 				loop: " . ($loop ? 'true' : 'false') . ",
 				keyboardNavigation: " . ($keyboard ? 'true' : 'false') . ",
 				touchNavigation: " . ($touch ? 'true' : 'false') . ",

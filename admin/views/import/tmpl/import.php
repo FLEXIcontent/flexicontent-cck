@@ -407,7 +407,7 @@ $tabCnt[$tabSetCnt] = 0;
 								<li class="tagitem">
 									<span><?php echo htmlspecialchars($tag->name, ENT_COMPAT, 'UTF-8'); ?></span>
 									<input type="hidden" name="tags_ids[]" value="<?php echo (int) $tag->id; ?>" />
-									<a href="javascript:;" class="deletetag" onclick="javascript:deleteTag(this);" title="<?php echo \Joomla\CMS\Language\Text::_('FLEXI_DELETE_TAG'); ?>"></a>
+									<a href="#" class="deletetag" title="<?php echo \Joomla\CMS\Language\Text::_('FLEXI_DELETE_TAG'); ?>"></a>
 								</li>
 							<?php endforeach; ?>
 							</ul>
@@ -438,7 +438,7 @@ $tabCnt[$tabSetCnt] = 0;
 					<label class="label" for="media_folder"><?php echo \Joomla\CMS\Language\Text::_( 'FLEXI_IMPORT_MEDIA_FOLDER' ); ?></label>
 				</td>
 				<td class="data">
-					<input type="text" name="media_folder" id="media_folder" value="<?php echo $this->model->getState('media_folder'); ?>" class="fcfield_textval" size="40"/>
+					<input type="text" name="media_folder" id="media_folder" value="<?php echo htmlspecialchars((string) $this->model->getState('media_folder'), ENT_QUOTES, 'UTF-8'); ?>" class="fcfield_textval" size="40"/>
 				</td>
 				<td class="data" rowspan="2">
 					<div class="fc-mssg fc-info fc-nobgimage">
@@ -453,7 +453,7 @@ $tabCnt[$tabSetCnt] = 0;
 					<label class="label" for="docs_folder"><?php echo \Joomla\CMS\Language\Text::_( 'FLEXI_IMPORT_DOCUMENTS_FOLDER' ); ?></label>
 				</td>
 				<td class="data">
-					<input type="text" name="docs_folder" id="docs_folder" value="<?php echo $this->model->getState('docs_folder'); ?>" class="fcfield_textval" size="40"/>
+					<input type="text" name="docs_folder" id="docs_folder" value="<?php echo htmlspecialchars((string) $this->model->getState('docs_folder'), ENT_QUOTES, 'UTF-8'); ?>" class="fcfield_textval" size="40"/>
 				</td>
 			</tr>
 			

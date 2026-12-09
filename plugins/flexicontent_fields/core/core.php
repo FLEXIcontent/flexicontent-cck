@@ -279,6 +279,9 @@ class plgFlexicontent_fieldsCore extends FCField
 					break;
 
 				case 'voting': // voting button
+					// Final microdata type of the item (type / category / item / menu parameters), the same value that the item layout uses for its 'itemscope'
+					$field->item_microdata_itemtype = isset($item->parameters) ? $item->parameters->get('microdata_itemtype', '') : '';
+
 					// TODO: if ($raw_values!==null) $vote = convert ... $raw_values;
 					$vote = $_vote === false
 						? $item->vote
@@ -460,7 +463,7 @@ class plgFlexicontent_fieldsCore extends FCField
 							$ogpmaxlen = $field->parameters->get('ogpmaxlen', 300);
 
 							$item->metadesc
-								? $document->addCustomTag('<meta property="og:description" content="' . $item->metadesc . '" />')
+								? $document->addCustomTag('<meta property="og:description" content="' . htmlspecialchars($item->metadesc, ENT_QUOTES, 'UTF-8') . '" />')
 								: $document->addCustomTag('<meta property="og:description" content="' . flexicontent_html::striptagsandcut($field->{$prop}, $ogpmaxlen) . '" />');
 						}
 					}
@@ -886,16 +889,16 @@ class plgFlexicontent_fieldsCore extends FCField
 					{
 						case 1:
 							$document->getWebAssetManager()->addInlineScript("
-										jQuery(document).ready(function(){
-											jQuery('#".$filter_ffid."').on('keydown keypress keyup', false);
+										FlexiForm.ready(function(){
+											document.getElementById('".$filter_ffid."')?.setAttribute('readonly', 'readonly');
 										});
 									");
 						break;
 						case 3:
 							$document->getWebAssetManager()->addInlineScript("
-										jQuery(document).ready(function(){
-											jQuery('#".$filter_ffid."1').on('keydown keypress keyup', false);
-											jQuery('#".$filter_ffid."2').on('keydown keypress keyup', false);
+										FlexiForm.ready(function(){
+											document.getElementById('".$filter_ffid."1')?.setAttribute('readonly', 'readonly');
+											document.getElementById('".$filter_ffid."2')?.setAttribute('readonly', 'readonly');
 										});
 									");
 						break;

@@ -52,6 +52,7 @@ foreach ($field->value as $index => $value)
 		}
 		$field->value[$index] = $value;
 	}
+	unset($value['default_image'], $value['image_path'], $value['image_size']);
 	$i++;
 
 	$fieldname_n = $fieldname.'['.$n.']';
@@ -61,12 +62,26 @@ foreach ($field->value as $index => $value)
 	 * Make sure 'originalname' if set, but do not set 'existingname' as we use isset later ...
 	 * 'existingname' should be present only via form reloading
 	 */
-	$value['originalname'] = isset($value['originalname']) ? trim($value['originalname']) : '';
-	$value['existingname'] = isset($value['existingname']) ? trim($value['existingname']) : '';
+	$value['originalname'] = is_scalar($value['originalname'] ?? null) ? trim((string) $value['originalname']) : '';
+	$value['existingname'] = is_scalar($value['existingname'] ?? null) ? trim((string) $value['existingname']) : '';
+	$image_subpath = $value['existingname'] !== '' ? $value['existingname'] : $value['originalname'];
 
-	$image_subpath = !empty($value['existingname'])
-		? $value['existingname']
-		: $value['originalname'];
+	if (!empty($field->value_from_request) && $image_source >= 0 && $image_subpath !== '')
+	{
+		$stored_names ??= array_flip($this->getStoredFilenames($field, $item));
+		$is_stored = isset($stored_names[$image_subpath]);
+		$allow_preview = self::isSafeImagePath($image_subpath)
+			&& ($image_source !== 0 || $is_stored || flexicontent_security::canAssignImageToField($field, $image_subpath));
+		if (!$allow_preview && !($is_stored && preg_match('#^https?://#i', $image_subpath)
+			&& flexicontent_security::safeUrl($image_subpath, false) === $image_subpath))
+		{
+			$image_subpath = $value['originalname'] = $value['existingname'] = '';
+		}
+		elseif ($value['existingname'] !== '')
+		{
+			$value['originalname'] = $image_subpath;
+		}
+	}
 
 	// Check if image file is a URL (e.g. we are using Media URLs to videos)
 	$value['isURL'] = preg_match("#^(?:[a-z]+:)?//#", $image_subpath);
@@ -113,11 +128,10 @@ foreach ($field->value as $index => $value)
 	}
 	else
 	{
-		$fc_preview_msg = '
-			<span class="fc_preview_msg" id="'.$elementid_n.'_fc_preview_msg" name="'.$elementid_n.'_fc_preview_msg" title="'.htmlspecialchars(($value['isURL'] ? $image_subpath : ''), ENT_COMPAT, 'UTF-8').'">' . (
-			$value['isURL'] ? Text::_('FLEXI_FIELD_MEDIA_URL') : $image_subpath
-			) . '</span>
-		';
+		$fc_preview_msg_text = $value['isURL'] ? Text::_('FLEXI_FIELD_MEDIA_URL') : htmlspecialchars((string) $image_subpath, ENT_QUOTES, 'UTF-8');
+		$fc_preview_msg = $fc_preview_msg_text !== ''
+			? '<span class="fc_preview_msg" id="'.$elementid_n.'_fc_preview_msg" name="'.$elementid_n.'_fc_preview_msg" title="'.htmlspecialchars(($value['isURL'] ? $image_subpath : ''), ENT_COMPAT, 'UTF-8').'">' . $fc_preview_msg_text . '</span>'
+			: '';
 	}
 
 
@@ -125,7 +139,7 @@ foreach ($field->value as $index => $value)
 	$select_existing = '';
 	$pick_existing = '';
 	$addExistingURL = sprintf($filesElementURL, $elementid_n);
-	$addExistingURL_onclick = "fcfield_image.dialog_handle['".$field_name_js."'] = fc_field_dialog_handle_".$field->id." = fc_showDialog(jQuery(this).attr('data-href'), 'fc_modal_popup_container', 0, 0, 0, 0, {title: '".Text::_('FLEXI_SELECT_IMAGE', true)."', paddingW: 10, paddingH: 16});";
+	$addExistingURL_onclick = "fcfield_image.dialog_handle['".$field_name_js."'] = fc_field_dialog_handle_".$field->id." = fc_showDialog(this.dataset.href, 'fc_modal_popup_container', 0, 0, 0, 0, {title: '".Text::_('FLEXI_SELECT_IMAGE', true)."', closeOnEscape: true, paddingW: 10, paddingH: 16});";
 
 	if ($image_source >= 0)
 	{
@@ -171,10 +185,10 @@ foreach ($field->value as $index => $value)
 				<input type="text" name="'.$fieldname_n.'[existingname]" id="'.$mm_id.'" value="'.htmlspecialchars($img_path, ENT_COMPAT, 'UTF-8').'" readonly="readonly"
 					class="existingname input-large field-media-input hasTipImgpath" onchange="fcfield_image.update_path_tip(this);" title="'.htmlspecialchars('<span id="TipImgpath"></span>', ENT_COMPAT, 'UTF-8').'" data-basepath="'.\Joomla\CMS\Uri\Uri::root().'"
 				/>
-				<a class="fc_image_field_mm_modal btn '.$tooltip_class.'" title="'.Text::_('FLEXI_SELECT_IMAGE').'" onclick="var mm_id=jQuery(this).parent().find(\'.existingname\').attr(\'id\'); fcfield_image.currElement[\''.$field_name_js.'\']=mm_id; SqueezeBox.open(\''.$mm_link.'\', {size:{x: ((window.innerWidth-120) > 1360 ? 1360 : (window.innerWidth-120)), y: ((window.innerHeight-220) > 800 ? 800 : (window.innerHeight-220))}, handler: \'iframe\', onClose: function() { fcfield_image.incrementValCnt(\''.$field_name_js.'\'); } });  return false;">
+				<a class="fc_image_field_mm_modal btn '.$tooltip_class.'" title="'.Text::_('FLEXI_SELECT_IMAGE').'" onclick="var mm_id=this.parentElement.querySelector(\'.existingname\').id; fcfield_image.currElement[\''.$field_name_js.'\']=mm_id; SqueezeBox.open(\''.$mm_link.'\', {size:{x: ((window.innerWidth-120) > 1360 ? 1360 : (window.innerWidth-120)), y: ((window.innerHeight-220) > 800 ? 800 : (window.innerHeight-220))}, handler: \'iframe\', onClose: function() { fcfield_image.incrementValCnt(\''.$field_name_js.'\'); } });  return false;">
 					'.Text::_('FLEXI_SELECT').'
 				</a>
-				<a class="btn '.$tooltip_class.'" href="javascript:;" title="'.Text::_('FLEXI_CLEAR').'" onclick="var mm_id=jQuery(this).parent().find(\'.existingname\').attr(\'id\'); fcfield_image.clearField(this, {}, \''.$field_name_js.'\'); jInsertFieldValue(\'\', mm_id); return false;" >
+				<a class="btn '.$tooltip_class.'" href="javascript:;" title="'.Text::_('FLEXI_CLEAR').'" onclick="var mm_id=this.parentElement.querySelector(\'.existingname\').id; fcfield_image.clearField(this, {}, \''.$field_name_js.'\'); jInsertFieldValue(\'\', mm_id); return false;" >
 					<i class="icon-remove"></i>
 				</a>
 			</div>
@@ -244,8 +258,8 @@ foreach ($field->value as $index => $value)
 			$select_existing = $jfield->input;
 
 			// Workaround field to clear both existingname and originalname input fields
-			$select_existing = str_replace('button-clear"', 'button-clear" onclick="jQuery(this).parent().find(\'input\').attr(\'value\', \'\');"', $select_existing);
-			$select_existing = str_replace('quantumuploadimage-delete only-icon"', 'quantumuploadimage-delete only-icon" onclick="let el = jQuery(this).closest(\'.fcfieldval_container\').find(\'input\'); if (el.length) { el.attr(\'value\', \'\'); el.val(\'\'); }"', $select_existing);
+			$select_existing = str_replace('button-clear"', 'button-clear" onclick="var el = this.parentElement.querySelector(\'input\'); if (el) el.defaultValue = \'\';"', $select_existing);
+			$select_existing = str_replace('quantumuploadimage-delete only-icon"', 'quantumuploadimage-delete only-icon" onclick="this.closest(\'.fcfieldval_container\').querySelectorAll(\'input\').forEach(el => { el.defaultValue = \'\'; el.value = \'\'; });"', $select_existing);
 
 			if ($use_quantum)
 			{
@@ -274,7 +288,7 @@ foreach ($field->value as $index => $value)
 	// $image_source >= 0, if 'existingname' is set then it is propably a form reload
 	elseif ($value['isURL'])
 	{
-		$img_link = $image_subpath;
+		$img_link = htmlspecialchars((string) $image_subpath, ENT_QUOTES, 'UTF-8');
 	}
 	elseif ($image_subpath)
 	{
@@ -284,20 +298,19 @@ foreach ($field->value as $index => $value)
 		$rel_url_base = ltrim(str_replace('\\', '/', $rel_url_base), '/');
 		$abs_url_base = \Joomla\CMS\Uri\Uri::root(true) . '/' . $rel_url_base;
 
-		$img_link = rawurlencode($abs_url_base . $image_subpath);
+		$img_link = $_src_path !== '' ? rawurlencode($abs_url_base . $image_subpath) : false;
 
-		if (isset($value['existingname']))
+		if ($_src_path !== '' && isset($value['existingname']))
 		{
-			$ext = strtolower(flexicontent_upload::getExt($image_subpath));
-			$f = in_array( $ext, array('png', 'gif', 'jpeg', 'jpg', 'webp', 'wbmp', 'bmp', 'ico') ) ? '&f='.$ext : '';
-			$img_link = str_replace('\\', '/', $img_link);
-
-			/*$img_link = \Joomla\CMS\Uri\Uri::root().'components/com_flexicontent/librairies/phpthumb/phpThumb.php?src=' .
-				htmlspecialchars($img_link . '&w='.$preview_thumb_w . '&h=' . $preview_thumb_h . '&zc=1&q=95&ar=x' . $f);*/
-
-			$img_link = htmlspecialchars(phpThumbURL(
-				'src=' . $img_link . '&w=' . $preview_thumb_w . '&h=' . $preview_thumb_h . '&zc='.($thumb_method ? 1: 0).'&q=95&ar=x' . $f,
-				\Joomla\CMS\Uri\Uri::root(true) . '/components/com_flexicontent/librairies/phpthumb/phpThumb.php'
+			$img_src  = str_replace('\\', '/', $abs_url_base . $image_subpath);
+			$img_link = flexicontent_images::phpThumbURL(array(
+				'src' => $img_src,
+				'w'   => $preview_thumb_w,
+				'h'   => $preview_thumb_h,
+				'zc'  => $thumb_method ? 1 : 0,
+				'q'   => 95,
+				'ar'  => 'x',
+				'f'   => flexicontent_images::phpThumbFormat($img_src),
 			));
 		}
 	}
@@ -314,11 +327,11 @@ foreach ($field->value as $index => $value)
 
 	if ($img_link)
 	{
-		$imgpreview = '<img class="fc_preview_thumb" id="'.$elementid_n.'_preview_image" src="'.$img_link.'" alt="Preview image" />';
+		$imgpreview = '<img class="fc_preview_thumb" id="'.$elementid_n.'_preview_image" src="'.$img_link.'" alt="' . htmlspecialchars(\Joomla\CMS\Language\Text::_('FLEXI_MEDIA_PREVIEW_IMAGE'), ENT_QUOTES, 'UTF-8') . '" />';
 	}
 	elseif ($img_link !== false)
 	{
-		$imgpreview = '<img class="fc_preview_thumb" id="'.$elementid_n.'_preview_image" src="data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs=" alt="Preview image" />';
+		$imgpreview = '<img class="fc_preview_thumb" id="'.$elementid_n.'_preview_image" src="data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs=" alt="' . htmlspecialchars(\Joomla\CMS\Language\Text::_('FLEXI_MEDIA_PREVIEW_IMAGE'), ENT_QUOTES, 'UTF-8') . '" />';
 	}
 	else
 	{
@@ -398,15 +411,8 @@ foreach ($field->value as $index => $value)
 		$pick_existing_n = $pick_existing ? str_replace('__FORMFLDID__', $elementid_n.'_existingname', $pick_existing_n) : '';
 	}
 
-	$toggleUploader_onclick = 'var box = this.closest(\'.fcfieldval_container\'); ' .
-		'if (!box) return; ' .
-		'var uploader = box.querySelector(\'.fc_file_uploader\'); ' .
-		'var isVisible = uploader && window.getComputedStyle(uploader).display !== \'none\'; ' .
-		'isVisible ? this.classList.remove(\'active\') : this.classList.add(\'active\'); ' .
-		'var preview = box.querySelector(\'.fcfield_preview_box\'); ' .
-		'if (preview) preview.style.display = isVisible ? \'\' : \'none\'; ';
+	$toggleUploader_onclick = 'if (!FlexiMediaField.beforeToggle(this, \'image\')) return; ';
 
-	// Icon-only buttons, no text labels
 	$flat_btn_class = ' fc-flat-btn';
 
 	if ($use_inline_uploaders)
@@ -420,7 +426,7 @@ foreach ($field->value as $index => $value)
 				'thumb_size_default' => $thumb_size_default,
 				'toggle_btn' => array(
 					'class' => $btn_item_class . $flat_btn_class,
-					'text' => '<span class="fc-image-tool-icon fas fa-upload" aria-hidden="true" title="' . Text::_('FLEXI_UPLOAD') . '"></span>',
+					'text' => flexicontent_html::mediaActionLabel('upload'),
 					'onclick' => $toggleUploader_onclick,
 					'action' => null
 				),
@@ -435,18 +441,19 @@ foreach ($field->value as $index => $value)
 		$uploader_html->multiUploadBtn = '';
 		// !!! CLASS: fc-files-modal-link fc-sel NEEDED BY JS !!! DO NOT REMOVE, DO NOT MOVE
 		$uploader_html->myFilesBtn = '
-			<span data-href="'.$addExistingURL.'" onclick="'.$addExistingURL_onclick.'" class="fc-files-modal-link fc-sel '.$btn_classes.'" title="' . Text::_('FLEXI_MY_FILES') . '" data-rowno="'.$n.'" id="'.$elementid_n.'_selectvalue">
-				<span class="fc-image-tool-icon fas fa-images" aria-hidden="true"></span>
-			</span>';
+			<button type="button" data-href="'.$addExistingURL.'" onclick="'.$addExistingURL_onclick.'" class="fc-files-modal-link fc-sel '.$btn_classes.'" aria-label="' . htmlspecialchars(Text::_('FLEXI_MY_FILES'), ENT_QUOTES, 'UTF-8') . '" title="' . Text::_('FLEXI_MY_FILES') . '" data-rowno="'.$n.'" id="'.$elementid_n.'_selectvalue">
+				' . flexicontent_html::mediaActionLabel('files') . '
+			</button>';
 		// !!! CLASS: fc-files-modal-link fc-up NEEDED BY JS !!! DO NOT REMOVE, DO NOT MOVE
 		$uploader_html->mediaUrlBtn = !$usemediaurl ? '' : '
-			<span class="fc-files-modal-link fc-sel fcfield-mediaurl-btn ' . $btn_classes .'" data-for="' . $elementid_n . '" title="' . Text::_('FLEXI_FIELD_MEDIA_URL') . '" onclick="fcfield_image.toggleMediaURL(\''.$elementid_n.'\', \''.$field_name_js.'\'); return false;">
-				<span class="fc-image-tool-icon fas fa-video" aria-hidden="true"></span>
-			</span>';
+			<button type="button" class="fc-files-modal-link fc-sel fcfield-mediaurl-btn ' . $btn_classes .'" data-for="' . $elementid_n . '" aria-label="' . htmlspecialchars(Text::_('FLEXI_FIELD_MEDIA_URL'), ENT_QUOTES, 'UTF-8') . '" aria-expanded="false" title="' . Text::_('FLEXI_FIELD_MEDIA_URL') . '" onclick="fcfield_image.toggleMediaURL(\''.$elementid_n.'\', \''.$field_name_js.'\'); return false;">
+				' . flexicontent_html::mediaActionLabel('url') . '
+			</button>';
 	}
 
 	// Edit button, in the toolbar below the image
-	$info_button = '<span class="fc-flat-btn fc-image-edit-btn" data-for="' . $elementid_n . '" title="' . Text::_('FLEXI_EDIT_OPTIONS') . '" onclick="fcfield_image.toggleFields(\'' . $elementid_n . '\');"><span class="fc-image-tool-icon fas fa-edit" aria-hidden="true"></span></span>';
+	$has_edit_props = $linkto_url || $usealt || $usetitle || $usedesc || $usecust1 || $usecust2;
+	$info_button = !$has_edit_props ? '' : '<button type="button" class="fc-flat-btn fc-image-edit-btn" data-for="' . $elementid_n . '" aria-label="' . htmlspecialchars(Text::_('FLEXI_EDIT_OPTIONS'), ENT_QUOTES, 'UTF-8') . '" aria-expanded="false" title="' . Text::_('FLEXI_EDIT_OPTIONS') . '" onclick="fcfield_image.toggleFields(\'' . $elementid_n . '\');">' . flexicontent_html::mediaActionLabel('edit') . '</button>';
 
 	// Remove button shown directly in the top toolbar (no dropdown)
 	$remove_button_direct = (isset($remove_button) && $remove_button !== '') ? $remove_button : '';
@@ -464,6 +471,13 @@ foreach ($field->value as $index => $value)
 				'.$info_button.'
 			</div>
 		</div>' : '';
+
+	if ($imgpreview !== '')
+	{
+		$imgpreview = $use_inline_uploaders
+			? '<button type="button" class="fcfield-preview-image-wrap fc-image-preview-button" aria-label="' . htmlspecialchars(Text::_('FLEXI_PREVIEW'), ENT_QUOTES, 'UTF-8') . '" onclick="FlexiUploader.previewImage(this)">' . $imgpreview . '</button>'
+			: '<span class="fcfield-preview-image-wrap">' . $imgpreview . '</span>';
+	}
 
 	$field->html[] = '
 		'.($multiple && !$none_props ? '<div class="fcclear"></div>' : '').'
@@ -492,30 +506,30 @@ foreach ($field->value as $index => $value)
 							' . $uploader_html->container . '
 						</div>
 					').'
-					<div class="fcfield_preview_box fc-box">
-						'.($imgpreview !== '' ? '<span class="fcfield-preview-image-wrap">'.$imgpreview.'</span>' : $imgpreview).'
+					<div class="fcfield_preview_box fc-box"'.($img_link ? '' : ' style="display:none;"').'>
+						'.$imgpreview.'
 						<div class="fcclear"></div>
 					'.$select_existing.'
 					</div>
 				').'
+				'.$fc_preview_msg.'
 				'.$bottom_toolbar.'
 				'
 
 		.(($linkto_url || $usemediaurl || $usealt || $usetitle || $usedesc || $usecust1 || $usecust2) ?
 			'
 
-				'.(($linkto_url || $usemediaurl) ? '
+				'.($usemediaurl ? '
 				<div class="fcimg_url_props" data-name="'.$elementid_n.'" style="display: none;">
-					'.$fc_preview_msg.'
 					<div class="fc-form-tbl fcinner fccompact">
-						' . @ $urllink . '
 						' . @ $mediaurl . '
 					</div>
 				</div>
 				' : '').'
-				'.(($usealt || $usetitle || $usedesc || $usecust1 || $usecust2) ? '
+				'.($has_edit_props ? '
 				<div class="fcimg_value_props" data-name="'.$elementid_n.'" style="display: none;">
 					<div class="fc-form-tbl fcinner fccompact">
+						' . @ $urllink . '
 						' . @ $alt . '
 						' . @ $title . '
 						' . @ $desc . '
@@ -533,7 +547,7 @@ foreach ($field->value as $index => $value)
 		</div><!-- EOF class="card" -->
 		';
 
-	if (!$image_subpath)
+	if ($use_inline_uploaders)
 	{
 		$per_value_js .= "
 			fcfield_image.showUploader('" . $field->name . '_' . $n . "', '".$field_name_js."');
@@ -549,7 +563,7 @@ foreach ($field->value as $index => $value)
 //document.addEventListener('DOMContentLoaded', function()
 $js = ""
 	. (!$per_value_js ? "" : "
-	jQuery(document).ready(function()
+	FlexiForm.ready(function()
 	{
 		" . $per_value_js . "
 	});

@@ -183,6 +183,38 @@ class ParentClassItem extends FCModelAdmin
 	var $_translations = null;
 
 	/**
+	 * Refuse the save when a required custom field is left empty. Set by the save task of the item form only,
+	 * other saves (CSV import, batch, single field updates) do not come from a form that asked for these fields
+	 *
+	 * @var bool
+	 */
+	public $checkRequiredFields = false;
+
+	/**
+	 * Labels of the required custom fields that the last refused save left empty
+	 *
+	 * @var array
+	 */
+	public $missingRequiredFields = array();
+
+	/**
+	 * Field types that are checked by checkRequiredFields: after onBeforeSaveField() they have no value when their form inputs were left empty
+	 *
+	 * @var array
+	 */
+	protected static $requiredCheckTypes = array(
+		'text', 'textselect', 'textarea', 'color', 'date',
+		'select', 'selectmultiple', 'radio', 'radioimage', 'checkbox', 'checkboximage',
+		'email', 'weblink', 'phonenumbers', 'termlist', 'sharedmedia',
+	);
+
+	/**
+	 * Field types whose handler does work that cannot be taken back when the item is not saved after all
+	 * (an account is created, mails are sent). They are handled after all other fields, see saveFields()
+	 */
+	protected static $handledLastTypes = array('account_via_submit');
+
+	/**
 	 * Constructor
 	 *
 	 * @since 3.3.0
@@ -226,6 +258,17 @@ class ParentClassItem extends FCModelAdmin
 	}
 
 
+	public function getRecord($pk = null)
+	{
+		if (is_numeric($pk) && (int) $pk > 0 && ((int) $pk !== (int) $this->_id
+			|| (isset($this->_record->id) && (int) $this->_record->id !== (int) $pk)))
+		{
+			$this->setId((int) $pk, 0, 0, null);
+		}
+
+		return parent::getRecord($pk);
+	}
+
 	/**
 	 * Method to set the identifier
 	 *
@@ -242,7 +285,7 @@ class ParentClassItem extends FCModelAdmin
 		static $item_cids = array();
 
 		// Set record id and wipe data, if setting a different ID
-		if ($this->_id != $id)
+		if ($this->_id != $id || (isset($this->_record->id) && (int) $this->_record->id !== (int) $id))
 		{
 			$this->_id = (int) $id;
 			$this->_record = null;
@@ -319,7 +362,7 @@ class ParentClassItem extends FCModelAdmin
 	{
 		// Calculate component + type parameters
 		static $CTparams = array();
-		if (isset($CTparams[$this->_typeid]))
+		if (!$forced_typeid && isset($CTparams[$this->_typeid]))
 		{
 			$this->_cparams = $CTparams[$this->_typeid];
 			return $this->_cparams;
@@ -347,6 +390,15 @@ class ParentClassItem extends FCModelAdmin
 		// Set and return component + type parameters
 		$this->_cparams = $CTparams[$this->_typeid] = $params;
 		return $this->_cparams;
+	}
+
+
+	/** Initial state used when a new item requires moderation. */
+	public function getNewItemStateForNonPublisher($isSite)
+	{
+		return $isSite
+			? (int) $this->_cparams->get('non_publishers_item_state_fe', -3)
+			: (int) $this->_cparams->get('non_publishers_item_state', -4);
 	}
 
 
@@ -393,7 +445,8 @@ class ParentClassItem extends FCModelAdmin
 		$jinput  = $app->input;
 
 		// View access done is meant only for FRONTEND !!! ... force it to false
-		if ($app->isClient('administrator'))
+		// (also for Web Services, which work with this back-end model: the check is a method of the site model)
+		if ($app->isClient('administrator') || $app->isClient('api'))
 		{
 			$check_view_access = false;
 		}
@@ -642,9 +695,9 @@ class ParentClassItem extends FCModelAdmin
 		try
 		{
 			// ***
-			// *** Item Retrieval BACKEND
+			// *** Item Retrieval BACKEND (and Web Services, which work with the back-end models)
 			// ***
-			if ( $app->isClient('administrator') && $view !== 'itemcompare')
+			if ( ($app->isClient('administrator') || $app->isClient('api')) && $view !== 'itemcompare')
 			{
 				$item   = $this->getTable();
 				$result = $item->load($pk);  // try loading existing item data
@@ -1880,7 +1933,7 @@ class ParentClassItem extends FCModelAdmin
 	 *
 	 * @since	3.3.0
 	 */
-	function store($data, $checkACL = true)
+	function store($data, $checkACL = true, ?array $batch_excluded_ids = null, int $importId = 0)
 	{
 		global $fc_run_times;
 		$start_microtime = microtime(true);
@@ -1903,6 +1956,7 @@ class ParentClassItem extends FCModelAdmin
 		$view   = $jinput->get('view', '', 'cmd');
 		$task   = $jinput->get('task', '', 'cmd');
 		$jinput->set('isflexicontent', 'yes');
+		self::internalContentEvents(true);
 
 		$use_versioning = $cparams->get('use_versioning', 1);
 		$print_logging_info = $cparams->get('print_logging_info');
@@ -2074,13 +2128,13 @@ class ParentClassItem extends FCModelAdmin
 
 			if ($isSite && $isNew && !empty($data['submit_conf']))
 			{
-				$h = $data['submit_conf'];
-				$session = \Joomla\CMS\Factory::getApplication()->getSession();
-				$item_submit_conf = $session->get('item_submit_conf', array(),'flexicontent');
-				$submit_conf = !empty($item_submit_conf[$h]) ? $item_submit_conf[$h] : null;
+				$typeId = (int) ($data['type_id'] ?? $item->type_id);
+				$submitMenu = flexicontent_security::getItemSubmissionMenu($app, $typeId);
+				$submit_conf = flexicontent_security::getItemSubmitConfiguration($app, $submitMenu, $typeId, $data['submit_conf']);
 
 				$autopublished    = $submit_conf && !empty($submit_conf['autopublished'])    ? $submit_conf['autopublished']    : null;  // Override flag for both TYPE and CATEGORY ACL
-				$overridecatperms = $submit_conf && !empty($submit_conf['overridecatperms']) ? $submit_conf['overridecatperms'] : null;  // Override flag for CATEGORY ACL
+				$overridecatperms = !empty($submit_conf['overridecatperms'])
+					&& flexicontent_security::canUseSubmissionCategoryOverride($submitMenu, $user);  // Override flag for CATEGORY ACL
 
 				if ( $autopublished)
 				{
@@ -2140,13 +2194,16 @@ class ParentClassItem extends FCModelAdmin
 				$data['catid'] = $maincatid;
 			}
 
-			if (!empty($allowed_cid))
-			{
-				// Add existing item's categories into the user allowed categories
-				$allowed_cid = array_merge($allowed_cid, $item->categories);
+			$checkNewSiteCategory = $isSite && $isNew && $option === 'com_flexicontent';
 
-				// Check main category tampering
-				if (!in_array($data['catid'], $allowed_cid) && $data['catid'] != $item->catid)
+			// A list that comes from ACL is also enforced when it is empty: the user may then create in no category
+			if ($checkNewSiteCategory || !$overridecatperms || !empty($allowed_cid))
+			{
+				// Existing assignments are allowed when editing an item.
+				if (!$checkNewSiteCategory) $allowed_cid = array_merge($allowed_cid, $item->categories);
+
+				// Check main category tampering. The main category of a new item is the requested one, so it is never "unchanged"
+				if (!in_array($data['catid'], $allowed_cid) && ($isNew || $data['catid'] != $item->catid))
 				{
 					$this->setError( 'main category is not in allowed list (form tampered ?)' );
 					return false;
@@ -2243,7 +2300,6 @@ class ParentClassItem extends FCModelAdmin
 				}
 
 				$pubished_state = 1;
-				$draft_state = -4;
 				$pending_approval_state = -3;
 
 				// For existing items, force pending-state approval when user cannot publish, and versioning is OFF (aka not possible to use 'currently' active version + unapproved new version)
@@ -2270,10 +2326,21 @@ class ParentClassItem extends FCModelAdmin
 				// The preselected forced state of -NEW- items for users that CANNOT publish, and autopublish via menu item is disabled
 				else
 				{
-					$data['state'] = !$isSite
-						? $cparams->get('non_publishers_item_state', $draft_state)  // Use the configured setting for backend items
-						: $cparams->get('non_publishers_item_state_fe', $pending_approval_state);  // Use the configured setting for frontend items
+					$data['state'] = $this->getNewItemStateForNonPublisher($isSite);
 				}
+			}
+
+			/**
+			 * A user who may change the state is offered some states only with the right that they need: archived
+			 * (Archive items), pending approval and to write (Configure). The list, AJAX and batch state changes refuse
+			 * them without that right, and so does the form. A value that is no state is refused too. The state that
+			 * the item has already can always be kept
+			 */
+			if ($canEditState && isset($data['state']) && ($isNew || (int) $data['state'] !== (int) $item->state)
+				&& !$this->canSetFormState((int) $data['state']))
+			{
+				$app->enqueueMessage(\Joomla\CMS\Language\Text::_('JLIB_APPLICATION_ERROR_EDITSTATE_NOT_PERMITTED'), 'warning');
+				$data['state'] = $isNew ? 0 : $item->state;
 			}
 
 			/**
@@ -2535,7 +2602,7 @@ class ParentClassItem extends FCModelAdmin
 		// Only create the item not save the CUSTOM fields yet, no need to rebind this is already done above
 		if( $isNew )
 		{
-			if (!$this->applyCurrentVersion($item, $data, $createonly=true))
+			if (!$this->applyCurrentVersion($item, $data, true, null, $importId))
 			{
 				return false;
 			}
@@ -2573,7 +2640,7 @@ class ParentClassItem extends FCModelAdmin
 			$files = null;  // $_FILES;  //$app->input->files->get('files');
 			$core_data_via_events = null;
 
-			$result = $this->saveFields($isNew, $item, $data, $files, $old_item, $core_data_via_events, $checkACL);
+			$result = $this->saveFields($isNew, $item, $data, $files, $old_item, $core_data_via_events, $checkACL, $batch_excluded_ids ?? array());
 
 			// Allow custom redirection on failure
 			if (!empty($item->abort_save))
@@ -2624,6 +2691,11 @@ class ParentClassItem extends FCModelAdmin
 					$db->execute();
 				}
 
+				// Language associations are stored at the end of saveFields(): they exist here only when the save was stopped
+				// after that, through $item->abort_save. The row of the item that is not created must not stay in its group
+				$db->setQuery('DELETE FROM #__associations WHERE id=' . (int) $item->id . ' AND context=' . $db->quote($this->associations_context));
+				$db->execute();
+
 				$db->setQuery('DELETE FROM #__flexicontent_tags_item_relations WHERE itemid='.$item->id);
 				$db->execute();
 				$db->setQuery('DELETE FROM #__flexicontent_fields_item_relations WHERE item_id='.$item->id);
@@ -2659,9 +2731,15 @@ class ParentClassItem extends FCModelAdmin
 		{
 			// Save -both- item CORE data AND custom fields, rebinding the CORE ITEM DATA since the onBeforeSaveField may have modified them
 			if ( $print_logging_info ) $start_microtime = microtime(true);
-			if( !$this->applyCurrentVersion($item, $data, $createonly=false) ) return false;
+			if( !$this->applyCurrentVersion($item, $data, $createonly=false, $batch_excluded_ids) ) return false;
 			if ( $print_logging_info ) @$fc_run_times['item_store_core'] += round(1000000 * 10 * (microtime(true) - $start_microtime)) / 10;
 			//echo "<pre>"; var_dump($data); exit();
+
+			// The item, its tags and its categories are stored now: index the core fields again, they are read from the database
+			if ($task != 'apply_type' && !empty($item->fields) && is_array($item->fields))
+			{
+				$this->reindexCoreFields($item);
+			}
 
 
 			// Update Joomla Featured FLAG
@@ -2705,6 +2783,18 @@ class ParentClassItem extends FCModelAdmin
 		// ***
 
 		if ( $print_logging_info ) $start_microtime = microtime(true);
+
+		// The item form offers "notify the owner" and "notify the subscribers" only when the configuration allows them,
+		// a request for them that was posted anyway is dropped
+		if (!(int) $cparams->get('allow_owner_notify' . $CFGsfx, $isSite ? 0 : 1))
+		{
+			unset($data['notify_owner']);
+		}
+
+		if (!(int) $cparams->get('allow_subscribers_notify' . $CFGsfx, $isSite ? 0 : 1))
+		{
+			unset($data['notify']);
+		}
 
 		$results = FLEXI_J40GE
 			? $app->triggerEvent('onAfterSaveItem', array(&$item, &$data))
@@ -2824,6 +2914,176 @@ class ParentClassItem extends FCModelAdmin
 	}
 
 
+	/** Append an automatic link to each editable destination revision and, when approved, its live values. */
+	private function appendReverseRelation($field, $value, $useVersioning, $updateLive, &$inserted)
+	{
+		$db = $this->_db;
+		$itemId = (int) $field->use_item_id;
+		$fieldId = (int) $field->use_field_id;
+		$where = ' WHERE item_id = ' . $itemId . ' AND field_id = ' . $fieldId;
+		$quoted = $db->quote($value);
+		// Allocate from the destination set in the insert itself. A retry must keep the existing position.
+		$missing = " HAVING COUNT(CASE WHEN SUBSTRING_INDEX(value, ':', 1) = " . $db->quote((string) (int) $value) . ' THEN 1 END) = 0';
+
+		if ($useVersioning)
+		{
+			$current = (int) FLEXIUtilities::getCurrentVersions($itemId, true, true);
+			$latest = (int) FLEXIUtilities::getLastVersions($itemId, true, true);
+			foreach (array_unique(array_filter(array($current, $latest))) as $version)
+			{
+				$db->setQuery('INSERT INTO #__flexicontent_items_versions (item_id, field_id, version, valueorder, suborder, value)'
+					. ' SELECT ' . $itemId . ', ' . $fieldId . ', ' . $version . ', COALESCE(MAX(valueorder), 0) + 1, 1, ' . $quoted
+					. ' FROM #__flexicontent_items_versions' . $where . ' AND version = ' . $version . $missing)->execute();
+				if ($db->getAffectedRows())
+				{
+					$inserted[] = 'DELETE FROM #__flexicontent_items_versions' . $where . ' AND version = ' . $version . ' AND value = ' . $quoted;
+				}
+			}
+		}
+
+		if ($updateLive)
+		{
+			$db->setQuery('INSERT INTO #__flexicontent_fields_item_relations (item_id, field_id, valueorder, suborder, value, value_integer, value_decimal)'
+				. ' SELECT ' . $itemId . ', ' . $fieldId . ', COALESCE(MAX(valueorder), 0) + 1, 1, ' . $quoted . ', ' . (int) $value . ', ' . (int) $value
+				. ' FROM #__flexicontent_fields_item_relations' . $where . $missing)->execute();
+			if ($db->getAffectedRows())
+			{
+				$inserted[] = 'DELETE FROM #__flexicontent_fields_item_relations' . $where . ' AND value = ' . $quoted;
+			}
+		}
+	}
+
+	/**
+	 * Check if a field is required and has no value to save (the field's 'postdata' as left by onBeforeSaveField())
+	 *
+	 * Only fields that the item form shows on its own and can be judged here are checked. Skipped: core fields, field types
+	 * not listed in $requiredCheckTypes, fields used inside a field group, fields shown on a condition ('showon'),
+	 * cascaded (dependent) selections, automatic values and automatic dates. Such a field is saved as before.
+	 *
+	 * @param   object  $field  The field with its 'parameters' and 'postdata'
+	 *
+	 * @return  boolean
+	 */
+	protected function isRequiredFieldEmpty($field)
+	{
+		$params = $field->parameters;
+
+		if ($field->iscore || !in_array($field->field_type, static::$requiredCheckTypes, true) || !(int) $params->get('required', 0))
+		{
+			return false;
+		}
+
+		if ((int) $params->get('use_ingroup', 0) || trim((string) $params->get('showon', '')) !== ''
+			|| (int) $params->get('cascade_after', 0) || (int) $params->get('auto_value', 0)
+			|| ($field->field_type === 'date' && (int) $params->get('date_source', 0)))
+		{
+			return false;
+		}
+
+		return !$this->hasFieldValue($field->postdata);
+	}
+
+
+	/**
+	 * Whether the current user may give an item this state with the item form: the rule by which the form offers
+	 * the states (see the item view), for a user who may change the state of the item
+	 *
+	 * @param   int  $state  The posted state
+	 *
+	 * @return  boolean
+	 */
+	protected function canSetFormState($state)
+	{
+		$perms = FlexicontentHelperPerm::getPerm();
+
+		return in_array($state, array(1, 0, -5, -3, -4, 2, -2), true)
+			&& (!in_array($state, array(-3, -4), true) || !empty($perms->CanConfig) || !empty($perms->SuperAdmin))
+			&& ($state !== 2 || !empty($perms->CanArchives));
+	}
+
+
+	/**
+	 * The labels of the required custom fields for which the item form posted no value, before any field has handled
+	 * its data. Only the fields that the form lets this user fill are looked at: the same rule as in saveFields(),
+	 * where a field that is hidden in the form or not editable by the user keeps its stored value.
+	 *
+	 * @param   array    $fields    The fields of the item
+	 * @param   array    $data      The posted data
+	 * @param   boolean  $checkACL  Whether the save follows the form (hidden fields, edit rights of field values)
+	 * @param   boolean  $isSite    Site application
+	 * @param   boolean  $isAdmin   Back end
+	 * @param   object   $user      The user who saves
+	 *
+	 * @return  array
+	 */
+	protected function getRequiredFieldsNotPosted($fields, $data, $checkACL, $isSite, $isAdmin, $user)
+	{
+		$labels = array();
+
+		foreach ($fields as $field)
+		{
+			if ($field->iscore)
+			{
+				continue;
+			}
+
+			$is_editable  = !$checkACL || !$field->valueseditable || $user->authorise('flexicontent.editfieldvalues', 'com_flexicontent.field.' . $field->id);
+			$is_hidden_fe = $checkACL && $isSite && ($field->formhidden==1 || $field->formhidden==3 || $field->parameters->get('frontend_hidden'));
+			$is_hidden_be = $checkACL && $isAdmin && ($field->formhidden==2 || $field->formhidden==3 || $field->parameters->get('backend_hidden'));
+
+			if ($is_hidden_fe || $is_hidden_be || !$is_editable)
+			{
+				continue;
+			}
+
+			// The same question as after the handlers, asked of the posted value
+			$had   = property_exists($field, 'postdata');
+			$saved = $had ? $field->postdata : null;
+			$raw   = isset($data['custom'][$field->name]) ? $data['custom'][$field->name] : '';
+
+			$field->postdata = $this->formatToArray(is_array($raw) || is_object($raw) ? $raw : (string) $raw);
+			$empty = $this->isRequiredFieldEmpty($field);
+
+			if ($had)
+			{
+				$field->postdata = $saved;
+			}
+			else
+			{
+				unset($field->postdata);
+			}
+
+			if ($empty)
+			{
+				$labels[] = \Joomla\CMS\Language\Text::_($field->label);
+			}
+		}
+
+		return $labels;
+	}
+
+
+	/**
+	 * Check if field values (or the properties of a value) contain anything that is not an empty string
+	 *
+	 * @param   mixed  $values
+	 *
+	 * @return  boolean
+	 */
+	protected function hasFieldValue($values)
+	{
+		foreach ((array) $values as $value)
+		{
+			if (is_array($value) || is_object($value) ? $this->hasFieldValue($value) : strlen(trim((string) $value)))
+			{
+				return true;
+			}
+		}
+
+		return false;
+	}
+
+
 	/**
 	 * Method to save field values of the item in field versioning DB table or in ..._fields_item_relations DB table
 	 *
@@ -2831,7 +3091,7 @@ class ParentClassItem extends FCModelAdmin
 	 * @return	boolean	True on success
 	 * @since	1.0
 	 */
-	function saveFields($isNew, &$item, &$data, &$files, &$old_item = null, &$core_data_via_events = null, $checkACL = true)
+	function saveFields($isNew, &$item, &$data, &$files, &$old_item = null, &$core_data_via_events = null, $checkACL = true, array $excluded_assoc_ids = array())
 	{
 		if (!$old_item)
 		{
@@ -2872,14 +3132,12 @@ class ParentClassItem extends FCModelAdmin
 			// ... Get item ids of the associated items, so that we save into the untranslatable fields
 			$_langAssocs = $langAssocs;
 			unset($_langAssocs[$this->_id]);
-			$assoc_item_ids = array_keys($_langAssocs);
+			$assoc_item_ids = array_diff(array_keys($_langAssocs), $excluded_assoc_ids);
 		}
 		if (empty($assoc_item_ids)) $assoc_item_ids = array();
 
-		// Association membership does not grant permission to edit the associated items (same rule as for the non-translatable
-		// tags and categories, #1381 / #1362): values of non-translatable fields are written only into associated items
-		// that the user may edit and that are not checked out by another user
-		if ($checkACL && $assoc_item_ids)
+		// Authorizing the source item never authorizes a direct update to a live translation.
+		if ($assoc_item_ids)
 		{
 			$assoc_item_ids = array_values(array_filter($assoc_item_ids, function ($assoc_item_id) use ($user)
 			{
@@ -2935,11 +3193,48 @@ class ParentClassItem extends FCModelAdmin
 		$core_via_post = array('title'=>1, 'text'=>1);
 
 		$postdata = array();
+		$kept_dbvals = array();  // Fields that the form does not let this user edit, their stored value is kept
 
 		// Save main category id of the item
 		$this->_update_mcats($data, $item, true);
 
-		foreach($fields as $field)
+
+		// ***
+		// *** Item form only: a required custom field for which the form posted nothing is known already. Refuse the save
+		// *** now, before any field handles its data: a handler may do work that cannot be taken back (the "Account via
+		// *** submit" field creates the account and sends its mails). The check after the handlers stays, see below
+		// ***
+
+		if ($this->checkRequiredFields && ($isNew || (int) $old_item->type_id === (int) $item->type_id))
+		{
+			$not_posted = $this->getRequiredFieldsNotPosted($fields, $data, $checkACL, $isSite, $isAdmin, $user);
+
+			foreach ($not_posted as $label)
+			{
+				$app->enqueueMessage(\Joomla\CMS\Language\Text::sprintf('JLIB_FORM_VALIDATE_FIELD_REQUIRED', $label), 'error');
+			}
+
+			if ($not_posted)
+			{
+				$this->missingRequiredFields = $not_posted;
+
+				return 'abort';
+			}
+		}
+
+		// The fields that do such work are handled after all the others, so that a field which refuses its value stops
+		// the save before them
+		$handled_last = array();
+
+		foreach ($fields as $name => $field)
+		{
+			if (in_array($field->field_type, static::$handledLastTypes, true))
+			{
+				$handled_last[$name] = $field;
+			}
+		}
+
+		foreach(array_diff_key($fields, $handled_last) + $handled_last as $field)
 		{
 			// Set vstate property into the field object to allow this to be changed be the before saving  field event handler
 			$field->item_vstate = $data['vstate'];
@@ -2955,6 +3250,7 @@ class ParentClassItem extends FCModelAdmin
 			{
 				$postdata[$field->name] = $field->value;
 				$maintain_dbval = true;
+				$kept_dbvals[$field->name] = true;
 			}
 
 			else if ($field->iscore)
@@ -3084,6 +3380,36 @@ class ParentClassItem extends FCModelAdmin
 
 		// Update multi-category data, in case category was modified
 		$this->_update_mcats($data, $item);
+
+
+		// ***
+		// *** Item form only: refuse the save if a required custom field was left empty (the browser checks this too, but it can be bypassed)
+		// *** Not checked when the type of an existing item changes, because the form had the fields of the previous type
+		// ***
+
+		$this->missingRequiredFields = array();
+
+		if ($this->checkRequiredFields && ($isNew || (int) $old_item->type_id === (int) $item->type_id))
+		{
+			foreach ($fields as $field)
+			{
+				if (empty($kept_dbvals[$field->name]) && $this->isRequiredFieldEmpty($field))
+				{
+					$this->missingRequiredFields[] = \Joomla\CMS\Language\Text::_($field->label);
+				}
+			}
+
+			foreach ($this->missingRequiredFields as $label)
+			{
+				// Same message as for a required core field, e.g. the title
+				$app->enqueueMessage(\Joomla\CMS\Language\Text::sprintf('JLIB_FORM_VALIDATE_FIELD_REQUIRED', $label), 'error');
+			}
+
+			if ($this->missingRequiredFields)
+			{
+				return 'abort';
+			}
+		}
 
 
 		if ( $print_logging_info ) @$fc_run_times['fields_value_preparation'] = round(1000000 * 10 * (microtime(true) - $start_microtime)) / 10;
@@ -3310,6 +3636,7 @@ class ParentClassItem extends FCModelAdmin
 			$ver_query_vals = array();
 			$rel_query_vals = array();
 			$rel_update_objs = array();
+			$reverseRelations = array();
 
 			// Add the new values to the database
 			foreach($fields as $field)
@@ -3319,6 +3646,13 @@ class ParentClassItem extends FCModelAdmin
 
 				foreach ($field->postdata as $posted_value)
 				{
+					// An automatic reverse relation belongs to the selected item's revisions.
+					if ($field->field_type === 'relation_reverse' && !empty($field->use_item_id))
+					{
+						$reverseRelations[] = array($field, $posted_value);
+						continue;
+					}
+
 					// Create field obj for DB insertion
 					$obj = new stdClass();
 					$obj->field_id 		= !empty($field->use_field_id) ? $field->use_field_id : $field->id;
@@ -3530,6 +3864,29 @@ class ParentClassItem extends FCModelAdmin
 			}*/
 		}
 
+		if (!empty($reverseRelations))
+		{
+			// On non-transactional tables compensate only for links inserted by this save.
+			$inserted = array();
+			try
+			{
+				foreach ($reverseRelations as [$relation, $value])
+				{
+					$this->appendReverseRelation($relation, $value, $use_versioning, $isNew || $data['vstate'] == 2, $inserted);
+				}
+			}
+			catch (\RuntimeException $error)
+			{
+				foreach (array_reverse($inserted) as $undo)
+				{
+					$this->_db->setQuery($undo)->execute();
+				}
+				\Joomla\CMS\Log\Log::add($error->getMessage(), \Joomla\CMS\Log\Log::ERROR, 'com_flexicontent');
+				$this->setError(\Joomla\CMS\Language\Text::_('FLEXI_OPERATION_FAILED'));
+				return 'abort';
+			}
+		}
+
 		if ( $print_logging_info ) @$fc_run_times['fields_value_saving'] = round(1000000 * 10 * (microtime(true) - $start_microtime)) / 10;
 
 
@@ -3555,13 +3912,95 @@ class ParentClassItem extends FCModelAdmin
 
 
 	/**
+	 * Index the core fields of an item again, after the item was stored
+	 *
+	 * The index text of a core field (title, description with meta keywords, categories, tags, dates ...) is always
+	 * read from the database, see FlexicontentFields::createIndexRecords(). saveFields() builds the search indexes
+	 * before the item, its tags and its categories are stored, so the indexes of an existing item held the previous
+	 * title and description until the next save, and those of a new item had no categories and no tags.
+	 *
+	 * The text of the other fields is used as saveFields() built it from the posted values.
+	 *
+	 * @param   object  $item  The stored item, with the fields that saveFields() has set
+	 *
+	 * @return  void
+	 */
+	protected function reindexCoreFields(&$item)
+	{
+		$db      = $this->_db;
+		$item_id = (int) $item->id;
+
+		$filterables = FlexicontentFields::getSearchFields('id', $indexer='advanced', null, null, $_load_params=false, 0, $search_type='filter');
+		$searchindex = array();
+		$basic_index = array();
+		$queries     = array();
+
+		foreach ($item->fields as $field)
+		{
+			if ($field->iscore)
+			{
+				// The handlers do not clear the text of a field that has no values any more, e.g. the last tag was removed
+				if (isset($field->search) && is_array($field->search))
+				{
+					unset($field->search[$item_id]);
+				}
+
+				FLEXIUtilities::call_FC_Field_Func('core', 'onIndexAdvSearch', array( &$field, &$field->postdata, &$item ));
+				FLEXIUtilities::call_FC_Field_Func('core', 'onIndexSearch', array( &$field, &$field->postdata, &$item ));
+
+				// Replace the advanced index records of this field only
+				$queries[] = 'DELETE FROM #__flexicontent_advsearch_index WHERE item_id = ' . $item_id . ' AND field_id = ' . (int) $field->id;
+
+				if (isset($filterables[$field->id]))
+				{
+					$queries[] = 'DELETE FROM #__flexicontent_advsearch_index_field_' . (int) $field->id . ' WHERE item_id = ' . $item_id;
+				}
+
+				if (!empty($field->ai_query_vals))
+				{
+					$queries[] = 'INSERT INTO #__flexicontent_advsearch_index'
+						. ' (field_id,item_id,extraid,search_index,value_id) VALUES '
+						. implode(',', $field->ai_query_vals);
+
+					if (isset($filterables[$field->id]))
+					{
+						$queries[] = 'INSERT INTO #__flexicontent_advsearch_index_field_' . (int) $field->id
+							. ' (field_id,item_id,extraid,search_index,value_id) VALUES '
+							. implode(',', $field->ai_query_vals);
+					}
+				}
+			}
+
+			if (isset($field->search[$item_id]) && strlen($field->search[$item_id]))
+			{
+				$searchindex[] = $field->search[$item_id];
+				$basic_index[$item_id][$field->id] = $field->search[$item_id];
+			}
+		}
+
+		flexicontent_db::replaceBasicSearchIndex(array($item_id), $basic_index);
+
+		$search_prefix = $this->_cparams->get('add_search_prefix') ? 'vvv' : '';   // SEARCH WORD Prefix
+		$item->search_index = implode(' | ', $searchindex);
+		if ($search_prefix && $item->search_index) $item->search_index = preg_replace('/(\b[^\s,\.]+\b)/u', $search_prefix.'$0', trim($item->search_index));
+
+		$queries[] = 'UPDATE #__flexicontent_items_ext SET search_index = ' . $db->Quote($item->search_index) . ' WHERE item_id = ' . $item_id;
+
+		foreach ($queries as $query)
+		{
+			$db->setQuery($query)->execute();
+		}
+	}
+
+
+	/**
 	 * Method to apply a NEW CURRENT version when saving an APPROVED item version
 	 *
 	 * @access	public
 	 * @return	boolean	True on success
 	 * @since	1.0
 	 */
-	function applyCurrentVersion(&$item, &$data, $createonly=false)
+	function applyCurrentVersion(&$item, &$data, $createonly=false, ?array $batch_excluded_ids = null, int $importId = 0)
 	{
 		$app     = \Joomla\CMS\Factory::getApplication();
 		$user    = \Joomla\CMS\Factory::getApplication()->getIdentity();
@@ -3581,7 +4020,7 @@ class ParentClassItem extends FCModelAdmin
 			return false;
 		}
 
-		if (!$item->store())
+		if (!$item->store(true, $importId))
 		{
 			$this->setError($item->getError());
 			return false;
@@ -3655,7 +4094,7 @@ class ParentClassItem extends FCModelAdmin
 		{
 			// Get (non-cached) associations, they may have been just changed
 			$assocs = flexicontent_db::getLangAssocs(array((int) $item->id));
-			$assoc_item_ids = isset($assocs[$item->id]) ? array_diff(array_keys($assocs[$item->id]), array((int) $item->id)) : array();
+			$assoc_item_ids = isset($assocs[$item->id]) ? array_diff(array_keys($assocs[$item->id]), array((int) $item->id), $batch_excluded_ids ?? array()) : array();
 
 			foreach ($assoc_item_ids as $assoc_item_id)
 			{
@@ -3714,7 +4153,8 @@ class ParentClassItem extends FCModelAdmin
 
 		if (!$isNew && $this->useAssociations() && flexicontent_db::isCategoriesFieldUntranslatable())
 		{
-			flexicontent_db::propagateCategoriesToAssocs((int) $item->id);
+			$allowed_cats = FlexicontentHelperPerm::getAllowedCats($user, array('core.create'));
+			flexicontent_db::propagateCategoriesToAssocs((int) $item->id, $allowed_cats, $batch_excluded_ids ?? array());
 		}
 
 		return true;
@@ -3868,7 +4308,10 @@ class ParentClassItem extends FCModelAdmin
 		if (!$force && !empty($this->_record->parameters)) return;
 
 		$app = \Joomla\CMS\Factory::getApplication();
-		$menu = $app->getMenu()->getActive();  // Retrieve currently active menu item (NOTE: this applies when Itemid variable or menu item alias exists in the URL)
+
+		// Web Services work with the back-end models and have no menu (asking Joomla for it is an error there)
+		$isApi = $app->isClient('api');
+		$menu  = $isApi ? null : $app->getMenu()->getActive();  // Retrieve currently active menu item (NOTE: this applies when Itemid variable or menu item alias exists in the URL)
 		$isnew = !$this->_id;
 
 
@@ -3886,8 +4329,12 @@ class ParentClassItem extends FCModelAdmin
 			$query = 'SELECT c.title, c.params FROM #__categories AS c WHERE c.id = ' . (int) $this->_cid;
 			$this->_db->setQuery($query);
 			$catData = $this->_db->loadObject();
-			$catParams = $catData->params;
-			$this->_record->category_title = $catData->title;
+			// The cid of the URL may name a category that does not exist (e.g. task=items.edit&cid=<item id>)
+			if ($catData)
+			{
+				$catParams = $catData->params;
+				$this->_record->category_title = $catData->title;
+			}
 		}
 		$catParams = $this->_new_JRegistry($catParams);
 
@@ -3918,7 +4365,7 @@ class ParentClassItem extends FCModelAdmin
 		$itemParams = $this->_new_JRegistry($itemParams);
 
 		// Retrieve Layout's parameters, also deciding the layout
-		if ($app->isClient('administrator') || !empty($this->isForm))
+		if ($app->isClient('administrator') || $isApi || !empty($this->isForm))
 		{
 			$ilayout = $itemParams->get('ilayout', $typeParams->get('ilayout', 'grid'));
 			$this->setItemLayout($ilayout);
@@ -4169,53 +4616,147 @@ class ParentClassItem extends FCModelAdmin
 	/**
 	 * Method to restore an old version
 	 *
+	 * The task items.restore no longer calls this method: it opens the item form with the version loaded, and the
+	 * save of the form restores it. This method replaces the custom field values only. It does not restore the core
+	 * fields (title, text, categories, tags), it does not update the search indexes, and it sets the version of the
+	 * article back to the restored number. It is kept, with its checks, for code that calls it directly.
+	 *
 	 * @param int id
 	 * @param int version
 	 * @return int
 	 * @since 1.5
 	 */
-	// !!!!!!!!!!!!!!!!! INCOMPLETE !!!!!!!!!!!!!!!!!!!!!
 	function restore($version, $id)
 	{
-		// delete current field values
-		$query = 'DELETE FROM #__flexicontent_fields_item_relations WHERE item_id = '.(int)$id;
-		$this->_db->setQuery($query);
-		$this->_db->execute();
+		$id = (int) $id;
+		$version = (int) $version;
+		$db = $this->_db;
+		$db->transactionStart();
+		$previousValues = null;
 
-		// load field values from the version to restore
-		$query 	= 'SELECT item_id, field_id, value, valueorder, suborder, iscore'
-				. ' FROM #__flexicontent_items_versions as iv'
-				. ' LEFT JOIN #__flexicontent_fields as f ON iv.field_id=f.id'
-				. ' WHERE item_id = '. (int)$id
-				. ' AND version = '. (int)$version
-				;
-		$this->_db->setQuery($query);
-		$versionrecords = $this->_db->loadObjectList();
-
-		// restore the old values
-		foreach ($versionrecords as $versionrecord)
+		try
 		{
-			if (!(int)$versionrecord->iscore)
-			{
-				$this->_db->insertObject('#__flexicontent_fields_item_relations', $versionrecord);
-				flexicontent_db::setValues_commonDataTypes($versionrecord);
-			}
-		}
-		$query = "UPDATE #__content SET version='$version' WHERE id='$id';";
-		$this->_db->setQuery($query);
-		$this->_db->execute($query);
-		// handle the maintext not very elegant but functions properly
-		$row = $this->getTable();
-		$row->load($id);
+			// Serialize changes to this article and verify the snapshot before replacing live values.
+			$article = $db->setQuery('SELECT a.id, a.created_by, a.state, a.catid, e.type_id FROM #__content AS a'
+				. ' LEFT JOIN #__flexicontent_items_ext AS e ON e.item_id = a.id WHERE a.id = ' . $id . ' FOR UPDATE')->loadObject();
+			$records = $db->setQuery('SELECT iv.field_id, iv.item_id, iv.value, iv.valueorder, iv.suborder, f.iscore, f.valueseditable'
+				. ' FROM #__flexicontent_items_versions AS iv'
+				. ' JOIN #__flexicontent_fields AS f ON f.id = iv.field_id'
+				. ' WHERE iv.item_id = ' . $id . ' AND iv.version = ' . $version)->loadObjectList();
 
-		if (@$versionrecords[0]->value) {
-			// Search for the {readmore} tag and split the text up accordingly.
-			$row->text = $versionrecords[0]->value;
-			$this->splitText($row);
+			if (!$article || !$records)
+			{
+				$db->transactionRollback();
+				return false;
+			}
+
+			$user = \Joomla\CMS\Factory::getApplication()->getIdentity();
+			if (!$this->canEdit($article, $user) || (!in_array((int) $article->state, [-3, -4], true)
+				&& !$this->canEditState($article, $user) && !$user->authorise('flexicontent.autoapprovechanges', 'com_flexicontent')))
+			{
+				throw new \Joomla\CMS\Access\Exception\NotAllowed(\Joomla\CMS\Language\Text::_('FLEXI_ALERTNOTAUTH_TASK'), 403);
+			}
+			// Fields hidden in the back-end form keep their stored values, as a back-end save keeps them; like protected fields they are not deleted or reinserted
+			$hidden = $this->getBackendHiddenRestoreFields($id, $records);
+			$protected = $hidden + $this->getProtectedRestoreFields($id, $records, $user, $hidden);
+
+			// Legacy installations can still have a nontransactional field table.
+			// Keep the current values while the article lock is held so a failed write is recoverable there too.
+			$tableName = $db->replacePrefix('#__flexicontent_fields_item_relations');
+			$engine = $db->setQuery('SELECT ENGINE FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = '
+				. $db->quote($tableName))->loadResult();
+			if (strcasecmp((string) $engine, 'InnoDB') !== 0)
+			{
+				$previousValues = $db->setQuery('SELECT * FROM #__flexicontent_fields_item_relations WHERE item_id = ' . $id)->loadObjectList();
+			}
+
+			$db->setQuery('DELETE FROM #__flexicontent_fields_item_relations WHERE item_id = ' . $id
+				. ($protected ? ' AND field_id NOT IN (' . implode(',', array_keys($protected)) . ')' : ''))->execute();
+			foreach ($records as $record)
+			{
+				if (!(int) $record->iscore && !isset($protected[$record->field_id]))
+				{
+					unset($record->iscore, $record->valueseditable);
+					$db->insertObject('#__flexicontent_fields_item_relations', $record);
+					flexicontent_db::setValues_commonDataTypes($record);
+				}
+			}
+			$db->setQuery('UPDATE #__content SET version = ' . $version . ' WHERE id = ' . $id)->execute();
+			$db->transactionCommit();
+			return true;
 		}
-		//$row->store();
+		catch (\Throwable $e)
+		{
+			try
+			{
+				if ($previousValues !== null)
+				{
+					$db->setQuery('DELETE FROM #__flexicontent_fields_item_relations WHERE item_id = ' . $id)->execute();
+					foreach ($previousValues as $row)
+					{
+						$db->insertObject('#__flexicontent_fields_item_relations', $row);
+					}
+				}
+			}
+			finally
+			{
+				$db->transactionRollback();
+			}
+			throw $e;
+		}
 	}
 
+
+	/**
+	 * Fields that a save of the back-end item form keeps unchanged because the form hides them (see saveFields()):
+	 * form hidden in the back-end (2) or everywhere (3), or the backend_hidden option of the field.
+	 */
+	private function getBackendHiddenRestoreFields($id, $records)
+	{
+		$snapshotIds = array_unique(array_map('intval', array_column($records, 'field_id'))) ?: [0];
+		$fields = $this->_db->setQuery('SELECT f.id, f.formhidden, f.attribs FROM #__flexicontent_fields AS f WHERE f.iscore = 0'
+			. ' AND (f.id IN (' . implode(',', $snapshotIds) . ')'
+			. ' OR f.id IN (SELECT r.field_id FROM #__flexicontent_fields_item_relations AS r WHERE r.item_id = ' . (int) $id . '))')->loadObjectList();
+		$hidden = [];
+		foreach ($fields as $field)
+		{
+			$parameters = new \Joomla\Registry\Registry($field->attribs);
+			if (in_array((int) $field->formhidden, [2, 3], true) || $parameters->get('backend_hidden'))
+				$hidden[(int) $field->id] = true;
+		}
+		return $hidden;
+	}
+
+
+	/** Refuse a partial restore when a restricted field would change, including removal of a live-only value. Fields in $kept are not restored, so they cannot change. */
+	private function getProtectedRestoreFields($id, $records, $user, array $kept = [])
+	{
+		$live = $this->_db->setQuery('SELECT r.field_id, r.valueorder, r.suborder, r.value FROM #__flexicontent_fields_item_relations AS r'
+			. ' JOIN #__flexicontent_fields AS f ON f.id = r.field_id WHERE f.iscore = 0 AND f.valueseditable <> 0'
+			. ' AND r.item_id = ' . (int) $id)->loadObjectList();
+		$current = $snapshot = $protected = [];
+		foreach ($live as $row)
+		{
+			$current[$row->field_id][$row->valueorder . ':' . $row->suborder] = $row->value;
+		}
+		foreach ($records as $row)
+		{
+			if (!$row->iscore && $row->valueseditable)
+				$snapshot[$row->field_id][$row->valueorder . ':' . $row->suborder] = $row->value;
+		}
+		foreach (array_keys($current + $snapshot) as $fieldId)
+		{
+			if (isset($kept[$fieldId]) || $user->authorise('flexicontent.editfieldvalues', 'com_flexicontent.field.' . $fieldId)) continue;
+			$before = $current[$fieldId] ?? [];
+			$after = $snapshot[$fieldId] ?? [];
+			ksort($before);
+			ksort($after);
+			if ($before !== $after)
+				throw new \Joomla\CMS\Access\Exception\NotAllowed(\Joomla\CMS\Language\Text::_('FLEXI_ALERTNOTAUTH_TASK'), 403);
+			$protected[(int) $fieldId] = true;
+		}
+		return $protected;
+	}
 
 	/**
 	 * Method to fetch tags according to a given mask
@@ -4869,13 +5410,42 @@ class ParentClassItem extends FCModelAdmin
 	}
 
 
+	/**
+	 * Whether the item form can load the given version of the item: versioning is in use, the version is in the
+	 * version list of this item and it has stored values. For any other number the form would show the current
+	 * values, or empty fields.
+	 *
+	 * @param   int  $id       The item id
+	 * @param   int  $version  The version number
+	 *
+	 * @return  boolean
+	 */
+	public function hasVersion($id, $version)
+	{
+		$id      = (int) $id;
+		$version = (int) $version;
+
+		if ($id <= 0 || $version <= 0 || !$this->getComponentTypeParams()->get('use_versioning', 1))
+		{
+			return false;
+		}
+
+		$query = 'SELECT COUNT(*) FROM #__flexicontent_versions AS v'
+			. ' WHERE v.item_id = ' . $id . ' AND v.version_id = ' . $version
+			. ' AND EXISTS (SELECT 1 FROM #__flexicontent_items_versions AS iv WHERE iv.item_id = v.item_id AND iv.version = v.version_id)';
+
+		return (bool) $this->_db->setQuery($query)->loadResult();
+	}
+
+
 	/*
 	 * Method to retrieve the configuration for the Content Submit/Update notifications
 	 */
 	function & getNotificationsConf(&$params)
 	{
-		static $nConf = null;
-		if ($nConf !== null) return $nConf;
+		// Not kept between calls: the recipients depend on the categories of the current item,
+		// and a batch (e.g. approval requests of several items) calls this once per item
+		$nConf = null;
 
 		// (a) Check if notifications are not enabled
 		if ( !$params->get('enable_notifications', 0) )
@@ -4975,11 +5545,22 @@ class ParentClassItem extends FCModelAdmin
 
 			$user_emails_ugrps = array();
 
-			if (count($nConf->{$ugrps[$ntype]}))
+			// The group ids come from stored component, type and category parameters: use them as integers only
+			$_group_ids = array();
+
+			foreach ((array) $nConf->{$ugrps[$ntype]} as $_group_id)
+			{
+				if (is_scalar($_group_id) && (int) $_group_id > 0)
+				{
+					$_group_ids[(int) $_group_id] = (int) $_group_id;
+				}
+			}
+
+			if (count($_group_ids))
 			{
 				// emails for user groups
 				$query = 'SELECT DISTINCT email FROM #__users as u'
-					. ' JOIN #__user_usergroup_map ugm ON u.id = ugm.user_id AND ugm.group_id IN (' . implode(',', $nConf->{$ugrps[$ntype]}) . ')';
+					. ' JOIN #__user_usergroup_map ugm ON u.id = ugm.user_id AND ugm.group_id IN (' . implode(',', $_group_ids) . ')';
 
 				$user_emails_ugrps = $db->setQuery($query)->loadColumn();
 			}
@@ -5126,13 +5707,16 @@ class ParentClassItem extends FCModelAdmin
 		$nf_extra_properties = array('creator', 'modifier', 'created', 'modified', 'viewlink', 'editlinkfe', 'editlinkbe');
 
 		// ADD INFO for item title
+		// This body is HTML: titles and names are encoded (the subject is plain text and is not)
+		$nf_html = static function ($text) { return htmlspecialchars((string) $text, ENT_QUOTES, 'UTF-8'); };
+
 		$body  = '<b>'.\Joomla\CMS\Language\Text::_( 'FLEXI_NF_CONTENT_TITLE' ) . "</b>: ";
 		if ( !$isNew ) {
 			$_changed = $oitem->title != $this->get('title');
 			$body .= " [ ". \Joomla\CMS\Language\Text::_($_changed ? 'FLEXI_NF_MODIFIED' : 'FLEXI_NF_UNCHANGED') . " ] : <br/>\r\n";
-			$body .= !$_changed ? "" : $oitem->title . " &nbsp; ==> &nbsp; ";
+			$body .= !$_changed ? "" : $nf_html($oitem->title) . " &nbsp; ==> &nbsp; ";
 		}
-		$body .= $this->get('title'). "<br/>\r\n<br/>\r\n";
+		$body .= $nf_html($this->get('title')). "<br/>\r\n<br/>\r\n";
 
 		// ADD INFO about state
 		$state_names = array(1=>'FLEXI_PUBLISHED', -5=>'FLEXI_IN_PROGRESS', 0=>'FLEXI_UNPUBLISHED', -3=>'FLEXI_PENDING', -4=>'FLEXI_TO_WRITE', (FLEXI_J16GE ? 2:-1)=>'FLEXI_ARCHIVED', -2=>'FLEXI_TRASHED');
@@ -5152,14 +5736,14 @@ class ParentClassItem extends FCModelAdmin
 			if ( !$isNew ) {
 				$_changed = $oitem->created_by != $this->get('created_by');
 				$body .= " [ ". \Joomla\CMS\Language\Text::_($_changed ? 'FLEXI_NF_MODIFIED' : 'FLEXI_NF_UNCHANGED') . " ] : <br/>\r\n";
-				$body .= !$_changed ? "" : $oitem->creator . " &nbsp; ==> &nbsp; ";
+				$body .= !$_changed ? "" : $nf_html($oitem->creator) . " &nbsp; ==> &nbsp; ";
 			}
-			$body .= $this->get('creator'). "<br/>\r\n";
+			$body .= $nf_html($this->get('creator')). "<br/>\r\n";
 		}
 		if ( in_array('modifier',$nf_extra_properties) && !$isNew )
 		{
 			$body .= '<b>'.\Joomla\CMS\Language\Text::_( 'FLEXI_NF_MODIFIER_LONG' ) . "</b>: ";
-			$body .= $this->get('modifier'). "<br/>\r\n";
+			$body .= $nf_html($this->get('modifier')). "<br/>\r\n";
 		}
 		$body .= "<br/>\r\n";
 
@@ -5201,7 +5785,7 @@ class ParentClassItem extends FCModelAdmin
 		{
 			foreach ($cats_titles as $i => $cats_title)
 			{
-				$body .= " &nbsp; ". ($i+1) .". ". $cats_title ."<br/>\r\n";
+				$body .= " &nbsp; ". ($i+1) .". ". $nf_html($cats_title) ."<br/>\r\n";
 			}
 		}
 
@@ -5211,7 +5795,7 @@ class ParentClassItem extends FCModelAdmin
 			$body .= '<b>'.\Joomla\CMS\Language\Text::_( 'FLEXI_NF_ITEM_CATEGORIES_ADDED') . "</b> : <br/>\r\n";
 			foreach ($cats_added_titles as $i => $cats_title)
 			{
-				$body .= " &nbsp; ". ($i+1) .". ". $cats_title ."<br/>\r\n";
+				$body .= " &nbsp; ". ($i+1) .". ". $nf_html($cats_title) ."<br/>\r\n";
 			}
 		}
 		if ( !empty($cats_removed_titles) )
@@ -5219,7 +5803,7 @@ class ParentClassItem extends FCModelAdmin
 			$body .= '<b>'.\Joomla\CMS\Language\Text::_( 'FLEXI_NF_ITEM_CATEGORIES_REMOVED') . "</b> : <br/>\r\n";
 			foreach ($cats_removed_titles as $i => $cats_title)
 			{
-				$body .= " &nbsp; ". ($i+1) .". ". $cats_title ."<br/>\r\n";
+				$body .= " &nbsp; ". ($i+1) .". ". $nf_html($cats_title) ."<br/>\r\n";
 			}
 		}
 		$body .= "<br/>\r\n<br/>\r\n";
@@ -5336,9 +5920,15 @@ class ParentClassItem extends FCModelAdmin
 		if (FlexicontentHelperNotificationMail::isAvailable())
 		{
 			$notification_fields = $this->getNotificationFields();
+
+			// The {FIELDS} summary lists only the fields that every recipient may view: any user or user group can be
+			// configured as recipient (per category too), these are not always users who may view all fields of the item
 			$template_data       = array_merge(
 				$template_data,
-				FlexicontentHelperNotificationMail::getFieldTags($notification_fields)
+				FlexicontentHelperNotificationMail::getFieldTags(
+					$notification_fields,
+					FlexicontentHelperNotificationMail::getRecipientViewLevels($notify_emails)
+				)
 			);
 		}
 
@@ -5400,7 +5990,7 @@ class ParentClassItem extends FCModelAdmin
 			."<br/>FROMNAME:  $fromname <br/>"
 			."<br/>RECIPIENTS: " .implode(",", $recipient)
 			."<br/>BCC: ". ($bcc ? implode(",",$bcc) : '')."<br/>"
-			."<br/>SUBJECT: $subject <br/>"
+			."<br/>SUBJECT: " . htmlspecialchars($subject, ENT_QUOTES, 'UTF-8') . " <br/>"
 			."<br/><br/>**********<br/>BODY<br/>**********<br/> $body <br/>"
 			;
 
@@ -5475,7 +6065,11 @@ class ParentClassItem extends FCModelAdmin
 		// We will use the email receivers of --new items-- pending approval, as receivers of the manual approval request
 		$nConf = $this->getNotificationsConf($this->_cparams);
 		$validators = new stdClass();
-		$validators->notify_emails = $nConf->emails->notify_new_pending;
+
+		// No configuration when notifications are disabled: no receivers, the caller then uses the address of the site
+		$validators->notify_emails = $nConf && isset($nConf->emails->notify_new_pending)
+			? (array) $nConf->emails->notify_new_pending
+			: array();
 		$validators->notify_text = ''; // clear this ... default is : 'text_notify_new_pending', but it is not used the case of manual approval
 
 		return $validators;
@@ -5505,13 +6099,13 @@ class ParentClassItem extends FCModelAdmin
 		{
 			// Check if not owned (while not have global request approval privilege)
 			if ( !$requestApproval && $approvable->created_by != (int) $user->get('id') ) {
-				$noprivilege[] = $item->title;
+				$noprivilege[] = $approvable->title;
 				continue;
 			}
 
 			// Check if checked out (edited) by different user
 			if ( $approvable->checked_out != 0 && $approvable->checked_out != (int) $user->get('id') ) {
-				$checked_out[] = $item->title;
+				$checked_out[] = $approvable->title;
 				continue;
 			}
 
@@ -6070,6 +6664,8 @@ class ParentClassItem extends FCModelAdmin
 		}
 
 		// Get "edit items" permission on the type of the item
+		// NOTE: these always return true. A type has no such permission, it restricts the creation of its items only
+		// (see FlexicontentHelperPerm::checkTypeAccess): the permissions of the item and of its category decide
 		$hasTypeEdit    = !$record->type_id ? true : FlexicontentHelperPerm::checkTypeAccess($record->type_id, 'core.edit');
 		$hasTypeEditOwn = !$record->type_id ? true : FlexicontentHelperPerm::checkTypeAccess($record->type_id, 'core.edit.own');
 		if (!$hasTypeEdit && !$hasTypeEditOwn) return false;
@@ -6115,6 +6711,7 @@ class ParentClassItem extends FCModelAdmin
 		}
 
 		// Get "edit items state" permission on the type of the item
+		// NOTE: these always return true, a type has no such permission (see FlexicontentHelperPerm::checkTypeAccess)
 		$hasTypeEditState    = !$record->type_id ? true : FlexicontentHelperPerm::checkTypeAccess($record->type_id, 'core.edit.state');
 		$hasTypeEditStateOwn = !$record->type_id ? true : FlexicontentHelperPerm::checkTypeAccess($record->type_id, 'core.edit.state.own');
 		if (!$hasTypeEditState && !$hasTypeEditStateOwn) return false;

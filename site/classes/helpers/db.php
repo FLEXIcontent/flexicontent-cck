@@ -485,7 +485,7 @@ class flexicontent_db
 	/** Split all/any searches into ordinary words and double-quoted phrases. */
 	static function getQuotedSearchTerms($text, $phrase)
 	{
-		if (!in_array($phrase, array('all', 'any'), true) || !preg_match('/"[^"]+"/u', $text))
+		if (!in_array($phrase, array('all', 'any'), true) || !preg_match('/"[^"]+"|(?:^|\s)[^\p{L}\p{M}\p{N}_\s]+(?:\s|$)/u', $text))
 		{
 			return null;
 		}
@@ -494,30 +494,843 @@ class flexicontent_db
 		return $matches;
 	}
 
-	/** Build one boolean expression, keeping the words in a quoted phrase together. */
-	static function getQuotedFulltextCondition($column, $terms, $phrase, $prefix = '')
+	/**
+	 * Build one boolean expression, keeping the words in a quoted phrase together.
+	 * $conditions gets, for "all words", one condition per term, see getFieldScopeSearchCondition()
+	 */
+	static function getQuotedFulltextCondition($column, $terms, $phrase, $prefix = '', $table = 'flexicontent_items_ext', &$conditions = null)
 	{
+		$conditions = array();
 		$db = \Joomla\CMS\Factory::getContainer()->get(\Joomla\Database\DatabaseInterface::class);
 		$required = $phrase === 'all' ? '+' : '';
 		$groups = array();
+		$shortConditions = array();
+		$minLength = self::getMinWordLen($table);
 
 		foreach ($terms as $term)
 		{
-			preg_match_all('/[\p{L}\p{M}\p{N}_]+/u', $term['quoted'] ?? $term['word'], $matches);
-			$words = array_map(static fn($word) => $prefix . $word, $matches[0]);
-			if ($term['quoted'] !== null && $words)
+			// Use the same prefix boundaries as the indexer: "QA-test" is stored as "vvvQA-test".
+			$text = $term['quoted'] ?? $term['word'];
+			$text = $prefix === '' ? $text : preg_replace('/(\b[^\s,\.]+\b)/u', $prefix . '$0', $text);
+			preg_match_all('/[\p{L}\p{M}\p{N}_]+/u', $text, $matches);
+			$words = $matches[0];
+			if (!$words) continue;
+
+			if ($term['quoted'] !== null)
 			{
-				$groups[] = $required . '"' . implode(' ', $words) . '"';
+				$short = array_filter($words, static fn($word) => StringHelper::strlen($word) < $minLength);
+				if ($short)
+				{
+					// Only the first WHOLE_WORD_MAX_WORDS whole-word conditions of a text are searched
+					if (count($shortConditions) < self::WHOLE_WORD_MAX_WORDS)
+					{
+						$shortConditions[] = self::getWholeWordCondition($column, $words);
+					}
+				}
+				else
+				{
+					$groups[] = $required . '"' . implode(' ', $words) . '"';
+				}
+				continue;
 			}
-			else foreach ($words as $word)
+
+			foreach ($words as $word)
 			{
-				$groups[] = $required . $word . '*';
+				$has_prefix = $prefix !== '' && strpos($word, $prefix) === 0;
+
+				if (!self::isTooShortWord($has_prefix ? substr($word, strlen($prefix)) : $word, $minLength))
+				{
+					$groups[] = $required . $word . '*';
+				}
+				elseif ($has_prefix)
+				{
+					// The index holds a short word with its prefix: the whole word, not the longer words that start with it
+					$groups[] = $required . $word;
+				}
+				elseif (count($shortConditions) < self::WHOLE_WORD_MAX_WORDS)
+				{
+					// A short word is absent from FULLTEXT: the whole word is looked up in the text
+					$shortConditions[] = self::getWholeWordCondition($column, $word);
+				}
 			}
 		}
 
-		return $groups
-			? ' MATCH (' . $column . ') AGAINST (' . $db->quote(implode(' ', $groups)) . ' IN BOOLEAN MODE) '
+		if ($phrase === 'all')
+		{
+			$conditions = $shortConditions;
+
+			foreach ($groups as $group)
+			{
+				$conditions[] = 'MATCH (' . $column . ') AGAINST (' . $db->quote($group) . ' IN BOOLEAN MODE)';
+			}
+		}
+
+		if ($groups)
+		{
+			$shortConditions[] = 'MATCH (' . $column . ') AGAINST (' . $db->quote(implode(' ', $groups)) . ' IN BOOLEAN MODE)';
+		}
+		return $shortConditions
+			? ' (' . implode($phrase === 'all' ? ' AND ' : ' OR ', $shortConditions) . ') '
 			: ' 0=1 ';
+	}
+
+	/**
+	 * The largest table, in bytes of data, in which a short word is looked up without the help of the FULLTEXT index,
+	 * see canScanWholeWords()
+	 */
+	const WHOLE_WORD_SCAN_MAX_BYTES = 33554432;
+
+	/**
+	 * The number of characters at the start of an index text in which a short word is looked up, see getWholeWordCondition()
+	 */
+	const WHOLE_WORD_TEXT_MAX_CHARS = 100000;
+
+	/**
+	 * The number of short words of one search text that are looked up as whole words, see getWholeWordCondition().
+	 * Every such word is one more condition that reads the index text of every row that the list has left
+	 */
+	const WHOLE_WORD_MAX_WORDS = 10;
+
+	/**
+	 * The longest text of a list filter that is searched: the default of "Maximum characters" of the search view
+	 */
+	const SEARCH_TEXT_MAX_CHARS = 200;
+
+	/**
+	 * Store new items within the item limit of their authors ("Maximum number of items" of the author profile).
+	 *
+	 * For every author with a limit, a lock of that author is held from the count of the items to the end of the store,
+	 * so that two saves at the same time can not both pass the count. Used by the item form, the batch copy and the CSV import.
+	 *
+	 * @param   object    $db                 The database driver
+	 * @param   array     $newItemsByAuthor   Author id => number of items that the store will add for that author
+	 * @param   callable  $store              Does the store, its result is returned
+	 *
+	 * @return  mixed
+	 *
+	 * @throws  DomainException  When a limit would be passed (403), or the lock of an author is busy (409)
+	 */
+	static function storeWithinAuthorQuotas($db, array $newItemsByAuthor, callable $store)
+	{
+		ksort($newItemsByAuthor, SORT_NUMERIC);
+		$locks = array();
+		$database = null;
+		try
+		{
+			foreach ($newItemsByAuthor as $authorId => $newItems)
+			{
+				$limit = $authorId > 0 ? (int) flexicontent_db::getUserConfig($authorId)->get('max_auth_limit', 0) : 0;
+				if ($limit <= 0)
+				{
+					continue;
+				}
+
+				$database ??= (string) $db->setQuery('SELECT DATABASE()')->loadResult();
+				$lock = $db->quote('fc_item_quota_' . substr(hash('sha256', $database . ':' . $db->getPrefix() . ':' . $authorId), 0, 40));
+				if (!$db->setQuery('SELECT GET_LOCK(' . $lock . ', 5)')->loadResult())
+				{
+					throw new \DomainException('Another item save is in progress. Please try again.', 409);
+				}
+				$locks[] = $lock;
+
+				$count = (int) $db->setQuery('SELECT COUNT(id) FROM #__content WHERE created_by = ' . $authorId)->loadResult();
+				if ($newItems > $limit - $count)
+				{
+					throw new \DomainException(\Joomla\CMS\Language\Text::sprintf('FLEXI_ALERTNOTAUTH_CREATE_MORE', $limit), 403);
+				}
+			}
+			return $store();
+		}
+		finally
+		{
+			foreach (array_reverse($locks) as $lock)
+			{
+				$db->setQuery('SELECT RELEASE_LOCK(' . $lock . ')')->loadResult();
+			}
+		}
+	}
+
+	/**
+	 * For the text filter of a list: where to search when the visitor may not view every text-searchable field.
+	 *
+	 * The merged basic index of an item (items_ext.search_index) has the text of all its text-searchable fields. A list
+	 * that matched it would show, by listing an item or not, whether a field that the visitor may not view has a word.
+	 * For such a visitor the list searches the basic index that has one row per field, in the fields of the visitor's
+	 * levels, as the search view does. With "all words" every word is looked for in these fields on its own, so the words
+	 * of a text can be in different fields of the item, see getFieldScopeSearchCondition().
+	 *
+	 * @param   object|null  $user  The visitor, the current user by default
+	 *
+	 * @return  string|null  Null when the visitor may view all text-searchable fields. Otherwise the FROM and WHERE of a
+	 *                       sub-query on the per-field index (alias ts) for the item of the row (alias ie of items_ext)
+	 */
+	static function getViewableTextFieldsScope($user = null)
+	{
+		$user   = $user ?: \Joomla\CMS\Factory::getApplication()->getIdentity();
+		$db     = \Joomla\CMS\Factory::getContainer()->get(\Joomla\Database\DatabaseInterface::class);
+		$levels = implode(',', array_unique(array_merge(array(0), array_map('intval', $user->getAuthorisedViewLevels()))));
+
+		$restricted = $db->setQuery('SELECT 1 FROM #__flexicontent_fields'
+			. ' WHERE published = 1 AND issearch IN (1,2) AND access NOT IN (' . $levels . ')', 0, 1)->loadResult();
+
+		if (!$restricted)
+		{
+			return null;
+		}
+
+		return ' FROM #__flexicontent_basicsearch_index AS ts'
+			. ' JOIN #__flexicontent_fields AS txtf ON txtf.id = ts.field_id AND txtf.published = 1 AND txtf.issearch IN (1,2)'
+			. ' AND txtf.access IN (' . $levels . ')'
+			. ' WHERE ts.item_id = ie.item_id';
+	}
+
+	/**
+	 * The number of words of an "all words" search that the FULLTEXT index looks up first, see getFieldScopeSearchCondition()
+	 */
+	const FIELD_SCOPE_LOOKUPS = 3;
+
+	/**
+	 * The condition of a text search on the per-field index, see getViewableTextFieldsScope().
+	 *
+	 * One of the fields that the visitor may view has to match. With "all words" every word is a condition of its own,
+	 * and each of them is looked for in the fields of the visitor: an item with one word in its title and another word
+	 * in its description is found, as in the merged index. The other phrases are matched inside one field.
+	 *
+	 * How it is asked, for a query that every supported database server plans quickly and answers the same way:
+	 *  - A condition that the FULLTEXT index can answer is a list of its own: the items that have it in a field of the
+	 *    visitor, read from the index before the items of the page are joined. (Inside a sub-query per item, MariaDB 11.8
+	 *    uses the index in a way that leaves rows out.)
+	 *  - All words: the lists of the FIELD_SCOPE_LOOKUPS longest indexed words are joined in that order, then the field
+	 *    rows of the items that are left are read once, and every word has to be in one of them. The number of
+	 *    sub-queries does not grow with the number of words: a sub-query per word makes the planning of the query take
+	 *    minutes for a long text.
+	 *  - Conditions without the index (LIKE, a short whole word) are checked on the field rows of the item.
+	 *
+	 * @param   string  $scope       The FROM and WHERE of the sub-query, of getViewableTextFieldsScope()
+	 * @param   string  $match       The condition on the index text of one field (alias ts)
+	 * @param   array   $conditions  All words: the conditions of the words, see getFulltextSearch() 'terms',
+	 *                               getQuotedFulltextCondition() and getLikeSearchCondition()
+	 *
+	 * @return  string
+	 */
+	static function getFieldScopeSearchCondition($scope, $match, $conditions = array())
+	{
+		$conditions = self::getFieldScopeConditions($conditions);
+
+		// The tables of the scope without its condition on the item
+		$item = ' WHERE ts.item_id = ie.item_id';
+		$from = substr($scope, -strlen($item)) === $item ? substr($scope, 0, -strlen($item)) : null;
+
+		// The items that have a condition in a field of the visitor. The index table is read first, by its FULLTEXT index
+		$list = static function ($condition, $alias) use ($from)
+		{
+			return '(SELECT DISTINCT STRAIGHT_JOIN ts.item_id' . $from . ' WHERE ' . $condition . ') AS ' . $alias;
+		};
+
+		if (count($conditions) < 2)
+		{
+			return $from !== null && strpos($match, 'MATCH (') !== false
+				? ' ie.item_id IN (SELECT fd.item_id FROM ' . $list('(' . trim($match) . ')', 'fd') . ') '
+				: ' EXISTS (SELECT 1' . $scope . ' AND (' . $match . ')) ';
+		}
+
+		// Every word in one of the field rows of an item
+		$having = array();
+
+		foreach ($conditions as $condition)
+		{
+			$having[] = 'MAX(' . $condition . ') > 0';
+		}
+
+		$having = ' GROUP BY ts.item_id HAVING ' . implode(' AND ', $having);
+
+		// The longest of the words that the index can look up
+		$indexed = array_values(array_filter($conditions, static function ($condition)
+		{
+			return strpos($condition, 'MATCH (') === 0;
+		}));
+
+		usort($indexed, static function ($a, $b)
+		{
+			return strlen($b) <=> strlen($a);
+		});
+
+		$indexed = $from !== null ? array_slice($indexed, 0, self::FIELD_SCOPE_LOOKUPS) : array();
+
+		if (!$indexed)
+		{
+			return ' EXISTS (SELECT ts.item_id' . $scope . $having . ') ';
+		}
+
+		$lists = '';
+
+		foreach ($indexed as $n => $condition)
+		{
+			$lists .= $n === 0
+				? $list($condition, 'f1')
+				: ' JOIN ' . $list($condition, 'f' . ($n + 1)) . ' ON f' . ($n + 1) . '.item_id = f' . $n . '.item_id';
+		}
+
+		// The other words: checked on the items that all the lists have. Not needed when every word has a list
+		$rows = count($indexed) < count($conditions)
+			? ' WHERE EXISTS (SELECT ts.item_id' . $from . ' WHERE ts.item_id = f' . count($indexed) . '.item_id' . $having . ')'
+			: '';
+
+		return ' ie.item_id IN (SELECT fq.item_id FROM (SELECT DISTINCT STRAIGHT_JOIN f1.item_id FROM ' . $lists . $rows . ') AS fq) ';
+	}
+
+	/**
+	 * The relevance of an item in a text search on the per-field index: its best field. With the conditions of
+	 * "all words" a field counts the words that it has, because no single field needs to have all of them
+	 *
+	 * @param   string  $scope       The FROM and WHERE of the sub-query, of getViewableTextFieldsScope()
+	 * @param   string  $relev       The relevance expression on the index text of one field (alias ts)
+	 * @param   array   $conditions  All words: the conditions of the words
+	 *
+	 * @return  string
+	 */
+	static function getFieldScopeSearchRelevance($scope, $relev, $conditions = array())
+	{
+		return ' (SELECT MAX(' . self::getFieldRowRelevance($relev, $conditions) . ')' . $scope . ') ';
+	}
+
+	/**
+	 * The relevance of one row of the per-field index, see getFieldScopeSearchRelevance()
+	 *
+	 * @param   string  $relev       The relevance expression on the index text of one field
+	 * @param   array   $conditions  All words: the conditions of the words
+	 *
+	 * @return  string
+	 */
+	static function getFieldRowRelevance($relev, $conditions = array())
+	{
+		$conditions = self::getFieldScopeConditions($conditions);
+
+		return count($conditions) > 1 ? '(' . implode(') + (', $conditions) . ')' : $relev;
+	}
+
+	/**
+	 * The conditions of the words of an "all words" search, each of them once
+	 *
+	 * @param   array  $conditions  The conditions
+	 *
+	 * @return  array
+	 */
+	static function getFieldScopeConditions($conditions)
+	{
+		return array_values(array_unique(array_filter(array_map('trim', (array) $conditions), 'strlen')));
+	}
+
+	/**
+	 * The text that the visitor typed into the filter of a list (category, tags, favourites), as their models read it
+	 *
+	 * @return  string
+	 */
+	static function getListFilterText()
+	{
+		$input = \Joomla\CMS\Factory::getApplication()->input;
+		$q = $input->getString('q', '');
+		$q = $q !== parse_url((string) ($_SERVER['REQUEST_URI'] ?? ''), PHP_URL_PATH) ? $q : '';
+
+		return trim((string) $input->get('filter', $q, 'string'));
+	}
+
+	/**
+	 * The "Unauthorised items: Show" setting of a list, for a request that may search a text.
+	 *
+	 * With the setting a list shows the title and intro of items that the visitor may not view. A text search looks
+	 * into the whole text of an item, so with it the list would say which of these items have a word. A list that
+	 * searches a text therefore shows only the items that the visitor may view. Without a text the setting applies.
+	 *
+	 * @param   mixed   $show_noauth  The setting
+	 * @param   string  $text         The searched text
+	 *
+	 * @return  mixed   The setting, or 0 when a text is searched
+	 */
+	static function showUnauthorisedItems($show_noauth, $text)
+	{
+		return trim((string) $text) === '' ? $show_noauth : 0;
+	}
+
+	/**
+	 * The text of a list filter, cut to SEARCH_TEXT_MAX_CHARS characters. The search view has its own setting for this
+	 *
+	 * @param   string  $text  The text that the visitor typed
+	 *
+	 * @return  string
+	 */
+	static function limitSearchText($text)
+	{
+		$text = (string) $text;
+
+		return StringHelper::strlen($text) > self::SEARCH_TEXT_MAX_CHARS
+			? StringHelper::substr($text, 0, self::SEARCH_TEXT_MAX_CHARS)
+			: $text;
+	}
+
+	/**
+	 * The condition that a row of a search index belongs to an item that the visitor of the site may view: published,
+	 * inside its publishing dates, and with a level, content type and main category (with its parents) of the visitor.
+	 *
+	 * For the questions "does the index hold this word?", see removeInvalidWords() and getBooleanSearchWords(). A word
+	 * that the index does not hold is left out of the search and named to the visitor. Asked of all rows, the answer
+	 * would tell which words the items have that the visitor may not view.
+	 *
+	 * @param   string  $tbl    The table (without prefix) of the index
+	 * @param   string  $alias  The alias of that table in the query
+	 *
+	 * @return  string  Starts with " AND ". Empty outside the site application: the back-end lists are for managers
+	 */
+	static function getVisibleIndexRowCondition($tbl, $alias)
+	{
+		$app = \Joomla\CMS\Factory::getApplication();
+
+		if (!$app->isClient('site'))
+		{
+			return '';
+		}
+
+		$db   = \Joomla\CMS\Factory::getContainer()->get(\Joomla\Database\DatabaseInterface::class);
+		$key  = in_array($tbl, array('content', 'flexicontent_items_tmp'), true) ? 'id' : 'item_id';
+		$now  = $db->quote(\Joomla\CMS\Factory::getDate()->toSql());
+
+		// No date is NULL, or in rows of older versions the zero date. The zero date is not written here: with the
+		// NO_ZERO_DATE mode MySQL 8 refuses a query that compares with it. It is earlier than any date, so it passes
+		// "started" as it is, and "not ended" as a date before the year 1000
+		$conditions = array_merge(
+			array(
+				'vi.id = ' . $alias . '.' . $key,
+				'vi.state IN (1, -5)',
+				'(vi.publish_up IS NULL OR vi.publish_up <= ' . $now . ')',
+				"(vi.publish_down IS NULL OR vi.publish_down < '1000-01-01 00:00:00' OR vi.publish_down >= " . $now . ')',
+			),
+			flexicontent_security::viewableItemConditions($app->getIdentity(), 'vi', 'vty')
+		);
+
+		// The basic index that has a row per field: the row also has to be of a field that the visitor may view, as in
+		// the search of a visitor who may not view every text-searchable field, see getViewableTextFieldsScope(). A word
+		// that only a field of another level has is then left out like a word that no item has
+		$field = '';
+
+		if ($tbl === 'flexicontent_basicsearch_index')
+		{
+			$levels = implode(',', array_unique(array_merge(array(0), array_map('intval', $app->getIdentity()->getAuthorisedViewLevels()))));
+			$field  = ' AND EXISTS (SELECT 1 FROM #__flexicontent_fields AS vf WHERE vf.id = ' . $alias . '.field_id'
+				. ' AND vf.published = 1 AND vf.issearch IN (1,2) AND vf.access IN (' . $levels . '))';
+		}
+
+		return ' AND EXISTS (SELECT 1 FROM #__content AS vi'
+			. ' LEFT JOIN #__flexicontent_items_ext AS vie ON vie.item_id = vi.id'
+			. ' LEFT JOIN #__flexicontent_types AS vty ON vty.id = vie.type_id'
+			. ' WHERE ' . implode(' AND ', $conditions) . ')' . $field;
+	}
+
+	/**
+	 * The letters that the collation of the search index (utf8mb4_unicode_ci) compares as equal to a base letter.
+	 * REGEXP does not use the collation for this, so getWholeWordCondition() lists them. Lower case only: REGEXP ignores case.
+	 * Latin with Vietnamese, Greek with tonos, Cyrillic
+	 */
+	protected static $accent_folds = array(
+		'a' => 'àáâãäåāăąǎạảấầẩẫậắằẳẵặ', 'c' => 'çćĉċč', 'd' => 'ď', 'e' => 'èéêëēĕėęěẹẻẽếềểễệ',
+		'g' => 'ĝğġģǧ', 'h' => 'ĥ', 'i' => 'ìíîïĩīĭįǐỉị', 'j' => 'ĵ', 'k' => 'ķ', 'l' => 'ĺļľ', 'n' => 'ñńņňǹ',
+		'o' => 'òóôõöōŏőơǒọỏốồổỗộớờởỡợ', 'r' => 'ŕŗř', 's' => 'śŝşšș', 't' => 'ţťț',
+		'u' => 'ùúûüũūŭůűųưǔụủứừửữự', 'w' => 'ŵẁẃẅ', 'y' => 'ýÿŷỳỵỷỹ', 'z' => 'źżž',
+		'α' => 'ά', 'ε' => 'έ', 'η' => 'ή', 'ι' => 'ίϊΐ', 'ο' => 'ό', 'υ' => 'ύϋΰ', 'ω' => 'ώ', 'σ' => 'ς', 'е' => 'ё',
+	);
+
+	/**
+	 * The condition that the text of a column has a word, as a whole word, or several words that follow each other.
+	 *
+	 * For a word that the FULLTEXT index does not hold, because it is shorter than the minimum word length of the index.
+	 * A word ends where a character follows that is not a letter, a digit, a combining mark or "_", so "un" is found in
+	 * "un bol", "l'un" and "(un)" but not in "unicorn", "brun" or "un_x". The lookarounds and the classes are read
+	 * the same way by MySQL 8 (ICU) and by MariaDB (PCRE), also for text that is not Latin.
+	 *
+	 * The index ignores accents and REGEXP does not, so a letter stands for itself and its accented forms: "ete" and
+	 * "été" both become [eèé...]t[eèé...] and find each other, see $accent_folds.
+	 *
+	 * The word is looked up in the first WHOLE_WORD_TEXT_MAX_CHARS characters of the text (about 15,000 words).
+	 * MySQL stops a regular expression that works too long on one text with the SQL error "Timeout exceeded in regular
+	 * expression match" (regexp_time_limit, a setting of the server): with its default that is a text of 600,000 characters,
+	 * or of 200,000 characters in which nearly every word starts like the searched word. MariaDB has no such limit.
+	 *
+	 * @param   string        $column  The column to search, e.g. ie.search_index
+	 * @param   string|array  $words   A plain word (letters, digits, marks and "_" only), or the words of a phrase
+	 *
+	 * @return  string
+	 */
+	static function getWholeWordCondition($column, $words)
+	{
+		static $bases = null;
+
+		if ($bases === null)
+		{
+			$bases = array();
+
+			foreach (self::$accent_folds as $base => $letters)
+			{
+				foreach (preg_split('//u', $base . $letters, -1, PREG_SPLIT_NO_EMPTY) as $letter)
+				{
+					$bases[$letter] = $base;
+				}
+			}
+		}
+
+		$db = \Joomla\CMS\Factory::getContainer()->get(\Joomla\Database\DatabaseInterface::class);
+		$patterns = array();
+
+		foreach ((array) $words as $word)
+		{
+			$pattern = '';
+
+			foreach (preg_split('//u', (string) $word, -1, PREG_SPLIT_NO_EMPTY) as $letter)
+			{
+				// With the marks that may follow the letter: an accent can also be stored as a character of its own (é as e + ´)
+				$base = $bases[mb_strtolower($letter, 'UTF-8')] ?? null;
+				$pattern .= $base === null ? $letter : '[' . $base . self::$accent_folds[$base] . ']\p{M}*';
+			}
+
+			$patterns[] = $pattern;
+		}
+
+		return 'LEFT(' . $column . ', ' . self::WHOLE_WORD_TEXT_MAX_CHARS . ') REGEXP '
+			. $db->quote('(?<![[:alnum:]\p{M}_])' . implode('[^[:alnum:]\p{M}_]+', $patterns) . '(?![[:alnum:]\p{M}_])');
+	}
+
+	/**
+	 * Whether a short word may be looked up in every row that a list query reads, without the help of the FULLTEXT index.
+	 *
+	 * A text of short words only (and any text in "any word" mode that has a short word) can not start from the index:
+	 * the whole-word condition is then checked on every row that the other conditions of the list leave (category,
+	 * state, access ...). That costs about as much as an index search for a very common word, and it grows with the
+	 * size of the index text. Measured on MySQL 8 with 61,000 items and 55 MB of index text: 0.3 to 0.6 seconds for
+	 * short words only, up to 2.5 seconds for "any word" with a longer word when every item is listed, against
+	 * 0.7 to 1.3 seconds for an index search of a word that most items have. It is done up to
+	 * WHOLE_WORD_SCAN_MAX_BYTES (32 MB) of table data, which keeps it near one second at most. A larger table
+	 * falls back to the index: the start of a word, and the visitor is told so.
+	 *
+	 * @param   string  $tbl  The table name without prefix
+	 *
+	 * @return  bool
+	 */
+	static function canScanWholeWords($tbl = 'flexicontent_items_ext')
+	{
+		// Asked once per text search, and only for a search text that needs it
+		$db = \Joomla\CMS\Factory::getContainer()->get(\Joomla\Database\DatabaseInterface::class);
+		$data_length = $db->setQuery(
+			'SELECT t.DATA_LENGTH FROM information_schema.TABLES AS t'
+			. ' WHERE t.TABLE_SCHEMA = DATABASE() AND t.TABLE_NAME = ' . $db->quote($db->getPrefix() . $tbl)
+		)->loadResult();
+
+		return (float) $data_length <= self::WHOLE_WORD_SCAN_MAX_BYTES;
+	}
+
+	/**
+	 * Whether a word of a search text is too short for the FULLTEXT index.
+	 * Only a plain word. Any other text (mid-century, O'Neill) is split by the database at its punctuation
+	 */
+	static function isTooShortWord($word, $min_word_len)
+	{
+		return preg_match('/^[\p{L}\p{M}\p{N}_]+$/u', (string) $word) && StringHelper::strlen($word) < $min_word_len;
+	}
+
+	/**
+	 * The condition of a text search on a column with a FULLTEXT index, for the category text filter and for the search view.
+	 *
+	 * A word that is long enough for the index is searched as before: the start of a word in the "all words" and
+	 * "any word" modes, the word itself in the other modes. A word that the index does not find at all (in no item,
+	 * or too common) is left out and reported, also as before.
+	 *
+	 * A short word (shorter than the minimum word length of the index, see isTooShortWord()) is searched as a whole word:
+	 *  - "Small / common words searchable" (the search prefix): the index holds the word with its prefix, so it is
+	 *    required there without the trailing *.
+	 *  - Otherwise the index does not hold it. It is never looked up there, and never dropped because no longer word
+	 *    starts with it: it gets a whole-word condition of its own, see getWholeWordCondition().
+	 *     - all words, next to a longer word: the index finds the rows of the longer words, the condition is checked on those.
+	 *     - all words, short words only -and- any word: the condition is checked on every row that the list reads,
+	 *       when canScanWholeWords() allows that. If not, the word is searched as before, as the start of an indexed word,
+	 *       and returned in 'prefixwords' so that the visitor is told.
+	 *     - exact phrase of short words only: the phrase is matched as whole words, when canScanWholeWords() allows that.
+	 *     - natural language modes: the database leaves the word out, it is returned in 'skippedwords'.
+	 *
+	 * @param   string  $phrase       The search phrase: all, any, exact, natural, natural_expanded
+	 * @param   string  $text         The search text, with the search prefix already added
+	 * @param   array   $words        The words of the search text, with the search prefix already added
+	 * @param   string  $column       The column with the FULLTEXT index, e.g. ie.search_index
+	 * @param   string  $tbl          The table (without prefix) that will be searched
+	 * @param   string  $prefix       The search prefix, when the words of the column have it
+	 * @param   bool    $check_index  False to keep the longer words that the index does not find (the advanced index)
+	 *
+	 * @return  array   'match': the condition, empty when nothing can be searched
+	 *                  'terms': all words: the same condition as one condition per searched word, for an index that has
+	 *                           the text of an item in several rows, see getFieldScopeSearchCondition()
+	 *                  'relev': the expression to order by relevance
+	 *                  'hits': any word, when the text has a short word that is searched as a whole word: one 0/1 expression
+	 *                          per searched word
+	 *                  'stopwords': the longer words that were left out, missing or too common
+	 *                  'prefixwords': the short words that were searched as the start of a word
+	 *                  'skippedwords': the short words that were not searched
+	 */
+	static function getFulltextSearch($phrase, $text, $words, $column, $tbl = 'flexicontent_items_ext', $prefix = '', $check_index = true)
+	{
+		$db  = \Joomla\CMS\Factory::getContainer()->get(\Joomla\Database\DatabaseInterface::class);
+		$min = self::getMinWordLen($tbl);
+
+		$search = array('match' => '', 'relev' => '', 'hits' => array(), 'stopwords' => array(), 'prefixwords' => array(), 'skippedwords' => array(), 'terms' => array());
+		$match  = static function ($expression, $mode = 'IN BOOLEAN MODE') use ($db, $column)
+		{
+			return ' MATCH (' . $column . ') AGAINST (' . $db->quote($expression) . ' ' . $mode . ') ';
+		};
+
+		// The words in the order they were typed. A short word: the word without the search prefix => the word in the index text
+		$long  = array();
+		$short = array();
+		$plain = true;
+
+		foreach ($words as $word)
+		{
+			$word = (string) $word;
+			$bare = $prefix !== '' && strpos($word, $prefix) === 0 ? substr($word, strlen($prefix)) : $word;
+			$plain = $plain && preg_match('/^[\p{L}\p{M}\p{N}_]+$/u', $bare);
+
+			if (self::isTooShortWord($bare, $min))
+			{
+				$short[$bare] = $word;
+			}
+			elseif ($word !== '')
+			{
+				$long[] = $word;
+			}
+		}
+
+		$natural = array('natural' => 'IN NATURAL LANGUAGE MODE', 'natural_expanded' => 'WITH QUERY EXPANSION');
+		$phrase  = isset($natural[$phrase]) || $phrase === 'exact' || $phrase === 'all' ? $phrase : 'any';
+		$plus    = $phrase === 'all' ? '+' : '';
+
+		// The index holds every word with the search prefix, also a short word
+		if ($prefix !== '')
+		{
+			if (isset($natural[$phrase]))
+			{
+				$search['match'] = ' MATCH (' . $column . ') AGAINST (' . $db->quote($db->escape($text, true), false) . ' ' . $natural[$phrase] . ') ';
+			}
+			elseif ($phrase === 'exact')
+			{
+				$search['relev'] = $match('+' . implode(' +', $words));
+				$search['match'] = $search['relev'] . 'AND ' . $column . ' LIKE ' . $db->quote('%' . $db->escape($text, true) . '%', false);
+			}
+			elseif ($long || $short)
+			{
+				$expression = array();
+
+				foreach ($words as $word)
+				{
+					$expression[] = $plus . $word . (in_array($word, $short, true) ? '' : '*');
+				}
+
+				$search['match'] = $match(implode(' ', $expression));
+
+				if ($phrase === 'all')
+				{
+					foreach (array_unique($expression) as $word)
+					{
+						$search['terms'][] = trim($match($word));
+					}
+				}
+
+				// Any word with a short word: the number of the searched words that a row has, as without the search prefix,
+				// so that the rows that have more of the words are listed first with and without it
+				if ($phrase === 'any' && $short && count(array_unique($expression)) > 1)
+				{
+					foreach (array_unique($expression) as $word)
+					{
+						$search['hits'][] = '(' . trim($match($word)) . ' > 0)';
+					}
+				}
+			}
+
+			$search['relev'] = $search['relev'] ?: $search['match'];
+
+			return $search;
+		}
+
+		// The longer words that the index does not find are left out: in no item, or too common. Short words are never asked for
+		$dropped = array();
+
+		if ($check_index && $long)
+		{
+			$long = self::removeInvalidWords($long, $search['stopwords'], $dropped, $tbl, 'search_index', $phrase !== 'exact');
+		}
+
+		// All words and any word: only the first WHOLE_WORD_MAX_WORDS short words are searched, the others are named to the
+		// visitor as not searched. (An exact phrase of short words is one condition, the other modes do not search them)
+		$unsearched = array();
+
+		if (($phrase === 'all' || $phrase === 'any') && count($short) > self::WHOLE_WORD_MAX_WORDS)
+		{
+			$unsearched = array_map('strval', array_keys(array_slice($short, self::WHOLE_WORD_MAX_WORDS, null, true)));
+			$short      = array_slice($short, 0, self::WHOLE_WORD_MAX_WORDS, true);
+		}
+
+		$whole = array();
+
+		foreach ($short as $bare => $word)
+		{
+			$whole[$bare] = self::getWholeWordCondition($column, (string) $bare);
+		}
+
+		if (isset($natural[$phrase]))
+		{
+			if ($long)
+			{
+				$search['match'] = ' MATCH (' . $column . ') AGAINST (' . $db->quote($db->escape($text, true), false) . ' ' . $natural[$phrase] . ') ';
+			}
+
+			$search['skippedwords'] = array_keys($short);
+		}
+		elseif ($phrase === 'exact')
+		{
+			// 2 levels: the index finds the rows that have the longer words, then the phrase is matched as it was typed
+			if ($long)
+			{
+				$search['relev'] = $match('+' . implode(' +', $long));
+				$search['match'] = $search['relev'] . 'AND ' . $column . ' LIKE ' . $db->quote('%' . $db->escape($text, true) . '%', false);
+				$search['stopwords'] = $dropped = array();
+			}
+			elseif ($short && $plain && self::canScanWholeWords($tbl))
+			{
+				$search['match'] = ' ' . self::getWholeWordCondition($column, $words) . ' ';
+				$search['stopwords'] = $dropped = array();
+			}
+			else
+			{
+				$search['skippedwords'] = array_keys($short);
+			}
+		}
+		elseif ($short && (!$long || $phrase === 'any') && !self::canScanWholeWords($tbl))
+		{
+			// As before: the longer words of the index that start with the short word
+			$search['match'] = $match($plus . implode('* ' . $plus, array_merge($long, array_keys($short))) . '*');
+			$search['prefixwords'] = array_keys($short);
+
+			if ($phrase === 'all')
+			{
+				foreach (array_merge($long, array_keys($short)) as $word)
+				{
+					$search['terms'][] = trim($match('+' . $word . '*'));
+				}
+			}
+		}
+		else
+		{
+			if ($long)
+			{
+				$search['relev'] = $match($plus . implode('* ' . $plus, $long) . '*');
+			}
+
+			// All words: the index finds the rows of the longer words first. Any word: the short words are checked first
+			$conditions = $phrase === 'all'
+				? array_merge($long ? array(trim($search['relev'])) : array(), array_values($whole))
+				: array_merge(array_values($whole), $long ? array(trim($search['relev'])) : array());
+
+			$search['match'] = count($conditions) > 1
+				? ' (' . implode($phrase === 'all' ? ' AND ' : ' OR ', $conditions) . ') '
+				: ($conditions ? ' ' . $conditions[0] . ' ' : '');
+
+			if ($phrase === 'all')
+			{
+				foreach ($long as $word)
+				{
+					$search['terms'][] = trim($match('+' . $word . '*'));
+				}
+
+				$search['terms'] = array_merge($search['terms'], array_values($whole));
+			}
+
+			// Any word: the number of the searched words that a row has, to list the rows that have more of them first
+			if ($phrase === 'any' && $whole && count($long) + count($whole) > 1)
+			{
+				foreach ($long as $word)
+				{
+					$search['hits'][] = '(' . trim($match($word . '*')) . ' > 0)';
+				}
+
+				foreach ($whole as $condition)
+				{
+					$search['hits'][] = '(' . $condition . ')';
+				}
+			}
+		}
+
+		$search['relev'] = $search['relev'] ?: $search['match'];
+		$search['skippedwords'] = array_merge($search['skippedwords'], $dropped, $unsearched);
+
+		foreach (array('stopwords', 'prefixwords', 'skippedwords') as $list)
+		{
+			$search[$list] = array_values(array_unique($search[$list]));
+		}
+
+		return $search;
+	}
+
+	/**
+	 * The expression to order the items of a text search by the relevance of their title.
+	 *
+	 * All words and any word: a word that is too short for the index of the titles counts when the title has it as
+	 * a whole word. As the start of a word ("uk*") it would count the longer words of the index that start with it,
+	 * and list a title with "Ukraine" before a title with "UK".
+	 *
+	 * @param   string  $phrase    The search phrase: all, any, exact, natural, natural_expanded
+	 * @param   string  $text_np   The search text, without the search prefix
+	 * @param   array   $words_np  The words of the search text, without the search prefix
+	 *
+	 * @return  string
+	 */
+	static function getTitleRelevance($phrase, $text_np, $words_np)
+	{
+		$db = \Joomla\CMS\Factory::getContainer()->get(\Joomla\Database\DatabaseInterface::class);
+
+		switch ($phrase)
+		{
+			case 'natural':
+				return ' MATCH (i.title) AGAINST (' . $db->quote($db->escape($text_np, true), false) . ' IN NATURAL LANGUAGE MODE) ';
+
+			case 'natural_expanded':
+				return ' MATCH (i.title) AGAINST (' . $db->quote($db->escape($text_np, true), false) . ' WITH QUERY EXPANSION) ';
+
+			case 'exact':
+				return ' MATCH (i.title) AGAINST (' . $db->quote(implode(' ', $words_np)) . ' IN BOOLEAN MODE) ';
+
+			default:
+				$min   = self::getMinWordLen('flexicontent_items_tmp');
+				$long  = array();
+				$short = array();
+
+				foreach ($words_np as $word)
+				{
+					if (self::isTooShortWord($word, $min))
+					{
+						// As in getFulltextSearch(): the first WHOLE_WORD_MAX_WORDS short words count
+						if (count($short) < self::WHOLE_WORD_MAX_WORDS || isset($short[(string) $word]))
+						{
+							$short[(string) $word] = '(' . self::getWholeWordCondition('i.title', $word) . ')';
+						}
+					}
+					else
+					{
+						$long[] = $word;
+					}
+				}
+
+				if (!$short)
+				{
+					return ' MATCH (i.title) AGAINST (' . $db->quote(implode('* ', $words_np) . '*') . ' IN BOOLEAN MODE) ';
+				}
+
+				$parts = $long ? array('MATCH (i.title) AGAINST (' . $db->quote(implode('* ', $long) . '*') . ' IN BOOLEAN MODE)') : array();
+
+				return ' (' . implode(' + ', array_merge($parts, array_values($short))) . ') ';
+		}
 	}
 
 	/**
@@ -530,11 +1343,13 @@ class flexicontent_db
 	 * @param   string  $text    The searched text, without the search prefix: it is matched inside words
 	 * @param   string  $phrase  The search phrase: all, any, exact ...
 	 * @param   string  $prefix  The search prefix, when the words of the column have it ("Small / common words searchable")
+	 * @param   array   $conditions  Gets the conditions of the words when all of them must be found, see getFieldScopeSearchCondition()
 	 *
 	 * @return  string
 	 */
-	static function getLikeSearchCondition($column, $text, $phrase = 'all', $prefix = '')
+	static function getLikeSearchCondition($column, $text, $phrase = 'all', $prefix = '', &$conditions = null)
 	{
+		$conditions = array();
 		$db    = \Joomla\CMS\Factory::getContainer()->get(\Joomla\Database\DatabaseInterface::class);
 		$text  = trim((string) $text);
 
@@ -576,6 +1391,8 @@ class flexicontent_db
 			return ' 0=1 ';
 		}
 
+		$conditions = $phrase === 'any' ? array() : $conds;
+
 		return count($conds) === 1
 			? ' ' . $conds[0]
 			: ' (' . implode($phrase === 'any' ? ' OR ' : ' AND ', $conds) . ') ';
@@ -615,12 +1432,13 @@ class flexicontent_db
 		$min_word_len = self::getMinWordLen($tbl);
 		$safe_words   = array();
 
-		// Does the index hold this word?
-		$is_indexed = function ($word) use ($db, $tbl, $col)
+		// Does the index hold this word, in an item that the visitor may view? See getVisibleIndexRowCondition()
+		$visible = self::getVisibleIndexRowCondition($tbl, 'si');
+		$is_indexed = function ($word) use ($db, $tbl, $col, $visible)
 		{
 			return (bool) $db->setQuery(
-				'SELECT 1 FROM #__' . $tbl
-				. ' WHERE MATCH (' . $col . ') AGAINST (' . $db->quote('+' . $word) . ' IN BOOLEAN MODE)', 0, 1
+				'SELECT 1 FROM #__' . $tbl . ' AS si'
+				. ' WHERE MATCH (si.' . $col . ') AGAINST (' . $db->quote('+' . $word) . ' IN BOOLEAN MODE)' . $visible, 0, 1
 			)->loadResult();
 		};
 
@@ -685,17 +1503,20 @@ class flexicontent_db
 		$option = $app->input->get('option', '', 'cmd');
 		$min_word_len = $app->getUserState( $option.'.min_word_len', 0 );
 
+		// The word is looked up in the items that the visitor may view, see getVisibleIndexRowCondition(). The result
+		// decides what is searched and is named to the visitor, so it must not depend on the text of other items
+		$visible = self::getVisibleIndexRowCondition($tbl, 'si');
+
 		$_word_clause = $isprefix ? '+%s*' : '+%s';
-		$query = 'SELECT '.$col
-			.' FROM #__'.$tbl
-			.' WHERE MATCH ('.$col.') AGAINST ("'.$_word_clause.'" IN BOOLEAN MODE)'
-			.' LIMIT 1';
+		$query = 'SELECT si.'.$col
+			.' FROM #__'.$tbl.' AS si'
+			.' WHERE MATCH (si.'.$col.') AGAINST ("'.$_word_clause.'" IN BOOLEAN MODE)';
 
 		$_words = array();
 		foreach ($words as $word)
 		{
 			$quoted_word = $db->escape($word);
-			$q = sprintf($query, $quoted_word);
+			$q = sprintf($query, $quoted_word) . $visible . ' LIMIT 1';
 			$result = $db->setQuery($q)->loadAssocList();
 
 			// Word found
@@ -885,7 +1706,6 @@ class flexicontent_db
 	{
 		// Use global params ordering if parameters were not given
 		if (!$params) $params = \Joomla\CMS\Component\ComponentHelper::getParams( 'com_flexicontent' );
-		$app = \Joomla\CMS\Factory::getApplication();
 
 		$order_fallback = 'rdate';  // Use as default or when an invalid ordering is requested
 		$orderbycustomfield   = (int) $params->get('orderbycustomfield'.$sfx, 1);    // Backwards compatibility, defaults to enabled *
@@ -898,8 +1718,7 @@ class flexicontent_db
 		}
 
 		// 2. If allowing user ordering override, then get ordering from HTTP request variable
-		$request_order = $app->input->get($request_var.$sfx, '', 'string');
-		$order = $params->get('orderby_override') && $request_order ? $request_order : $order;
+		$order = self::getRequestedItemOrder($params, $request_var, $sfx, $order);
 
 		// 3. Check various cases of invalid order, print warning, and reset ordering to default
 		if ($order=='field' && !$orderbycustomfieldid )
@@ -919,7 +1738,7 @@ class flexicontent_db
 		$order_col_1st = $default_order_col_1st;
 		$order_dir_1st = $default_order_dir_1st;
 		flexicontent_db::_getOrderByClause($params, $order, $i_as, $rel_as, $order_col_1st, $order_dir_1st, $sfx);
-		$order_arr[1] = $order;
+		$order_arr = array(1 => $order, 2 => '');
 		$orderby = ' ORDER BY '.$order_col_1st.' '.$order_dir_1st;
 
 
@@ -930,7 +1749,6 @@ class flexicontent_db
 		if ($sfx!='' || !$support_2nd_lvl)
 		{
 			$orderby .= $order_col_1st != $i_as.'.title'  ?  ', '.$i_as.'.title'  :  '';
-			$order_arr[2] = '';
 			$order = $order_arr;
 			return $orderby;
 		}
@@ -948,8 +1766,7 @@ class flexicontent_db
 		}
 
 		// 2. If allowing user ordering override, then get ordering from HTTP request variable
-		$request_order = $app->input->get($request_var.$sfx, '', 'string');
-		$order = $request_var && $request_order ? $request_order : $order;
+		$order = self::getRequestedItemOrder($params, $request_var, $sfx, $order);
 
 		// 3. Check various cases of invalid order, print warning, and reset ordering to default
 		if ($order=='field' && !$orderbycustomfieldid )
@@ -980,6 +1797,17 @@ class flexicontent_db
 		$orderby .= ($order_col_1st != $i_as.'.title' && $order_col_2nd != $i_as.'.title')  ?  ', '.$i_as.'.title'  :  '';
 		$order = $order_arr;
 		return $orderby;
+	}
+
+	private static function getRequestedItemOrder($params, $requestVar, $sfx, $fallback)
+	{
+		if (!$requestVar || !$params->get('orderby_override' . $sfx, 0)) return $fallback;
+
+		$requested = \Joomla\CMS\Factory::getApplication()->getInput()->get($requestVar . $sfx, '', 'string');
+		if (!is_string($requested) || $requested === '') return $fallback;
+
+		$options = flexicontent_html::getOrderbyOptions($params, $sfx, str_starts_with($requested, 'custom:'));
+		return array_key_exists($requested, $options) ? $requested : $fallback;
 	}
 
 
@@ -1144,8 +1972,15 @@ class flexicontent_db
 						$order_col = 'ISNULL('.$cf.'.value), ' . $order_col;
 					}
 				} else {
-					$order_col	= $order_col ? $order_col : $i_as.'.title';
-					$order_dir	= $order_dir ? $order_dir : 'ASC';
+					$sortable = array('id', 'title', 'alias', 'created', 'modified', 'publish_up', 'publish_down',
+						'hits', 'ordering', 'state', 'catid', 'created_by', 'featured', 'access', 'language');
+					$prefix = $i_as . '.';
+					if (!is_string($order_col) || !str_starts_with($order_col, $prefix)
+						|| !in_array(substr($order_col, strlen($prefix)), $sortable, true))
+					{
+						$order_col = $prefix . 'title';
+					}
+					$order_dir = is_string($order_dir) && strcasecmp($order_dir, 'DESC') === 0 ? 'DESC' : 'ASC';
 				}
 				break;
 		}
@@ -1687,13 +2522,13 @@ class flexicontent_db
 	 *
 	 * @return  boolean
 	 */
-	static function canEditAssocItem($item_id, $user = null)
+	static function canEditAssocItem($item_id, $user = null, $mainCategoryChanges = false)
 	{
 		$item_id = (int) $item_id;
 		$user = $user ?: \Joomla\CMS\Factory::getApplication()->getIdentity();
 		$db = \Joomla\CMS\Factory::getContainer()->get(\Joomla\Database\DatabaseInterface::class);
 
-		$row = $db->setQuery('SELECT created_by, checked_out FROM #__content WHERE id = ' . $item_id)->loadObject();
+		$row = $db->setQuery('SELECT created_by, checked_out, state FROM #__content WHERE id = ' . $item_id)->loadObject();
 		$asset = 'com_content.article.' . $item_id;
 
 		if (!$row || (!empty($row->checked_out) && (int) $row->checked_out !== (int) $user->id))
@@ -1701,8 +2536,22 @@ class flexicontent_db
 			return false;
 		}
 
-		return $user->authorise('core.edit', $asset)
-			|| (!empty($row->created_by) && (int) $row->created_by === (int) $user->id && $user->authorise('core.edit.own', $asset));
+		$ownsItem = !empty($row->created_by) && (int) $row->created_by === (int) $user->id;
+		if (!$user->authorise('core.edit', $asset) && !($ownsItem && $user->authorise('core.edit.own', $asset)))
+		{
+			return false;
+		}
+
+		// Synchronization writes directly to the live translation. Apply its own approval policy.
+		$params = \Joomla\CMS\Component\ComponentHelper::getParams('com_flexicontent');
+		$canPublish = $user->authorise('core.edit.state', $asset)
+			|| ($ownsItem && $user->authorise('core.edit.state.own', $asset));
+		if (!$params->get('use_versioning', 1))
+		{
+			return !$mainCategoryChanges || $canPublish || in_array((int) $row->state, array(-3, -4), true);
+		}
+		return $canPublish || in_array((int) $row->state, array(-3, -4), true)
+			|| $user->authorise('flexicontent.autoapprovechanges', 'com_flexicontent');
 	}
 
 
@@ -1723,11 +2572,13 @@ class flexicontent_db
 	 * Copy the main and/or secondary categories of an item to the items it is associated with (according to the non-translatable flags)
 	 * If a category has an associated category in the language of the target item, then that category is used, otherwise the same category
 	 *
-	 * @param   int  $item_id  The item having the categories to be copied
+	 * @param   int         $item_id       The item having the categories to be copied
+	 * @param   int[]|null  $allowed_cats  Categories the saving user may newly assign, or null when the caller provides no restriction
+	 * @param   int[]       $excluded_items  Items with their own authorization and update in the batch selection
 	 *
 	 * @return  int[]  IDs of items that were updated
 	 */
-	static function propagateCategoriesToAssocs($item_id)
+	static function propagateCategoriesToAssocs($item_id, ?array $allowed_cats = null, array $excluded_items = array())
 	{
 		$item_id = (int) $item_id;
 		$updated = array();
@@ -1741,7 +2592,7 @@ class flexicontent_db
 		$db = \Joomla\CMS\Factory::getContainer()->get(\Joomla\Database\DatabaseInterface::class);
 
 		$assocs = static::getLangAssocs(array($item_id));
-		$assoc_ids = isset($assocs[$item_id]) ? array_diff(array_keys($assocs[$item_id]), array($item_id)) : array();
+		$assoc_ids = isset($assocs[$item_id]) ? array_diff(array_keys($assocs[$item_id]), array($item_id), $excluded_items) : array();
 
 		if (!$assoc_ids)
 		{
@@ -1780,11 +2631,6 @@ class flexicontent_db
 		{
 			$assoc_id = (int) $assoc_id;
 
-			if (!static::canEditAssocItem($assoc_id, $user))
-			{
-				continue;
-			}
-
 			$lang = $assocs[$item_id][$assoc_id]->language;
 
 			$map = function ($cid) use ($cat_map, $lang)
@@ -1796,6 +2642,10 @@ class flexicontent_db
 
 			$t_old   = array_map('intval', (array) $db->setQuery('SELECT catid FROM #__flexicontent_cats_item_relations WHERE itemid = ' . $assoc_id)->loadColumn());
 			$t_catid = $flags['main'] ? $map($catid) : $t_catid_old;
+			if (!static::canEditAssocItem($assoc_id, $user, $t_catid !== $t_catid_old))
+			{
+				continue;
+			}
 
 			if ($flags['secondary'])
 			{
@@ -1811,6 +2661,18 @@ class flexicontent_db
 			}
 
 			$t_cats = array_values(array_unique($t_cats));
+			if ($allowed_cats !== null)
+			{
+				$added_cats = array_diff($t_cats, $t_old);
+				if ($t_catid !== $t_catid_old)
+				{
+					$added_cats[] = $t_catid;
+				}
+				if (array_diff($added_cats, $allowed_cats))
+				{
+					continue;
+				}
+			}
 
 			if ($flags['main'])
 			{
@@ -1837,12 +2699,33 @@ class flexicontent_db
 			}
 
 			$db->setQuery('INSERT INTO #__flexicontent_cats_item_relations (catid, itemid) VALUES ' . implode(',', $vals))->execute();
+			if ($t_catid !== $t_catid_old || array_diff($t_cats, $t_old) || array_diff($t_old, $t_cats))
+			{
+				static::reindexAssociatedArticle($assoc_id);
+			}
 			$updated[] = $assoc_id;
 		}
 
 		return $updated;
 	}
 
+
+	/** Association writes bypass the article model's normal after-save notification. */
+	protected static function reindexAssociatedArticle($id)
+	{
+		require_once JPATH_ADMINISTRATOR . '/components/com_flexicontent/helpers/findervisibility.php';
+		if (!FlexicontentFinderVisibility::indexingEnabled())
+		{
+			return;
+		}
+
+		$app = \Joomla\CMS\Factory::getApplication();
+		$table = $app->bootComponent('com_content')->getMVCFactory()->createTable('Article', 'Administrator');
+		if ($table->load($id))
+		{
+			FlexicontentFinderVisibility::notify('onFinderAfterSave', array('com_content.article', $table, false));
+		}
+	}
 
 	/**
 	 * Method to determine if J3.1+ associations should be used

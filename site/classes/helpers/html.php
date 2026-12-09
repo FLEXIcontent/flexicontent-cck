@@ -1,5 +1,6 @@
 <?php
 defined( '_JEXEC' ) or die( 'Restricted access' );
+require_once __DIR__ . '/security.php';
 
 use Joomla\String\StringHelper;
 use Joomla\Utilities\ArrayHelper;
@@ -12,6 +13,23 @@ use Joomla\CMS\Toolbar\ToolbarFactoryInterface;
 
 class flexicontent_html
 {
+	/** Visible, translated caption and decorative icon used by the media field footers. */
+	public static function mediaActionLabel($action)
+	{
+		static $actions = [
+			'upload' => ['upload', 'FLEXI_MEDIA_ACTION_UPLOAD'],
+			'files'  => ['folder-open', 'FLEXI_MY_FILES'],
+			'url'    => ['link', 'FLEXI_MEDIA_ACTION_URL'],
+			'edit'   => ['edit', 'FLEXI_EDIT'],
+			'clear'  => ['times', 'FLEXI_CLEAR'],
+			'fetch'  => ['sync', 'FLEXI_FETCH'],
+		];
+		[$icon, $key] = $actions[$action];
+
+		return '<span class="fc-image-tool-icon fas fa-' . $icon . '" aria-hidden="true"></span>'
+			. '<span class="fc-tool-label">' . htmlspecialchars(\Joomla\CMS\Language\Text::_($key), ENT_QUOTES, 'UTF-8') . '</span>';
+	}
+
 	static $use_bootstrap = true;
 	static $icon_classes = null;
 	static $option = 'com_flexicontent';
@@ -372,7 +390,7 @@ class flexicontent_html
 				$less->setFormatter('compressed');
 			}
 
-			// wikimedia/less.php nécessite les répertoires d'import explicites
+			// wikimedia/less.php requires explicit import directories
 			$importDirs = array_merge(
 				array(dirname($path . $in) . DS),
 				$inc_paths,
@@ -592,8 +610,8 @@ class flexicontent_html
 		if ($legacy_cookie) $jinput->cookie->set('columnchoose_'.$data_tbl_id, null, 1, '', '');
 
 		$js = "
-		var show_col_{$data_tbl_id} = Array();
-		jQuery(document).ready(function() {
+		var show_col_{$data_tbl_id} = [];
+		FlexiForm.ready(function() {
 		";
 
 		// Get visibility of table columns from Posted Form or from Browser Cookie
@@ -694,43 +712,35 @@ class flexicontent_html
 
 	static function is_safe_url($url, $baseonly=false)
 	{
-		$cparams = \Joomla\CMS\Component\ComponentHelper::getParams( 'com_flexicontent' );
-		$allowed_redirecturls = $cparams->get('allowed_redirecturls', 'internal_base');  // Parameter does not exist YET
-
-		// prefix the URL if needed so that parse_url will work
-		$has_prefix = preg_match("#^http|^https|^ftp|^ftps#i", $url ?? '');
-
-		if (!$has_prefix) 
+		if (!is_string($url) || preg_match('/[\x00-\x20\x7f\\\\]/', $url))
 		{
-			$is_abs_noproto = strpos($url ?? '', "//" ) === 0;
-			$is_abs_urlpath = strpos($url ?? '', "/" ) === 0;
-
-			if ($is_abs_noproto)
-			{
-				$url = 'http:' . $url;
-			}
-			elseif (!$is_abs_urlpath)
-			{
-				$url = \Joomla\CMS\Uri\Uri::base() . $url;
-			}
-			else
-			{
-				$url = 'https://' . $url;
-			}
+			return false;
 		}
 
-		// Require baseonly internal url: (HOST only)
-		if ( $baseonly || $allowed_redirecturls == 'internal_base' )
-			return flexicontent_html::get_basedomain($url) == flexicontent_html::get_basedomain(\Joomla\CMS\Uri\Uri::base());
+		$checked = flexicontent_security::safeUrl($url);
+		if ($checked === '' || $checked !== html_entity_decode($url, ENT_QUOTES | ENT_HTML5, 'UTF-8'))
+		{
+			return false;
+		}
 
-		// Require full internal url: (HOST + this JOOMLA folder)
-		else // if ( $allowed_redirecturls == 'internal_full' )
-			return parse_url($url, PHP_URL_HOST) == parse_url(\Joomla\CMS\Uri\Uri::base(), PHP_URL_HOST);
+		$networkUrl = '~^(?:https?:)?//~i';
+		if (!preg_match($networkUrl, $url))
+		{
+			return !preg_match($networkUrl, $checked) && !preg_match('~^[^/?#]*:~', $url);
+		}
 
-		// Allow any URL, (external too) this may be considered a vulnerability for unlogged/logged users, since
-		// users may be redirected to an offsite URL despite clicking an internal site URL received e.g. by an email
-		//else
-		//	return true;
+		$siteHost = parse_url(\Joomla\CMS\Uri\Uri::base(), PHP_URL_HOST);
+		if (!$siteHost) return false;
+
+		// Check the original redirect target as well as the HTML-decoded form.
+		foreach (array($url, $checked) as $target)
+		{
+			$parts = parse_url($target);
+			if (empty($parts['host']) || isset($parts['user']) || isset($parts['pass'])
+				|| strcasecmp($parts['host'], $siteHost) !== 0) return false;
+		}
+
+		return true;
 	}
 
 
@@ -804,6 +814,12 @@ class flexicontent_html
 			$type->load();
 			$type->params = new \Joomla\Registry\Registry($type->attribs);
 			$ilayout = $type->params->get('ilayout') ?: 'default';
+		}
+
+		// The name is included as a folder of templates below: a stored name that is not the name of a folder is not used
+		if (!flexicontent_tmpl::isLayoutName($ilayout))
+		{
+			$ilayout = 'default';
 		}
 
 		// Get cached template data, re-parsing XML/LESS files, also loading any template language files of a specific template
@@ -978,7 +994,8 @@ class flexicontent_html
 
 		$default_orderby = $params->get( 'orderby'.$sfx );
 		$orderby = $app->input->get('orderby'.$sfx, '', 'string');
-		$orderby = $orderby ? $orderby : $default_orderby;
+		$options = array_replace(array_map(array(\Joomla\CMS\Language\Text::class, '_'), $extra_order_types), self::getOrderbyOptions($params, $sfx));
+		$orderby = is_string($orderby) && $orderby !== '' && array_key_exists($orderby, $options) ? $orderby : $default_orderby;
 
 		flexicontent_html::loadFramework('select2');
 		$classes  = "fc_field_filter use_select2_lib";
@@ -997,6 +1014,23 @@ class flexicontent_html
 		$attribs['list.attr']['class'] = $classes;
 		$attribs['list.attr']['form'] = $formname;
 
+		$ordering = array();
+		foreach ($options as $value => $text)
+		{
+			$ordering[] = array(
+				'value' => $value,
+				'text' => $text,
+				'attr' => $default_orderby == $value ? array('data-is-default-value' => '1') : array(),
+			);
+		}
+
+		return \Joomla\CMS\HTML\HTMLHelper::_('select.genericlist', $ordering, 'orderby'.$sfx, $attribs);
+	}
+
+
+	/** The configured ordering choices available to the current viewer. */
+	static function getOrderbyOptions($params, $sfx = '', $includeCustom = true)
+	{
 		$orderby_options = $params->get(
 			'orderby_options'.$sfx,
 			array('_preconfigured_','date','rdate','modified','alpha','ralpha','author','rauthor','hits','rhits','id','rid','order','jorder')
@@ -1021,80 +1055,56 @@ class flexicontent_html
 			'commented'=>'FLEXI_ORDER_MOST_COMMENTED',
 			'rated'=>'FLEXI_ORDER_BEST_RATED',
 			'order'=>'FLEXI_ORDER_CONFIGURED_ORDER',
+			'rorder'=>'FLEXI_ORDER_CONFIGURED_ORDER_REVERSE',
 			'jorder'=>'FLEXI_ORDER_CONFIGURED_ORDER_JOOMLA',
+			'rjorder'=>'FLEXI_ORDER_CONFIGURED_ORDER_JOOMLA_REVERSE',
 			'random'=>'FLEXI_ORDER_RANDOM',
 			'alias'=>'FLEXI_ORDER_ALIAS',
 			'ralias'=>'FLEXI_ORDER_ALIAS_REVERSE'
 		);
 
-		$ordering = array();
-		foreach ($extra_order_types as $value => $text)
-		{
-			$text = \Joomla\CMS\Language\Text::_( $text );
-			//$ordering[] = \Joomla\CMS\HTML\HTMLHelper::_('select.option',  $value,  $text);
-			$attr_arr = $default_orderby == $value ? array('data-is-default-value' => '1') : array();
-			$ordering[] = array(
-				'value' => $value,
-				'text'  => $text,
-				'attr'  => $attr_arr
-			);
-		}
+		$options = array();
 		foreach ($orderby_options as $orderby_option)
 		{
-			if ($orderby_option=='__SAVED__') continue;
-			$value = ($orderby_option!='_preconfigured_') ? $orderby_option : '';
-			$text = \Joomla\CMS\Language\Text::_( $orderby_names[$orderby_option] );
-			//$ordering[] = \Joomla\CMS\HTML\HTMLHelper::_('select.option',  $value,  $text);
-			$attr_arr = $default_orderby == $value ? array('data-is-default-value' => '1') : array();
-			$ordering[] = array(
-				'value' => $value,
-				'text'  => $text,
-				'attr'  => $attr_arr
-			);
+			if (!is_string($orderby_option) || !isset($orderby_names[$orderby_option])) continue;
+			$value = $orderby_option === '_preconfigured_' ? '' : $orderby_option;
+			$options[$value] = \Joomla\CMS\Language\Text::_($orderby_names[$orderby_option]);
 		}
 
+		if (!$includeCustom) return $options;
 
-		// Add custom field orderings
-		$orderby_custom = $params->get('orderby_custom'.$sfx, '');
-		$orderby_custom = preg_split("/\s*,\s*/u", $orderby_custom);
-		$custom_order_types = array('int'=>1, 'decimal'=>1, 'date'=>1, 'file_hits'=>1);
-
+		$orderby_custom = preg_split('/\s*,\s*/u', trim((string) $params->get('orderby_custom'.$sfx, ''))) ?: array();
+		$custom_order_types = array('alpha', 'int', 'decimal', 'date', 'file_hits');
 		$field_ids = array();
 		$custom_ops = array();
-		$n = 0;
+
 		foreach ($orderby_custom as $custom_option)
 		{
-			$order_parts = preg_split("/:/", $custom_option);
-			if (count($order_parts)!=3 && count($order_parts)!=4) continue;  // ignore order with wrong number parts
-			$_field_id = (int) @ $order_parts[0];
-			if (!$_field_id) continue;  // ignore order with bad fieldid
-			if (!isset($custom_order_types[@ $order_parts[1]]))  continue;  // ignore order with bad type
-			$field_ids[$_field_id] = 1;
-			$custom_ops[$n] = $order_parts;
-			$n++;
+			$order_parts = explode(':', $custom_option);
+			if (count($order_parts) < 3 || count($order_parts) > 4) continue;
+
+			list($fieldId, $type, $direction) = $order_parts;
+			if (!ctype_digit($fieldId) || (int) $fieldId < 1 || !in_array($type, $custom_order_types, true)
+				|| !in_array(strtoupper($direction), array('ASC', 'DESC'), true)) continue;
+
+			$field_ids[(int) $fieldId] = true;
+			$custom_ops[] = $order_parts;
 		}
+
+		if (!$custom_ops) return $options;
 
 		$fields = FlexicontentFields::getFieldsByIds(array_keys($field_ids));
-		foreach($custom_ops as $op)
+		foreach ($custom_ops as $op)
 		{
-			$field_id = $op[0];
-			$field    = $fields[$field_id];
-			$value = 'custom:'.$op[0].':'.$op[1].':'.$op[2];
-			if (count($op)==4) {
-				$text = \Joomla\CMS\Language\Text::_( $op[3] );
-			} else {
-				$text = \Joomla\CMS\Language\Text::_( $field->label ) .' '. \Joomla\CMS\Language\Text::_(strtolower($op[2])=='asc' ? 'FLEXI_INCREASING' : 'FLEXI_DECREASING');
-			}
-			//$ordering[] = \Joomla\CMS\HTML\HTMLHelper::_('select.option', $value,  $text);
-			$attr_arr = $default_orderby == $value ? array('data-is-default-value' => '1') : array();
-			$ordering[] = array(
-				'value' => $value,
-				'text'  => $text,
-				'attr'  => $attr_arr
-			);
+			$field = $fields[(int) $op[0]] ?? null;
+			if (!$field || empty($field->has_access) || (int) $field->published !== 1) continue;
+
+			$value = 'custom:' . $op[0] . ':' . $op[1] . ':' . $op[2];
+			$options[$value] = isset($op[3]) ? \Joomla\CMS\Language\Text::_($op[3])
+				: \Joomla\CMS\Language\Text::_($field->label) . ' ' . \Joomla\CMS\Language\Text::_(strcasecmp($op[2], 'ASC') === 0 ? 'FLEXI_INCREASING' : 'FLEXI_DECREASING');
 		}
 
-		return \Joomla\CMS\HTML\HTMLHelper::_('select.genericlist', $ordering, 'orderby'.$sfx, $attribs);
+		return $options;
 	}
 
 
@@ -1208,7 +1218,6 @@ class flexicontent_html
 					'.implode('', $options).'
 				</fieldset>
 			';
-			Factory::getApplication()->getDocument()->addScriptDeclaration('jQuery(document).ready(function(){ jQuery(\'input[name="'.$layout_type.'"]\').click( function() { adminFormPrepare(this.form, 2); }); });');
 		}
 		return $outside_label.$html;
 	}
@@ -1303,6 +1312,70 @@ class flexicontent_html
 
 
 	/**
+	 * The notice about the words of a text search that were not searched as they were typed, as HTML (the words are escaped).
+	 * It says what happened to a word, see flexicontent_db::getFulltextSearch(). A word that was searched as a whole word
+	 * has no notice. Every word is listed once.
+	 *
+	 * @param   array|string  $stopwords     The words that were left out, missing or too common: an array or a text with spaces
+	 * @param   array|string  $skippedwords  The short words that could not be searched
+	 * @param   array|string  $prefixwords   The short words that were searched as the start of a word
+	 *
+	 * @return  string  Empty when there is no such word
+	 */
+	static function searchWordsNotice($stopwords, $skippedwords, $prefixwords = array())
+	{
+		$seen  = array();
+		$lists = array();
+
+		foreach (array('prefix' => $prefixwords, 'skipped' => $skippedwords, 'stop' => $stopwords) as $kind => $words)
+		{
+			$lists[$kind] = array();
+
+			foreach (is_array($words) ? $words : preg_split('/\s+/u', (string) $words, -1, PREG_SPLIT_NO_EMPTY) as $word)
+			{
+				$word = trim((string) $word);
+				$key  = mb_strtolower($word, 'UTF-8');
+
+				if ($word !== '' && !isset($seen[$key]))
+				{
+					$seen[$key] = true;
+					$lists[$kind][] = htmlspecialchars($word, ENT_QUOTES, 'UTF-8');
+				}
+			}
+		}
+
+		// The words in the quotation marks of the language, e.g. 'un', 'de'
+		$quoted = static function ($words)
+		{
+			foreach ($words as $i => $word)
+			{
+				$words[$i] = '<b>' . \Joomla\CMS\Language\Text::sprintf('FLEXI_SEARCH_WORD_QUOTED', $word) . '</b>';
+			}
+
+			return implode(', ', $words);
+		};
+		$lines = array();
+
+		if ($lists['prefix'])
+		{
+			$lines[] = \Joomla\CMS\Language\Text::sprintf(count($lists['prefix']) > 1 ? 'FLEXI_SEARCH_WORDS_SEARCHED_AS_WORD_START' : 'FLEXI_SEARCH_WORD_SEARCHED_AS_WORD_START', $quoted($lists['prefix']));
+		}
+
+		if ($lists['skipped'])
+		{
+			$lines[] = \Joomla\CMS\Language\Text::sprintf(count($lists['skipped']) > 1 ? 'FLEXI_SEARCH_WORDS_TOO_SHORT_HERE' : 'FLEXI_SEARCH_WORD_TOO_SHORT_HERE', $quoted($lists['skipped']));
+		}
+
+		if ($lists['stop'])
+		{
+			$lines[] = \Joomla\CMS\Language\Text::_('FLEXI_WORDS_IGNORED_MISSING_COMMON') . ': <b>' . implode(' ', $lists['stop']) . '</b>';
+		}
+
+		return implode(' <br/> ', $lines);
+	}
+
+
+	/**
 	 * Utility function to add JQuery to current Document
 	 *
 	 * @param 	string 		$text
@@ -1336,11 +1409,26 @@ class flexicontent_html
 		) : null;
 
 		$JQUERY_UI_VER = FLEXI_J40GE ? '1.13.1' : $params->get('jquery_ui_ver', $flexiparams->get('jquery_ui_ver', '1.9.2'));
+
+		// Hashes of the jQuery UI files of the fixed version above, for the copies of code.jquery.com.
+		// When the version is changed the hashes must be changed with it.
+		$JQUERY_UI_VER_URL_ATTRS = FLEXI_J40GE ? array(
+			'integrity' => 'sha384-tc3TMXCcTCib89yECEQXI4e6DhhlwNrqzYpvyeSqBD2vB/KugQH7o3p+/UtKuS5L',
+			'crossorigin' => 'anonymous',
+		) : array();
+		$JQUERY_UI_CSS_HASHES = array(
+			'ui-lightness' => 'sha384-HG5zP42GoRuf0kkcbWqxrO6/qvHj0PW7UAl0cPTyaSm4If2hcnGTSIShly0+YoET',
+			'smoothness'   => 'sha384-1O/Ea+UHoX8+zUg3pZwYjiQ2ghQi0q3aK9bEDHA21sd/7+6IL5NO2bVfOpSBxTAK',
+		);
 		$JQUERY_UI_THEME = $params->get('jquery_ui_theme', $flexiparams->get('jquery_ui_theme', 'ui-lightness'));   // FLEXI_JQUERY_UI_CSS_STYLE:  'ui-lightness', 'smoothness'
 		if (!in_array($JQUERY_UI_THEME, array('ui-lightness', 'smoothness')))
 		{
 			$JQUERY_UI_THEME = 'ui-lightness';
 		}
+		$JQUERY_UI_CSS_URL_ATTRS = FLEXI_J40GE ? array(
+			'integrity' => $JQUERY_UI_CSS_HASHES[$JQUERY_UI_THEME],
+			'crossorigin' => 'anonymous',
+		) : array();
 		\Joomla\CMS\Language\Text::script("FLEXI_FORM_IS_BEING_SUBMITTED", true);
 		\Joomla\CMS\Language\Text::script("FLEXI_AJAX_SAVE_UNCONFIRMED", true);
 		\Joomla\CMS\Language\Text::script("FLEXI_LOADING", true);
@@ -1354,7 +1442,7 @@ class flexicontent_html
 			if ($add_remote_forced_jquery)
 			{
 				\Joomla\CMS\HTML\HTMLHelper::_('jquery.framework');   // add and "override" it
-				$document->addScript('//code.jquery.com/jquery-'.$JQUERY_VER.'.min.js', null, $JQUERY_VER_URL_ATTRS);
+				$document->addScript('https://code.jquery.com/jquery-'.$JQUERY_VER.'.min.js', array(), (array) $JQUERY_VER_URL_ATTRS);
 			}
 			else
 			{
@@ -1384,7 +1472,7 @@ class flexicontent_html
 				!FLEXI_J40GE
 					? \Joomla\CMS\HTML\HTMLHelper::_('jquery.ui', array())
 					: false;
-				$document->addScript('//code.jquery.com/ui/'.$JQUERY_UI_VER.'/jquery-ui.min.js');
+				$document->addScript('https://code.jquery.com/ui/'.$JQUERY_UI_VER.'/jquery-ui.min.js', array(), $JQUERY_UI_VER_URL_ATTRS);
 			}
 			else
 			{
@@ -1414,7 +1502,7 @@ class flexicontent_html
 		{
 			// FLEXI_JQUERY_UI_CSS_STYLE:  'ui-lightness', 'smoothness', ...
 			$add_remote_forced_jquery_ui
-				? $document->addStyleSheet('//code.jquery.com/ui/'.$JQUERY_UI_VER.'/themes/'.$JQUERY_UI_THEME.'/jquery-ui.css')
+				? $document->addStyleSheet('https://code.jquery.com/ui/'.$JQUERY_UI_VER.'/themes/'.$JQUERY_UI_THEME.'/jquery-ui.css', array(), $JQUERY_UI_CSS_URL_ATTRS)
 				: $document->addStyleSheet(\Joomla\CMS\Uri\Uri::root(true).$lib_path.'/jquery/css/'.$JQUERY_UI_THEME.'/jquery-ui-'.$JQUERY_UI_VER.'.css');
 			$jquery_ui_css_added = 1;
 		}
@@ -1442,14 +1530,46 @@ class flexicontent_html
 	}
 
 
-	/**
-	 * Utility function to load each JS Frameworks once
-	 *
-	 * @param 	string 		$text
-	 * @param 	int 		$nb
-	 * @return 	string
-	 * @since 1.5
-	 */
+	/** Load the shared tag picker for an item or import form. */
+	static function loadTagPicker($fieldName, $assignTask, $itemLanguage = false)
+	{
+		$app = \Joomla\CMS\Factory::getApplication();
+		$document = $app->getDocument();
+		$root = \Joomla\CMS\Uri\Uri::root(true);
+		$base = \Joomla\CMS\Uri\Uri::base(true);
+		$token = \Joomla\CMS\Session\Session::getFormToken() . '=1';
+		$config = array(
+			'name' => $fieldName,
+			'suggestions' => $base . '/components/com_flexicontent/tasks/core.php?task=viewtags&format=json&lang='
+				. rawurlencode($app->getLanguage()->getTag()) . '&' . $token,
+			'assign' => $base . '/index.php?option=com_flexicontent&task=' . $assignTask . '&format=raw&' . $token,
+			'itemLanguage' => $itemLanguage,
+			'keepOpen' => $itemLanguage,
+			'removeLabel' => \Joomla\CMS\Language\Text::_('FLEXI_DELETE_TAG'),
+			'requestError' => \Joomla\CMS\Language\Text::_('JERROR_AN_ERROR_HAS_OCCURRED'),
+			'assignError' => \Joomla\CMS\Language\Text::_('FLEXI_ERROR_SAVING_TAG'),
+		);
+		self::loadFramework('form-utils');
+		$document->addScript($root . '/components/com_flexicontent/assets/js/tag-picker.js', array('version' => 'auto'));
+		$document->addStyleSheet($root . '/components/com_flexicontent/assets/css/tag-picker.css', array('version' => 'auto'));
+		$document->addScriptDeclaration('FlexiForm.ready(() => fc_initTagPicker('
+			. json_encode($config, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT)
+			. '));');
+	}
+
+	/** Administrator views that can start without the shared jQuery loader. */
+	static function usesNativeAdminAssets()
+	{
+		$app = Factory::getApplication();
+		$input = $app->getInput();
+		$view = $input->getCmd('view', 'flexicontent');
+		return FLEXI_J40GE && $app->isClient('administrator')
+			&& (($input->getCmd('option') === 'com_config' && $input->getCmd('component') === 'com_flexicontent') || in_array($input->getCmd('option'), ['com_modules', 'com_menus'], true) || ($view === 'flexicontent' && in_array($input->getCmd('layout', ''), ['', 'default'], true)) || in_array($view, array(
+				'item', 'items', 'itemcompare', 'itemelement', 'tagelement', 'field', 'fields', 'type', 'types', 'tag', 'tags', 'template', 'templates', 'category', 'categories', 'users', 'groups', 'stats', 'search', 'import', 'file', 'filemanager', 'fileselement', 'review', 'reviews', 'mediadata', 'mediadatas', 'appsman', 'fccategoryelement', 'user', 'group',
+			), true));
+	}
+
+	/** Load a JavaScript framework once per request. */
 	static function loadFramework( $framework, $mode='', $params=null )
 	{
 		// Detect already loaded framework
@@ -1470,13 +1590,15 @@ class flexicontent_html
 		{
 			if ($load_jquery === null)
 			{
-				// Choices.js mode on the site front loads NO jQuery (keeps front entirely
-				// jQuery-free); select2 legacy keeps jQuery + mousewheel.
+				// Generic/native pages do not preload jQuery in Choices mode.
+				// Selected legacy widgets below request their own dependencies explicitly.
 				$useChoicesJs = (int) $cparams->get('select_lib_type', 0) === 1;
-				$load_jquery = ( (int) $cparams->get('loadfw_jquery', 1) === 1 || !$app->isClient('site') ) && ! ( $app->isClient('site') && $useChoicesJs );
+				$load_jquery = !self::usesNativeAdminAssets()
+					&& !(FLEXI_J40GE && $app->isClient('site'))
+					&& ( (int) $cparams->get('loadfw_jquery', 1) === 1 || !$app->isClient('site') )
+					&& ! ( $app->isClient('site') && $useChoicesJs );
 
-				// jQuery plugins without a jQuery-free alternative still need jQuery in Choices.js mode,
-				// so it is loaded on the pages that use them (unless jQuery loading is turned off)
+				// Retained for the legacy bootstrap-toggle compatibility path.
 				$jquery_for_plugins = (int) $cparams->get('loadfw_jquery', 1) === 1 || !$app->isClient('site');
 
 				// Choices.js mode without jQuery for plugins: the site front has no jQuery at all
@@ -1537,7 +1659,7 @@ class flexicontent_html
 			case 'touch-punch':
 				$mobileDetector = flexicontent_html::getMobileDetector();
 				$isMobile = $mobileDetector->isMobile() || $mobileDetector->isTablet();
-				if ($isMobile)
+				if ($isMobile && $load_jquery)
 				{
 					if ($load_jquery) flexicontent_html::loadJQuery();
 					$document->addScript(\Joomla\CMS\Uri\Uri::root(true).$lib_path.'/jquery/js/jquery-ui/jquery.ui.touch-punch.min.js');
@@ -1552,16 +1674,17 @@ class flexicontent_html
 				$url_grapjs_css = 'https://unpkg.com/grapesjs@' . $grapjs_vers . '/dist/css/grapes.min.css';
 				$url_grapjs_js = 'https://unpkg.com/grapesjs@' . $grapjs_vers . '/dist/grapes.min.js';
 
-				$document->addStyleSheet($framework_path.'/stylesheets/toastr.min.css');
-				$document->addStyleSheet($url_grapjs_css);
+				// Files of a fixed version from a public CDN carry the hash of their content (also below: CKEditor, the marker
+				// library of Google Maps, Pannellum). When a version is changed its hash must be changed with it.
+				$document->addStyleSheet($url_grapjs_css, array(), array('integrity' => 'sha384-NgYkviF1QYt5u7JTDH4F5cjuuD66x03ziu7A7IUB8VIFQKZgFDRaQIjdTlg1EGis', 'crossorigin' => 'anonymous'));
 				$document->addStyleSheet($framework_path.'/stylesheets/grapesjs-preset-webpage.min.css?0.1.10');
 				$document->addStyleSheet($framework_path.'/stylesheets/tooltip.css');
 				$document->addStyleSheet($framework_path.'/stylesheets/grapesjs-plugin-filestack.css');
 				$document->addStyleSheet($framework_path.'/stylesheets/demos.css');
 
 				$document->addScript('https://static.filestackapi.com/v3/filestack.js');
-				$document->addScript($framework_path.'/js/toastr.min.js');
-				$document->addScript($url_grapjs_js);
+				flexicontent_html::loadFramework('flexi-lib');
+				$document->addScript($url_grapjs_js, array(), array('integrity' => 'sha384-M913B9OGq8BuWWzEcBN1aDy7AU5/NrlBJqlH3ECKJ4iLC3uQD3SL1B49B7lSh9SX', 'crossorigin' => 'anonymous'));
 
 
 				// GrapesJS Plugins
@@ -1577,21 +1700,18 @@ class flexicontent_html
 				//$document->addScript('https://unpkg.com/grapesjs-shape-divider');  
 				//ckeditor for graps
 				$document->addScript($framework_path.'/js/grapesjs-plugin-ckeditor.min.js?0.0.9');
-				$document->addScript('https://cdn.ckeditor.com/4.14.1/standard-all/ckeditor.js');
+				$document->addScript('https://cdn.ckeditor.com/4.14.1/standard-all/ckeditor.js', array(), array('integrity' => 'sha384-NpiXKpOhtQoSrIoZJ7h0E022OikCppWFWwremUigC1T5qx4slbuNkailUR0qETeo', 'crossorigin' => 'anonymous'));
 				//bs4
 				//$document->addScript($framework_path.'/js/grapesjs-blocks-bootstrap4.min');
 				break;
 
 			case 'grapesjs_view':
-				$js .= "
-					jQuery(document).ready(function(){
-						jQuery('.tab-container').click(function(e)
-						{
-							e.preventDefault();
-							return true;
-						});
+				self::loadFramework('form-utils');
+				$js .= "FlexiForm.ready(function () {
+					document.querySelectorAll('.tab-container').forEach(function (tab) {
+						tab.addEventListener('click', function (event) { event.preventDefault(); });
 					});
-				";
+				});";
 				break;
 
 			case 'sabberworm':
@@ -1601,8 +1721,7 @@ class flexicontent_html
 				break;
 
 			case 'mousewheel':
-				// mousewheel is a jQuery plugin; in choices mode (jQuery-free front) it is not loaded.
-				if (!$load_jquery) break;
+				// Called only by widgets that actually use the mousewheel plugin.
 				flexicontent_html::loadJQuery(1, 0, 0);  // a jQuery plugin: load jQuery itself (core only, without jQuery UI)
 
 				$framework_path = \Joomla\CMS\Uri\Uri::root(true).$lib_path.'/mousewheel';
@@ -1616,7 +1735,7 @@ class flexicontent_html
 				$mcsb_site_choices = $app->isClient('site') && (int) $mcsb_cparams->get('select_lib_type', 0) === 1;
 				if ($mcsb_site_choices) break;
 
-				if ($load_jquery) flexicontent_html::loadJQuery();
+				flexicontent_html::loadJQuery(1, 0, 0);
 
 				$framework_path = \Joomla\CMS\Uri\Uri::root(true).$lib_path.'/mCSB';
 
@@ -1645,7 +1764,7 @@ class flexicontent_html
 				break;
 
 			case 'image-picker':
-				if ($load_jquery) flexicontent_html::loadJQuery();
+				flexicontent_html::loadJQuery(1, 0, 0);
 
 				$framework_path = \Joomla\CMS\Uri\Uri::root(true).$lib_path.'/image-picker';
 				$document->addScript($framework_path.'/image-picker.min.js');
@@ -1684,7 +1803,7 @@ class flexicontent_html
 				// Add map link 
 				$document->addScript('https://maps.google.com/maps/api/js?libraries=geometry,places' . ($apikey ? '&key=' . $apikey : '') . $force_language_param);
 				// Add JS library for markers at the same location
-				$document->addScript('https://cdnjs.cloudflare.com/ajax/libs/OverlappingMarkerSpiderfier/1.0.3/oms.min.js');
+				$document->addScript('https://cdnjs.cloudflare.com/ajax/libs/OverlappingMarkerSpiderfier/1.0.3/oms.min.js', array(), array('integrity' => 'sha384-KT28B74TXc0QCOqUUQHuoE0AC0uwd+ssHjV3Wh0BXeNJGxLGormf+6wEzoVJs+/g', 'crossorigin' => 'anonymous'));
 				break;
 
 			case 'openstreetmap' :
@@ -1698,265 +1817,46 @@ class flexicontent_html
 
 
 			case 'pannellum' :
-				$document->addStyleSheet('https://cdn.jsdelivr.net/npm/pannellum@2.5.6/build/pannellum.css');
-				$document->addScript('https://cdn.jsdelivr.net/npm/pannellum@2.5.6/build/pannellum.js');
+				$document->addStyleSheet('https://cdn.jsdelivr.net/npm/pannellum@2.5.6/build/pannellum.css', array(), array('integrity' => 'sha384-02yn80EH0cF+s23taAmuhEZ04p3CTbQvV0QZMr2reUxajpfvcLNKlzsPkZwx14mf', 'crossorigin' => 'anonymous'));
+				$document->addScript('https://cdn.jsdelivr.net/npm/pannellum@2.5.6/build/pannellum.js', array(), array('integrity' => 'sha384-S5+w/JlcNAOymqXGNrvzn2F++XsaHTJdex6KE5VbKryfFgqJiRUJOgOkUqaiOZTf', 'crossorigin' => 'anonymous'));
 				break;
 
 			case 'select2':
-				// Load flexi-lib, as it contains the select2 attach function: fc_attachSelect2()
+				// Keep the framework name and load setting used by existing layouts.
 				flexicontent_html::loadFramework('flexi-lib');
-
-				// Disable select2 JS in mobile devices and instead use chosen JS ...
 				$mobileDetector = flexicontent_html::getMobileDetector();
 				$isMobile = $mobileDetector->isMobile() || $mobileDetector->isTablet();
-
-				// Get component parameters to check which select library to use
-				$cparams = \Joomla\CMS\Component\ComponentHelper::getParams('com_flexicontent');
-				$useChoicesJs = $cparams->get('select_lib_type', 0) == 1;
-
-				// Pass the library choice to JavaScript
-				$js .= "window.fc_use_choicesjs = " . ($useChoicesJs ? 'true' : 'false') . ";\n";
-
-				// Set the mobile flag now too, not only on DOMContentLoaded, for scripts that run before that (fields, templates)
-				$js .= "window.skip_select2_js = " . ($isMobile ? 1 : 0) . ";\n";
-
-				// Load choices.js UI strings for all languages
+				$framework_path = \Joomla\CMS\Uri\Uri::root(true) . $lib_path . '/choicesjs';
+				$css_path = \Joomla\CMS\Uri\Uri::root(true) . '/components/com_flexicontent/assets/css';
+				$version = array('version' => '11.1.0');
+				$document->addScript($framework_path . '/choices.min.js', $version);
+				$document->addScript($framework_path . '/sortable.min.js', $version);
+				$document->addStyleSheet($framework_path . '/choices.min.css', $version);
+				$document->addStyleSheet($css_path . '/flexi_choices.css', array('version' => '2.4'));
 				\Joomla\CMS\Language\Text::script('FLEXI_NO_RESULTS', false);
 				\Joomla\CMS\Language\Text::script('FLEXI_NO_CHOICES', false);
 
-				if ($useChoicesJs) {
-					// === CHOICES.JS LIBRARY ===
-					$ver = '11.1.0';
-					$framework_path = \Joomla\CMS\Uri\Uri::root(true).$lib_path.'/choicesjs';
-					$css_path = \Joomla\CMS\Uri\Uri::root(true).'/components/com_flexicontent/assets/css';
-
-					$document->addScript($framework_path.'/choices.min.js', array('version' => $ver));
-					$document->addScript($framework_path.'/sortable.min.js', array('version' => $ver));
-					$document->addStyleSheet($framework_path.'/choices.min.css', array('version' => $ver));
-					$document->addStyleSheet($css_path.'/flexi_choices.css', array('version' => '2.4'));
-
-					// Keep a reference to this copy: Joomla loads its own older Choices.js (deferred) for its fancy-select
-					// fields, e.g. on the type form, and that copy replaces window.Choices once this one has run
-					$js .= "window.fc_Choices = window.Choices;\n";
-
-					// Attach Choices.js JS but skip it in mobiles and use native selects instead
-					$js .= "
-						document.addEventListener('DOMContentLoaded', function()
-						{
-							window.skip_select2_js = ".($isMobile ? 1 : 0).";
-							fc_attachSelect2('body');
-						});
-					";
-				} else {
-					// === SELECT2 LIBRARY (legacy) ===
-					// select2js is a jQuery plugin: jQuery and mouse wheel are only loaded for this legacy path
-					if ($load_jquery) flexicontent_html::loadJQuery();
-					flexicontent_html::loadFramework('mousewheel');
-
-					// Load chosen function (if not loaded already) and target specific selector
-					if ($isMobile) {
-						try {
-							\Joomla\CMS\HTML\HTMLHelper::_('formbehavior.chosen', '.use_chosen_lib');
-						} catch (\Throwable $e) {
-							// 'chosen' WebAsset preset removed in Joomla 6 core — safe to ignore,
-							// Tom Select already handles mobile/touch correctly.
-						}
-					}
-
-					// Regardless if we loaded chosen JS or some other code loaded it, prevent it from ... attaching to elements meant for select2
-					$js .= "
-					if (typeof jQuery.fn.chosen == 'function') {
-						jQuery.fn.chosen_fc = jQuery.fn.chosen;
-						jQuery.fn.chosen = function(){
-							var args = arguments;
-							var result;
-							jQuery(this).each(function() {
-								if (jQuery(this).hasClass('use_select2_lib') || jQuery(this).hasClass('fc_no_js_attach')) return;
-								result = jQuery(this).chosen_fc(args);
-							});
-							return result;
-						};
-					}
-					";
-
-					$ver = '3.5.4';
-					$framework_path = \Joomla\CMS\Uri\Uri::root(true).$lib_path.'/select2';
-					$framework_folder = JPATH_SITE.DS.'components'.DS.'com_flexicontent'.DS.'librairies'.DS.'select2';
-					$document->addScript($framework_path.'/select2.min.js', array('version' => $ver));
-					$document->addScript($framework_path.'/select2.sortable.js', array('version' => $ver));
-					$document->addStyleSheet($framework_path.'/select2.css', array('version' => $ver));
-
-					$lang_code = flexicontent_html::getUserCurrentLang();
-					if ( $lang_code && $lang_code!='en' )
-					{
-						// Try language shortcode
-						if ( file_exists($framework_folder.DS.'select2_locale_'.$lang_code.'.js') ) {
-							$document->addScript($framework_path.'/select2_locale_'.$lang_code.'.js', array('version' => $ver));
-						}
-						// Try country language code
-						else {
-							$country_code = flexicontent_html::getUserCurrentLang($short_tag=false);
-							if ( $country_code && file_exists($framework_folder.DS.'select2_locale_'.$country_code.'.js') ) {
-								$document->addScript($framework_path.'/select2_locale_'.$country_code.'.js', array('version' => $ver));
-							}
-						}
-					}
-
-					// Attach select2 JS but skip it in mobiles and use chosen instead
-					$js .= "
-						jQuery(document).ready(function()
-						{
-							window.skip_select2_js = ".($isMobile ? 1 : 0).";
-							fc_attachSelect2('body');
-						});
-					";
-				}
+				// Keep FLEXIcontent's Choices instance if Joomla's fancy-select loads its copy later.
+				$js .= "window.fc_Choices = window.Choices;\n"
+					. "window.fc_use_choicesjs = true;\n"
+					. "window.skip_select2_js = " . ($isMobile ? 1 : 0) . ";\n"
+					. "FlexiForm.ready(function() { fc_attachSelect2(document.body); });\n";
 				break;
 
 			case 'inputmask':
-				if ($jquery_for_plugins) flexicontent_html::loadJQuery();
-
+				flexicontent_html::loadFramework('form-utils');
 				$framework_path = \Joomla\CMS\Uri\Uri::root(true).$lib_path.'/inputmask';
-				$document->addScript($framework_path.'/jquery.inputmask.bundle.min.js');
-
-				// Extra inputmask declarations definitions, e.g. ...
-				$js .= "";
-
-				// Attach inputmask to all input fields that have appropriate tag parameters
-				$js .= "
-					jQuery(document).ready(function(){
-						Inputmask.extendAliases({
-							decimal: {
-								alias: 'numeric',
-								autoGroup: true,
-								radixPoint: '.',
-								groupSeparator: ',',
-								clearMaskOnLostFocus: true,
-								removeMaskOnSubmit: true,
-								unmaskAsNumber: false
-							},
-							decimal_comma: {
-								alias: 'numeric',
-								autoGroup: true,
-								radixPoint: ',',
-								groupSeparator: '.',
-								clearMaskOnLostFocus: true,
-								removeMaskOnSubmit: true,
-								unmaskAsNumber: false
-							},
-							currency: {
-								alias: 'numeric',
-								prefix: '$ ',
-								groupSeparator: ',',
-								autoGroup: true,
-								digits: 2,
-								digitsOptional: false,
-								clearMaskOnLostFocus: true,
-								removeMaskOnSubmit: true,
-								unmaskAsNumber: false
-							},
-							currency_euro: {
-								alias: 'currency',
-								prefix: '\u20ac ',
-								groupSeparator: ',',
-								autoGroup: true,
-								digits: 2,
-								digitsOptional: false,
-								clearMaskOnLostFocus: false,
-								removeMaskOnSubmit: true,
-								unmaskAsNumber: false
-							},
-							percentage_zero_nolimit: {
-								alias: 'percentage',
-								digits: 2,
-								radixPoint: '.',
-								autoGroup: true,
-								min: 0,
-								max: '',
-								suffix: ' %',
-								allowPlus: false,
-								allowMinus: false,
-								clearMaskOnLostFocus: true,
-								removeMaskOnSubmit: true,
-								unmaskAsNumber: false
-							},
-							percentage_nolimit_nolimit: {
-								alias: 'percentage',
-								digits: 2,
-								radixPoint: '.',
-								autoGroup: true,
-								min: '',
-								max: '',
-								suffix: ' %',
-								allowPlus: false,
-								allowMinus: true,
-								clearMaskOnLostFocus: true,
-								removeMaskOnSubmit: true,
-								unmaskAsNumber: false
-							},
-							integer: {
-								alias: 'numeric',
-								digits: 0,
-								radixPoint: '',
-								clearMaskOnLostFocus: true,
-								removeMaskOnSubmit: true,
-								unmaskAsNumber: false
-							},
-							unsigned: {
-								alias: 'numeric',
-								digits: 0,
-								radixPoint: '',
-								allowPlus: false,
-								allowMinus: false,
-								clearMaskOnLostFocus: true,
-								removeMaskOnSubmit: true,
-								unmaskAsNumber: false
-							},
-							'mobile': {
-								'mask': '9999 999 999',
-								'autounmask': true,
-								'insertMode': true,
-								clearMaskOnLostFocus: true,
-								removeMaskOnSubmit: true,
-								unmaskAsNumber: false
-							}
-						});
-
-						jQuery('input.has_inputmask').each(function() {
-							jQuery(this).inputmask();
-						});
-						jQuery('input.inputmask-regex').each(function() {
-							jQuery(this).inputmask('Regex');
-						});
-					});
-				";
+				$document->addScript($framework_path.'/inputmask.min.js', array('version' => '5.0.10'));
+				$document->addScript(\Joomla\CMS\Uri\Uri::root(true).'/components/com_flexicontent/assets/js/input-masks.js', array('version' => FLEXI_VHASH));
 				break;
 
 			case 'prettyCheckable':
-				if ($load_jquery) flexicontent_html::loadJQuery();
-
-				$framework_path = \Joomla\CMS\Uri\Uri::root(true).$lib_path.'/prettyCheckable';
-				$document->addScript($framework_path.'/dev/prettyCheckable.js');
-				$document->addStyleSheet($framework_path.'/dist/prettyCheckable.css');
-				$js .= "
-					jQuery(document).ready(function(){
-						jQuery('input.use_prettycheckable').each(function() {
-							var elem = jQuery(this);
-							var lbl = elem.next('label');
-							var lbl_html = elem.next('label').html();
-							lbl.remove();
-							elem.prettyCheckable({
-								color: 'blue',
-								label: lbl_html
-							});
-						});
-					});
-				";
-				break;
+				// Native inputs preserve the label, keyboard focus and form state.
+				return $_loaded[$framework] = false;
 
 			case 'multibox':
 			case 'jmultibox':
-				if ($jquery_for_plugins) flexicontent_html::loadJQuery();
+				flexicontent_html::loadJQuery(1, 0, 0);
 
 				$framework_path = \Joomla\CMS\Uri\Uri::root(true).$lib_path.'/jmultibox';
 
@@ -1976,8 +1876,7 @@ class flexicontent_html
 				break;
 
 			case 'fancybox':
-				// fancybox is a jQuery plugin; in choices mode (jQuery-free front) it is not loaded.
-				if (!$load_jquery) break;
+				// An explicitly selected gallery needs jQuery core, independently of the select widget.
 				flexicontent_html::loadJQuery(1, 0, 0);  // a jQuery plugin: load jQuery itself (core only, without jQuery UI)
 
 				$document->addScript(\Joomla\CMS\Uri\Uri::root(true).'/components/com_flexicontent/assets/js/jquery-easing.js');
@@ -2006,7 +1905,7 @@ class flexicontent_html
 				break;
 
 			case 'galleriffic':
-				if ($load_jquery) flexicontent_html::loadJQuery();
+				flexicontent_html::loadJQuery(1, 0, 0);
 
 				$framework_path = \Joomla\CMS\Uri\Uri::root(true).$lib_path.'/galleriffic';
 				$document->addStyleSheet($framework_path.'/css/basic.css');
@@ -2015,7 +1914,7 @@ class flexicontent_html
 				break;
 
 			case 'elastislide':
-				if ($jquery_for_plugins) flexicontent_html::loadJQuery();
+				flexicontent_html::loadJQuery(1, 0, 0);
 
 				$framework_path = \Joomla\CMS\Uri\Uri::root(true).$lib_path.'/elastislide';
 				$document->addStyleSheet($framework_path.'/css/gallery.css');
@@ -2028,7 +1927,8 @@ class flexicontent_html
 				break;
 
 			case 'photoswipe':
-				if ($jquery_for_plugins) flexicontent_html::loadJQuery();
+				// This bundled version exposes a native API; its jQuery adapter uses removed .live().
+				flexicontent_html::loadFramework('form-utils');
 
 				$framework_path = \Joomla\CMS\Uri\Uri::root(true).$lib_path.'/photoswipe';
 
@@ -2041,8 +1941,8 @@ class flexicontent_html
 				$document->addScript($framework_path.'/code.photoswipe.min.js');
 
 				$js .= "
-					jQuery(document).ready(function() {
-						var myPhotoSwipe = jQuery('.photoswipe_fccontainer a').photoSwipe();
+					FlexiForm.ready(function() {
+						Code.photoSwipe('.photoswipe_fccontainer a');
 					});
 				";
 				break;
@@ -2052,7 +1952,9 @@ class flexicontent_html
 				// It is loaded in both standard and Choices.js (jQuery-free front) modes.
 				$framework_path = \Joomla\CMS\Uri\Uri::root(true).$lib_path.'/glightbox';
 				$document->addStyleSheet($framework_path.'/dist/css/glightbox.min.css');
-				$document->addScript($framework_path.'/dist/js/glightbox.min.js');
+				$document->addScript($framework_path.'/dist/js/glightbox.min.js', array(
+					'version' => (string) filemtime(dirname(__DIR__, 2).'/librairies/glightbox/dist/js/glightbox.min.js'),
+				));
 
 				// Attaching the lightbox is left to the caller so that it creates
 				// a GLightbox instance with field specific options
@@ -2072,7 +1974,8 @@ class flexicontent_html
 				break;
 
 			case 'fcxSlide':
-				if ($jquery_for_plugins) flexicontent_html::loadJQuery();
+				flexicontent_html::loadJQuery(1, 0, 0);
+				$document->addScript(\Joomla\CMS\Uri\Uri::root(true).'/components/com_flexicontent/assets/js/jquery-easing.js');
 
 				$framework_path = \Joomla\CMS\Uri\Uri::root(true).$lib_path.'/fcxSlide';
 				$document->addScript($framework_path.'/class.fcxSlide.js', array('version' => FLEXI_VHASH));
@@ -2086,7 +1989,7 @@ class flexicontent_html
 				break;
 
 			case 'zTree':
-				if ($load_jquery) flexicontent_html::loadJQuery();
+				flexicontent_html::loadJQuery(1, 0, 0);
 
 				$framework_path = \Joomla\CMS\Uri\Uri::root(true).$lib_path.'/zTree';
 				$document->addStyleSheet($framework_path.'/css/flexi_ztree.css');
@@ -2095,43 +1998,6 @@ class flexicontent_html
 				//$document->addScript($framework_path.'/js/jquery.ztree.core-3.5.js');
 				//$document->addScript($framework_path.'/js/jquery.ztree.excheck-3.5.js');
 				//$document->addScript($framework_path.'/js/jquery.ztree.exedit-3.5.js');
-				break;
-
-			case 'plupload':
-				if ($load_jquery) flexicontent_html::loadJQuery();
-
-				$framework_path = \Joomla\CMS\Uri\Uri::root(true).$lib_path.'/plupload';
-				$framework_folder = JPATH_SITE.DS.'components'.DS.'com_flexicontent'.DS.'librairies'.DS.'plupload';
-				$document->addScript($framework_path.'/js/plupload.full.min.js');
-
-				if ($mode=='ui') {
-					$document->addStyleSheet($framework_path.'/js/jquery.ui.plupload/css/jquery.ui.plupload.css');
-					$document->addScript($framework_path.'/js/jquery.ui.plupload/jquery.ui.plupload.min.js');
-					//$document->addScript($framework_path.'/js/themeswitcher.js');
-				} else {
-					$document->addStyleSheet($framework_path.'/js/jquery.plupload.queue/css/jquery.plupload.queue.css');
-					$document->addScript($framework_path.'/js/jquery.plupload.queue/jquery.plupload.queue.js');
-				}
-
-				$lang_code = flexicontent_html::getUserCurrentLang();
-				if ( $lang_code && $lang_code!='en' )
-				{
-					// Try language shortcode
-					if ( file_exists($framework_folder.DS.'js'.DS.'i18n'.DS.$lang_code.'.js') ) {
-						$document->addScript($framework_path.'/js/i18n/'.$lang_code.'.js');
-					}
-					// Try country language code
-					else {
-						$country_code = flexicontent_html::getUserCurrentLang($short_tag=false);
-						$country_code = str_replace('-', '_', $country_code);    // Files for this library use underscore ...
-						if ( $country_code && file_exists($framework_folder.DS.'js'.DS.'i18n'.DS.$country_code.'.js') ) {
-							$document->addScript($framework_path.'/js/i18n/'.$country_code.'.js');
-						}
-					}
-				}
-				// For debugging
-				//$document->addScript($framework_path.'/js/moxie.min.js');
-				//$document->addScript($framework_path.'/js/plupload.dev.js');
 				break;
 
 			case 'nouislider':
@@ -2194,6 +2060,11 @@ class flexicontent_html
 				break;
 
 			case 'flexi-lib':
+				flexicontent_html::loadFramework('form-utils');
+				if (version_compare(JVERSION, '5.0', '>='))
+				{
+					$document->getWebAssetManager()->useScript('joomla.dialog-autocreate')->useScript('messages');
+				}
 				if ($load_jquery) flexicontent_html::loadJQuery();
 
 				flexicontent_html::loadFramework('flexi_js_common');
@@ -2252,10 +2123,10 @@ class flexicontent_html
 				);
 
 				if ( $cparams->get('page_reloading_enable', 1) ) :
-					// Choices.js mode keeps the site front free of jQuery, so the overlay is only added when jQuery is there
+					// Preserve configured progress styling on native forms.
 					$js .= '
-						if (window.jQuery) jQuery( document ).ready(function() {
-							jQuery("body").prepend(\'\\
+						FlexiForm.ready(function() {
+							if (!document.getElementById("fc_filter_form_blocker")) document.body.insertAdjacentHTML("afterbegin", \'\\
 								<div id="fc_filter_form_blocker" style="display: none;">\\
 									<div class="fc_blocker_overlay" style="' . $styles->overlay_box . '"></div>\\
 									<div class="fc_blocker_content" style="' . $styles->content_box . '">\\
@@ -2271,7 +2142,46 @@ class flexicontent_html
 				break;
 
 			// Used only by content / configuration forms, that have form elements needing this
+			case 'form-utils':
+				\Joomla\CMS\Language\Text::script('FLEXI_FORM_IS_BEING_SUBMITTED', true);
+				\Joomla\CMS\Language\Text::script('FLEXI_AJAX_SAVE_UNCONFIRMED', true);
+				\Joomla\CMS\Language\Text::script('FLEXI_LOADING', true);
+				$document->addScript(\Joomla\CMS\Uri\Uri::root(true).'/components/com_flexicontent/assets/js/form-utils.js', array('version' => FLEXI_VHASH));
+				break;
+
+			case 'sortable':
+				$document->addScript(\Joomla\CMS\Uri\Uri::root(true).'/components/com_flexicontent/librairies/choicesjs/sortable.min.js', array('version' => FLEXI_VHASH));
+				break;
+
+			case 'field-repeater':
+				flexicontent_html::loadFramework('flexi-lib');
+				flexicontent_html::loadFramework('sortable');
+				$document->addScript(\Joomla\CMS\Uri\Uri::root(true).'/components/com_flexicontent/assets/js/field-repeater.js', array('version' => FLEXI_VHASH));
+				break;
+
+			case 'indexed-field':
+				flexicontent_html::loadFramework('field-repeater');
+				$document->addScript(\Joomla\CMS\Uri\Uri::root(true).'/components/com_flexicontent/assets/js/indexed-field.js', array('version' => FLEXI_VHASH));
+				break;
+
+			case 'native-field-controls':
+				flexicontent_html::loadFramework('form-utils');
+				$document->addScript(\Joomla\CMS\Uri\Uri::root(true).'/components/com_flexicontent/assets/js/native-field-controls.js', array('version' => FLEXI_VHASH));
+				break;
+
+			case 'media-field-controls':
+				flexicontent_html::loadFramework('form-utils');
+				$document->addScript(\Joomla\CMS\Uri\Uri::root(true).'/components/com_flexicontent/assets/js/media-field-controls.js', array('version' => FLEXI_VHASH));
+				break;
+
+			case 'media-metadata':
+				flexicontent_html::loadFramework('form-utils');
+				$document->addScript(\Joomla\CMS\Uri\Uri::root(true).'/components/com_flexicontent/assets/js/media-metadata.js', array('version' => FLEXI_VHASH));
+				break;
+
 			case 'flexi-lib-form':
+				flexicontent_html::loadFramework('form-utils');
+				flexicontent_html::loadFramework('sortable');
 				if ($load_jquery) flexicontent_html::loadJQuery();
 
 				$document->addScript(\Joomla\CMS\Uri\Uri::root(true).'/components/com_flexicontent/assets/js/flexi-lib-form.js', array('version' => FLEXI_VHASH));
@@ -2290,6 +2200,8 @@ class flexicontent_html
 				\Joomla\CMS\Language\Text::script("FLEXI_INDEXED_FIELD_STATE_COL_DISABLED", true);
 				\Joomla\CMS\Language\Text::script('FLEXI_REQUIRED',true);
 				\Joomla\CMS\Language\Text::script('FLEXI_INVALID',true);
+				\Joomla\CMS\Language\Text::script('FLEXI_INPUTMASK_INCOMPLETE', true);
+				\Joomla\CMS\Language\Text::script('FLEXI_VALIDATION_EMAIL_FORMAT', true);
 				\Joomla\CMS\Language\Text::script('JLIB_FORM_FIELD_INVALID',true);
 				\Joomla\CMS\Language\Text::script('FLEXI_AUTO',true);
 				\Joomla\CMS\Language\Text::script('FLEXI_FIELD_SELECT_AT_LEAST_PROMPT',true);
@@ -2550,18 +2462,18 @@ class flexicontent_html
 						'. $text . '
 					</div>' : '') . '
 					<span class="readmore">
-						<span style="cursor: pointer;" class="btn btn-mini" onclick="' . $box_js . ' fc_file_props_handle = fc_showAsDialog(box, 800, 600, null, { title: \'' . \Joomla\CMS\Language\Text::_($options['modal_title']) . '\'}); return false;">
+						<button type="button" style="cursor: pointer;" class="btn btn-mini" onclick="' . $box_js . ' fc_file_props_handle = fc_showAsDialog(box, 800, 600, null, { title: \'' . \Joomla\CMS\Language\Text::_($options['modal_title']) . '\'}); return false;">
 							<span class="'.$options['more_icon'].'"></span>
 							'.\Joomla\CMS\Language\Text::_($options['more_txt']).'
-						</span>
+						</button>
 					</span>';
 				break;
 			case 1:
 				$text2 = '
-					<span style="cursor: pointer;" class="btn btn-mini" onclick="var box = this.nextElementSibling; box.style.display = box.style.display == \'none\' ? \'block\' : \'none\'; return false;">
+					<button type="button" style="cursor: pointer;" class="btn btn-mini" onclick="var box = this.nextElementSibling; box.style.display = box.style.display == \'none\' ? \'block\' : \'none\'; return false;">
 						<span class="'.$options['more_icon'].'"></span>
 						'.\Joomla\CMS\Language\Text::_($options['more_txt']).'
-					</span>
+					</button>
 					<span class="fc_cutted_text" style="display: none;">
 						' . htmlspecialchars(StringHelper::substr($cleantext, $chars), ENT_COMPAT, 'UTF-8') . '
 					</span>';
@@ -2601,10 +2513,17 @@ class flexicontent_html
 
 		$image = !empty($matches) ? $matches[2] : '';
 
-		// Case of local file, check that file exists
-		if (!preg_match("#^http|^https|^ftp#i", $image))
+		// Case of local file, check that file exists and that it is a public image: the path was written by the author
+		// and the callers build a (signed) thumbnail URL for it, see flexicontent_images::phpThumbPublicImage()
+		if (!preg_match("#^(?:https?|ftp)://#i", $image))
 		{
-			$image = file_exists( JPATH_SITE . DS . $image ) ? $image : '';
+			$image = flexicontent_images::phpThumbPublicImage($image) && file_exists( JPATH_SITE . DS . $image ) ? $image : '';
+		}
+
+		// Case of URL, its path must not lead into a protected folder of this site either
+		elseif (!flexicontent_images::phpThumbPublicImage($image, true))
+		{
+			$image = '';
 		}
 
 		return $image;
@@ -2898,13 +2817,14 @@ class flexicontent_html
 		$item_url = \Joomla\CMS\Router\Route::_(FlexicontentHelperRoute::getItemRoute($item->slug, $item->categoryslug, $Itemid, $item));
 		$link = $item_url . (strpos($item_url, '?') !== false ? '&' : '?') . 'task=remove' . '&' . \Joomla\CMS\Session\Session::getFormToken() . '=1';
 
-		$view =Factory::getApplication()->input->getCm('view', '');
+		$view =Factory::getApplication()->input->getCmd('view', '');
 		$link .= '&isitemview=' . ($view == 'item' ? '1' : '0');
 
 		$targetLink = "_self";
+		self::loadFramework('flexi-lib');
 		$confirm_text = \Joomla\CMS\Language\Text::_('FLEXI_ARE_YOU_SURE_PERMANENT_DELETE', true);
 
-		$output	= ' <a href="'.$link.'" class="'.$button_classes.'" data-placement="' . $tooltip_placement . '" onclick="return confirm(\''.$confirm_text.'\')" target="'.$targetLink.'" title="'.$tooltip_title.'">'.$image.$caption.'</a>';
+		$output	= ' <a href="'.$link.'" class="'.$button_classes.'" data-placement="' . $tooltip_placement . '" onclick="return FlexiForm.confirmLink(this, \''.$confirm_text.'\', event)" target="'.$targetLink.'" title="'.$tooltip_title.'">'.$image.$caption.'</a>';
 		$output = \Joomla\CMS\Language\Text::_('FLEXI_ICON_SEP') . $output . \Joomla\CMS\Language\Text::_('FLEXI_ICON_SEP');
 
 		return $output;
@@ -3593,12 +3513,16 @@ class flexicontent_html
 			);
 
 			$output = '
-			<div class="statetoggler ' . $button_classes . ' ' . $tooltip_class . '" ' . ($tooltip_placement ? ' data-placement="' . $tooltip_placement . '"' : '') . ' title="' . $tooltip_title . '" onclick="fc_statehandler_singleton.toggleSelector(this)">
+			<div class="statetoggler ' . $button_classes . ' ' . $tooltip_class . '" ' . ($tooltip_placement ? ' data-placement="' . $tooltip_placement . '"' : '') . ' title="' . $tooltip_title . '">
 				<div class="statetoggler_inner">
-					<div id="row' . $record->id . '" class="stateopener ntxt">
+					<button type="button" id="row' . $record->id . '" class="stateopener ntxt"
+						aria-label="' . htmlspecialchars(\Joomla\CMS\Language\Text::_('FLEXI_CHANGE_STATE'), ENT_QUOTES, 'UTF-8') . '"
+						aria-description="' . htmlspecialchars(strip_tags($state_text ?: $state_names[$state]), ENT_QUOTES, 'UTF-8') . '"
+						aria-expanded="false" aria-controls="fc-state-options-' . $record->id . '"
+						onclick="fc_statehandler_singleton.toggleSelector(this)">
 						' . $stateicon . '
-					</div>
-					<div class="options" data-id="' . $record->id . '" ' . $state_js_ids_list . ' ' . $state_js_titles_list . '></div>
+					</button>
+					<div class="options" id="fc-state-options-' . $record->id . '" data-id="' . $record->id . '" ' . $state_js_ids_list . ' ' . $state_js_titles_list . '></div>
 				</div>
 			</div>';
 		}
@@ -3619,6 +3543,13 @@ class flexicontent_html
 					</span>
 				</div>';
 			$output	= $jtext['icon_sep'] .$output. $jtext['icon_sep'];
+		}
+
+		// Owners can follow moderation in My items even when they cannot change publication state.
+		elseif ($config->record_name === 'item' && !$user->guest && (int) ($record->created_by ?? 0) === (int) $user->id
+			&& Factory::getApplication()->input->getCmd('layout') === 'myitems')
+		{
+			$output = '<span class="fc-state-readonly">' . htmlspecialchars($state_text ?: $state_names[$state], ENT_QUOTES, 'UTF-8') . '</span>';
 		}
 
 		// Frontend with no permissions to edit / delete / archive
@@ -3703,9 +3634,10 @@ class flexicontent_html
 		$link = $item_url . (strpos($item_url, '?') !== false ? '&' : '?') . 'task=approval' . '&' . \Joomla\CMS\Session\Session::getFormToken() . '=1';
 
 		$targetLink = "_self";
+		self::loadFramework('flexi-lib');
 		$confirm_text = \Joomla\CMS\Language\Text::_('FLEXI_CONFIRM_SEND_APPROVAL', true) . '\n' . ' (' . addslashes($overlib) . ')';  // '\n': a line break written for the JS string of the onclick attribute (a real line break is a JS syntax error)
 
-		$output	= ' <a href="'.$link.'" class="'.$button_classes.'" data-placement="' . $tooltip_placement . '" onclick="return confirm(\''.$confirm_text.'\')" target="'.$targetLink.'" title="'.$tooltip_title.'">'.$image.$caption.'</a>';
+		$output	= ' <a href="'.$link.'" class="'.$button_classes.'" data-placement="' . $tooltip_placement . '" onclick="return FlexiForm.confirmLink(this, \''.$confirm_text.'\', event)" target="'.$targetLink.'" title="'.$tooltip_title.'">'.$image.$caption.'</a>';
 		$output = \Joomla\CMS\Language\Text::_('FLEXI_ICON_SEP') . $output . \Joomla\CMS\Language\Text::_('FLEXI_ICON_SEP');
 
 		return $output;
@@ -3989,7 +3921,7 @@ class flexicontent_html
 
 		$output = ' <a href="' . $link . '" class="' . $button_classes . '" data-placement="' . $tooltip_placement . '" title="' . $tooltip_title . '"
 		' . (!$menu_typeid
-			? 'onclick="var url = jQuery(this).attr(\'href\'); fc_showDialog(url, \'fc_modal_popup_container\', 0, 1200, 0, false, {\'title\': \''.flexicontent_html::encodeHTML(\Joomla\CMS\Language\Text::_('FLEXI_TYPE'), 2).'\'}); return false;" '
+			? 'onclick="var url = this.getAttribute(\'href\'); fc_showDialog(url, \'fc_modal_popup_container\', 0, 1200, 0, false, {\'title\': \''.flexicontent_html::encodeHTML(\Joomla\CMS\Language\Text::_('FLEXI_TYPE'), 2).'\'}); return false;" '
 			: '') . '
 		>' . $image.$caption . '</a>';
 
@@ -4919,6 +4851,7 @@ class flexicontent_html
 
 			$document =Factory::getApplication()->getDocument();
 			$document->addStyleSheet(\Joomla\CMS\Uri\Uri::root(true).'/components/com_flexicontent/assets/css/fcvote.css', array('version' => FLEXI_VHASH));
+			self::loadFramework('flexi-lib');
 			$document->addScript(\Joomla\CMS\Uri\Uri::root(true).'/components/com_flexicontent/assets/js/fcvote.js', array('version' => FLEXI_VHASH));
 
 			// Make the CSRF token available to the JS, via: Joomla.getOptions('csrf.token')
@@ -5070,7 +5003,7 @@ class flexicontent_html
 				{
 					$href = 'javascript:;';
 					$popup_msg = addcslashes($no_acc_msg, "'");
-					$onclick = 'alert(\''.$popup_msg.'\');';
+					$onclick = 'FlexiForm.alert(\''.$popup_msg.'\');';
 				}
 
 				// WITH Redirection
@@ -5079,8 +5012,8 @@ class flexicontent_html
 					$href = $no_acc_url;
 					$popup_msg = addcslashes($no_acc_msg . "\\n\\n" . $no_acc_msg_redirect, "'");
 
-					if ($no_acc_askredirect==2)       $onclick = 'return confirm(\''.$popup_msg.'\');';
-					else if ($no_acc_askredirect==1)  $onclick = 'alert(\''.$popup_msg.'\'); return true;';
+					if ($no_acc_askredirect==2)       $onclick = 'return FlexiForm.confirmLink(this, \''.$popup_msg.'\', event);';
+					else if ($no_acc_askredirect==1)  $onclick = 'return FlexiForm.alertLink(this, \''.$popup_msg.'\', event);';
 					else                              $onclick = 'return true;';
 				}
 			}
@@ -5113,6 +5046,20 @@ class flexicontent_html
 		$stars_html_empty = str_repeat($star_svg_empty, $stars_shown);
 		$stars_html_full  = str_repeat($star_svg_full, $stars_shown);
 
+		/**
+		 * Rating microdata: only for the main rating of the item view, and only for the schema.org types for which
+		 * Google accepts a nested 'AggregateRating' (it is nested inside the 'itemscope' of the item layout)
+		 */
+		static $rating_itemtypes = array(
+			'SoftwareApplication', 'MobileApplication', 'WebApplication', 'VideoGame', 'Game', 'Product', 'Book', 'Course',
+			'Event', 'LocalBusiness', 'Movie', 'Recipe', 'Organization', 'MediaObject', 'MusicRecording', 'MusicPlaylist',
+			'Episode', 'CreativeWorkSeason', 'CreativeWorkSeries',
+		);
+
+		$add_microdata = (int) $percent && !$int_xid && $view === 'item'
+			&& isset($field->item_microdata_itemtype)
+			&& in_array($field->item_microdata_itemtype, $rating_itemtypes, true);
+
 		return '
 		<div class="'.$class.' '.$class.'_'.$xid.'">
 			<div class="fcvote fcvote-box-'.$xid.'">
@@ -5126,9 +5073,8 @@ class flexicontent_html
 							($counter_show_label ? ' '.\Joomla\CMS\Language\Text::_( $rating_count!=1 ? 'FLEXI_VOTES' : 'FLEXI_VOTE' ) : '')
 						).'
 					</div>'.
-					(!(int)$percent || $int_xid || $view !== 'item' ? '' : '
-					<span itemprop="aggregateRating" itemscope itemtype="http://schema.org/AggregateRating">
-						<meta itemprop="itemReviewed" content="'.htmlspecialchars($field->item_title, ENT_QUOTES, 'UTF-8').'" />
+					(!$add_microdata ? '' : '
+					<span itemprop="aggregateRating" itemscope itemtype="https://schema.org/AggregateRating">
 						<meta itemprop="ratingValue" content="'.round($percent).'" />
 						<meta itemprop="bestRating"  content="100" />
 						<meta itemprop="ratingCount" content="'.$rating_count.'" />
@@ -5141,6 +5087,9 @@ class flexicontent_html
 					'.$html_vote_links.'
 				</ul>
 
+				'.(!$has_acclvl && $xid === 'main' && $view === 'item'
+					? '<p class="fcvote-access-note">'.htmlspecialchars($no_acc_msg, ENT_QUOTES, 'UTF-8').'</p>'
+					: '').'
 				<div class="fcvote_message" ></div>
 
 				'.( $desc ? '<div class="fcvote-desc">'.$desc.'</div>' :'' ).'
@@ -5411,7 +5360,7 @@ class flexicontent_html
 	 * @return array
 	 * @since 1.5
 	 */
-	static function buildfilesextlist($name, $attribs, $selected, $displaytype=1, $tagid=null)
+	static function buildfilesextlist($name, $attribs, $selected, $displaytype=1, $tagid=null, $extensions=null)
 	{
 		$db =Factory::getContainer()->get(DatabaseInterface::class);
 		$query = 'SELECT DISTINCT ext'
@@ -5426,7 +5375,7 @@ class flexicontent_html
 		else if ($displaytype)
 			$options[] = \Joomla\CMS\HTML\HTMLHelper::_( 'select.option', '', \Joomla\CMS\Language\Text::_( 'FLEXI_ALL_EXT' ));
 
-		foreach ($data as $val)
+		foreach ($extensions === null ? $data : array_intersect($data, $extensions) as $val)
 			$options[] = \Joomla\CMS\HTML\HTMLHelper::_( 'select.option', $val, $val);
 
 		$tagid = $tagid ? $tagid : str_replace( '[', '_', preg_replace('#\]|\[\]#', '',($name)) );
@@ -6317,6 +6266,7 @@ class flexicontent_html
 		$tbname = 'toolbar'
 	)
 	{
+		self::loadFramework('flexi-lib');
 		if (FLEXI_J40GE) {
 		$toolbar = \Joomla\CMS\Toolbar\Toolbar::getInstance($tbname);
 		} else {
@@ -6336,7 +6286,7 @@ class flexicontent_html
 			$full_js = $extra_js ."; Joomla.submitbutton('$task');";
 			if ($confirm)
 			{
-				$full_js = "if (confirm('".$confirm_msg."')) { ".$full_js." }";
+				$full_js = "if (await FlexiForm.confirm('".$confirm_msg."')) { ".$full_js." }";
 			}
 			if (!$menu)
 			{
@@ -6346,9 +6296,13 @@ class flexicontent_html
 
 		if ($list)
 		{
-			$full_js = "if (document.adminForm.boxchecked.value==0) { alert('".$err_msg."') ;} else { ".$full_js." }";
+			$full_js = "if (document.adminForm.boxchecked.value==0) { FlexiForm.alert('".$err_msg."') ;} else { ".$full_js." }";
 		}
 
+		if (strpos($full_js, 'await FlexiForm.confirm(') !== false)
+		{
+			$full_js = "return FlexiForm.runAction(this, async () => { " . $full_js . " });";
+		}
 		$full_js = "javascript: $full_js";
 
 		$button_html	= '
@@ -6357,7 +6311,7 @@ class flexicontent_html
 			class="toolbar ' . $btn_sm_class . ' ' . $btn_class . '"
 			' . $attrs . '
 		>
-			<span class="'.$class.'" title="'.htmlspecialchars($text, ENT_QUOTES, 'UTF-8').'"></span>
+			<span class="'.$class.'" aria-hidden="true"></span>
 			'.$text.'
 		</'.$tag_type.'>';
 
@@ -6424,13 +6378,15 @@ class flexicontent_html
 			$drop_btn = str_replace('<button ', '<button id="btngroup_id_' . $btngroup_id . '" ', $drop_btn);
 		}
 
+		$primary_button = str_replace('_DDI_class_', '', array_shift($btn_arr));
 		$buttons_html = '
 			<div class="buttons btn-group' . (FLEXI_J40GE ? ' dropdown' : '') . '">
-				'.array_shift($btn_arr).'
+				'.$primary_button.'
 			  '.($drop_btn ?: '
-			  <button class="' . $drop_btn_class . '"
+			  <button type="button" class="' . $drop_btn_class . '"
 					' . (FLEXI_J40GE ? ' data-bs-toggle="dropdown" ' : ' data-toggle="dropdown" ') .'
 					id="btngroup_id_' . $btngroup_id . '" aria-expanded="false"
+					aria-label="' . htmlspecialchars(\Joomla\CMS\Language\Text::_('JOPTIONS'), ENT_QUOTES, 'UTF-8') . '"
 				>
 			    <span class="caret"></span>
 			  </button>').'
@@ -6924,60 +6880,9 @@ class flexicontent_html
 	}
 
 
-	// Check and if needed install Joomla template overrides into current Joomla template
+	/** @deprecated Joomla's media field no longer needs per-template layouts. */
 	public static function install_template_overrides($display_mssg = false)
 	{
-		$app =Factory::getApplication();
-
-		$pathDestFolder_arr = array(
-			Path::clean(JPATH_BASE.'/templates/'.$app->getTemplate().'/html/com_media/images/'),
-			Path::clean(JPATH_BASE.'/templates/'.$app->getTemplate().'/html/com_media/imageslist/')
-		);
-		$pathSourceFolder_arr = array(
-			Path::clean(JPATH_ROOT.'/components/com_flexicontent/layouts/html/com_media/images'),
-			Path::clean(JPATH_ROOT.'/components/com_flexicontent/layouts/html/com_media/imageslist')
-		);
-
-		$install_count = $update_count = 0;
-
-		foreach($pathDestFolder_arr as $i => $pathDestFolder)
-		{
-			$pathSourceFolder = $pathSourceFolder_arr[$i];
-
-			// 1. Check DESTINATION folder
-			if ( !is_dir($pathDestFolder) && !mkdir($pathDestFolder, 0755, true) )
-			{
-				echo '<span class="alert alert-warning"> Error, unable to create folder: '. $pathDestFolder.'</span>';
-			}
-
-			// 2. Copy override files
-			$files = glob($pathSourceFolder . '/*.*');
-
-			foreach($files as $sourcepath)
-			{
-				$dest_path = $pathDestFolder . basename($sourcepath);
-
-				$not_exists = !file_exists($dest_path);
-				if ($not_exists || filemtime($sourcepath) > filemtime($dest_path))
-				{
-					$not_exists ? $install_count++ : $update_count++;
-					copy($sourcepath, $dest_path);
-				}
-			}
-		}
-
-		if ($display_mssg)
-		{
-			if ($install_count)
-			{
-				Factory::getApplication()->enqueueMessage('<span class="badge">' . \Joomla\CMS\Language\Text::_('FLEXI_INSTALLED') . '</span> ' . $install_count . ' template overrides', 'message');
-			}
-
-			if ($display_mssg && $update_count)
-			{
-				Factory::getApplication()->enqueueMessage('<span class="badge">' . \Joomla\CMS\Language\Text::_('FLEXI_UPDATED') . '</span> ' . $update_count . ' template overrides', 'message');
-			}
-		}
 	}
 
 

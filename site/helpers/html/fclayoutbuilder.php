@@ -37,7 +37,12 @@ abstract class JHtmlFclayoutbuilder
 
 
 	/**
-	 * Create CSS file, typical creating a LESS file to prefix the CSS and compiling it
+	 * Create CSS file: the CSS of the layout with every selector prefixed, written as plain CSS
+	 *
+	 * The CSS is entered by whoever may edit the module and it is never compiled as LESS. The CSS parser keeps
+	 * function calls and @import rules as they are, and LESS would run them: data-uri() and @import read files
+	 * of the server into a public CSS file. The file inside the 'less' folder is only the marker that is removed
+	 * when the module is saved (see prepareLess), so that the CSS file is written again
 	 *
 	 * @param   object  $params       The configuration parameters that also contain the CSS
 	 * @param   string  $path         The folder path
@@ -71,39 +76,40 @@ abstract class JHtmlFclayoutbuilder
 			}
 		}
 
-		$less_code  = $oCssDocument->render();
+		$css_code  = $oCssDocument->render();
 
 		$matches = null;
-		preg_match_all("/@keyframes ([0-9a-zA-Z_]+) /", $less_code, $matches);
+		preg_match_all("/@keyframes ([0-9a-zA-Z_]+) /", $css_code, $matches);
 
 		foreach ($matches[0] as $i => $v)
 		{
 			$cssname = $matches[1][$i];
-			$less_code = str_replace(': ' . $cssname . ' ', ': ' . $cssname . '_' . $cnt . ' ', $less_code);
-			$less_code = str_replace($v, '@keyframes ' . $cssname . '_' . $cnt . ' ', $less_code);
+			$css_code = str_replace(': ' . $cssname . ' ', ': ' . $cssname . '_' . $cnt . ' ', $css_code);
+			$css_code = str_replace($v, '@keyframes ' . $cssname . '_' . $cnt . ' ', $css_code);
 		}
 
 		// Handle rules starting with body rule
-		$less_code  = str_replace($css_prefix . ' body', $css_prefix, $less_code);
+		$css_code  = str_replace($css_prefix . ' body', $css_prefix, $css_code);
 
-		//echo '<pre>' . $less_code . '</pre>';
-		$less_file  = 'less/' . $layout_name . '_' . $module->id . '.less';
-		$less_path  = \Joomla\Filesystem\Path::clean($path . $less_file);
+		$file_name  = preg_replace('/[^A-Za-z0-9_-]/', '', (string) $layout_name) . '_' . (int) $module->id;
+		$less_path  = \Joomla\Filesystem\Path::clean($path . 'less/' . $file_name . '.less');
+		$css_path   = \Joomla\Filesystem\Path::clean($path . 'css/' . $file_name . '.css');
 
-		// Create LESS file
+		// Write the CSS file (again) when the marker file was removed by a module save, the CSS is not compiled
 		if (!file_exists($less_path))
 		{
-			$_resource = fopen($less_path, "w");
-			fwrite($_resource, $less_code);
-			fclose($_resource);
+			foreach (array(dirname($css_path), dirname($less_path)) as $folder)
+			{
+				if (!is_dir($folder))
+				{
+					@mkdir($folder, 0755, true);
+				}
+			}
 
-			// Compile LESS file
-			$force = flexicontent_html::checkedLessCompile(
-				array($less_file),
-				$path,
-				$inc_path = $path . 'less/include/',
-				$force = false
-			);
+			if (@file_put_contents($css_path, $css_code) !== false)
+			{
+				@file_put_contents($less_path,'/* The CSS of this layout is written to the css folder, this file only marks it as up to date */' . "\n");
+			}
 		}
 	}
 
@@ -121,6 +127,12 @@ abstract class JHtmlFclayoutbuilder
 	{
 		$jinput    = \Joomla\CMS\Factory::getApplication()->input;
 		$id        = $jinput->getInt('id', 0);
+
+		// The path is a posted form value: only the marker file of a layout inside a builder 'less' folder may be removed
+		if (!is_string($file_path) || !preg_match('#^(/[A-Za-z0-9_-]+)+/builder/less/[A-Za-z0-9_-]+_\{\{id\}\}$#D', $file_path))
+		{
+			return '';
+		}
 
 		if ($id)
 		{
@@ -463,9 +475,9 @@ abstract class JHtmlFclayoutbuilder
 						modalImportLabel: \'<div style="margin-bottom: 10px; font-size: 13px;">Paste here your HTML/CSS and click Import</div>\',
 						modalImportContent: function(editor)
 						{
-							//\'<script>\n\' + document.querySelector(\'#\' + element_id + \'_js\').textContent.trim() + \'\n<\/script>\n\'
-							return document.querySelector(\'#\' + element_id + \'_html\').textContent.trim() + \'\n\' +
-								\'<style>\n\' + document.querySelector(\'#\' + element_id + \'_css\').textContent.trim() + \'\n<\/style>\n\';
+							//\'<script>\n\' + document.querySelector(\'#\' + element_id + \'_js\').value.trim() + \'\n<\/script>\n\'
+							return document.querySelector(\'#\' + element_id + \'_html\').value.trim() + \'\n\' +
+								\'<style>\n\' + document.querySelector(\'#\' + element_id + \'_css\').value.trim() + \'\n<\/style>\n\';
 						},
 
 						filestackOpts: null, //{ key: \'AYmqZc2e8RLGLE7TGkX3Hz\' },
@@ -860,7 +872,7 @@ abstract class JHtmlFclayoutbuilder
 			var modal = editor.Modal;
 			editor.Commands.add(\'canvas-clear\', function()
 			{
-				if (confirm(\'Are you sure to clean the canvas?\'))
+				return FlexiForm.confirmAction(editor.getContainer(), \'Are you sure to clean the canvas?\', () =>
 				{
 					var comps = editor.DomComponents.clear();
 					var composer = editor.CssComposer.clear();
@@ -868,7 +880,7 @@ abstract class JHtmlFclayoutbuilder
 					{
 						editor.store(res => console.log(\'Store callback\'));
 					}, 0);
-				}
+				});
 			});
 
 
@@ -913,18 +925,12 @@ abstract class JHtmlFclayoutbuilder
 
 			// Simple warn notifier
 			var origWarn = console.warn;
-			toastr.options = {
-				closeButton: true,
-				preventDuplicates: true,
-				showDuration: 250,
-				hideDuration: 150
-			};
 			console.warn = function (msg) {
-				if (msg.indexOf(\'[undefined]\') == -1 && msg.indexOf(\'writeDynaList\') == -1)
+				if (typeof msg === \'string\' && msg.indexOf(\'[undefined]\') == -1 && msg.indexOf(\'writeDynaList\') == -1)
 				{
-					toastr.warning(msg);
+					FlexiForm.message(\'warning\', msg);
 				}
-				origWarn(msg);
+				origWarn.apply(console, arguments);
 			};
 
 
@@ -1013,17 +1019,17 @@ abstract class JHtmlFclayoutbuilder
 
 					keys.forEach(key => {
 						var el_id = key.replace(\'fc-gjs-\' + editor_sfx, \'\');
-						var value = document.querySelector(\'#\' + element_id + \'_\' +  el_id).textContent;
+						var value = document.querySelector(\'#\' + element_id + \'_\' +  el_id).value;
 
 						console.log(\'Load: \' + key + \' \' + el_id);
 
 						/*if (key == \'html\')
 						{
-							var js   = document.querySelector(\'#\' + element_id + \'_js\').textContent.trim();
+							var js   = document.querySelector(\'#\' + element_id + \'_js\').value.trim();
 
 							if (js)
 							{
-								value = value + \'\n<script>\n\' + document.querySelector(\'#\' + element_id + \'_js\').textContent + \'\n<\/script>\n\';
+								value = value + \'\n<script>\n\' + document.querySelector(\'#\' + element_id + \'_js\').value + \'\n<\/script>\n\';
 							}
 						}*/
 
@@ -1053,12 +1059,12 @@ abstract class JHtmlFclayoutbuilder
 
 						if (0) //(el_id == \'html\')
 						{
-							document.querySelector(\'#\' + element_id + \'_html\').innerHTML = editor.getHtml();
-							document.querySelector(\'#\' + element_id + \'_js\').innerHTML = editor.getJs();
+							document.querySelector(\'#\' + element_id + \'_html\').value = editor.getHtml();
+							document.querySelector(\'#\' + element_id + \'_js\').value = editor.getJs();
 						}
 						else
 						{
-							document.querySelector(\'#\' + element_id + \'_\' +  el_id).innerHTML = data[key];
+							document.querySelector(\'#\' + element_id + \'_\' +  el_id).value = data[key];
 						}
 					}
 
@@ -1329,12 +1335,12 @@ abstract class JHtmlFclayoutbuilder
 				className: \'fa fa-floppy-o\',
 				command: function(editor1, sender) {
 					sender && sender.set(\'active\', true);
-					document.querySelector(\'#\' + element_id + \'_html\').innerHTML = editor.getHtml().trim();
-					//document.querySelector(\'#\' + element_id + \'_js\').innerHTML = editor.getJs().trim();
-					document.querySelector(\'#\' + element_id + \'_css\').innerHTML = editor.getCss().trim();
-					document.querySelector(\'#\' + element_id + \'_styles\').innerHTML = JSON.stringify(editor.getStyle());
-					document.querySelector(\'#\' + element_id + \'_components\').innerHTML = JSON.stringify(editor.getComponents());
-					document.querySelector(\'#\' + element_id + \'_assets\').innerHTML = JSON.stringify(editor.AssetManager.getAll());
+					document.querySelector(\'#\' + element_id + \'_html\').value = editor.getHtml().trim();
+					//document.querySelector(\'#\' + element_id + \'_js\').value = editor.getJs().trim();
+					document.querySelector(\'#\' + element_id + \'_css\').value = editor.getCss().trim();
+					document.querySelector(\'#\' + element_id + \'_styles\').value = JSON.stringify(editor.getStyle());
+					document.querySelector(\'#\' + element_id + \'_components\').value = JSON.stringify(editor.getComponents());
+					document.querySelector(\'#\' + element_id + \'_assets\').value = JSON.stringify(editor.AssetManager.getAll());
 
 					setTimeout(function()
 					{
@@ -1445,7 +1451,7 @@ abstract class JHtmlFclayoutbuilder
 			editor.load(res => console.log(\'Load callback\'));
 
 			editor.on(\'storage:error\', (err) => {
-				alert(`Error: ${err}`);
+				FlexiForm.message(\'error\', `Error: ${err}`);
 			});
 
 			editor.on(\'change:device\', () => console.log(\'Current device: \', editor.getDevice()));

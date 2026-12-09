@@ -1,9 +1,81 @@
 <?php
 defined( '_JEXEC' ) or die( 'Restricted access' );
 use Joomla\CMS\Language\LanguageFactoryInterface;
+use Joomla\Filesystem\File;
+use Joomla\Filesystem\Path;
 
 class flexicontent_upload
 {
+	public static function getAllowedExtensions($uconf)
+	{
+		return array_values(array_unique(array_filter(preg_split('/\s*,\s*/', strtolower(
+			$uconf->get('upload_extensions', 'bmp,wbmp,csv,doc,docx,webp,gif,ico,jpg,jpeg,odg,odp,ods,odt,pdf,png,ppt,pptx,txt,xcf,xls,xlsx,zip,ics')
+			. ',' . $uconf->get('ignore_extensions', '')
+		)))));
+	}
+
+	/** Resolve the same upload restrictions for the field UI and the endpoint. */
+	public static function getUploadParams($field = null)
+	{
+		$params = clone \Joomla\CMS\Component\ComponentHelper::getParams('com_flexicontent');
+		$componentMax = $params->get('upload_maxsize', 10000000);
+		if ($field && isset($field->parameters))
+		{
+			$params->merge($field->parameters);
+		}
+		if ($field && $field->field_type === 'image')
+		{
+			$images = array('bmp', 'wbmp', 'gif', 'jpg', 'jpeg', 'png', 'webp', 'ico');
+			$allowed = preg_split('/\s*,\s*/', strtolower($params->get('upload_extensions', implode(',', $images)) ?? ''));
+			$params->set('upload_extensions', implode(',', array_intersect($images, $allowed)));
+			$params->set('ignore_extensions', '');
+			$params->set('image_extensions', implode(',', $images));
+			$params->set('restrict_uploads', 1);
+		}
+		if ($field && $field->field_type === 'mediafile')
+		{
+			// Both the inline uploader and My Files use these rules at the upload endpoint.
+			$defaults = 'mp3,m4a,wav,ogg,oga,webm,mp4,m4v,mov';
+			$media = explode(',', $defaults . ',aac,flac,opus,ogv,mpeg,mp4a,mp4v');
+			$configured = $field->parameters->get('upload_extensions') ?: $field->parameters->get('iam_upload_extensions');
+			$requested = preg_split('/[\s,]+/', strtolower(trim($configured ?: $defaults)));
+			$allowed = array_intersect($media, array_map(static fn($ext) => ltrim($ext, '.'), $requested));
+			$params->set('upload_extensions', $allowed ? implode(',', $allowed) : $defaults);
+			$params->set('ignore_extensions', '');
+			$params->set('restrict_uploads', 1);
+			$legacyMax = (int) $field->parameters->get('iam_upload_maxsize', 0) * 1000000;
+			$params->set('upload_maxsize', $field->parameters->get('upload_maxsize', $legacyMax ?: $componentMax));
+		}
+		return $params;
+	}
+
+	/** Existing thumbnail files owned by a DB-mode image, never arbitrary directory contents. */
+	public static function getImageThumbnails($file, $fields, $includeWebp = true)
+	{
+		$name = (string) $file->filename;
+		if (!$name || $name !== basename($name) || preg_match('#[/\\\\\x00]#', $name) || strpos($name, '..') !== false) return array();
+		$root = realpath(JPATH_SITE);
+		$paths = array();
+		foreach ($fields as $field)
+		{
+			$params = new \Joomla\Registry\Registry($field->attribs);
+			if ((int) $params->get('image_source', 0) !== 0 || (int) $params->get('target_dir', 1) !== (int) $file->secure) continue;
+			$folder = realpath(JPATH_SITE . '/' . $params->get('dir', 'images/stories/flexicontent'));
+			if (!$folder || !$root || strpos($folder . DIRECTORY_SEPARATOR, $root . DIRECTORY_SEPARATOR) !== 0 || $folder === $root) continue;
+			foreach (array('b', 'l', 'm', 's') as $size) foreach (array('', 'fld' . (int) $field->id . '_') as $prefix)
+			{
+				$names = array($size . '_' . $prefix . $name);
+				if ($includeWebp) $names[] = $size . '_' . $prefix . pathinfo($name, PATHINFO_FILENAME) . '.webp';
+				foreach ($names as $thumb)
+				{
+					$path = $folder . DIRECTORY_SEPARATOR . $thumb;
+					if (is_file($path) && !is_link($path)) $paths[$path] = $path;
+				}
+			}
+		}
+		return array_values($paths);
+	}
+
 	static function makeSafe($file, $language = null)
 	{
 		// Replace [] with () and multiple spaces with a single hyphen.
@@ -139,6 +211,57 @@ class flexicontent_upload
 		//return pathinfo($file, PATHINFO_EXTENSION);
 	}
 
+	/** Check every extension in the name that will be written to disk. */
+	public static function isSafeFilename($filename)
+	{
+		if (strpos($filename, "\0") !== false) return false;
+		$name = strtolower(basename(str_replace('\\', '/', $filename)));
+		$extensions = array_slice(explode('.', $name), 1);
+		return $name !== '.user.ini'
+			&& !array_intersect($extensions, File::FORBIDDEN_FILE_EXTENSIONS)
+			&& !in_array('htaccess', $extensions, true);
+	}
+
+	/** Apply Joomla's content checks to a completed upload or a local import. */
+	public static function isSafeUpload($filename, $path)
+	{
+		return self::isSafeFilename($filename) && is_file($path) && is_readable($path)
+			&& File::isSafeFile(array(
+				'name' => basename(str_replace('\\', '/', $filename)),
+				'tmp_name' => $path,
+				'type' => '',
+				'error' => 0,
+				'size' => 0,
+			), array('fobidden_ext_in_content' => false));
+	}
+
+	/** Check the stored path, including older records with different path separators. */
+	public static function hasLocalFileReference($db, $file, $excludedIds = array())
+	{
+		$roots = array(COM_FLEXICONTENT_MEDIAPATH, COM_FLEXICONTENT_FILEPATH);
+		$name = str_replace('\\', '/', $file->filename);
+		$path = Path::clean($roots[(int) (bool) $file->secure] . '/' . $name);
+		$canonical = realpath($path);
+		// Match possible aliases by basename, then compare the complete storage paths.
+		$query = 'SELECT filename, secure FROM #__flexicontent_files WHERE url = 0'
+			. ' AND LOWER(filename) LIKE ' . $db->quote('%' . $db->escape(strtolower(basename($name)), true), false);
+		if ($excludedIds)
+		{
+			$query .= ' AND id NOT IN (' . implode(',', array_map('intval', $excludedIds)) . ')';
+		}
+		foreach ($db->setQuery($query)->loadObjectList() as $other)
+		{
+			$otherPath = Path::clean($roots[(int) (bool) $other->secure] . '/' . str_replace('\\', '/', $other->filename));
+			$otherCanonical = realpath($otherPath);
+			if ($path === $otherPath || ($canonical !== false && $otherCanonical !== false
+				&& (DS === '\\' ? strcasecmp($canonical, $otherCanonical) === 0 : $canonical === $otherCanonical)))
+			{
+				return true;
+			}
+		}
+		return false;
+	}
+
 
 	/**
 	 * Checks uploaded file
@@ -166,6 +289,11 @@ class flexicontent_upload
 			$err = 'FLEXI_PLEASE_INPUT_A_FILE';
 			return false;
 		}
+	if (!self::isSafeFilename($file['name']))
+	{
+		$err = 'FLEXI_WARNFILETYPE';
+		return false;
+	}
 
 
 
@@ -189,7 +317,7 @@ class flexicontent_upload
 		$ignored_exts = preg_split("/[\s]*,[\s]*/", strtolower($params->get('ignore_extensions') ?? ''));
 		$ignored_exts = array_flip($ignored_exts);
 
-		if (!isset($allowed_exts[$format]) && !isset($ignored_exts[$format]))
+		if ($format === '' || !self::isSafeFilename($file['name']) || (!isset($allowed_exts[$format]) && !isset($ignored_exts[$format])))
 		{
 			$err = 'FLEXI_WARNFILETYPE';
 			return false;

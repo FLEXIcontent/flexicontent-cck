@@ -87,6 +87,7 @@ class FlexicontentViewItem extends FlexicontentViewBaseRecord
 			// Load english language file for 'com_flexicontent' component then override with current language file
 			\Joomla\CMS\Factory::getApplication()->getLanguage()->load('com_flexicontent', JPATH_ADMINISTRATOR, 'en-GB', true);
 			\Joomla\CMS\Factory::getApplication()->getLanguage()->load('com_flexicontent', JPATH_ADMINISTRATOR, null, true);
+			FLEXIUtilities::loadMediaLanguage(JPATH_ADMINISTRATOR);
 		}
 
 		/**
@@ -280,6 +281,8 @@ class FlexicontentViewItem extends FlexicontentViewBaseRecord
 
 		// IS new FLAG
 		$isnew   = ! $item->id;
+		$submit_menu = $isSite && $isnew ? flexicontent_security::getItemSubmissionMenu($app, (int) $item->type_id) : null;
+		$submit_params = $submit_menu ? $submit_menu->getParams() : null;
 
 		// Saved items retain their item id; new forms use a session-issued upload id.
 		$unique_tmp_itemid = $item->id
@@ -359,18 +362,12 @@ class FlexicontentViewItem extends FlexicontentViewBaseRecord
 		$document->addStyleSheet($version_assets.'/css/flexi_versions.css', array('version' => FLEXI_VHASH));
 
 		// Add JS frameworks
-		// The form scripts (fields, validation, uploaders) need jQuery, also on the site in Choices.js mode
-		if (!$isAdmin && (int) $cparams->get('loadfw_jquery', 1) === 1)
+		// Joomla 4+ item forms load the native controls. A legacy widget can still request its own assets.
+		if (!FLEXI_J40GE)
 		{
 			flexicontent_html::loadJQuery();
 		}
-		else
-		{
-			flexicontent_html::loadFramework('jQuery');
-		}
 		flexicontent_html::loadFramework('select2');
-		flexicontent_html::loadFramework('touch-punch');
-		flexicontent_html::loadFramework('prettyCheckable');
 		flexicontent_html::loadFramework('flexi-lib');
 		flexicontent_html::loadFramework('flexi-lib-form');
 
@@ -461,7 +458,6 @@ class FlexicontentViewItem extends FlexicontentViewBaseRecord
 			// ***
 
 			// Component / Menu Item parameters
-			$allowunauthorize   = $page_params->get('allowunauthorize', 0);     // allow unauthorised user to submit new content
 			$unauthorized_page  = $page_params->get('unauthorized_page', '');   // page URL for unauthorized users (via global configuration)
 			$notauth_itemid     = $page_params->get('notauthurl', '');          // menu itemid (to redirect) when user is not authorized to create content
 
@@ -574,7 +570,8 @@ class FlexicontentViewItem extends FlexicontentViewBaseRecord
 				// CREATE action
 				// Get create access, this includes check of creating in at least one category, and type's "create items"
 				$canAdd = $model->getItemAccess()->get('access-create');
-				$overrideCategoryACL = $page_params->get("overridecatperms", 1) && ($page_params->get("cid") || $page_params->get("maincatid"));
+				$overrideCategoryACL = flexicontent_security::canUseSubmissionCategoryOverride($submit_menu, $user) && $submit_params && $submit_params->get("overridecatperms", 1)
+					&& ($submit_params->get("cid") || $submit_params->get("maincatid"));
 				$canAssignToCategory = $canAdd || $overrideCategoryACL;  // can create in any category -OR- category ACL override is enabled
 
 				// Check if Content Type can be created by current user
@@ -595,13 +592,10 @@ class FlexicontentViewItem extends FlexicontentViewBaseRecord
 					}
 				}
 
-				// Not authorized if can not assign item to category or can not create type
+				$canCreateType = $canCreateType || flexicontent_security::canOverrideItemSubmissionType($submit_menu, $user);
 				$not_authorised = !$canAssignToCategory || !$canCreateType;
 
-				// Allow item submission by unauthorized users, ... even guests ...
-				if ($allowunauthorize == 2) $allowunauthorize = ! $user->guest;
-
-				if ($not_authorised && !$allowunauthorize)
+				if ($not_authorised)
 				{
 					$msg = '';
 					if (!$canCreateType)
@@ -624,7 +618,7 @@ class FlexicontentViewItem extends FlexicontentViewBaseRecord
 				}
 
 				// User isn't authorize to add ANY content
-				if ( ($not_authorised && !$allowunauthorize) || @ $content_is_limited )
+				if ($not_authorised || !empty($content_is_limited))
 				{
 					// a. custom unauthorized submission page via menu item
 					if ($notauth_menu = $app->getMenu()->getItem($notauth_itemid))
@@ -690,7 +684,7 @@ class FlexicontentViewItem extends FlexicontentViewBaseRecord
 		{
 			// Not important just save space
 			$this->document->addStyleDeclaration('#toolbar, #isisJsData{display:none !important;} div.container-main {margin-top: 16px;}');
-			$this->document->addScriptDeclaration('jQuery(document).ready(function(){ var jtoolbar_box = jQuery(\'#toolbar\').closest(\'.subhead-collapse\').hide();  jtoolbar_box.prev().remove(); });');
+			$this->document->addScriptDeclaration('FlexiForm.ready(function(){ const toolbar = document.getElementById(\'toolbar\')?.closest(\'.subhead-collapse\'); toolbar?.previousElementSibling?.remove(); FlexiForm.show(toolbar, false); });');
 		}
 
 
@@ -707,6 +701,7 @@ class FlexicontentViewItem extends FlexicontentViewBaseRecord
 			{
 				if ( isset($jcustom[$field->name]) )
 				{
+					$field->value_from_request = true;
 					$field->value = array();
 					foreach ($jcustom[$field->name] as $i => $_val)  $field->value[$i] = $_val;
 				}
@@ -749,10 +744,10 @@ class FlexicontentViewItem extends FlexicontentViewBaseRecord
 		$placementConf = $this->_createPlacementConf($item, $fields, $page_params, $typeselected);
 
 		// Get menu overridden categories/main category fields, (FALSE IN BACKEND, no menu configuration in backend)
-		$menuCats = !$isSite ? false : $this->_getMenuCats($item, $perms, $page_params);
+		$menuCats = $submit_params ? $this->_getMenuCats($item, $perms, $submit_params) : false;
 
 		// Create submit configuration (for new items) into the session, (FALSE IN BACKEND, no menu configuration in backend)
-		$submitConf = !$isSite ? false : $this->_createSubmitConf($item, $perms, $page_params);
+		$submitConf = !$isSite ? false : $this->_createSubmitConf($item, $perms);
 
 
 		/**
@@ -782,8 +777,13 @@ class FlexicontentViewItem extends FlexicontentViewBaseRecord
 			2 => 'FLEXI_ARCHIVED',
 			-2 => 'FLEXI_TRASHED',
 		);
-		$published = isset($state_labels[$item->state])
-			? \Joomla\CMS\Language\Text::_($state_labels[$item->state])
+		$displayState = $item->state;
+		if ($isnew && !$perms['canpublish'])
+		{
+			$displayState = !empty($item->submit_conf['autopublished']) ? 1 : $model->getNewItemStateForNonPublisher($isSite);
+		}
+		$published = isset($state_labels[$displayState])
+			? \Joomla\CMS\Language\Text::_($state_labels[$displayState])
 			: \Joomla\CMS\Language\Text::_('FLEXI_UNKNOWN');
 
 
@@ -1275,7 +1275,7 @@ class FlexicontentViewItem extends FlexicontentViewBaseRecord
 		if (empty($level_name))
 		{
 			\Joomla\CMS\Factory::getApplication()->enqueueMessage(\Joomla\CMS\Language\Text::sprintf('FLEXI_ABOUT_INVALID_ACCESS_LEVEL_PLEASE_SAVE_NEW', $item->access, 'Public'), 'warning');
-			$document->addScriptDeclaration("jQuery(document).ready(function() { jQuery('#jform_access').val(1).trigger('change'); });");
+			$document->addScriptDeclaration("FlexiForm.ready(function() { const access = document.getElementById('jform_access'); if (access) { access.value = '1'; access.fc_choices_instance?.refresh(); FlexiForm.change(access); } });");
 		}
 
 
@@ -2004,14 +2004,14 @@ class FlexicontentViewItem extends FlexicontentViewBaseRecord
 			{
 				$btn_name='edit_layout';
 				$btn_arr[$btn_name] = flexicontent_html::addToolBarButton(
-					'FLEXI_EDIT_LAYOUT_N_GLOBAL_PARAMETERS', $btn_name, $full_js="var url = jQuery(this).attr('data-href'); fc_showDialog(url, 'fc_modal_popup_container', 0, 0, 0, 0, {title:'".$edit_layout."'}); return false;",
+					'FLEXI_EDIT_LAYOUT_N_GLOBAL_PARAMETERS', $btn_name, $full_js="var url = this.dataset.href; fc_showDialog(url, 'fc_modal_popup_container', 0, 0, 0, 0, {title:'".$edit_layout."'}); return false;",
 					$msg_alert='', $msg_confirm='',
 					$btn_task='', $extra_js='', $btn_list=false, $btn_menu=true, $btn_confirm=false,
 					$btn_class='btn-fcaction ' . (FLEXI_J40GE ? ' _DDI_class_ ' . $this->btn_iv_class : '') . ' ' . $this->tooltip_class, $btn_icon="icon-pencil",
 					'data-placement="right" data-href="index.php?option=com_flexicontent&amp;view=template&amp;type=items&amp;tmpl=component&amp;ismodal=1&amp;folder=' . $item->itemparams->get('ilayout', $tparams->get('ilayout', 'default'))
 					. '&amp;' . \Joomla\CMS\Session\Session::getFormToken() . '=1' .
 					'" title="Edit the display layout of this item. <br/><br/>Note: this layout maybe assigned to content types or other items, thus changing it will effect them too"',
-					$auto_add = 0,$tbname
+					$auto_add = 0, $tag_type='button', $tbname
 				);
 			}
 		}
@@ -2032,8 +2032,8 @@ class FlexicontentViewItem extends FlexicontentViewBaseRecord
 				.'&task=call_extfunc&exttype=plugins&extfolder=system&extname=flexisyspro&extfunc=collaborate_form'
 				.'&content_id='.$item->id;
 			$full_js = $has_pro
-				? "var url = jQuery(this).attr('data-href'); fc_showDialog(url, 'fc_modal_popup_container', 0, 800, 800, 0, {title:'" . \Joomla\CMS\Language\Text::_($btn_title) . "'}); return false;"
-				: "var box = jQuery('#fc_available_in_pro'); fc_file_props_handle = fc_showAsDialog(box, 480, 320, null, {title:'" . \Joomla\CMS\Language\Text::_($btn_title) . "'}); return false;";
+				? "var url = this.dataset.href; fc_showDialog(url, 'fc_modal_popup_container', 0, 800, 800, 0, {title:'" . \Joomla\CMS\Language\Text::_($btn_title) . "'}); return false;"
+				: "var box = document.getElementById('fc_available_in_pro'); fc_file_props_handle = fc_showAsDialog(box, 480, 320, null, {title:'" . \Joomla\CMS\Language\Text::_($btn_title) . "'}); return false;";
 
 			$btn_name='collaborate';
 			$btn_arr[$btn_name] = '<div id="fc_available_in_pro" style="display: none;">' . \Joomla\CMS\Language\Text::_('FLEXI_AVAILABLE_IN_PRO_VERSION') . '</div>' . flexicontent_html::addToolBarButton(
@@ -2042,7 +2042,7 @@ class FlexicontentViewItem extends FlexicontentViewBaseRecord
 					$btn_task='', $extra_js='', $btn_list=false, $btn_menu=true, $btn_confirm=false,
 					$btn_class='btn-fcaction ' . (FLEXI_J40GE ? ' _DDI_class_' . $this->btn_iv_class : '') . ' ' . $this->tooltip_class, $btn_icon="icon-mail",
 					'data-placement="right" data-href="' . $task_url . '" title="' . $btn_info . '"',
-					$auto_add = 0, $tbname
+					$auto_add = 0, $tag_type='button', $tbname
 				);
 		}
 
@@ -2368,6 +2368,7 @@ class FlexicontentViewItem extends FlexicontentViewBaseRecord
 		$jinput->set('view', 'article');
 		$jinput->set('option', 'com_content');
 		$jinput->set('isflexicontent', 'yes');
+		FCModelAdmin::internalContentEvents(true);
 
 		// Needed by legacy non-updated plugins
 
@@ -2588,9 +2589,18 @@ class FlexicontentViewItem extends FlexicontentViewBaseRecord
 	 *
 	 * @since 1.0
 	 */
-	function _createSubmitConf( $item, & $perms, $page_params )
+	function _createSubmitConf( $item, & $perms )
 	{
 		if ( $item->id ) return '';
+
+		$app = \Joomla\CMS\Factory::getApplication();
+		$typeId = (int) $item->type_id;
+		$menu = flexicontent_security::getItemSubmissionMenu($app, $typeId);
+		if (!$menu) return '';
+		$page_params = $menu->getParams();
+
+		// A type chooser can submit only the published types the user may select.
+		$typeIds = $typeId ? array($typeId) : array_map('intval', array_keys(flexicontent_html::getTypeslist(false, true)));
 
 		// Overriden categories list
 		$cid = $page_params->get("cid");
@@ -2610,6 +2620,9 @@ class FlexicontentViewItem extends FlexicontentViewBaseRecord
 
 		// Get menu parameters override parameters
 		$submit_conf = array(
+			'menu_id'         => (int) $menu->id,
+			'menu_params'     => hash('sha256', $page_params->toString()),
+			'type_ids'        => $typeIds,
 			'cids'            => $cids,
 			'maincatid'       => $page_params->get("maincatid"),        // Default main category out of the overriden categories
 			'maincat_show'    => $page_params->get("maincat_show", 2),
@@ -2622,7 +2635,7 @@ class FlexicontentViewItem extends FlexicontentViewBaseRecord
 		);
 		$submit_conf_hash = md5(serialize($submit_conf));
 
-		$session = \Joomla\CMS\Factory::getApplication()->getSession();
+		$session = $app->getSession();
 		$item_submit_conf = $session->get('item_submit_conf', array(),'flexicontent');
 		$item_submit_conf[$submit_conf_hash] = $submit_conf;
 		$session->set('item_submit_conf', $item_submit_conf, 'flexicontent');

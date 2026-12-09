@@ -5,13 +5,14 @@ extract($displayData);
 
 $tooltip_class = 'hasTooltip';
 
-static $tooltip_title, $icon_not_fav, $icon_is_fav, $icon_del_fav, $icon_login_fav;  // Reusable Texts / HTML for creating FAVs Icon
+static $tooltip_title, $tooltip_label, $icon_not_fav, $icon_is_fav, $icon_del_fav, $icon_login_fav;  // Reusable Texts / HTML for creating FAVs Icon
 static $allow_guests_favs, $users_counter;  // Favourites field configuration
 
 static $js_and_css_added = false;
 if (!$js_and_css_added)
 {
 	$document = \Joomla\CMS\Factory::getApplication()->getDocument();
+	flexicontent_html::loadFramework('flexi-lib');
 	$cparams  = \Joomla\CMS\Component\ComponentHelper::getParams('com_flexicontent');
 	$use_font = $cparams->get('use_font_icons', 1);
 
@@ -33,6 +34,10 @@ if (!$js_and_css_added)
 	$overlib 	= \Joomla\CMS\Factory::getApplication()->getIdentity()->id || $allow_guests_favs ? 'FLEXI_ADDREMOVE_FAVOURITE_TIP' : 'FLEXI_FAVOURE_LOGIN_TIP';
 	$tooltip_title = flexicontent_html::getToolTip($text, $overlib, 1, 1);
 
+	// The name of the tooltip as plain text. Bootstrap copies the tooltip, with its HTML, into the aria-label
+	// of an element that has no text and no aria-label of its own, so the elements with the tooltip get this one
+	$tooltip_label = htmlspecialchars(\Joomla\CMS\Language\Text::_($text), ENT_COMPAT, 'UTF-8');
+
 	switch ($toggle_style)
 	{
 		case 1:
@@ -49,7 +54,7 @@ if (!$js_and_css_added)
 			$icon_is_fav  = $heart_svg('fcfavs-heart-fill');
 			$icon_not_fav = $heart_svg('fcfavs-heart-border');
 
-			$_attribs = 'class="fcfavs-icon_login '.$tooltip_class.'" title="'.$tooltip_title.'" onclick="alert(\''.\Joomla\CMS\Language\Text::_( 'FLEXI_FAVOURE_LOGIN_TIP', true ).'\')"';
+			$_attribs = 'class="fcfavs-icon_login '.$tooltip_class.'" title="'.$tooltip_title.'" aria-label="'.$tooltip_label.'" onclick="FlexiForm.alert(\''.\Joomla\CMS\Language\Text::_( 'FLEXI_FAVOURE_LOGIN_TIP', true ).'\')"';
 			$icon_login_fav = '<span class="fcfavs-btn"><span ' . $_attribs . '>' . $heart_svg('fcfavs-svg_login') . '</span></span>';
 			break;
 
@@ -58,7 +63,7 @@ if (!$js_and_css_added)
 			$icon_is_fav  = '<span class="fcfavs-btn"><span class="fcfavs-btn-inner fcfavs-heart-fill"></span></span>';
 			$icon_not_fav = '<span class="fcfavs-btn"><span class="fcfavs-btn-inner fcfavs-heart-border"></span></span>';
 
-			$_attribs = 'class="fcfavs-btn-inner fcfavs-heart-fill fcfavs-heart-login '.$tooltip_class.'" title="'.$tooltip_title.'" onclick="alert(\''.\Joomla\CMS\Language\Text::_( 'FLEXI_FAVOURE_LOGIN_TIP', true ).'\')" ';
+			$_attribs = 'class="fcfavs-btn-inner fcfavs-heart-fill fcfavs-heart-login '.$tooltip_class.'" title="'.$tooltip_title.'" aria-label="'.$tooltip_label.'" onclick="FlexiForm.alert(\''.\Joomla\CMS\Language\Text::_( 'FLEXI_FAVOURE_LOGIN_TIP', true ).'\')" ';
 			$icon_login_fav = '<span class="fcfavs-btn"><span ' . $_attribs . '></span></span>';
 			break;
 	}
@@ -87,6 +92,7 @@ if (!$js_and_css_added)
 	");
 
 	$document->addScript(\Joomla\CMS\Uri\Uri::root(true).'/components/com_flexicontent/assets/js/fcfav.js', array('version' => FLEXI_VHASH));
+	if (FLEXI_J40GE) $document->getWebAssetManager()->useScript('messages');
 
 	// Make the CSRF token available to the JS, via: Joomla.getOptions('csrf.token')
 	\Joomla\CMS\HTML\HTMLHelper::_('form.csrf');
@@ -126,6 +132,7 @@ else
 		: ($favoured ? $icon_is_fav : $icon_not_fav)
 	);
 	$btn_title = $favoured === -1 ? \Joomla\CMS\Language\Text::_('FLEXI_REMOVE_FAVOURITE') : $tooltip_title;
+	$btn_label = $favoured === -1 ? '' : ' aria-label="' . $tooltip_label . '"';
 
 	$item_url  = $favoured === -1
 		? $item->url
@@ -152,11 +159,11 @@ else
 
 	echo '
 		<span class="' . $icon_class . '">
-			<label' . $onclick . ' class="favlink_' . $type . '_' . $item->id . ' ' . $btn_class .'" title="' . $btn_title . '">
+			<label' . $onclick . ' class="favlink_' . $type . '_' . $item->id . ' ' . $btn_class .'" title="' . $btn_title . '"' . $btn_label . '>
 				' . $toggle . $btn_text . '
 			</label>
 			<span class="fav_item_id" style="display:none;">'.$item->id.'</span>
-			<span class="fav_item_title" style="display:none;">'.$item->title.'</span>
+			<span class="fav_item_title" style="display:none;">'.htmlspecialchars((string) $item->title, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8').'</span>
 			<span class="fav_item_url" style="display:none;">'.$item_url.'</span>
 		</span>';
 }

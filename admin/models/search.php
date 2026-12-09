@@ -52,6 +52,7 @@ class FLEXIcontentModelSearch extends FCModelAdminList
 	);
 	var $default_order     = 'a.title';
 	var $default_order_dir = 'ASC';
+	var $order_cols        = array('a.id', 'a.title', 'a.language', 'f.label', 'f.name', 'f.field_type', 'ai.extraid', 'ai.value_id', 'ai.search_index', 'ext.search_index');
 
 	/**
 	 * List filters that are always applied
@@ -171,8 +172,8 @@ class FLEXIcontentModelSearch extends FCModelAdminList
 			$filter_order_Dir = $default_order_dir;
 		}
 
-		// Clear invalid order when search if switch search is 
-		if (!$isADV && !in_array($this->getState('filter_order'), array('a.id', 'a.title', 'ext.search_index')))
+		// Clear an order that only the other index type has, e.g. after switching the index type
+		if ($isADV ? $this->getState('filter_order') === 'ext.search_index' : !in_array($this->getState('filter_order'), array('a.id', 'a.title', 'a.language', 'ext.search_index')))
 		{
 			$this->setState('filter_order', 'a.title');
 			$app->setUserState($p.'filter_order', 'a.title');
@@ -312,7 +313,8 @@ class FLEXIcontentModelSearch extends FCModelAdminList
 			}
 			else
 			{
-				if ($filter_order == 'a.id' || $filter_order == 'a.title' || $filter_state || $filter_type || $filter_itemlang || $search_itemtitle || $search_itemid)
+				// The columns of the item, also the language: its header gave SQL error 1054, because the item was not joined for it
+				if (in_array($filter_order, array('a.id', 'a.title', 'a.language'), true) || $filter_state || $filter_type || $filter_itemlang || $search_itemtitle || $search_itemid)
 					$query .= ' JOIN #__flexicontent_items_tmp as a ON ' .($isADV ? 'ai' : 'ext'). '.item_id=a.id';
 				if ($isADV && $filter_type)
 					$query .= ' JOIN #__flexicontent_items_ext as ext ON ext.item_id=a.id';

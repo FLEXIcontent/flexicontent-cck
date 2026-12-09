@@ -18,19 +18,25 @@ foreach ($field->value as $file_id)
 
 	$file_data         = $files_data[$file_id];
 	$filename_original = $file_data->filename_original ? $file_data->filename_original : $file_data->filename;
+	$file_summary = $use_myfiles != 4 && in_array($form_info_header, [1, 2, 3])
+		? \Joomla\CMS\Layout\LayoutHelper::render('flexicontent_fields.file_summary', [
+			'file' => $file_data, 'header' => (int) $form_info_header, 'showTitle' => !$iform_title,
+		], JPATH_SITE . '/components/com_flexicontent/layouts')
+		: '';
 
 	$preview_css       = 'width:100px; height:100px;';
-	$preview_img_style = '';
 	$ext_lower         = strtolower((string) $file_data->ext);
 
 	if (!in_array($ext_lower, $imagesExt))
 	{
-		if ($ext_lower === 'pdf' && (int) $file_data->url !== 1)
+		// IDs recovered from a failed submission have not been accepted by the save path.
+		$pdf_preview = empty($form_data)
+			? flexicontent_security::pdfThumbnailUrl($file_data, (bool) $field->parameters->get('limit_by_uploader', 0))
+			: '';
+		if ($pdf_preview !== '')
 		{
-			// Render the first page of a local PDF via the field's thumbnail endpoint
-			$preview_src = \Joomla\CMS\Uri\Uri::root() . 'plugins/flexicontent_fields/file/pdf_thumb.php?id=' . (int) $file_id . '&w=400&k=' . md5(\Joomla\CMS\Factory::getApplication()->get('secret') . 'fc_pdf_thumb');
+			$preview_src = htmlspecialchars($pdf_preview, ENT_QUOTES, 'UTF-8');
 			$preview_text = '';
-			$preview_img_style = 'object-fit: contain; padding: 4px; background: #fff;';
 			$has_preview = true;
 		}
 		else
@@ -54,14 +60,17 @@ foreach ($field->value as $file_id)
 				$img_path = \Joomla\CMS\Uri\Uri::root(true) . '/' . (empty($file_data->secure) ? $mediapath : $docspath) . '/' . $file_data->filename;
 				break;
 			case 1:
-				$img_path = $file_data->filename;
+				// A URL or path registered by a user: a (signed) thumbnail URL is built for public images only
+				$img_path = flexicontent_images::phpThumbPublicImage($file_data->filename, true) ? $file_data->filename : '';
 				break;
 			case 2:
 			default:
 				$img_path = \Joomla\CMS\Uri\Uri::root(true) . '/' . $file_data->filename;
 				break;
 		}
-		$preview_src = \Joomla\CMS\Uri\Uri::root() . 'components/com_flexicontent/librairies/phpthumb/phpThumb.php?src=' . $img_path . '&amp;w=100&amp;h=100&amp;zc=1&amp;q=95&amp;ar=x';
+		$preview_src = $img_path === ''
+			? $image_placeholder
+			: flexicontent_images::phpThumbURL(array('src' => $img_path, 'w' => 100, 'h' => 100, 'zc' => 1, 'q' => 95, 'ar' => 'x'), true, true);
 		$preview_text = '';
 		$has_preview = true;
 	}
@@ -82,17 +91,7 @@ foreach ($field->value as $file_id)
 	$default_stamp_val = isset($form_data[$file_id])  ?  (int)$form_data[$file_id]['stamp']  :  1;
 
 	$addExistingURL_onclick = "fc_openFileSelection_".$field->id."(this);";
-	$toggleUploader_onclick = 'var box = this.closest(\'.fcfieldval_container\'); ' .
-		'if (!box) return; ' .
-		'var mediaFileBox = box.querySelector(\'.fc_media_file_box\'); ' .
-		'if (mediaFileBox) { var previewBox = box.querySelector(\'.fcfield_preview_box\'); ' .
-		'if (previewBox) previewBox.style.display = window.getComputedStyle(previewBox).display === \'none\' ? \'\' : \'none\'; ' .
-		'mediaFileBox.style.display = window.getComputedStyle(mediaFileBox).display === \'none\' ? \'\' : \'none\'; return; }' .
-		'var uploader = box.querySelector(\'.fc_file_uploader\'); ' .
-		'var isVisible = uploader && window.getComputedStyle(uploader).display !== \'none\'; ' .
-		'isVisible ? this.classList.remove(\'active\') : this.classList.add(\'active\'); ' .
-		'var preview = box.querySelector(\'.fcfield_preview_box\'); ' .
-		'if (preview) preview.style.display = isVisible ? \'\' : \'none\'; ';
+	$toggleUploader_onclick = 'if (!FlexiMediaField.beforeToggle(this, \'file\')) return; ';
 
 	$flat_btn_class = ' fc-flat-btn';
 
@@ -107,7 +106,7 @@ foreach ($field->value as $file_id)
 				'thumb_size_default' => $thumb_size_default,
 				'toggle_btn' => array(
 					'class' => $btn_item_class . $flat_btn_class,
-					'text' => '<span class="fc-image-tool-icon fas fa-upload" aria-hidden="true" title="'.Text::_('FLEXI_UPLOAD').'"></span>',
+					'text' => flexicontent_html::mediaActionLabel('upload'),
 					'onclick' => $toggleUploader_onclick,
 					'action' => null
 				),
@@ -122,14 +121,14 @@ foreach ($field->value as $file_id)
 		$uploader_html->multiUploadBtn = '';
 		// !!! CLASS: fc-files-modal-link fc-sel NEEDED BY JS !!! DO NOT REMOVE, DO NOT MOVE
 		$uploader_html->myFilesBtn = '
-			<span data-href="'.$addExistingURL.'" onclick="'.$addExistingURL_onclick.'" class="fc-files-modal-link fc-sel fcfield-selectvalue multi '.$btn_classes.'" data-rowno="'.$n.'" id="'.$elementid_n.'_selectvalue" title="'.Text::_('FLEXI_MY_FILES').'">
-				<span class="fc-image-tool-icon fas fa-folder-open" aria-hidden="true"></span>
-			</span>';
+			<button type="button" data-href="'.$addExistingURL.'" onclick="'.$addExistingURL_onclick.'" class="fc-files-modal-link fc-sel fcfield-selectvalue multi '.$btn_classes.'" data-rowno="'.$n.'" id="'.$elementid_n.'_selectvalue" title="'.Text::_('FLEXI_MY_FILES').'">
+				' . flexicontent_html::mediaActionLabel('files') . '
+			</button>';
 		$uploader_html->mediaUrlBtn = !$usemediaurl ? '' : '
-			<span class="'.$btn_classes.' fc-field-mediaurl-btn" data-for="'.$elementid_n.'" title="'.Text::_('FLEXI_FIELD_MEDIA_URL').'" onclick="fcfield_file.toggleMediaURL(\''.$elementid_n.'\'); return false;">
-				<span class="fc-image-tool-icon fas fa-link" aria-hidden="true"></span>
-			</span>';
-		$uploader_html->clearBtn = '';
+			<button type="button" class="'.$btn_classes.' fc-field-mediaurl-btn" data-for="'.$elementid_n.'" title="'.Text::_('FLEXI_FIELD_MEDIA_URL').'" onclick="fcfield_file.toggleMediaURL(\''.$elementid_n.'\'); return false;">
+				' . flexicontent_html::mediaActionLabel('url') . '
+			</button>';
+		$uploader_html->clearBtn = '<button type="button" class="'.$btn_classes.' fcfield-clearvalue" title="'.Text::_('FLEXI_CLEAR').'" aria-label="'.Text::_('FLEXI_CLEAR').'" onclick="fcfield_file.clearField(this, {}, \''.$field_name_js.'\');">' . flexicontent_html::mediaActionLabel('clear') . '</button>';
 	}
 
 
@@ -148,7 +147,7 @@ foreach ($field->value as $file_id)
 		{
 			$modal_url   = "index.php?option=com_ajax&view=default&tmpl=component&asset=com_content&author=&plugin=quantummanagermedia&format=html";
 			$modal_url  .= $jmedia_subpath ? "&folder=".$jmedia_subpath : '';			$modal_title = 'Select file'; $width = 0; $height = 0;
-			$onclick_js  = "var url = jQuery(this).attr('data-href'); var fieldid = jQuery(this).closest('.fc_media_file_box').find('input').attr('id'); url = url+ '&fieldid=' + fieldid;"
+			$onclick_js  = "var url = this.dataset.href; var fieldid = this.closest('.fc_media_file_box').querySelector('input').id; url = url+ '&fieldid=' + fieldid;"
 				. " var the_dialog = fc_showDialog(url, 'fc_modal_popup_container', 0, {$width}, {$height}, null, "
 				. " {title:'{$modal_title}', loadFunc: null}); return false;";
 			$select_file_btn =
@@ -156,9 +155,10 @@ foreach ($field->value as $file_id)
 												   onclick="'.$onclick_js.'" href="javascript:" data-href="'.$modal_url.'"
 	><i class="icon-search"></i></a>';  // &nbsp; Select
 			$juri_root = \Joomla\CMS\Uri\Uri::root(true);
-			$file_placeholder_text = 'No file selected';
+			$file_placeholder_text = htmlspecialchars(Text::_('FLEXI_MEDIA_NO_FILE_SELECTED'), ENT_QUOTES, 'UTF-8');
+			$file_clear_label = htmlspecialchars(Text::_('FLEXI_CLEAR'), ENT_QUOTES, 'UTF-8');
 			$file_placeholder_src  = '';//$juri_root . '/' .'......./person_placeholder.jpg';
-			$file_clear_value_js   = "jQuery(this).parent().find('input[type=text]').val(''); fcfield_file.clearMediaFile(this, '".$file_placeholder_src."');";
+			$file_clear_value_js   = "fcfield_file.clearMediaFile(this, '".$file_placeholder_src."');";
 
 			$file_is_img  = !$file_data->filename ? false : in_array(strtolower(pathinfo($file_data->filename, PATHINFO_EXTENSION)), $imagesExt);
 			$filename_ext = pathinfo($file_data->filename, PATHINFO_EXTENSION);
@@ -179,9 +179,9 @@ foreach ($field->value as $file_id)
 													<object data="{$object_src}" type="" width="480" height="180" class="inline-preview-obj" style="{$object_style}; background:#eee; border-radius: 6px 6px 0 0;"></object>
 												</div>
 												<div class="input-group">
-													<input class="form-control input-group-prepend fc_mediafile" type="text" readonly="" style="flex-grow:20; min-width:unset" value="{$file_data->filename}" id="{$elementid_n}_mediafile" name="{$fieldname_n}[mediafile]" placeholder="{$file_placeholder_text}" data-config_name={$field_name_js}" />
+													<input class="form-control input-group-prepend fc_mediafile" type="text" readonly="" style="flex-grow:20; min-width:unset" value="{$file_data->filename}" id="{$elementid_n}_mediafile" name="{$fieldname_n}[mediafile]" placeholder="{$file_placeholder_text}" data-config_name="{$field_name_js}" />
 													{$select_file_btn}
-													<button type="button" href="#" title="Clear" class="form-control btn input-group-append fit-contents clear-btn" onclick="{$file_clear_value_js}"><i class="icon-cancel"></i></button>
+													<button type="button" href="#" title="{$file_clear_label}" class="form-control btn input-group-append fit-contents clear-btn" onclick="{$file_clear_value_js}"><i class="icon-cancel"></i></button>
 												</div>
 											</div>
 										</div>
@@ -257,26 +257,12 @@ HTML;
 	}
 
 
-	// Custom (HTML) file properties
-	$custom_form_html = '';
-	foreach ($custom_props as $cn => $cp)
-	{
-		if (!$cp['form']) continue;
-		$cv = plgFlexicontent_fieldsFile::getCustomFormValue($cp, $cn, $file_data, isset($form_data[$file_id]) ? $form_data[$file_id] : null);
-		$clabel = htmlspecialchars($cp['show_label'] ? $cp['label'] : '', ENT_QUOTES, 'UTF-8');
-		$custom_form_html .= '
-				<div class="'.$input_grp_class.' fc-xpended-row inlinefile-custom'.$cn.'-box">
-					'.($cp['show_label'] ? '<label class="' . $add_on_class . ' fc-lbl inlinefile-custom'.$cn.'-lbl" id="'.$elementid_n.'_custom'.$cn.'-lbl" for="'.$elementid_n.'_custom'.$cn.'">'.$clabel.'</label>' : '').'
-					<textarea id="'.$elementid_n.'_custom'.$cn.'" cols="24" rows="'.(int) $cp['rows'].'" name="'.$fieldname_n.'[custom'.$cn.']" class="fc_filecustom'.$cn.' fcfield_textareaval">'.htmlspecialchars($cv, ENT_QUOTES, 'UTF-8').'</textarea>
-				</div>';
-	}
-
 	$field->html[] = '
 
 		<span class="fc_filedata_storage_name" style="display:none;">'.htmlspecialchars((string) $file_data->filename, ENT_QUOTES, 'UTF-8').'</span>
 		<div class="fc_filedata_txt_nowrap nowrap_hidden">'.htmlspecialchars((string) $file_data->filename, ENT_QUOTES, 'UTF-8').'<br/>'.htmlspecialchars((string) $file_data->altname, ENT_QUOTES, 'UTF-8').'</div>
 		<input class="fc_filedata_txt inlinefile-data-txt '. $info_txt_classes . $required_class .'" style="display:none;"
-			readonly="readonly" name="'.$fieldname_n.'[file-data-txt]" id="'.$elementid_n.'_file-data-txt" '.$info_txt_tooltip.'
+			data-fc-media-key="'.$field_name_js.'" data-fc-media-type="file" readonly="readonly" name="'.$fieldname_n.'[file-data-txt]" id="'.$elementid_n.'_file-data-txt" '.$info_txt_tooltip.'
 			value="'.htmlspecialchars($file_data->filename, ENT_COMPAT, 'UTF-8').'"
 			data-label_text="'.$field->label.'"
 			data-filename="'.htmlspecialchars($file_data->filename, ENT_COMPAT, 'UTF-8').'"
@@ -303,11 +289,22 @@ HTML;
 			<div class="fcclear"></div>
 		' : '')).'
 
-		'.(in_array($form_info_header, [2,3]) && $use_myfiles != 4 ? '
+		'.($file_summary !== '' ? '
 		<div class="fcclear"></div>
-		<div class="'.$input_grp_class.' fc-xpended-row">
-			<label class="fc-lbl fc_filedata_title-lbl">'.Text::_( 'FLEXI_ORIGINAL_FILENAME' ).'</label>
-			<input type="text" disabled class="' . $add_on_class . ' fc_filedata_title" value="'. htmlentities($filename_original, ENT_COMPAT, 'UTF-8') .'" />
+		<div class="fc-file-info" data-fc-info="'. htmlspecialchars((string) json_encode(array(
+			'title'       => (string) $file_data->altname,
+			'url'         => (int) $file_data->url === 1 ? (string) $file_data->filename : '',
+			'description' => (string) $file_data->description,
+			'custom1'     => isset($file_data->custom1) ? (string) $file_data->custom1 : '',
+			'custom2'     => isset($file_data->custom2) ? (string) $file_data->custom2 : '',
+			'ext'         => (string) $file_data->ext,
+			'size'        => isset($file_data->size) ? (string) $file_data->size : '',
+		), JSON_UNESCAPED_UNICODE), ENT_QUOTES, 'UTF-8') .'" data-fc-custom-labels="'. htmlspecialchars((string) json_encode(array(
+			1 => isset($custom_props[1]) ? $custom_props[1]['label'] : '',
+			2 => isset($custom_props[2]) ? $custom_props[2]['label'] : '',
+		), JSON_UNESCAPED_UNICODE), ENT_QUOTES, 'UTF-8') .'">
+			'.$file_summary.'
+			<input type="hidden" class="fc_filedata_title" value="'.htmlspecialchars((string) $filename_original, ENT_QUOTES, 'UTF-8').'" />
 		</div>' : '').'
 
 		<div class="fcclear"></div>
@@ -317,7 +314,7 @@ HTML;
 			<div class="inlinefile-prv-box" style="'. ($use_myfiles == 4 && $inputmode == 1 && !$use_quantum ? 'width: 100%' : 'flex-basis: auto;') . '">
 				'.($form_file_preview && $use_myfiles != 4 ? '<div class="fcfield_preview_box' . ($form_file_preview === 2 ? ' auto' : '') . '" style="'.$preview_css.'">
 					<div class="fc_preview_text">' . $preview_text . '</div>
-					<img id="'.$elementid_n.'_image_preview" src="'.$preview_src.'" class="fc_preview_thumb" style="'.$preview_img_style.'" alt="Preview image placeholder"/></div>' : '').'
+					<img id="'.$elementid_n.'_image_preview" src="'.$preview_src.'" class="fc_preview_thumb" alt="' . htmlspecialchars(\Joomla\CMS\Language\Text::_('FLEXI_MEDIA_PREVIEW_IMAGE'), ENT_QUOTES, 'UTF-8') . '"/></div>' : '').'
 				'.(!$media_field_html && !empty($uploader_html) ? $uploader_html->container : $media_field_html).'
 			</div>
 
@@ -334,7 +331,7 @@ HTML;
 		";
 	}*/
 
-	if (!$filename_original)
+	if ($use_inline_uploaders)
 	{
 		$per_value_js .= "
 			fcfield_file.showUploader('" . $field->name . '_' . $n . "', '".$field_name_js."');
@@ -349,7 +346,7 @@ HTML;
 //document.addEventListener('DOMContentLoaded', function()
 $js = ""
 . (!$per_value_js ? "" : "
-	jQuery(document).ready(function()
+	FlexiForm.ready(function()
 	{
 		" . $per_value_js . "
 	});

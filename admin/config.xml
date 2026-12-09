@@ -12,6 +12,7 @@
 		<field name="" type="separator" default="Basic" icon_class="icon-book" level="tab_open" box_type="1" remove_boxes="2" />
 
 			<field name="flexi_cat_extension" type="hidden" size="1" default="com_content" label="Category Type" description="Please save configuration once" />
+			<field name="sidebar_state" type="hidden" filter="cmd" />
 			<field name="fcdata_serialized" type="hidden" size="1" default="" label=".." description="..." />
 
 		<field name="" type="separator" default="FLEXI_TEXT_SEARCH" label="" level="level0" />
@@ -105,12 +106,12 @@
 			</field>
 
 			<field name="" type="separator" default="FLEXI_PAGE_RELOADING_OVERLAY_BOX" label="" level="level2" />
-			<field name="page_reloading_overlay_bg_color" type="color" label="FLEXI_BACKGROUND" default="rgba(0, 0, 0, 0.3)" format="rgba" keywords="transparent,initial,inherit" />
+			<field name="page_reloading_overlay_bg_color" type="fccolor" label="FLEXI_BACKGROUND" default="rgba(0, 0, 0, 0.3)" format="rgba" keywords="transparent,initial,inherit" />
 
 			<field name="" type="separator" default="FLEXI_PAGE_RELOADING_CONTENTS_BOX" label="" level="level2" />
 
-			<field name="page_reloading_content_color" type="color" label="FLEXI_TEXT_COLOR" default="rgba(0, 0, 0, 1)" format="rgba" keywords="transparent,initial,inherit" />
-			<field name="page_reloading_content_bg_color" type="color" label="FLEXI_BACKGROUND" default="rgba(255, 255, 255, 1)" format="rgba" keywords="transparent,initial,inherit" />
+			<field name="page_reloading_content_color" type="fccolor" label="FLEXI_TEXT_COLOR" default="rgba(0, 0, 0, 1)" format="rgba" keywords="transparent,initial,inherit" />
+			<field name="page_reloading_content_bg_color" type="fccolor" label="FLEXI_BACKGROUND" default="rgba(255, 255, 255, 1)" format="rgba" keywords="transparent,initial,inherit" />
 
 			<field name="" type="separator" default="FLEXI_PAGE_RELOADING_LOGO_IMAGE" label="" level="level3" />
 			<field name="" type="separator" default="FLEXI_PAGE_RELOADING_LOGO_IMAGE_ABOUT" label="" level="level3" class="alert alert-info fcpadded" />
@@ -129,7 +130,7 @@
 				<option value="0">FLEXI_NO</option>
 				<option value="1">FLEXI_YES</option>
 			</field>
-			<field name="page_reloading_pbar_color" type="color" showon="page_reloading_pbar_display:1" label="FLEXI_COLOR" default="rgba(0, 153, 255, 1)" format="rgba" keywords="transparent,initial,inherit" />
+			<field name="page_reloading_pbar_color" type="fccolor" showon="page_reloading_pbar_display:1" label="FLEXI_COLOR" default="rgba(0, 153, 255, 1)" format="rgba" keywords="transparent,initial,inherit" />
 
 
 		<field name="" type="separator" default="FLEXI_CONFIG_ADVANCED" icon_class="icon-cog" level="tab_open" box_type="1" remove_boxes="2" />
@@ -186,10 +187,8 @@
 			</field>
 
 				<field name="" type="separator" default="FLEXI_SELECT_LIB_DESC" label="" level="level3" class="alert alert-info fcpadded" />
-				<field name="select_lib_type" type="fcradio" default="0" label="FLEXI_SELECT_LIB_TYPE" description="FLEXI_SELECT_LIB_TYPE_DESC" class="btn-group group-fcmethod">
-					<option value="0">FLEXI_SELECT_LIB_SELECT2</option>
-					<option value="1">FLEXI_SELECT_LIB_CHOICES</option>
-				</field>
+				<!-- Preserve the saved value for legacy template display settings. Dropdown controls now use Choices. -->
+				<field name="select_lib_type" type="hidden" default="1" />
 				<field name="loadfw_select2" type="fcradio" default="1" label="FLEXI_SELECT_LIB_LOAD" description="FLEXI_SELECT_LIB_LOAD_DESC" class="btn-group btn-group-yesno">
 					<option value="1">FLEXI_BOTH</option>
 					<option value="2">FLEXI_MANUALLY_IN_FRONTEND</option>
@@ -2092,6 +2091,7 @@
 				<option value="0">FLEXI_NO</option>
 				<option value="1">FLEXI_YES</option>
 			</field>
+			<field name="dashboard_layout" type="hidden" default="" />
 			<field name="dashboard_hide_fc_license_credits" type="fcradio" default="1" label="FLEXI_DASH_HIDE_FC_LICENSE_AND_CREDITS" description="FLEXI_DASH_HIDE_FC_LICENSE_AND_CREDITS_DESC" class="btn-group btn-group-yesno">
 				<option value="0">FLEXI_NO</option>
 				<option value="1">FLEXI_IN_SLIDER</option>
@@ -2138,6 +2138,15 @@
 
 		<field name="" type="separator" default="FLEXI_PARAMETERS_APPEARANCE" label="" level="level1" />
 
+			<field name="iman_type_tabs_style" type="fcradio" default="browser" label="FLEXI_IMAN_TYPE_TABS_STYLE" description="FLEXI_IMAN_TYPE_TABS_STYLE_DESC" class="btn-group group-fcmethod">
+				<option value="browser">FLEXI_IMAN_TYPE_TABS_BROWSER</option>
+				<option value="hanging">FLEXI_IMAN_TYPE_TABS_HANGING</option>
+				<option value="underline">FLEXI_IMAN_TYPE_TABS_UNDERLINE</option>
+				<option value="flat">FLEXI_IMAN_TYPE_TABS_FLAT</option>
+				<option value="pills">FLEXI_IMAN_TYPE_TABS_PILLS</option>
+				<option value="bootstrap">FLEXI_IMAN_TYPE_TABS_BOOTSTRAP</option>
+			</field>
+
 			<field name="iman_quick_itype_links" type="fcradio" default="1" label="FLEXI_IMAN_QUICK_FILTER_TYPE_LINKS" description="FLEXI_IMAN_QUICK_FILTER_TYPE_LINKS_DESC" class="btn-group btn-group-yesno">
 				<option value="0">FLEXI_HIDE</option>
 				<option value="1">FLEXI_SHOW</option>
@@ -2179,7 +2188,7 @@
 				checkvals="single_type,lang,assocs,cats,tags,template,access,author,created,modified,hits,votes,ratings,id" defaultvals="single_type"
 				label="FLEXI_IMAN_DISABLE_COLUMNS" description="FLEXI_IMAN_DISABLE_COLUMNS_DESC" cols="3" />
 
-			<field name="items_manager_extra_fields" type="textarea" default="" rows="2" cols="60" label="FLEXI_ITEMS_MANAGER_EXTRA_FIELDS" description="FLEXI_ITEMS_MANAGER_EXTRA_FIELDS_DESC" class="input-xxlarge" />
+			<field name="items_manager_extra_fields" type="fields" fieldnameasvalue="1" issortable="1" keepsuffix="1" filter="string" default="" label="FLEXI_ITEMS_MANAGER_EXTRA_FIELDS" description="FLEXI_ITEMS_MANAGER_EXTRA_FIELDS_DESC" class="input-xxlarge" />
 
 			<field name="items_manager_cols_appearance" type="multilist" subtype="radio" default="0" label="FLEXI_ITEMS_MANAGER_COLS_APPEARANCE" description="FLEXI_ITEMS_MANAGER_COLS_APPEARANCE_DESC" toggle_related="1" class="btn-group group-fcmethod">
 				<option value="0" show_list="" hide_list="items-manager-trim-chars">FLEXI_DEFAULT</option>
@@ -2394,6 +2403,7 @@
 			<field name="upload_extensions" type="textarea" rows="2" default="bmp,wbmp,csv,doc,docx,webp,gif,ico,jpg,jpeg,odg,odp,ods,odt,pdf,png,ppt,pptx,txt,xcf,xls,xlsx,zip,ics" label="FLEXI_ALLOWED_EXTENSIONS" description="FLEXI_ALLOWED_EXTENSIONS_DESC" class="input-xxlarge" />
 
 			<field name="" type="separator" default="FLEXI_REMOTE_FILES" label="" level="level3" />
+			<field name="remote_site_host" type="text" size="50" default="" label="FLEXI_REMOTE_SITE_HOST" description="FLEXI_REMOTE_SITE_HOST_DESC" filter="string" />
 			<field name="remote_trusted_hosts" type="textarea" rows="3" default="" label="FLEXI_REMOTE_TRUSTED_HOSTS" description="FLEXI_REMOTE_TRUSTED_HOSTS_DESC" class="input-xxlarge" />
 			<field name="remote_probe_size" type="radio" default="0" label="FLEXI_REMOTE_PROBE_SIZE" description="FLEXI_REMOTE_PROBE_SIZE_DESC" class="btn-group btn-group-yesno">
 				<option value="0">JNO</option>
@@ -2458,6 +2468,18 @@
 			<field name="" type="separator" default="FLEXI_MIME_TYPES" label="" level="level3" />
 			<field name="upload_mime_illegal" type="text" size="50" default="text/html" label="FLEXI_ILLEGAL_MIME_TYPES" description="FLEXI_ILLEGAL_MIME_TYPES_DESC" class="input-xxlarge" />
 			<field name="upload_mime" type="textarea" rows="2" default="image/jpeg,image/gif,image/png,image/bmp,application/msword,application/excel,application/pdf,application/powerpoint,text/plain,application/x-zip" label="FLEXI_LEGAL_MIME_TYPES_LABEL" description="FLEXI_LEGAL_MIME_TYPES_DESC" class="input-xxlarge" />
+
+			<field name="" type="separator" default="FLEXI_PHPTHUMB" icon_class="icon-image" level="tab_open" box_type="1" remove_boxes="2" />
+			<field name="" type="separator" default="FLEXI_PHPTHUMB_INFO" description="" level="message" class="alert alert-info fcpadded"/>
+			<field name="" type="phpthumbstatus" label="" description="" />
+			<field name="phpthumb_high_security" type="radio" default="0" label="FLEXI_PHPTHUMB_HIGH_SECURITY" description="FLEXI_PHPTHUMB_HIGH_SECURITY_DESC" class="btn-group btn-group-yesno">
+				<option value="0">FLEXI_NO</option>
+				<option value="1">FLEXI_YES</option>
+			</field>
+			<field name="phpthumb_sign_legacy_urls" type="radio" default="1" label="FLEXI_PHPTHUMB_SIGN_LEGACY_URLS" description="FLEXI_PHPTHUMB_SIGN_LEGACY_URLS_DESC" class="btn-group btn-group-yesno">
+				<option value="0">FLEXI_NO</option>
+				<option value="1">FLEXI_YES</option>
+			</field>
 
 		<field name="" type="separator" default="FLEXI_FILES_CONF" level="tabset_close" box_type="1" remove_boxes="2" />
 	</fieldset>

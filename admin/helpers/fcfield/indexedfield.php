@@ -318,7 +318,7 @@ class FCIndexedField extends FCField
 			// Attribute for default value(s)
 			if (!empty($default_values))
 			{
-				$attribs .= ' data-defvals="'.implode('|||', $default_values).'" ';
+				$attribs .= ' data-defvals="' . htmlspecialchars(implode('|||', $default_values), ENT_QUOTES, 'UTF-8') . '" ';
 			}
 
 			// Client-side Validation and sortable class
@@ -358,6 +358,9 @@ class FCIndexedField extends FCField
 				$cascade_prompt = $field->parameters->get('cascade_prompt', '');
 				$cascade_prompt = $cascade_prompt ? \Joomla\CMS\Language\Text::_($cascade_prompt) : \Joomla\CMS\Language\Text::_('FLEXI_PLEASE_SELECT') . ': ' . \Joomla\CMS\Language\Text::_($master_field->label);
 
+				$cascadePromptJs = json_encode($cascade_prompt, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT);
+				flexicontent_html::loadFramework('flexi-lib');
+				\Joomla\CMS\Language\Text::script('FLEXI_LOADING', true);
 				$srcELid = 'custom_' . $master_field->name;
 				$trgELid = $elementid;
 				$single_master = ! $master_field->parameters->get('use_ingroup', 0) && !$master_field->parameters->get('multiple', 0);
@@ -397,209 +400,30 @@ class FCIndexedField extends FCField
 		// Handle multiple records
 		if ($multiple && !$ajax)
 		{
-			// Add the drag and drop sorting feature
-			if ($add_ctrl_btns) $js .= "
-			jQuery(document).ready(function(){
-				jQuery('#sortables_".$field->id."').sortable({
-					handle: '.fcfield-drag-handle',
-					/*containment: 'parent',*/
-					tolerance: 'pointer'
-					".($fields_box_placing ? "
-					,start: function(e) {
-						//jQuery(e.target).children().css('float', 'left');
-						//fc_setEqualHeights(jQuery(e.target), 0);
-					}
-					,stop: function(e) {
-						//jQuery(e.target).children().css({'float': 'none', 'min-height': '', 'height': ''});
-					}
-					" : '')."
-				});
-			});
-			";
-
-			if ($max_values) \Joomla\CMS\Language\Text::script("FLEXI_FIELD_MAX_ALLOWED_VALUES_REACHED", true);
-			$js .= "
-			function addField".$field->id."(el, groupval_box, fieldval_box, params)
-			{
-				var insert_before   = (typeof params!== 'undefined' && typeof params.insert_before   !== 'undefined') ? params.insert_before   : 0;
-				var remove_previous = (typeof params!== 'undefined' && typeof params.remove_previous !== 'undefined') ? params.remove_previous : 0;
-				var scroll_visible  = (typeof params!== 'undefined' && typeof params.scroll_visible  !== 'undefined') ? params.scroll_visible  : 1;
-				var animate_visible = (typeof params!== 'undefined' && typeof params.animate_visible !== 'undefined') ? params.animate_visible : 1;
-
-				if(!remove_previous && (rowCount".$field->id." >= maxValues".$field->id.") && (maxValues".$field->id." != 0)) {
-					alert(Joomla.JText._('FLEXI_FIELD_MAX_ALLOWED_VALUES_REACHED') + maxValues".$field->id.");
-					return 'cancel';
-				}
-
-				// Find last container of fields and clone it to create a new container of fields
-				var lastField = fieldval_box ? fieldval_box : jQuery(el).prev().children().last();
-				var newField  = lastField.clone();
-
-			".(!$display_as_select ? "
-				// Remove HTML added by prettyCheckable JS, from the dupicate new INPUT SET
-				var prettyContainers = newField.find('.prettyradio, .prettycheckbox');
-				prettyContainers.find('input, label').each(function() {
-					var el = jQuery(this);
-					el.insertAfter(el.parent());
-				});
-				prettyContainers.remove();
-
-				// Update INPUT SET container id
-				newField.find('.fc_input_set').attr('id', '".$elementid."_'+uniqueRowNum".$field->id.");
-
-				// Update the new INPUT SET
-				var theSet = newField.find('input:radio, input:checkbox');
-				//if(window.console) window.console.log('theSet.length: ' + theSet.length);
-				var nr = 0;
-				theSet.each(function() {
-					var elem = jQuery(this);
-					elem.attr('name', '".$fieldname."['+uniqueRowNum".$field->id."+']".(static::$valueIsArr ? '[]' : '')."');
-					elem.attr('id', '".$elementid."_'+uniqueRowNum".$field->id."+'_'+nr);
-					elem.attr('class', '".$elementid."_'+uniqueRowNum".$field->id." + ' " . $input_classes . "');
-					elem.attr('data-is-defval') ?
-						elem.attr('checked', 'checked') :
-						elem.removeAttr('checked') ;
-
-					".($use_prettycheckable && $prettycheckable_added ?
-						"elem.attr('data-element-grpid', '".$elementid."_'+uniqueRowNum".$field->id.");" :
-						"elem.attr('data-element-grpid', '".$elementid."_'+uniqueRowNum".$field->id.");" )."
-
-					".(!$placeInsideLabel ?
-						"elem.next('label').attr('for', '".$elementid."_'+uniqueRowNum".$field->id."+'_'+nr);" :
-						"elem.closest('label').attr('for', '".$elementid."_'+uniqueRowNum".$field->id."+'_'+nr);" )."   // special case for field with image place input and image inside labels
-					nr++;
-				});
-
-				// Reapply prettyCheckable JS
-				newField.find('.use_prettycheckable').each(function() {
-					var elem = jQuery(this);
-					var lbl = elem.prev('label');
-					var lbl_html = lbl.html();
-					lbl.remove();
-					elem.prettyCheckable({ label: lbl_html });
-				});
-
-			" : "
-
-				// Update the new select field
-				var elem= newField.find('select.fcfield_textselval').first();
-				var defvals = elem.attr('data-defvals');
-				if ( defvals && defvals.length )
-				{
-					jQuery.each(defvals.split('|||'), function(i, val){
-						elem.find('option[value=\"' + val + '\"]').attr('selected', 'selected');
-					});
-				}
-				else elem.val('');
-				elem.attr('name', '".$fieldname."['+uniqueRowNum".$field->id."+']".(static::$valueIsArr ? '[]' : '')."');
-				elem.attr('id', '".$elementid."_'+uniqueRowNum".$field->id.");
-				elem.attr('data-uniqueRowNum', uniqueRowNum".$field->id.");
-
-				// Destroy any select library elements (select2 or choices.js)
-				fc_destroySelectLib(newField);
-			")."
-
-				// Update value holder
-				newField.find('.fcfield_value_holder')
-					.attr('id', '".$valueholder_id."_'+uniqueRowNum".$field->id.")
-					.attr('name', '".$valueholder_nm."['+uniqueRowNum".$field->id."+']');
-				";
-
-			// Add new field to DOM
-			$js .= "
-				lastField ?
-					(insert_before ? newField.insertBefore( lastField ) : newField.insertAfter( lastField ) ) :
-					newField.appendTo( jQuery('#sortables_".$field->id."') ) ;
-				if (remove_previous) lastField.remove();
-
-				// Attach form validation on new element
-				fc_validationAttach(newField);
-
-				// Re-init any select2 elements
-				fc_attachSelect2(newField);
-				";
-
-			// Listen to the changes of depends-on-master field
+			$config = array(
+				'arrayValue' => static::$valueIsArr,
+				'holderId' => $valueholder_id,
+				'holderName' => $valueholder_nm,
+			);
 			if ($cascade_after)
 			{
-				$mvno = $single_master ? "'0'" : "rowNo";
-				$js .= "
-				fc_cascade_field_funcs['".$srcELid."_'+uniqueRowNum".$field->id."] = function(rowNo){
-					return function () {
-						fcCascadedField(".$field->id.", '".$item->id."', '".$field->field_type."', 'select#".$srcELid."_'+".$mvno."+', input.".$srcELid."_'+".$mvno.", '".$trgELid."_'+rowNo, '".htmlspecialchars( $cascade_prompt, ENT_COMPAT, 'UTF-8' )."', ".static::$promptEnabled.", rowNo);
-					}
-				}(uniqueRowNum".$field->id.");
-				fc_cascade_field_funcs['".$srcELid."_'+uniqueRowNum".$field->id."]();
-				";
+				$config['cascade'] = array(
+					'itemId' => (string) $item->id,
+					'fieldType' => $field->field_type,
+					'sourceBase' => $srcELid,
+					'singleMaster' => $single_master,
+					'prompt' => $cascade_prompt,
+					'promptEnabled' => static::$promptEnabled,
+				);
 			}
+			flexicontent_html::loadFramework('indexed-field');
+			$js .= $this->buildValueRepeater($field, $elementid, $fieldname, $use_ingroup ? 0 : $max_values, $add_ctrl_btns, $config, 'fcfield_indexed');
 
-			else
-			{
-				$js .= "
-				jQuery('#".$elementid."_'+uniqueRowNum".$field->id.").each(function() {
-					var el = jQuery(this);
-					setTimeout(function(){
-						el.trigger('change');
-					}, 20); // >0 is enough
-				});
-				";
-			}
-
-			// Add new element to sortable objects (if field not in group)
-			if ($add_ctrl_btns) $js .= "
-				//jQuery('#sortables_".$field->id."').sortable('refresh');  // Refresh was done appendTo ?
-				";
-
-			// Show new field, increment counters
-			$js .="
-				//newField.fadeOut({ duration: 400, easing: 'swing' }).fadeIn({ duration: 200, easing: 'swing' });
-				if (scroll_visible) fc_scrollIntoView(newField, 1);
-				if (animate_visible) newField.css({opacity: 0.1}).animate({ opacity: 1 }, 800, function() { jQuery(this).css('opacity', ''); });
-
-				// Enable tooltips on new element
-				newField.find('.hasTooltip').tooltip({html: true, container: newField});
-				newField.find('.hasPopover').popover({html: true, container: newField, trigger : 'hover focus'});
-
-				rowCount".$field->id."++;       // incremented / decremented
-				uniqueRowNum".$field->id."++;   // incremented only
-			}
-
-
-			function deleteField".$field->id."(el, groupval_box, fieldval_box)
-			{
-				// Disable clicks on remove button, so that it is not reclicked, while we do the field value hide effect (before DOM removal of field value)
-				var btn = fieldval_box ? false : jQuery(el);
-				if (btn && rowCount".$field->id." > 1) btn.css('pointer-events', 'none').off('click');
-
-				// Find field value container
-				var row = fieldval_box ? fieldval_box : jQuery(el).closest('li');
-
-				// Add empty container if last element, instantly removing the given field value container
-				if(rowCount".$field->id." == 1)
-					addField".$field->id."(null, groupval_box, row, {remove_previous: 1, scroll_visible: 0, animate_visible: 0});
-
-				// Remove if not last one, if it is last one, we issued a replace (copy,empty new,delete old) above
-				if (rowCount".$field->id." > 1)
-				{
-					// Destroy the remove/add/etc buttons, so that they are not reclicked, while we do the field value hide effect (before DOM removal of field value)
-					row.find('.fcfield-delvalue').remove();
-					row.find('.fcfield-expand-view').remove();
-					row.find('.fcfield-insertvalue').remove();
-					row.find('.fcfield-drag-handle').remove();
-					// Do hide effect then remove from DOM
-					row.slideUp(400, function(){ jQuery(this).remove(); });
-					rowCount".$field->id."--;
-				}
-			}
-			";
-
-			$css .= '';
-
-			$remove_button = '<span class="' . $btn_item_class . ' fcfield-delvalue ' . $font_icon_class . '" title="'.\Joomla\CMS\Language\Text::_( 'FLEXI_REMOVE_VALUE' ).'" onclick="deleteField'.$field->id.'(this);"></span>';
+			$remove_button = '<button type="button" class="' . $btn_item_class . ' fcfield-delvalue ' . $font_icon_class . '" title="'.\Joomla\CMS\Language\Text::_( 'FLEXI_REMOVE_VALUE' ).'" onclick="deleteField'.$field->id.'(this);"></button>';
 			$move2         = '<span class="' . $btn_item_class . ' fcfield-drag-handle ' . $font_icon_class . '" title="'.\Joomla\CMS\Language\Text::_( 'FLEXI_CLICK_TO_DRAG' ).'"></span>';
 			$add_here = '';
-			$add_here .= $add_position==2 || $add_position==3 ? '<span class="' . $btn_item_class . ' fcfield-insertvalue fc_before ' . $font_icon_class . '" onclick="addField'.$field->id.'(null, jQuery(this).closest(\'ul\'), jQuery(this).closest(\'li\'), {insert_before: 1});" title="'.\Joomla\CMS\Language\Text::_( 'FLEXI_ADD_BEFORE' ).'"></span> ' : '';
-			$add_here .= $add_position==1 || $add_position==3 ? '<span class="' . $btn_item_class . ' fcfield-insertvalue fc_after ' . $font_icon_class . '"  onclick="addField'.$field->id.'(null, jQuery(this).closest(\'ul\'), jQuery(this).closest(\'li\'), {insert_before: 0});" title="'.\Joomla\CMS\Language\Text::_( 'FLEXI_ADD_AFTER' ).'"></span> ' : '';
+			$add_here .= $add_position==2 || $add_position==3 ? '<button type="button" class="' . $btn_item_class . ' fcfield-insertvalue fc_before ' . $font_icon_class . '" onclick="addField'.$field->id.'(null, this.closest(\'ul\'), this.closest(\'li\'), {insert_before: 1});" title="'.\Joomla\CMS\Language\Text::_( 'FLEXI_ADD_BEFORE' ).'"></button> ' : '';
+			$add_here .= $add_position==1 || $add_position==3 ? '<button type="button" class="' . $btn_item_class . ' fcfield-insertvalue fc_after ' . $font_icon_class . '"  onclick="addField'.$field->id.'(null, this.closest(\'ul\'), this.closest(\'li\'), {insert_before: 0});" title="'.\Joomla\CMS\Language\Text::_( 'FLEXI_ADD_AFTER' ).'"></button> ' : '';
 		}
 
 		// Field not multi-value
@@ -614,11 +438,6 @@ class FCIndexedField extends FCField
 
 
 		// Added field's custom CSS / JS
-		if ($multiple) $js .= "
-			var uniqueRowNum".$field->id."	= ".count($field->value).";  // Unique row number incremented only
-			var rowCount".$field->id."	= ".count($field->value).";      // Counts existing rows to be able to limit a max number of values
-			var maxValues".$field->id." = ".$max_values.";
-		";
 		if (!$ajax && $js)  $document->addScriptDeclaration($js);
 		if (!$ajax && $css) $document->addStyleDeclaration($css);
 
@@ -652,7 +471,7 @@ class FCIndexedField extends FCField
 			// Make sure value is an array
 			if (!is_array($value))
 			{
-				$value = strlen($value) ? array($value) : array();
+				$value = $value !== null && strlen($value) ? array($value) : array();
 			}
 
 			// Skip empty if not in field group, and at least one value was added
@@ -767,7 +586,6 @@ class FCIndexedField extends FCField
 							$d[] = (object) array('id' => $options[$v]->value, 'text' => $options[$v]->text);
 						}
 					}
-					//$per_val_js .= 'jQuery("#'.$elementid_n.'").select2("data", '.json_encode($d).');';
 					$this_val_attribs .= ' data-select2-initdata = "' . htmlentities(json_encode($d), ENT_QUOTES, 'UTF-8') . '"';
 				}
 
@@ -798,10 +616,7 @@ class FCIndexedField extends FCField
 				{
 					$mvno = $single_master ? '0' : $n;
 					$per_val_js .= "
-						fc_cascade_field_funcs['".$srcELid.'_'.$n."'] = function(){
-							fcCascadedField(".$field->id.", '".$item->id."', '".$field->field_type."', 'select#".$srcELid.'_'.$mvno.", input.".$srcELid.'_'.$mvno."', '".$trgELid.'_'.$n."', '".htmlspecialchars( $cascade_prompt, ENT_COMPAT, 'UTF-8' )."', ".static::$promptEnabled.", ".$n.");
-						}
-						fc_cascade_field_funcs['".$srcELid.'_'.$n."']();
+						fcCascadedField(".$field->id.", '".$item->id."', '".$field->field_type."', 'select#".$srcELid.'_'.$mvno.", input.".$srcELid.'_'.$mvno."', '".$trgELid.'_'.$n."', ".$cascadePromptJs.", ".static::$promptEnabled.", ".$n.");
 					";
 				}
 			}
@@ -817,7 +632,7 @@ class FCIndexedField extends FCField
 		}
 		if ($per_val_js)
 			$document->addScriptDeclaration('
-				jQuery(document).ready(function(){
+				FlexiForm.ready(function(){
 					'.$per_val_js.'
 				});
 			');
@@ -842,9 +657,9 @@ class FCIndexedField extends FCField
 			$field->html = '<ul class="fcfield-sortables" id="sortables_'.$field->id.'">' .$field->html. '</ul>';
 			if (!$add_position) $field->html .= '
 				<div class="'.$btn_group_class.' fc-xpended-btns">
-					<span class="fcfield-addvalue ' . $font_icon_class . ' ' . $btn_item_class . '" onclick="addField'.$field->id.'(jQuery(this).closest(\'.fc-xpended-btns\').get(0));" title="'.\Joomla\CMS\Language\Text::_( 'FLEXI_ADD_TO_BOTTOM' ).'">
+					<button type="button" class="fcfield-addvalue ' . $font_icon_class . ' ' . $btn_item_class . '" onclick="addField'.$field->id.'(this.closest(\'.fc-xpended-btns\'));" title="'.\Joomla\CMS\Language\Text::_( 'FLEXI_ADD_TO_BOTTOM' ).'">
 						'.\Joomla\CMS\Language\Text::_( 'FLEXI_ADD_VALUE' ).'
-					</span>
+					</button>
 				</div>';
 		}
 
@@ -927,19 +742,20 @@ class FCIndexedField extends FCField
 			$valgrps = $ajax || $single_master ? $field->valgrps : (isset($field->valgrps[$i]) ? $field->valgrps[$i] : null);
 
 			// If using a multi-value per value field (checkbox / multi-select) then account for the fact that every of its values can be an array
-			if ($valgrps)
+			$_valgrps = array();
+			foreach ((array) $valgrps as $vg)
 			{
-				$_valgrps = array();
-				foreach($valgrps as $vg)
+				$vg = is_array($vg) ? reset($vg) : $vg;
+				if (is_string($vg) || is_int($vg))
 				{
-					$_valgrps[] = is_array($vg) ? reset($vg) : $vg;
+					$_valgrps[] = $vg;
 				}
-				if ($_valgrps && !strlen($_valgrps[0]))
-				{
-					unset($_valgrps[0]);
-				}
-				$valgrps = $_valgrps;
 			}
+			if (isset($_valgrps[0]) && $_valgrps[0] === '')
+			{
+				unset($_valgrps[0]);
+			}
+			$valgrps = $_valgrps;
 
 			if (empty($valgrps))
 			{
@@ -1169,7 +985,11 @@ class FCIndexedField extends FCField
 
 		// Load field
 		$_fields = FlexicontentFields::getFieldsByIds(array($field_id), array($item_id));
-		$field = $_fields[$field_id];
+		$field = isset($_fields[$field_id]) ? $_fields[$field_id] : null;
+		if (!$field)
+		{
+			throw new \RuntimeException('Field not available', 403);
+		}
 		$field->item_id = $item_id;
 		$field->valgrps = $valgrps;
 		$field->valindex = $valindex;
@@ -1188,7 +1008,11 @@ class FCIndexedField extends FCField
 			require_once JPATH_ADMINISTRATOR . '/components/com_flexicontent/tables/' . strtolower($__tblType) . '.php';
 			$item = new $__tblClass($__tblDb);
 		}
-		$item->load( $item_id );
+		$type_ids = (array) $__tblDb->setQuery('SELECT type_id FROM #__flexicontent_fields_type_relations WHERE field_id = ' . (int) $field_id)->loadColumn();
+		if (($item_id && !$item->load($item_id)) || !$this->canGetCascadedField($field, $item, $type_ids))
+		{
+			throw new \RuntimeException('Field not available', 403);
+		}
 
 		// Get field configuration
 		FlexicontentFields::loadFieldConfig($field, $item);
@@ -1204,6 +1028,71 @@ class FCIndexedField extends FCField
 		// Output the field
 		echo $field->html;
 		exit;
+	}
+
+
+	/**
+	 * Options are given to the form of an item that the user may edit or create,
+	 * otherwise only for a field (and an item) that the user may view
+	 *
+	 * @param   object  $field     The field, with its 'has_access' flag
+	 * @param   object  $item      The item, not loaded (no id) for a new item
+	 * @param   array   $type_ids  The types that the field is assigned to
+	 *
+	 * @return  boolean
+	 */
+	protected function canGetCascadedField($field, $item, $type_ids)
+	{
+		$app     = \Joomla\CMS\Factory::getApplication();
+		$user    = $app->getIdentity();
+		$session = $app->getSession();
+
+		if ((int) $field->published !== 1 || !in_array($field->field_type, static::$field_types))
+		{
+			return false;
+		}
+
+		// Same rule that the item form uses to render the field as editable
+		$is_editable = !$field->valueseditable || $user->authorise('flexicontent.editfieldvalues', 'com_flexicontent.field.' . $field->id);
+
+		// New item: the form is given to users that can create items, or that opened a submission menu of a type having the field
+		if (empty($item->id))
+		{
+			$canCreate = FlexicontentHelperPerm::getPermAny('core.create');
+			foreach ((array) $session->get('item_submit_conf', array(), 'flexicontent') as $submit_conf)
+			{
+				if (is_array($submit_conf) && !empty($submit_conf['type_ids']) && array_intersect((array) $submit_conf['type_ids'], $type_ids))
+				{
+					$canCreate = true;
+				}
+			}
+
+			return ($is_editable && $canCreate) || !empty($field->has_access);
+		}
+
+		// Existing item: edit rights of the item form, including an item that is editable until the session ends
+		$rendered_uneditable = (array) $session->get('rendered_uneditable', array(), 'flexicontent');
+		$asset   = 'com_content.article.' . $item->id;
+		$canEdit = !empty($rendered_uneditable[$item->id])
+			|| $user->authorise('core.edit', $asset)
+			|| ($user->authorise('core.edit.own', $asset) && $item->created_by && $item->created_by == $user->id);
+
+		if ($is_editable && $canEdit && in_array($item->type_id, $type_ids))
+		{
+			return true;
+		}
+
+		// Not an editor: item, its type and categories, and the field must all be viewable
+		try
+		{
+			flexicontent_security::loadItemField($item->id, $field->id, $field->field_type);
+		}
+		catch (\RuntimeException $e)
+		{
+			return false;
+		}
+
+		return true;
 	}
 
 

@@ -65,9 +65,11 @@ else
 }
 
 
-// Show via PHP rule, but check if parameter is empty !
-$php_show_mod = $params->get('enable_php_rule', 0) && trim($params->get('php_rule', ''))
-	? eval($params->get('php_rule'))
+// Show via PHP rule. The rule is read from the stored module, not from the parameters that the module was given,
+// see flexicontent_security::storedModulePhpRule()
+$php_rule = flexicontent_security::storedModulePhpRule(isset($module) ? $module : null);
+$php_show_mod = $php_rule !== ''
+	? eval($php_rule)
 	: true;
 
 
@@ -533,11 +535,9 @@ if ($display_cat_list && !$mcats_selection)
 
 			if (cid_val.length == 0)
 			{
-				var fcform = jQuery(form);
-				var default_action = fcform.attr("data-fcform_default_action"); 
-
-				fcform.attr("action", default_action);
-				fcform.attr("data-fcform_action", default_action); 
+				var default_action = form.getAttribute("data-fcform_default_action");
+				form.setAttribute("action", default_action);
+				form.setAttribute("data-fcform_action", default_action);
 
 				adminFormPrepare(form, 1);
 				return;

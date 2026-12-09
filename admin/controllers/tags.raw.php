@@ -98,13 +98,10 @@ class FlexicontentControllerTags extends FlexicontentControllerBaseAdmin
 		{
 			if ($logs['success'])
 			{
-				echo '<div class="copyok">' . \Joomla\CMS\Language\Text::sprintf('FLEXI_TAG_IMPORT_SUCCESS', $logs['success']) . '</div>';
+				$this->_cleanCache();
 			}
 
-			if ($logs['error'])
-			{
-				echo '<div class="copywarn>' . \Joomla\CMS\Language\Text::sprintf('FLEXI_TAG_IMPORT_FAILED', $logs['error']) . '</div>';
-			}
+			include JPATH_ADMINISTRATOR . '/components/com_flexicontent/views/tags/tmpl/import_report.php';
 		}
 		else
 		{
@@ -132,7 +129,7 @@ class FlexicontentControllerTags extends FlexicontentControllerBaseAdmin
 		spl_autoload_register(static function ($class) {
 			if ($class === 'FlexicontentModelTag' && is_file($f = JPATH_ADMINISTRATOR . DS . 'components' . DS . 'com_flexicontent' . DS . 'models' . DS . 'tag.php')) require_once $f;
 		}, true, true);
-		$model = new FlexicontentModelTag;
+		$model = new FlexicontentModelTag(array('ignore_request' => true));
 		$model->setId($cid);
 		$tag = $model->getTag($name);
 

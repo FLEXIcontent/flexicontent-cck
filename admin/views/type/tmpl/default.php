@@ -21,7 +21,7 @@ $this->document->addScript(\Joomla\CMS\Uri\Uri::root(true).'/components/com_flex
 $this->document->addStyleSheet(\Joomla\CMS\Uri\Uri::root(true).'/components/com_flexicontent/assets/css/tabber.css', array('version' => FLEXI_VHASH));
 $this->document->addScriptDeclaration(' document.write(\'<style type="text/css">.fctabber{display:none;}<\/style>\'); ');  // temporarily hide the tabbers until javascript runs
 $js = "
-	jQuery(document).ready(function(){
+	FlexiForm.ready(function(){
 		fc_bindFormDependencies('#flexicontent', 0, '');
 	});
 ";
@@ -188,7 +188,7 @@ $this->document->addScriptDeclaration($js);
 		<div class="fc_tabset_inner">
 
 			<span class="btn-group input-append" style="margin: 2px 0px 6px;">
-				<span id="fc-layouts-help_btn" class="btn" onclick="fc_toggle_box_via_btn('fc-layouts-help', this, 'btn-primary');" ><span class="icon-help"></span><?php echo Text::_('JHELP'); ?></span>
+				<button type="button" id="fc-layouts-help_btn" class="btn" onclick="fc_toggle_box_via_btn('fc-layouts-help', this, 'btn-primary');" ><span class="icon-help"></span><?php echo Text::_('JHELP'); ?></button>
 			</span>
 			<div class="fcclear"></div>
 
@@ -339,6 +339,7 @@ $this->document->addScriptDeclaration($js);
 
 
 
+	<?php if ($this->perms->CanConfig) : /* As in the field form: the rules are saved for these users only */ ?>
 	<!-- Permissions tab -->
 	<div class="tabbertab" id="permissions-options" data-icon-class="icon-power-cord">
 		<h3 class="tabberheading"> <?php echo Text::_( 'FLEXI_PERMISSIONS' ); ?> </h3>
@@ -348,6 +349,7 @@ $this->document->addScriptDeclaration($js);
 		</div>
 
 	</div> <!-- end tab -->
+	<?php endif; ?>
 
 </div> <!-- end of tab set -->
 

@@ -363,6 +363,12 @@ class FlexicontentModelType extends FCModelAdmin
 			$iflayout_params = !empty($raw_data['iflayout']) ? $raw_data['iflayout'] : array();
 			foreach($iflayout_params as $i => $v)
 			{
+				// A plain parameter name: the registry reads a dot in a name as a path to another parameter
+				if (!preg_match('/^[A-Za-z0-9_]+$/D', (string) $i))
+				{
+					continue;
+				}
+
 				$record->attribs[$i] = $v;
 			}
 			$record->attribs = $record->attribs->toString();
@@ -386,6 +392,15 @@ class FlexicontentModelType extends FCModelAdmin
 	protected function _afterStore($record, & $data)
 	{
 		parent::_afterStore($record, $data);
+
+		if (!empty($data['id']))
+		{
+			require_once JPATH_ADMINISTRATOR . '/components/com_flexicontent/helpers/findervisibility.php';
+			if (FlexicontentFinderVisibility::indexingEnabled())
+			{
+				FlexicontentFinderVisibility::refresh('type', [$record->id]);
+			}
+		}
 
 		// Only insert default relations if the type is new
 		if ( ! $data['id'] )

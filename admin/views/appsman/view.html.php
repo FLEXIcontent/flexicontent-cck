@@ -51,7 +51,7 @@ class FlexicontentViewAppsman extends \Joomla\CMS\MVC\View\HtmlView
 		
 		// Get session information
 		$conf  = $session->get('appsman_config', "", 'flexicontent');
-		$conf  = unserialize( $conf ? ($has_zlib ? zlib_decode(base64_decode($conf)) : base64_decode($conf)) : "" );
+		$conf  = $conf ? unserialize($has_zlib ? zlib_decode(base64_decode($conf)) : base64_decode($conf), array('allowed_classes' => false)) : null;
 
 		// This is the flag if XML file has been parsed (import form already submitted), thus to display the imported data
 		$session->set('appsman_parse_log', null, 'flexicontent');
@@ -120,9 +120,8 @@ class FlexicontentViewAppsman extends \Joomla\CMS\MVC\View\HtmlView
 		
 		
 		// Execute the import task, load the log-like AJAX-based layout (import_process.php), to display results including any warnings
-		if ( !empty($conf) && $task=='processxml' )
+		if (is_string($task) && strcasecmp($task, 'processxml') === 0)
 		{
-			$this->conf    = $conf;
 			$this->cparams = $cparams;
 			parent::display('process');
 			return;
@@ -221,7 +220,7 @@ class FlexicontentViewAppsman extends \Joomla\CMS\MVC\View\HtmlView
 		// We will not use the default getInput() function of J1.6+ since we want to create a radio selection field with flags
 		// we could also create a new class and override getInput() method but maybe this is an overkill, we may do it in the future
 		$lists['languages'] = flexicontent_html::buildlanguageslist('language'
-			, ' style="vertical-align:top;" onchange="var m=jQuery(\'#fc_import_about_langcol\'); this.value ? m.hide(600) : m.show(600);"'
+			, ' style="vertical-align:top;" onchange="FlexiForm.show(document.getElementById(\'fc_import_about_langcol\'), !this.value);"'
 			, $formvals['language'], 6/*'- '.\Joomla\CMS\Language\Text::_('FLEXI_USE_LANGUAGE_COLUMN').' -'*/, $allowed_langs, $published_only=true
 			, $disable_langs=null, $add_all=true, $conf=array('required'=>true)
 		).'
@@ -229,7 +228,7 @@ class FlexicontentViewAppsman extends \Joomla\CMS\MVC\View\HtmlView
 				'.\Joomla\CMS\Language\Text::_('FLEXI_USE_LANGUAGE_COLUMN_TIP').'
 			</span>';
 
-		$lists['states'] = flexicontent_html::buildstateslist('state', ' style="vertical-align:top;" onchange="var m=jQuery(\'#fc_import_about_statecol\'); this.value ? m.hide(600) : m.show(600);"'
+		$lists['states'] = flexicontent_html::buildstateslist('state', ' style="vertical-align:top;" onchange="FlexiForm.show(document.getElementById(\'fc_import_about_statecol\'), !this.value);"'
 			, $formvals['state'], 2/*'- '.\Joomla\CMS\Language\Text::_('FLEXI_USE_STATE_COLUMN').' -'*/).
 			'<span class="fc-mssg-inline fc-note fc-nobgimage" id="fc_import_about_statecol" style="display:none;">
 				'.\Joomla\CMS\Language\Text::_('FLEXI_USE_STATE_COLUMN_TIP').'
@@ -351,7 +350,7 @@ class FlexicontentViewAppsman extends \Joomla\CMS\MVC\View\HtmlView
 		if ($js)
 		{
 			$document->addScriptDeclaration('
-				jQuery(document).ready(function(){
+				FlexiForm.ready(function(){
 					' . $js . '
 				});
 			');

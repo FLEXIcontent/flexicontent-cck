@@ -419,17 +419,18 @@ class FlexicontentModelField extends FCModelAdmin
 		 */
 		if ($data['id'])
 		{
-			if ($record->issearch==-1 || $record->issearch==2) unset($data['issearch']);  // Already dirty
-			elseif (@ $data['issearch']==0 && $record->issearch==1) $data['issearch'] = -1; // Becomes dirty OFF
-			elseif (@ $data['issearch']==1 && $record->issearch==0) $data['issearch'] = 2;  // Becomes dirty ON
+			// A flag that the form does not post (e.g. core fields without a 'searchable' option) keeps its stored value
+			if (!isset($data['issearch']) || $record->issearch==-1 || $record->issearch==2) unset($data['issearch']);  // Not posted or already dirty
+			elseif ((int) $data['issearch']===0 && $record->issearch==1) $data['issearch'] = -1; // Becomes dirty OFF
+			elseif ((int) $data['issearch']===1 && $record->issearch==0) $data['issearch'] = 2;  // Becomes dirty ON
 
-			if ($record->isadvsearch==-1 || $record->isadvsearch==2) unset($data['isadvsearch']);  // Already dirty
-			elseif (@ $data['isadvsearch']==0 && $record->isadvsearch==1) $data['isadvsearch'] = -1; // Becomes dirty OFF
-			elseif (@ $data['isadvsearch']==1 && $record->isadvsearch==0) $data['isadvsearch'] = 2;  // Becomes dirty ON
+			if (!isset($data['isadvsearch']) || $record->isadvsearch==-1 || $record->isadvsearch==2) unset($data['isadvsearch']);  // Not posted or already dirty
+			elseif ((int) $data['isadvsearch']===0 && $record->isadvsearch==1) $data['isadvsearch'] = -1; // Becomes dirty OFF
+			elseif ((int) $data['isadvsearch']===1 && $record->isadvsearch==0) $data['isadvsearch'] = 2;  // Becomes dirty ON
 
-			if ($record->isadvfilter==-1 || $record->isadvfilter==2) unset($data['isadvfilter']);  // Already dirty
-			elseif (@ $data['isadvfilter']==0 && $record->isadvfilter==1) $data['isadvfilter'] = -1; // Becomes dirty OFF
-			elseif (@ $data['isadvfilter']==1 && $record->isadvfilter==0) $data['isadvfilter'] = 2;  // Becomes dirty ON
+			if (!isset($data['isadvfilter']) || $record->isadvfilter==-1 || $record->isadvfilter==2) unset($data['isadvfilter']);  // Not posted or already dirty
+			elseif ((int) $data['isadvfilter']===0 && $record->isadvfilter==1) $data['isadvfilter'] = -1; // Becomes dirty OFF
+			elseif ((int) $data['isadvfilter']===1 && $record->isadvfilter==0) $data['isadvfilter'] = 2;  // Becomes dirty ON
 
 			// FORCE dirty OFF, if field is being unpublished -and- is not already normal OFF
 			if (isset($data['published']) && $data['published']==0 && $record->published==1)

@@ -64,6 +64,7 @@ class FlexicontentModelTypes extends FCModelAdminList
 	);
 	var $default_order     = 'a.name';
 	var $default_order_dir = 'ASC';
+	var $order_cols        = array('a.published', 'a.name', 'a.alias', 'fassigned', 'iassigned', 'a.access', 'a.id');
 
 	/**
 	 * List filters that are always applied
@@ -90,6 +91,21 @@ class FlexicontentModelTypes extends FCModelAdminList
 	 * @var object
 	 */
 	var $_pagination = null;
+
+
+	public function changestate($cid, $state = 1)
+	{
+		$count = parent::changestate($cid, $state);
+		if ($count)
+		{
+			require_once JPATH_ADMINISTRATOR . '/components/com_flexicontent/helpers/findervisibility.php';
+			if (FlexicontentFinderVisibility::indexingEnabled())
+			{
+				FlexicontentFinderVisibility::refresh('type', $cid);
+			}
+		}
+		return $count;
+	}
 
 
 	/**

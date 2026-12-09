@@ -57,6 +57,20 @@ $item_width_feat = $params->get($layout.'_item_width_feat', '200px');
 $item_fit_feat = $params->get($layout.'_content_width_fit_feat', 'auto-fill');
 $item_height_feat = $params->get($layout.'_content_height_fit_feat', 1); //0 Content height, 1 Force same height
 
+// Older module settings store spacing as bare numbers (e.g. "4"). A bare number makes the calc() of the featured
+// item width invalid, so the browser drops the rule. Treat bare numbers as pixels.
+foreach (array(
+	'padding_top_bottom_feat', 'padding_left_right_feat', 'margin_top_bottom_feat', 'margin_left_right_feat', 'border_width_feat', 'item_width_feat',
+) as $_css_length)
+{
+	$_css_value = trim((string) $$_css_length);
+
+	if ($_css_value !== '' && is_numeric($_css_value))
+	{
+		$$_css_length = ((float) $_css_value) . 'px';
+	}
+}
+
 // Item Dimensions standard
 // NOTE: standard items are positioned by the carousel JS (fcxSlide), not via CSS Grid,
 // so there is no column-mode/grid-width equivalent for them (no matching XML fields either).
@@ -290,15 +304,18 @@ $jcookie  = \Joomla\CMS\Factory::getApplication()->input->cookie;
 flexicontent_html::loadFramework('fcxSlide');
 flexicontent_html::loadFramework('mCSB');
 flexicontent_html::loadFramework('imagesLoaded');
-flexicontent_html::loadFramework('jQuery');
+
 flexicontent_html::loadFramework('flexi_tmpl_common');
 flexicontent_html::loadFramework('flexi-lib');
+	$wa->registerAndUseScript('mod_flexicontent.tabs', 'modules/mod_flexicontent/tmpl_common/js/tabs.js', [], [], ['core']);
 
 
 /**
  * Add masonry JS
  */
-if (($item_placement_feat === 1 && $item_columns_feat > 1) || ($item_placement_std === 1 && $item_columns_std > 1))
+$masonry_feat = $item_placement_feat === 1 && $item_columns_feat > 1;
+$masonry_std  = $item_placement_std === 1 && $item_columns_std > 1;
+if ($masonry_feat || $masonry_std)
 {
 	flexicontent_html::loadFramework('masonry');
 	flexicontent_html::loadFramework('imagesLoaded');
@@ -333,6 +350,8 @@ $css_prefix = '#mod_flexicontent_' . $module->id;
 /**
  * Content display via Builder-based Layouts
  */
+$feat_builder_layout = '';
+$std_builder_layout = '';
 $feat_builder_layout_num = (int) $params->get($layout.'_builder_layout_feat', 1);
 $std_builder_layout_num  = (int) $params->get($layout.'_builder_layout', 1);
 
@@ -426,8 +445,8 @@ if ($item_placement_feat === 2 || $item_placement_std === 2 || $item_placement_f
 		? $fcMods_conf->{$module->id}
 		: (new stdClass);
 
-	$active_tagids_feat = isset($fcMod_conf->active_tagids_feat) ? $fcMod_conf->active_tagids_feat : (new stdClass);
-	$active_tagids_std  = isset($fcMod_conf->active_tagids_std) ? $fcMod_conf->active_tagids_std : (new stdClass);
+	$active_tagids_feat = isset($fcMod_conf->active_tagids_feat) && is_object($fcMod_conf->active_tagids_feat) ? $fcMod_conf->active_tagids_feat : (new stdClass);
+	$active_tagids_std  = isset($fcMod_conf->active_tagids_std) && is_object($fcMod_conf->active_tagids_std) ? $fcMod_conf->active_tagids_std : (new stdClass);
 }
 
 
@@ -531,16 +550,17 @@ $container_id = $module->id . (count($catdata_arr) > 1 && $catdata ? '_' . $catd
 				$first_item        = reset($list[$ord]['featured']);
 				$itemset_tagid     = 'fc_umod_itemset_feat_' . $uniq_ord_id;
 
-				$last_active_tagid = isset($active_tagids_feat->$itemset_tagid)
+				$last_active_tagid = property_exists($active_tagids_feat, $itemset_tagid)
 					? $active_tagids_feat->$itemset_tagid
 					: $itemset_tagid . '_' . $first_item->id;
 
-				$tagid_parts = explode('_', $last_active_tagid);
+				if ($last_active_tagid !== null && !is_string($last_active_tagid)) $last_active_tagid = '';
+				$tagid_parts = explode('_', (string) $last_active_tagid);
 				$activated_itemid = end($tagid_parts);
-
-				$last_active_tagid = isset($item_ids_index[$activated_itemid])
-					? $last_active_tagid
-					: $itemset_tagid . '_' . $first_item->id;
+				// null records an explicitly closed accordion; tabs always keep an active page.
+				$last_active_tagid = $last_active_tagid === null && $item_placement_feat === 3
+					? ''
+					: (isset($item_ids_index[$activated_itemid]) ? $last_active_tagid : $itemset_tagid . '_' . $first_item->id);
 
 				echo $item_placement_feat === 2
 					? \Joomla\CMS\HTML\HTMLHelper::_('bootstrap.startTabSet', $itemset_tagid, array('active' => $last_active_tagid))
@@ -553,7 +573,7 @@ $container_id = $module->id . (count($catdata_arr) > 1 && $catdata ? '_' . $catd
 				{
 					echo $item_placement_feat === 2
 						? \Joomla\CMS\HTML\HTMLHelper::_('bootstrap.addTab', $itemset_tagid, $itemset_tagid . '_' . $item->id, $item->title)
-						: \Joomla\CMS\HTML\HTMLHelper::_('bootstrap.addSlide', $itemset_tagid, $item->title, $itemset_tagid . '_' . $item->id);
+						: \Joomla\CMS\HTML\HTMLHelper::_('bootstrap.addSlide', $itemset_tagid, htmlspecialchars((string) $item->title, ENT_QUOTES, 'UTF-8'), $itemset_tagid . '_' . $item->id);
 				}
 
 				$img_force_dims_css_feat = $img_auto_dims_css_feat;
@@ -592,9 +612,9 @@ $container_id = $module->id . (count($catdata_arr) > 1 && $catdata ? '_' . $catd
 						<div class="fcitem_title_box">
 							<span class="fcitem_title">
 							<?php if ($link_title_feat) : ?>
-								<a href="<?php echo $item->link; ?>"><h3><?php echo $item->title; ?></h3></a>
+								<a href="<?php echo $item->link; ?>"><h3><?php echo htmlspecialchars((string) $item->title, ENT_QUOTES, 'UTF-8'); ?></h3></a>
 							<?php else : ?>
-								<h3><?php echo $item->title; ?></h3>
+								<h3><?php echo htmlspecialchars((string) $item->title, ENT_QUOTES, 'UTF-8'); ?></h3>
 							<?php endif; ?>
 							</span>
 						</div>
@@ -759,53 +779,12 @@ $container_id = $module->id . (count($catdata_arr) > 1 && $catdata ? '_' . $catd
 					? \Joomla\CMS\HTML\HTMLHelper::_('bootstrap.endTabSet')
 					: \Joomla\CMS\HTML\HTMLHelper::_('bootstrap.endAccordion');
 
-				$wa->addInlineScript("
-				(function($) {
-					$(document).ready(function ()
-					{
-						$('#" . $itemset_tagid . ($item_placement_feat === 2 ? 'Tabs' : '') . "').on('shown', function ()
-						{
-							var fcMods_conf = fclib_getCookie('" . $cookie_name ."');
-							try { fcMods_conf = JSON.parse(fcMods_conf); } catch(e) { fcMods_conf = {}; }
-
-							fcMods_conf['" . $module->id ."'] = fcMods_conf['" . $module->id ."'] || {};
-							fcMods_conf['" . $module->id ."']['active_tagids_feat'] = fcMods_conf['" . $module->id ."']['active_tagids_feat'] || {};
-							" . ($item_placement_feat === 2
-								? "fcMods_conf['" . $module->id ."']['active_tagids_feat']['" . $itemset_tagid . "'] = $('#" . $itemset_tagid . "Tabs').next().find('.active').attr('id');"
-								: "fcMods_conf['" . $module->id ."']['active_tagids_feat']['" . $itemset_tagid . "'] = $('#" . $itemset_tagid . " .in').attr('id');") . "
-							fclib_setCookie('" . $cookie_name ."', JSON.stringify(fcMods_conf), 7);
-							window.console.log(JSON.stringify(fcMods_conf));
-						});
-
-						$('#" . $itemset_tagid . ($item_placement_feat === 2 ? 'Tabs' : '') . "').on('hidden', function ()
-						{
-							var fcMods_conf = fclib_getCookie('" . $cookie_name ."');
-							try { fcMods_conf = JSON.parse(fcMods_conf); } catch(e) { fcMods_conf = {}; }
-
-							fcMods_conf['" . $module->id ."'] = fcMods_conf['" . $module->id ."'] || {};
-							fcMods_conf['" . $module->id ."']['active_tagids_feat'] = fcMods_conf['" . $module->id ."']['active_tagids_feat'] || {};
-							fcMods_conf['" . $module->id ."']['active_tagids_feat']['" . $itemset_tagid . "'] = null;
-							fclib_setCookie('" . $cookie_name ."', JSON.stringify(fcMods_conf), 7);
-							window.console.log(JSON.stringify(fcMods_conf));
-						});
-
-						var fcMods_conf = fclib_getCookie('" . $cookie_name ."');
-						try { fcMods_conf = JSON.parse(fcMods_conf); } catch(e) { fcMods_conf = {}; }
-
-						fcMods_conf['" . $module->id ."'] = fcMods_conf['" . $module->id ."'] || {};
-						fcMods_conf['" . $module->id ."']['active_tagids_feat'] = fcMods_conf['" . $module->id ."']['active_tagids_feat'] || {};
-
-						if (!!fcMods_conf['" . $module->id ."']['active_tagids_feat']['" . $itemset_tagid . "'])
-						{
-							// Hide default active slide
-							$('#" . $itemset_tagid ." .collapse').removeClass('in');
-
-							// Show the last active slide
-							$('#' + fcMods_conf['" . $module->id ."']['active_tagids_feat']['" . $itemset_tagid . "']).addClass('in');
-						}
-					});
-				})(jQuery);
-				");
+				$wa->addInlineScript('fc_bindModuleTabs(' . json_encode(array(
+					'moduleId' => (int) $module->id,
+					'group' => 'active_tagids_feat',
+					'id' => $itemset_tagid,
+					'tabs' => $item_placement_feat === 2,
+				)) . ');');
 			}
 			?>
 
@@ -886,9 +865,9 @@ $container_id = $module->id . (count($catdata_arr) > 1 && $catdata ? '_' . $catd
 						<div class="fcitem_title_box" <?php echo !$display_title ? 'style="display:none!important;"' : ''; ?> >
 							<span class="fcitem_title">
 							<?php if ($link_title) : ?>
-								<a href="<?php echo $item->link; ?>"><h3><?php echo $item->title; ?></h3></a>
+								<a href="<?php echo $item->link; ?>"><h3><?php echo htmlspecialchars((string) $item->title, ENT_QUOTES, 'UTF-8'); ?></h3></a>
 							<?php else : ?>
-								<h3><?php echo $item->title; ?></h3>
+								<h3><?php echo htmlspecialchars((string) $item->title, ENT_QUOTES, 'UTF-8'); ?></h3>
 							<?php endif; ?>
 							</span>
 						</div>
@@ -1142,18 +1121,21 @@ $container_id = $module->id . (count($catdata_arr) > 1 && $catdata ? '_' . $catd
 							} elseif (@ $item->image) {
 								$_handle_raw = $item->image;
 							}
-							if (!$_handle_raw) $_handle_raw = $img_path.$mod_default_img_path;
+							if (!$_handle_raw || !flexicontent_images::phpThumbPublicImage($_handle_raw, true))
+							{
+								$_handle_raw = $mod_default_img_path ? $img_path . $mod_default_img_path : '';
+							}
 							$_hw = (int) $item_handle_width;
 							$_hh = (int) $item_handle_height;
 							$_hb = (!preg_match("#^http|^https|^ftp|^/#i", $_handle_raw)) ? \Joomla\CMS\Uri\Uri::base(true).'/' : '';
-							// Encoder les espaces (noms de fichiers) ; & pas &amp; car srcset est lu directement par le navigateur
-							$_handle_raw_enc = str_replace(' ', '%20', $_handle_raw);
-							$_hconf = '&w='.$_hw.'&h='.$_hh.'&aoe=1&q=85&zc=1';
-							$_hbase = \Joomla\CMS\Uri\Uri::root(true).'/components/com_flexicontent/librairies/phpthumb/phpThumb.php?src='.$_hb.$_handle_raw_enc;
+							// Signed phpThumb URLs (HTML escaped, valid inside src and srcset attributes)
+							$_hurl = function ($f) use ($_hb, $_handle_raw, $_hw, $_hh) {
+								return flexicontent_images::phpThumbURL(array('src' => $_hb . $_handle_raw, 'w' => $_hw, 'h' => $_hh, 'aoe' => 1, 'q' => 85, 'zc' => 1, 'f' => $f));
+							};
 							$_style_h = 'width:'.$_hw.'px; height:'.$_hh.'px; display:block; object-fit:cover;';
-							echo '<picture>'
-								. '<source type="image/webp" srcset="'.$_hbase.$_hconf.'&f=webp">'
-								. '<img src="'.$_hbase.$_hconf.'&amp;f=jpg" alt="" width="'.$_hw.'" height="'.$_hh.'" style="'.$_style_h.'" loading="lazy" decoding="async" />'
+							if ($_handle_raw && flexicontent_images::phpThumbPublicImage($_handle_raw, true)) echo '<picture>'
+								. '<source type="image/webp" srcset="'.$_hurl('webp').'">'
+								. '<img src="'.$_hurl('jpg').'" alt="" width="'.$_hw.'" height="'.$_hh.'" style="'.$_style_h.'" loading="lazy" decoding="async" />'
 								. '</picture>';
 							?>
 						</span>
@@ -1432,7 +1414,7 @@ $container_id = $module->id . (count($catdata_arr) > 1 && $catdata ? '_' . $catd
 
 	if ($css) $wa->addInlineStyle($css);
 
-	if ($item_placement_feat == 1 && $item_columns_feat > 1)
+	if ($masonry_feat)
 	{
 		$js = "
 		jQuery(document).ready(function(){
@@ -1452,7 +1434,7 @@ $container_id = $module->id . (count($catdata_arr) > 1 && $catdata ? '_' . $catd
 		";
 		if ($js) $wa->addInlineScript($js);
 	}
-	if ($item_placement_std == 1 && $item_columns_std > 1)
+	if ($masonry_std)
 	{
 		$js = "
 		jQuery(document).ready(function(){

@@ -5,7 +5,7 @@
  *
  * @author          Emmanuel Danan, Georgios Papadakis, Yannick Berges, others, see contributor page
  * @link            https://flexicontent.org
- * @copyright       Copyright © 2020, FLEXIcontent team, All Rights Reserved
+ * @copyright       Copyright Â© 2020, FLEXIcontent team, All Rights Reserved
  * @license         http://www.gnu.org/licenses/gpl-2.0.html GNU/GPL
  */
 
@@ -151,8 +151,8 @@ class plgFlexicontent_fieldsFile extends FCField
 		$form_file_preview  = (int) $field->parameters->get('form_file_preview', 2);
 
 		// Width of the file card in the item form
-		$form_card_width = (int) $field->parameters->get('form_card_width', 250);
-		$form_card_width = $form_card_width > 0 ? $form_card_width : 250;
+		$form_card_width = (int) $field->parameters->get('form_card_width', 400);
+		$form_card_width = $form_card_width > 0 ? $form_card_width : 400;
 
 		$iform_title = $inputmode==1 ? 0 : $field->parameters->get('iform_title', 1);
 		$iform_desc  = $inputmode==1 ? 0 : $field->parameters->get('iform_desc',  1);
@@ -167,6 +167,13 @@ class plgFlexicontent_fieldsFile extends FCField
 
 		$custom_props = self::getCustomProps($field, $inputmode);
 
+		$secure_default = !$iform_dir ? 1 : (int) $field->parameters->get('iform_dir_default', 1);
+		$stamp_default = !$iform_stamp ? 1 : (int) $field->parameters->get('iform_stamp_default', 1);
+		$custom_prop_defaults = array();
+		foreach ($custom_props as $n => $cp)
+		{
+			if ($cp['form']) $custom_prop_defaults['custom' . $n] = $cp['default'];
+		}
 
 
 		$mediapath   = $cparams->get('media_path', 'components/com_flexicontent/medias');
@@ -236,7 +243,7 @@ class plgFlexicontent_fieldsFile extends FCField
 				}";
 
 			$document->getWebAssetManager()->addInlineScript("
-			jQuery(document).ready(function()
+			FlexiForm.ready(function()
 			{
 				fc_attachSingleSlider(".$thumb_size_slider_cfg.", ".$thumb_size_resizer.");
 			});
@@ -263,6 +270,7 @@ class plgFlexicontent_fieldsFile extends FCField
 			{
 				foreach($field->value as $v)
 				{
+					if (!is_array($v) || !is_scalar($v['file-id'] ?? null)) continue;
 					if (!isset($v['secure'])) $v['secure'] = !$iform_dir   ? 1 : (int) $field->parameters->get('iform_dir_default', 1);
 					if (!isset($v['stamp']))  $v['stamp']  = !$iform_stamp ? 1 : (int) $field->parameters->get('iform_stamp_default', 1);
 					$file_ids[] = $v['file-id'];
@@ -275,6 +283,13 @@ class plgFlexicontent_fieldsFile extends FCField
 			}
 
 			// Get file data for given file ids
+			if (!empty($field->value_from_request))
+			{
+				$file_ids = array_filter($file_ids, static function ($id) use ($field, $item) {
+					return is_scalar($id) && (int) $id > 0
+						&& flexicontent_security::canAssignFileToField($field->id, (int) $id, (int) ($item->id ?? 0));
+				});
+			}
 			$files_data = $this->getFileData( $file_ids, $published=false );
 
 			// Do not skip values if in fieldgroup
@@ -283,7 +298,7 @@ class plgFlexicontent_fieldsFile extends FCField
 				foreach($field->value as $i => $v)
 				{
 					$file_id = is_array($v) && isset($v['file-id']) ?  $v['file-id']  :  $v;
-					$field->value[$i] = isset($files_data[$file_id]) ? (int)$file_id : 0;
+					$field->value[$i] = is_scalar($file_id) && isset($files_data[$file_id]) ? (int)$file_id : 0;
 				}
 			}
 			else
@@ -321,6 +336,7 @@ class plgFlexicontent_fieldsFile extends FCField
 		$autoassign = (int) $field->parameters->get( 'autoassign', 1 ) ;
 		$filesElementURL = \Joomla\CMS\Uri\Uri::base(true)
 			.'/index.php?option=com_flexicontent&amp;view=fileselement&amp;tmpl=component'
+			. '&amp;language=' . rawurlencode($app->getLanguage()->getTag())
 			.'&amp;index=%s'
 			.'&amp;field='.$field->id.'&amp;u_item_id='.$u_item_id.'&amp;autoassign='.$autoassign
 			.'&amp;filter_uploader='.$user->id
@@ -351,15 +367,7 @@ class plgFlexicontent_fieldsFile extends FCField
 
 			function file_fcfield_del_existing_value".$field->id."(el)
 			{
-				var el  = jQuery(el);
-				var box = jQuery(el).closest('.fcfieldval_container');
-				if ( el.prop('checked') ) {
-					box.find('.fc_preview_thumb').css('opacity', 0.4);
-					box.find('.fc_filedata_txt').css('text-decoration', 'line-through');
-				} else {
-					box.find('.fc_preview_thumb').css('opacity', 1);
-					box.find('.fc_filedata_txt').css('text-decoration', '');
-				}
+				FlexiMediaField.setFileRemoval(el);
 			}
 
 
@@ -376,16 +384,9 @@ class plgFlexicontent_fieldsFile extends FCField
 
 			function fc_openFileSelection_".$field->id."(element)
 			{
-				var obj = jQuery(element);
-				var url = obj.attr('data-href');
+				var url = element.dataset.href.replace('__rowno__', element.dataset.rowno || '').replace('__thisid__', element.id);
 
-				url = url.replace( '__rowno__',  obj.attr('data-rowno') ? obj.attr('data-rowno') : '' );
-				url = url.replace( '__thisid__', obj.attr('id') ? obj.attr('id') : '' );
-
-				//window.console.log(obj.attr('data-rowno'));
-				//window.console.log(url);
-
-				fcfield_file.dialog_handle['".$field_name_js."'] = fc_field_dialog_handle_".$field->id." = fc_showDialog(url, 'fc_modal_popup_container', 0, 0, 0, 0, {title: '".\Joomla\CMS\Language\Text::_('FLEXI_FIELD_FILE_SELECT_FILE', true)."', paddingW: 10, paddingH: 16});
+				fcfield_file.dialog_handle['".$field_name_js."'] = fc_field_dialog_handle_".$field->id." = fc_showDialog(url, 'fc_modal_popup_container', 0, 0, 0, 0, {title: '".\Joomla\CMS\Language\Text::_('FLEXI_FIELD_FILE_SELECT_FILE', true)."', closeOnEscape: true, paddingW: 10, paddingH: 16});
 				return false;
 			}
 		";
@@ -394,230 +395,19 @@ class plgFlexicontent_fieldsFile extends FCField
 		// Handle multiple records
 		if ($multiple)
 		{
-			// Add the drag and drop sorting feature
-			if ($add_ctrl_btns) $js .= "
-			jQuery(document).ready(function(){
-				jQuery('#sortables_".$field->id."').sortable({
-					handle: '.fcfield-drag-handle',
-					cancel: false,
-					/*containment: 'parent',*/
-					tolerance: 'pointer'
-					".($fields_box_placing ? "
-					,start: function(e) {
-						//jQuery(e.target).children().css('float', 'left');
-						//fc_setEqualHeights(jQuery(e.target), 0);
-					}
-					,stop: function(e) {
-						//jQuery(e.target).children().css({'float': 'none', 'min-height': '', 'height': ''});
-					}
-					" : '')."
-				});
-			});
-			";
+			$config = array(
+				'kind' => 'file', 'fieldKey' => $field_name_js,
+				'previewAlways' => $form_file_preview === 1,
+				'defaults' =>  $custom_prop_defaults + array('file-access' => '1', 'secure' => (string) $secure_default, 'stamp' => (string) $stamp_default),
+			);
+			$document->addScript(\Joomla\CMS\Uri\Uri::root(true) . '/components/com_flexicontent/assets/js/media-repeater.js', array('version' => FLEXI_VHASH));
+			$js .= $this->buildValueRepeater($field, $elementid, $fieldname, $max_values, $add_ctrl_btns, $config, 'fcfield_media_rows');
 
-			if ($max_values) \Joomla\CMS\Language\Text::script("FLEXI_FIELD_MAX_ALLOWED_VALUES_REACHED", true);
-			$js .= "
-			function addField".$field->id."(el, groupval_box, fieldval_box, params)
-			{
-				var insert_before   = (typeof params!== 'undefined' && typeof params.insert_before   !== 'undefined') ? params.insert_before   : 0;
-				var remove_previous = (typeof params!== 'undefined' && typeof params.remove_previous !== 'undefined') ? params.remove_previous : 0;
-				var scroll_visible  = (typeof params!== 'undefined' && typeof params.scroll_visible  !== 'undefined') ? params.scroll_visible  : 1;
-				var animate_visible = (typeof params!== 'undefined' && typeof params.animate_visible !== 'undefined') ? params.animate_visible : 1;
-
-				if(!remove_previous && (rowCount".$field->id." >= maxValues".$field->id.") && (maxValues".$field->id." != 0)) {
-					alert(Joomla.JText._('FLEXI_FIELD_MAX_ALLOWED_VALUES_REACHED') + maxValues".$field->id.");
-					return 'cancel';
-				}
-
-				// Find last container of fields and clone it to create a new container of fields
-				var lastField = fieldval_box ? fieldval_box : jQuery(el).prev().children().last();
-				var newField  = lastField.clone();
-				newField.find('.fc-has-value').removeClass('fc-has-value');
-
-				// New element's field name and id
-				var uniqueRowN = uniqueRowNum" . $field->id . ";
-				var element_id = '" . $elementid . "_' + uniqueRowN;
-				var fname_pfx  = '" . $fieldname . "[' + uniqueRowN + ']';
-
-				var theInput = newField.find('input.inlinefile-del').first();
-				theInput.removeAttr('checked');
-				theInput.attr('name', fname_pfx + '[file-del]');
-				theInput.attr('id', element_id + '_file-del');
-				newField.find('.inlinefile-del-lbl').first().attr('for', element_id + '_file-del').attr('id', element_id + '_file-del-lbl');
-
-				var theInput = newField.find('input.fc_filedata').first();
-				theInput.val('');
-				theInput.attr('name', fname_pfx + '[file-data]');
-				theInput.attr('id', element_id + '_file-data');
-				theInput.attr('data-rowno', uniqueRowN);
-
-				newField.find('.inlinefile-data-lbl').first().attr('for', element_id + '_file-data-txt').attr('id', element_id + '_file-data-lbl');
-
-				var theInput = newField.find('input.fc-file-id').first();
-				theInput.val('');
-				theInput.attr('name', fname_pfx + '[file-id]');
-				theInput.attr('id', element_id + '_file-id');
-
-				var theInput = newField.find('input.fc_mediafile').first();
-				//theInput.val('');
-				theInput.attr('name', fname_pfx + '[mediafile]');
-				theInput.attr('id', element_id + '_mediafile');
-				//newField.find('inline-preview-img').attr('src', '');
-				
-				var theInput = newField.find('input.field-media-input').first();
-				theInput.val('');
-				theInput.attr('name', fname_pfx + '[mediafile]');
-				theInput.attr('id', element_id + '_mediafile'); 
-				
-				" .(!FLEXI_J40GE ? "newField.find('.field-media-wrapper').fieldMedia();" : '') . "
-				newField.find('.field-media-wrapper').find('.button-clear').click();
-				newField.find('.clear-btn').click();
-
-				newField.find('.fc_filedata_txt_nowrap').html('-');
-
-				var theInput = newField.find('input.fc_filedata_txt').first();
-				theInput.attr('value', '');
-				theInput.removeAttr('data-filename')
-					;
-				theInput.data('filename', null);
-				theInput.attr('name', fname_pfx + '[file-data-txt]');
-				theInput.attr('id', element_id + '_file-data-txt');
-
-				".($iform_title ? "
-				var theInput = newField.find('input.fc_filetitle').first();
-				theInput.val('');
-				theInput.attr('name', fname_pfx + '[file-title]');
-				theInput.attr('id', element_id + '_file-title');
-				newField.find('.fc-file-title-lbl').first().attr('for', element_id + '_file-title').attr('id', element_id + '_file-title-lbl');
-				" : "")."
-
-				var imgPreview = newField.find('.fc_preview_thumb').first();
-				imgPreview.attr('id', element_id + '_image_preview');
-				imgPreview.attr('src', 'data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs=');
-				imgPreview.parent().find('.fc_preview_msg').html('');
-				imgPreview.parent().find('.fc_preview_text').html('');
-				".($form_file_preview != 1 ? '
-				imgPreview.parent().hide();' : '')."
-
-				// Destroy any select library elements (select2 or choices.js)
-				fc_destroySelectLib(newField);
-
-				// Update button for modal file selection
-				var theBTN = newField.find('span.addfile');
-				theBTN.attr('id', element_id + '_addfile');
-				theBTN.attr('data-rowno', uniqueRowN);
-
-				// Update uploader related data
-				var fcUploader = newField.find('.fc_file_uploader');
-				var upBTN, mulupBTN, mulselBTN;
-				if (fcUploader.length)
-				{
-					// Update uploader attributes
-					fcUploader.empty().hide();
-					fcUploader.attr('id', fcUploader.attr('data-tagid-prefix') + uniqueRowN);
-
-					// Update button for toggling uploader
-					upBTN = newField.find('.fc_files_uploader_toggle_btn');
-					upBTN.attr('data-rowno', uniqueRowN);
-
-					mulupBTN = newField.find('.fc-files-modal-link.fc-up');
-					mulupBTN.attr('id', element_id + '_mul_uploadvalue');
-					mulupBTN.attr('data-rowno', uniqueRowN);
-
-					mulselBTN = newField.find('.fc-files-modal-link.fc-sel');
-					mulselBTN.attr('id', element_id + '_selectvalue');
-					mulselBTN.attr('data-rowno', uniqueRowN);
-				}
-
-				// Update the optional media-URL button
-				newField.find('.fc-field-mediaurl-btn').attr('data-for', element_id);
-				newField.find('.fc-field-mediaurl-btn').attr('onclick', 'fcfield_file.toggleMediaURL(\'' + element_id + '\');');
-				";
-
-			// Add new field to DOM
-			$js .= "
-				lastField ?
-					(insert_before ? newField.insertBefore( lastField ) : newField.insertAfter( lastField ) ) :
-					newField.appendTo( jQuery('#sortables_".$field->id."') ) ;
-				if (remove_previous) lastField.remove();
-
-				// Attach form validation on new element
-				fc_validationAttach(newField);
-
-				// Re-init any select2 elements
-				fc_attachSelect2(newField);
-				";
-
-			// Add new element to sortable objects (if field not in group)
-			if ($add_ctrl_btns) $js .= "
-				//jQuery('#sortables_".$field->id."').sortable('refresh');  // Refresh was done appendTo ?
-				";
-
-			// Show new field, increment counters
-			$js .="
-				//newField.fadeOut({ duration: 400, easing: 'swing' }).fadeIn({ duration: 200, easing: 'swing' });
-				if (scroll_visible) fc_scrollIntoView(newField, 1);
-				if (animate_visible) newField.css({opacity: 0.1}).animate({ opacity: 1 }, 800, function() { jQuery(this).css('opacity', ''); });
-
-				// Enable tooltips on new element
-				newField.find('.hasTooltip').tooltip({html: true, container: newField});
-				newField.find('.hasPopover').popover({html: true, container: newField, trigger : 'hover focus'});
-
-				// Attach bootstrap event on new element
-				fc_bootstrapAttach(newField);
-
-				rowCount".$field->id."++;       // incremented / decremented
-				uniqueRowNum".$field->id."++;   // incremented only
-
-				// return HTML Tag ID of field containing the file ID, needed when creating file rows to assign multi-fields at once
-				return '".$elementid."_' + (uniqueRowNum".$field->id." - 1) + '_file-id';
-			}
-
-
-			function deleteField".$field->id."(el, groupval_box, fieldval_box)
-			{
-				// Disable clicks on remove button, so that it is not reclicked, while we do the field value hide effect (before DOM removal of field value)
-				var btn = fieldval_box ? false : jQuery(el);
-				if (btn && rowCount".$field->id." > 1) btn.css('pointer-events', 'none').off('click');
-
-				// Find field value container
-				var row = fieldval_box ? fieldval_box : jQuery(el).closest('li');
-
-				if ( 1 ) // A deleted container always has a value, thus decrement (or empty) the counter value in the 'required' form element
-				{
-					var valcounter = document.getElementById('custom_".$field_name_js."');
-					if (valcounter) {
-						valcounter.value = ( !valcounter.value || valcounter.value=='1' )  ?  ''  :  parseInt(valcounter.value) - 1;
-					}
-					//if(window.console) window.console.log ('valcounter.value: ' + valcounter.value);
-				}
-
-				// Add empty container if last element, instantly removing the given field value container
-				if(rowCount".$field->id." == 1)
-					addField".$field->id."(null, groupval_box, row, {remove_previous: 1, scroll_visible: 0, animate_visible: 0});
-
-				// Remove if not last one, if it is last one, we issued a replace (copy,empty new,delete old) above
-				if (rowCount".$field->id." > 1)
-				{
-					// Destroy the remove/add/etc buttons, so that they are not reclicked, while we do the field value hide effect (before DOM removal of field value)
-					row.find('.fcfield-delvalue').remove();
-					row.find('.fcfield-expand-view').remove();
-					row.find('.fcfield-insertvalue').remove();
-					row.find('.fcfield-drag-handle').remove();
-					// Do hide effect then remove from DOM
-					row.slideUp(400, function(){ jQuery(this).remove(); });
-					rowCount".$field->id."--;
-				}
-			}
-			";
-
-			$css .= '';
-
-			$remove_button = '<span class="' . $btn_item_class . $flat_btn_class . ' fcfield-delvalue ' . $font_icon_class . '" title="'.\Joomla\CMS\Language\Text::_( 'FLEXI_REMOVE_VALUE' ).'" onclick="deleteField'.$field->id.'(this);"></span>';
+			$remove_button = '<button type="button" class="' . $btn_item_class . $flat_btn_class . ' fcfield-delvalue ' . $font_icon_class . '" title="'.\Joomla\CMS\Language\Text::_( 'FLEXI_REMOVE_VALUE' ).'" onclick="deleteField'.$field->id.'(this);"></button>';
 			$move2         = '<span class="' . $btn_item_class . $flat_btn_class . ' fcfield-drag-handle ' . $font_icon_class . '" title="'.\Joomla\CMS\Language\Text::_( 'FLEXI_CLICK_TO_DRAG' ).'"></span>';
 			$add_here = '';
-			$add_here .= $add_position==2 || $add_position==3 ? '<span class="' . $btn_item_class . $flat_btn_class . ' fcfield-insertvalue fc_before ' . $font_icon_class . '" onclick="addField'.$field->id.'(null, jQuery(this).closest(\'ul\'), jQuery(this).closest(\'li\'), {insert_before: 1});" title="'.\Joomla\CMS\Language\Text::_( 'FLEXI_ADD_BEFORE' ).'"></span> ' : '';
-			$add_here .= $add_position==1 || $add_position==3 ? '<span class="' . $btn_item_class . $flat_btn_class . ' fcfield-insertvalue fc_after ' . $font_icon_class . '"  onclick="addField'.$field->id.'(null, jQuery(this).closest(\'ul\'), jQuery(this).closest(\'li\'), {insert_before: 0});" title="'.\Joomla\CMS\Language\Text::_( 'FLEXI_ADD_AFTER' ).'"></span> ' : '';
+			$add_here .= $add_position==2 || $add_position==3 ? '<button type="button" class="' . $btn_item_class . $flat_btn_class . ' fcfield-insertvalue fc_before ' . $font_icon_class . '" onclick="addField'.$field->id.'(null, this.closest(\'ul\'), this.closest(\'li\'), {insert_before: 1});" title="'.\Joomla\CMS\Language\Text::_( 'FLEXI_ADD_BEFORE' ).'"></button> ' : '';
+			$add_here .= $add_position==1 || $add_position==3 ? '<button type="button" class="' . $btn_item_class . $flat_btn_class . ' fcfield-insertvalue fc_after ' . $font_icon_class . '"  onclick="addField'.$field->id.'(null, this.closest(\'ul\'), this.closest(\'li\'), {insert_before: 0});" title="'.\Joomla\CMS\Language\Text::_( 'FLEXI_ADD_AFTER' ).'"></button> ' : '';
 		}
 
 		// Field not multi-value
@@ -633,7 +423,6 @@ class plgFlexicontent_fieldsFile extends FCField
 
 		// Add field's custom CSS / JS
 		$js .= "
-			fcfield_file.pdf_thumb_url = '".\Joomla\CMS\Uri\Uri::root()."plugins/flexicontent_fields/file/pdf_thumb.php?id=__ID__&w=400&k=".md5(\Joomla\CMS\Factory::getApplication()->get('secret').'fc_pdf_thumb')."';
 
 			/**
 			 * Method Wrappers to class methods (used for compatibility)
@@ -677,15 +466,11 @@ class plgFlexicontent_fieldsFile extends FCField
 			if (!\Joomla\CMS\HTML\HTMLHelper::getServiceRegistry()->hasService('fcuploader')) {
 				\Joomla\CMS\HTML\HTMLHelper::getServiceRegistry()->register('fcuploader', 'JHtmlFcuploader');
 			}
+			flexicontent_html::loadFramework('media-field-controls');
 			$document->getWebAssetManager()->registerAndUseScript('plg_flexicontent_fields_file.form', 'plugins/flexicontent_fields/file/js/form.js', array('version' => FLEXI_VHASH));
 		}
 
 		// Add field's CSS / JS
-		if ($multiple) $js .= "
-			var uniqueRowNum".$field->id."	= ".count($field->value).";  // Unique row number incremented only
-			var rowCount".$field->id."	= ".count($field->value).";      // Counts existing rows to be able to limit a max number of values
-			var maxValues".$field->id." = ".$max_values.";
-		";
 		if ($js)  $document->getWebAssetManager()->addInlineScript($js);
 		if ($css) $document->getWebAssetManager()->addInlineStyle($css);
 
@@ -710,42 +495,10 @@ class plgFlexicontent_fieldsFile extends FCField
 		if ($use_myfiles == 4) {
 			$document->getWebAssetManager()->addInlineScript('
 				function jInsertFieldValue(value, id)
-				{	
-					console.log(id);
-					var elem = jQuery(\'#\'+id).get(0);
-					elem.value = value;
-		
-					let file_is_image = value.match(/\.(jpg|png|gif|xcf|odg|wbmp|bmp|ico|jpeg|webp)$/i);
-					let preview_img = jQuery(elem).closest(\'.fcfieldval_container\').find(\'img.inline-preview-img\');
-					let preview_obj = jQuery(elem).closest(\'.fcfieldval_container\').find(\'object.inline-preview-obj\');
-					console.log(preview_img);
-					console.log(preview_obj);
-
-					if (preview_img.length > 0) {
-						if (file_is_image) {
-							let juri_root = preview_img.parent().attr(\'data-juri-root\');
-							preview_img.attr(\'src\', juri_root + \'/\' + value);
-							preview_img.show();
-						} else {
-							preview_img.attr(\'src\', \'\');
-							preview_img.hide();
-						}
-					}
-					if (preview_obj.length > 0) {
-						if (!file_is_image) {
-							let juri_root = preview_obj.parent().attr(\'data-juri-root\');
-							preview_obj.attr(\'data\', juri_root + \'/\' + value);
-							preview_obj.show();
-						} else {
-							preview_obj.attr(\'data\', \'\');
-							preview_obj.hide();
-						}
-					}
-
-					fcfield_file.assignMediaFile(id, value, \''.Uri::root().'/\' + value);
-
-					if (typeof SqueezeBox != \'undefined\') SqueezeBox.close();
-					if (typeof jQuery != \'undefined\') jQuery(\'#fc_modal_popup_container\').dialog(\'close\');
+				{
+					var box = FlexiMediaField.row(document.getElementById(id));
+					var editor = window.fcfield_mediafile && box?.querySelector(\'[data-fc-media-key][data-fc-media-type="mediafile"]\') ? fcfield_mediafile : window.fcfield_file || fcfield_file;
+					editor.selectMediaFile(id, value, '.json_encode(rtrim(Uri::root(), '/') . '/').');
 				}
 			');
 		}
@@ -755,7 +508,7 @@ class plgFlexicontent_fieldsFile extends FCField
 			$uploader_html = $use_inline_uploaders ? $uploader_html_arr[$n] : false;
 
 			// Icon-only edit button, in the toolbar below the preview, opens the file edit popup
-			$edit_btn = '<button type="button" class="' . $btn_item_class . $flat_btn_class . ' fc-file-edit-btn" title="' . \Joomla\CMS\Language\Text::_( 'FLEXI_FIELD_FILE_EDIT_FILE' ) . '" onclick="return fc_editFile_'.$field->id.'(this);"><span class="fc-image-tool-icon fas fa-edit" aria-hidden="true"></span></button>';
+			$edit_btn = '<button type="button" class="' . $btn_item_class . $flat_btn_class . ' fc-file-edit-btn" title="' . \Joomla\CMS\Language\Text::_( 'FLEXI_FIELD_FILE_EDIT_FILE' ) . '" onclick="return fc_editFile_'.$field->id.'(this);">' . flexicontent_html::mediaActionLabel('edit') . '</button>';
 
 			$bottom_toolbar = '
 				<div class="' . $btn_group_class . ' fc-xpended-btns fc-image-bottom-toolbar">
@@ -763,7 +516,8 @@ class plgFlexicontent_fieldsFile extends FCField
 						' . ($uploader_html ?
 							$uploader_html->toggleBtn .
 							($use_myfiles > 0 ? $uploader_html->myFilesBtn : '') .
-							$uploader_html->mediaUrlBtn
+							$uploader_html->mediaUrlBtn .
+							$uploader_html->multiUploadBtn
 						: '') . '
 						' . $edit_btn . '
 					</div>
@@ -805,9 +559,9 @@ class plgFlexicontent_fieldsFile extends FCField
 			$field->html = '<ul class="fcfield-sortables" id="sortables_'.$field->id.'">' .$field->html. '</ul>';
 			if (!$add_position) $field->html .= '
 				<div class="'.$btn_group_class.' fc-xpended-btns">
-					<span class="fcfield-addvalue ' . $font_icon_class . ' ' . $btn_item_class . '" onclick="addField'.$field->id.'(jQuery(this).closest(\'.fc-xpended-btns\').get(0));" title="'.\Joomla\CMS\Language\Text::_( 'FLEXI_ADD_TO_BOTTOM' ).'">
+					<button type="button" class="fcfield-addvalue ' . $font_icon_class . ' ' . $btn_item_class . '" onclick="addField'.$field->id.'(this.closest(\'.fc-xpended-btns\'));" title="'.\Joomla\CMS\Language\Text::_( 'FLEXI_ADD_TO_BOTTOM' ).'">
 						'.\Joomla\CMS\Language\Text::_( 'FLEXI_ADD_VALUE' ).'
-					</span>
+					</button>
 				</div>';
 		}
 
@@ -1464,6 +1218,14 @@ class plgFlexicontent_fieldsFile extends FCField
 			elseif (!is_array($v))
 			{
 				$file_id = (int) $v;
+
+				// A posted id is accepted only for a file that the user may use, see canAssignFileToField()
+				if ($file_id && !flexicontent_security::canAssignFileToField($field->id, $file_id, isset($item->id) ? $item->id : 0))
+				{
+					$file_id = 0;
+					$v = 0;
+				}
+
 				$v = $v ?: ($use_ingroup ? null : false);
 			}
 
@@ -1471,6 +1233,13 @@ class plgFlexicontent_fieldsFile extends FCField
 			else
 			{
 				$file_id = (int) $v['file-id'];
+
+				// A posted id is accepted only for a file that the user may use, see canAssignFileToField()
+				if ($file_id && !flexicontent_security::canAssignFileToField($field->id, $file_id, isset($item->id) ? $item->id : 0))
+				{
+					$file_id = 0;
+					$v['file-id'] = 0;
+				}
 
 				$err_code = isset($_FILES['custom']['error'][$field->name][$n]['file-data'])
 					? $_FILES['custom']['error'][$field->name][$n]['file-data']
@@ -1501,18 +1270,18 @@ class plgFlexicontent_fieldsFile extends FCField
 				$v['file-del']   = !$iform_allowdel ? 0 : (int) (!empty($v['file-del']) ? 1 : 0);
 				$v['file-title'] = !$iform_title  ? '' : flexicontent_html::dataFilter(isset($v['file-title']) ? $v['file-title'] : '',  1000, 'STRING', 0);
 				$v['file-desc']  = !$iform_desc   ? '' : flexicontent_html::dataFilter(isset($v['file-desc'])  ? $v['file-desc']  : '', 10000, 'STRING', 0);
-				$v['file-lang']  = !$iform_lang   ? '' : flexicontent_html::dataFilter(isset($v['file-lang'])  ? $v['file-lang']  : '', 9,     'STRING', 0);
-				$v['file-access']= !$iform_access ? '' : flexicontent_html::dataFilter(isset($v['file-access']) ? $v['file-access'] : '', 9,     'ACCESSLEVEL', 0);
-				$v['stamp']      = !$iform_stamp  ? 1 : ((int) (isset($v['stamp']) ? $v['stamp'] : 1) ? 1 : 0);
+				$v['file-lang']  = !$iform_lang   ? '' : flexicontent_html::dataFilter(isset($v['file-lang'])  ? $v['file-lang']  : $field->parameters->get('iform_lang_default', '*'), 9, 'STRING', 0);
+				$v['file-access']= !$iform_access ? '' : flexicontent_html::dataFilter(isset($v['file-access']) ? $v['file-access'] : (int) $field->parameters->get('iform_access_default', 1), 9, 'ACCESSLEVEL', 0);
+				$v['stamp']      = !$iform_stamp  ? 1 : ((int) (isset($v['stamp']) ? $v['stamp'] : $field->parameters->get('iform_stamp_default', 1)) ? 1 : 0);
 				foreach ($custom_props as $cn => $cp)
 				{
 					// HTML allowed, filtered according to the Text Filters of Joomla for the current user's groups
-					$v['custom' . $cn] = \Joomla\CMS\Component\ComponentHelper::filterText(isset($v['custom' . $cn]) ? (string) $v['custom' . $cn] : '');
+					$v['custom' . $cn] = \Joomla\CMS\Component\ComponentHelper::filterText(isset($v['custom' . $cn]) ? (string) $v['custom' . $cn] : $cp['default']);
 				}
 
 				if( $new_file )
 				{
-					$v['secure']   = !$iform_dir    ? 1 : ((int) (isset($v['secure']) ? $v['secure'] : 1) ? 1 : 0);
+					$v['secure']   = !$iform_dir    ? 1 : ((int) (isset($v['secure']) ? $v['secure'] : $field->parameters->get('iform_dir_default', 1)) ? 1 : 0);
 				}
 
 				$db = Factory::getContainer()->get(\Joomla\Database\DatabaseInterface::class);
@@ -1554,7 +1323,9 @@ class plgFlexicontent_fieldsFile extends FCField
 
 					if ($existing_file)
 					{
-						$file_id = $existing_file->id;
+						$file_id = flexicontent_security::canAssignFileToField($field->id, $existing_file->id, isset($item->id) ? $item->id : 0)
+							? (int) $existing_file->id
+							: 0;
 					}
 					else {
 						// Add file by calling filemanager controller upload() task, which will do the data filtering too
@@ -1621,11 +1392,10 @@ class plgFlexicontent_fieldsFile extends FCField
 					// Delete existing file if so requested
 					if ( $v['file-del'] )
 					{
-						$canDelete = $this->canDeleteFile($field, $file_id, $item);
-						if ($isAssigned && $canDelete)
+						// The file is deleted after the values are stored, see onAfterSaveField()
+						if ($isAssigned)
 						{
-							$fm = new FlexicontentModelFilemanager();
-							$fm->delete( array($file_id) );
+							$field->delete_file_ids[] = (int) $file_id;
 						}
 						if ($use_ingroup) $newpost[$new++] = null;
 						continue;  // Skip file since unloading / removal was requested
@@ -1634,10 +1404,11 @@ class plgFlexicontent_fieldsFile extends FCField
 					// Set the changed data into the object
 					foreach ($dbdata as $index => $data) $row->{$index} = $data;
 
-					// Only users that can edit all files, or the uploader of the file (edit own files), may change its properties
+					// Only users that can edit all files, or the uploader of the file (edit own files), may change its properties.
+					// Guests share uploader 0: for a guest, own is an upload of the guest's session
 					$_user = Factory::getApplication()->getIdentity();
 					$canEditFile = $_user->authorise('flexicontent.editfile', 'com_flexicontent')
-						|| ($_user->authorise('flexicontent.editownfile', 'com_flexicontent') && (int) $row->uploaded_by === (int) $_user->id);
+						|| ($_user->authorise('flexicontent.editownfile', 'com_flexicontent') && flexicontent_security::isOwnFileRecord($row, $_user));
 
 					// Update DB data of the file
 					if ( $canEditFile && (!$row->check() || !$row->store()) )
@@ -1655,6 +1426,7 @@ class plgFlexicontent_fieldsFile extends FCField
 				elseif( $new_file )
 				{
 					// new file was uploaded, but also handle previous selected file ...
+					$replaced_file_id = 0;
 					if ($file_id)
 					{
 						// Security concern, check file is assigned to current item
@@ -1667,17 +1439,17 @@ class plgFlexicontent_fieldsFile extends FCField
 							Factory::getApplication()->enqueueMessage("FILE FIELD: refusing to delete file: '".$_filename."', that is not assigned to current item", 'warning' );*/
 						}
 
-						// Delete previous file if no longer used
-						else if ( $this->canDeleteFile($field, $file_id, $item) )
+						// Delete previous file if no longer used: after the values are stored, see onAfterSaveField()
+						else
 						{
-							$fm = new FlexicontentModelFilemanager();
-							$fm->delete( array($file_id) );
+							$replaced_file_id = (int) $file_id;
 						}
 					}
 
 					// Skip file if unloading / removal was requested
 					if ( $v['file-del'] )
 					{
+						if ($replaced_file_id) $field->delete_file_ids[] = $replaced_file_id;
 						if ($use_ingroup) $newpost[$new++] = null;
 						continue;
 					}
@@ -1704,6 +1476,9 @@ class plgFlexicontent_fieldsFile extends FCField
 					$upload_errs = null;
 					$file_id = $fman->upload(null, $upload_errs);
 					$v = !empty($file_id) ? $file_id : ($use_ingroup ? null : false);
+
+					// The previous file is deleted only when its replacement arrived
+					if (!empty($file_id) && $replaced_file_id) $field->delete_file_ids[] = $replaced_file_id;
 
 					// The upload task does not know about this field's custom properties, so store them now
 					if (!empty($file_id) && is_numeric($file_id) && $custom_props)
@@ -1747,7 +1522,26 @@ class plgFlexicontent_fieldsFile extends FCField
 
 
 	// Method to take any actions/cleanups needed after field's values are saved into the DB
-	public function onAfterSaveField( &$field, &$post, &$file, &$item ) {
+	public function onAfterSaveField( &$field, &$post, &$file, &$item )
+	{
+		if ( !in_array($field->field_type, static::$field_types) ) return;
+
+		/**
+		 * Delete the files that were removed from the item with the request to delete them, or that were replaced by an upload.
+		 * This is done here, after the values of the item are stored: a save that was aborted deletes nothing, and a file
+		 * that the item still uses (other value, other field, version that was not approved) counts as used
+		 */
+		$file_ids = !empty($field->delete_file_ids) ? array_unique($field->delete_file_ids) : array();
+		unset($field->delete_file_ids);
+
+		foreach ($file_ids as $file_id)
+		{
+			if ($this->canDeleteFile($field, $file_id, $item))
+			{
+				$fm = new FlexicontentModelFilemanager();
+				$fm->delete( array($file_id) );
+			}
+		}
 	}
 
 
@@ -1926,25 +1720,27 @@ class plgFlexicontent_fieldsFile extends FCField
 
 
 	// ************************************************
-	// Returns an array of images that can be deleted
-	// e.g. of a specific field, or a specific uploader
+	// Check if a file that was removed from the item can be deleted:
+	// the user needs the right to delete it and nothing may use it.
+	// Must be called after the values of the item are stored
 	// ************************************************
 	function canDeleteFile( &$field, $file_id, &$item )
 	{
 		// Check file exists in DB
 		$db   = Factory::getContainer()->get(\Joomla\Database\DatabaseInterface::class);
-		$query = 'SELECT id'
+		$query = 'SELECT id, uploaded_by'
 			. ' FROM #__flexicontent_files'
-			. ' WHERE id='. $db->Quote($file_id)
+			. ' WHERE id='. (int) $file_id
 			;
-		$db->setQuery($query);
-		$file_id = $db->loadResult();
-		if (!$file_id)  return true;
+		$file = $db->setQuery($query)->loadObject();
+		if (!$file)  return false;
 
-		$ignored = array($item->id);
+		// The right of the file manager: delete any file, or delete own files for the uploader
+		if (!flexicontent_security::canDeleteFileRecord($file))  return false;
 
+		// No item is left out of the usage check: the item was saved, so what it still uses is counted too
 		$fm = new FlexicontentModelFilemanager();
-		return $fm->candelete( array($file_id), $ignored );
+		return $fm->candelete( array((int) $file->id) );
 	}
 
 
@@ -2185,30 +1981,12 @@ class plgFlexicontent_fieldsFile extends FCField
 			jexit( \Joomla\CMS\Language\Text::_( 'FLEXI_ALERTNOTAUTH' ). "File data not found OR no access for file #: ". $file_id ." of content #: ". $content_id ." in field #: ".$field_id );
 		}
 
-		flexicontent_security::consumeMailQuota('field-mail');
+		flexicontent_security::consumeMailAttempt('field-mail');
 		$session->set('com_flexicontent.formtime', 0);
-		$coupon_vars = '';
-		if ( $field_params->get('enable_coupons', 0) )
-		{
-			// Insert new download coupon into the DB, in the case the file is sent to a user with no ACCESS
-			$coupon_token = bin2hex(random_bytes(32));  // cryptographically random bearer token
-			$query = ' INSERT #__flexicontent_download_coupons '
-				. 'SET user_id = ' . (int)$user->id
-				. ', file_id = ' . $file_id
-				. ', token = ' . $db->Quote($coupon_token)
-				. ', hits = 0'
-				. ', hits_limit = '. (int)$field_params->get('coupon_hits_limit', 3)
-				. ', expire_on = NOW() + INTERVAL '. (int)$field_params->get('coupon_expiration_days', 15).' DAY'
-				;
-			$db->setQuery( $query );
-			$db->execute();
-			$coupon_id = $db->insertid();  // get id of newly created coupon
-			$coupon_vars = '&conid='.$coupon_id.'&contok='.$coupon_token;
-		}
 
 		$uri  = \Joomla\CMS\Uri\Uri::getInstance();
 		$base = $uri->toString( array('scheme', 'host', 'port'));
-		$vars = '&id='.$file_id.'&cid='.$content_id.'&fid='.$field_id . $coupon_vars;
+		$vars = '&id='.$file_id.'&cid='.$content_id.'&fid='.$field_id;
 		$link = $base . \Joomla\CMS\Router\Route::_( 'index.php?option=com_flexicontent&task=download'.$vars, false );
 
 		// Verify that this is a local link
@@ -2280,6 +2058,28 @@ class plgFlexicontent_fieldsFile extends FCField
 		if ($error)
 		{
 			return $this->share_file_form();
+		}
+
+		flexicontent_security::consumeMailSendQuota('field-mail');
+		if ( $field_params->get('enable_coupons', 0) )
+		{
+			// Insert new download coupon into the DB, in the case the file is sent to a user with no ACCESS
+			$coupon_token = bin2hex(random_bytes(32));  // cryptographically random bearer token
+			$query = ' INSERT #__flexicontent_download_coupons '
+				. 'SET user_id = ' . (int)$user->id
+				. ', file_id = ' . $file_id
+				. ', token = ' . $db->Quote($coupon_token)
+				. ', hits = 0'
+				. ', hits_limit = '. (int)$field_params->get('coupon_hits_limit', 3)
+				. ', expire_on = NOW() + INTERVAL '. (int)$field_params->get('coupon_expiration_days', 15).' DAY'
+				;
+			$db->setQuery( $query );
+			$db->execute();
+			$coupon_id = $db->insertid();  // get id of newly created coupon
+			$linkUri = new \Joomla\CMS\Uri\Uri($link);
+			$linkUri->setVar('conid', $coupon_id);
+			$linkUri->setVar('contok', $coupon_token);
+			$link = $linkUri->toString();
 		}
 
 		// Build the message to send

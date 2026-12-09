@@ -261,16 +261,17 @@ foreach ($values as $n => $value)
 	$caption_str = '';
 	if ($show_caption)
 	{
-		$_g_title = nl2br(fc_swiper_decode_until_stable((string) $title));
-		$_g_desc  = nl2br(fc_swiper_decode_until_stable((string) $desc));
+		$_g_title = nl2br(htmlspecialchars(fc_swiper_decode_until_stable((string) $title), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'));
+		$_g_desc  = nl2br(htmlspecialchars(fc_swiper_decode_until_stable((string) $desc), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'));
+		// The browser reads the attribute first and the lightbox then renders its HTML.
 		$caption_str = ' data-title="' . htmlspecialchars($_g_title, ENT_COMPAT, 'UTF-8') . '"'
-			. ' data-description="' . htmlspecialchars($_g_desc, ENT_COMPAT, 'UTF-8') . '"';
+			. ' data-description="' . htmlspecialchars($_g_desc === '' ? '' : '<span>' . $_g_desc . '</span>', ENT_COMPAT, 'UTF-8') . '"';
 	}
 
 	// Determine the image/video opened by GLightbox
 	if (!empty($usemediaurl) && !empty($value['mediaurl']))
 	{
-		$modal_href    = $value['mediaurl'];
+		$modal_href    = htmlspecialchars($value['mediaurl'], ENT_QUOTES, 'UTF-8');
 		$modal_attribs = '';
 		if (strpos($value['mediaurl'], 'youtube') === false && strpos($value['mediaurl'], 'vimeo') === false)
 		{
@@ -331,10 +332,10 @@ foreach ($values as $n => $value)
 	if ($swiper_thumb_size === 'custom' && $thumb_custom_w > 0 && !$isURL)
 	{
 		// Runtime phpThumb: resize original image and cache for 30 days
-		$thumb_src = \Joomla\CMS\Uri\Uri::root(true)
-			. '/components/com_flexicontent/librairies/phpthumb/phpThumb.php?src='
-			. rawurlencode('/' . ltrim($srco, '/'))
-			. '&w=' . $thumb_custom_w . '&h=0&zc=0&q=85&ar=x&f=jpg';
+		$thumb_src = flexicontent_images::phpThumbURL(array(
+			'src' => ltrim($srco, '/'), 'w' => $thumb_custom_w, 'h' => 0,
+			'zc' => 0, 'q' => 85, 'ar' => 'x', 'f' => 'jpg',
+		));
 	}
 	else
 	{
@@ -417,6 +418,7 @@ if ( !isset(static::$js_added['swiper_glightbox'][__FILE__]) )
 		try {
 			window.fcGlightbox = GLightbox({
 				selector: '.fc_glightbox',
+				moreLength: 0, // Keep the escaped description intact on mobile.
 				loop: glLoop,
 				closeOnOutsideClick: true,
 				zoomable: true,

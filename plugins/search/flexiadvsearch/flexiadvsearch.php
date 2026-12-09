@@ -145,6 +145,9 @@ class plgSearchFlexiadvsearch extends \Joomla\CMS\Plugin\CMSPlugin
 
 		// some parameter shortcuts for SQL query
 		$show_noauth  = $params->get('show_noauth', 0);
+
+		// Not when a text is searched: the text of an item that the visitor may not view must not decide what is listed
+		$show_noauth  = flexicontent_db::showUnauthorisedItems($show_noauth, $text);
 		$orderby_override = $params->get('orderby_override', 0);
 		$orderby_override_2nd = $params->get('orderby_override_2nd', 0);
 		$search_prefix = $params->get('add_search_prefix') ? 'vvv' : '';
@@ -403,6 +406,13 @@ class plgSearchFlexiadvsearch extends \Joomla\CMS\Plugin\CMSPlugin
 		$fields_text = array_filter($fields_text, $can_view_field);
 		$filters = array_filter($filters, $can_view_field);
 
+		// The merged basic index of an item has the text of all its fields. For a user that may not view one of the text-searchable
+		// fields, use the basic index that has a row per field, so that only the fields that the user may view are matched and shown
+		$basic_by_field = !$txtmode && $db->setQuery('SELECT 1 FROM #__flexicontent_fields'
+			. ' WHERE published = 1 AND issearch IN (1,2)'
+			. ' AND access NOT IN (0' . (count($field_view_levels) ? ',' . implode(',', $field_view_levels) : '') . ')'
+			. ' LIMIT 1')->loadResult();
+
 		/**
 		 * Load Plugin parameters
 		 */
@@ -445,7 +455,7 @@ class plgSearchFlexiadvsearch extends \Joomla\CMS\Plugin\CMSPlugin
 		// ***
 
 		$select_relevance = array();
-		$text_search = $this->_buildTextSearch($text, $phrase, $txtmode, $select_relevance);
+		$text_search = $this->_buildTextSearch($text, $phrase, $txtmode, $select_relevance, $basic_by_field);
 
 		// Priority of the content types (type parameter 'search_priority'), it is the first sort criterion
 		$type_priority_cases = array();
@@ -666,6 +676,7 @@ class plgSearchFlexiadvsearch extends \Joomla\CMS\Plugin\CMSPlugin
 				.' CASE WHEN '
 				.'  ty.access IN ('.$aid_list.') AND '
 				.'   c.access IN ('.$aid_list.') AND '
+				.'   i.catid IN (' . flexicontent_security::viewableCategoryQuery($user, true) . ') AND '
 				.'   i.access IN ('.$aid_list.') '
 				.' THEN 1 ELSE 0 END AS has_access';
 		}
@@ -726,24 +737,31 @@ class plgSearchFlexiadvsearch extends \Joomla\CMS\Plugin\CMSPlugin
 		// ***
 
 		// JOIN clause - USED - to limit returned 'text' to the text of TEXT-SEARCHABLE only fields ... (NOT shared with filters)
-		if ( !$txtmode )
+		if ( !$txtmode && !$basic_by_field )
 		{
 			$onBasic_textsearch    = $text_search;
 			$onAdvanced_textsearch = '';
 			$join_textsearch = '';
 			$join_textfields = '';
+			$join_textdata   = '';
 		}
 
 		else
 		{
 			$onBasic_textsearch    = '';
 			$onAdvanced_textsearch = $text_search;
-			$join_textsearch = ' JOIN #__flexicontent_advsearch_index as ts ON ts.item_id = i.id AND ts.field_id IN ('
-				. (count($fields_text) ? implode(',', array_keys($fields_text)) : '0') . ')';
+			$join_textsearch = $txtmode
+				? ' JOIN #__flexicontent_advsearch_index as ts ON ts.item_id = i.id AND ts.field_id IN ('
+					. (count($fields_text) ? implode(',', array_keys($fields_text)) : '0') . ')'
+				: ' JOIN #__flexicontent_basicsearch_index as ts ON ts.item_id = i.id';
 			// Apply this to both the matching query and the result-text query.
 			$join_textfields = ' JOIN #__flexicontent_fields as txtf ON txtf.id=ts.field_id'
-				. ' AND txtf.published = 1 AND txtf.isadvsearch IN (1,2)'
+				. ' AND txtf.published = 1 AND txtf.' . ($txtmode ? 'isadvsearch' : 'issearch') . ' IN (1,2)'
 				. ' AND txtf.access IN (0' . (count($field_view_levels) ? ',' . implode(',', $field_view_levels) : '') . ')';
+			// Basic index: an item found only via filters is also listed when it has no text that the user may view
+			$join_textdata = $txtmode
+				? $join_textsearch . $join_textfields
+				: ' LEFT JOIN (#__flexicontent_basicsearch_index as ts' . $join_textfields . ') ON ts.item_id = i.id';
 		}
 
 		// JOIN clauses ... (shared with filters)
@@ -787,7 +805,7 @@ class plgSearchFlexiadvsearch extends \Joomla\CMS\Plugin\CMSPlugin
 		$where_conf = ' WHERE 1 '
 			. (count($cids) > 0 ? ' AND i.catid IN (' . implode(',', $cids) . ')' : '')
 			. ' AND i.state IN (1,-5'. ($search_archived ? ','.(FLEXI_J16GE ? 2:-1) :'' ) .') '
-			. ' AND c.published = 1 '
+			. ' AND i.catid IN (' . flexicontent_security::viewableCategoryQuery($user, true, (bool) $show_noauth) . ') '
 			. ' AND ( i.publish_up IS NULL OR i.publish_up = '.$db->Quote($nullDate).' OR i.publish_up <= '.$_nowDate.' )'
 			. ' AND ( i.publish_down IS NULL OR i.publish_down = '.$db->Quote($nullDate).' OR i.publish_down >= '.$_nowDate.' )'
 			. $andaccess
@@ -886,9 +904,9 @@ class plgSearchFlexiadvsearch extends \Joomla\CMS\Plugin\CMSPlugin
 
 		$query_data = 'SELECT i.id, i.title AS title, i.created, i.id AS fc_item_id, i.access, ie.type_id, i.language'
 			. ', c.title AS maincat_title, c.alias AS maincat_alias'  // Main category data
-			. ( !$txtmode ?
+			. ( !$txtmode && !$basic_by_field ?
 				', ie.search_index AS text' :
-				', GROUP_CONCAT(ts.search_index ORDER BY txtf.ordering ASC SEPARATOR \' \') AS text'
+				', COALESCE(GROUP_CONCAT(ts.search_index ORDER BY txtf.ordering ASC SEPARATOR \' \'), \'\') AS text'
 				)
 			. ', CASE WHEN CHAR_LENGTH(i.alias) THEN CONCAT_WS(\':\', i.id, i.alias) ELSE i.id END as slug'
 			. ', CASE WHEN CHAR_LENGTH(c.alias) THEN CONCAT_WS(\':\', c.id, c.alias) ELSE c.id END as categoryslug'
@@ -896,8 +914,7 @@ class plgSearchFlexiadvsearch extends \Joomla\CMS\Plugin\CMSPlugin
 			. $select_access
 			. ' FROM #__flexicontent_items_tmp AS i'
 			. $join_clauses     // without on-join for basic text search
-			. $join_textsearch  // without on-join for advanced text search
-			. $join_textfields  // we need the text searchable fields to do ordering of text search fields above (minor effect)
+			. $join_textdata    // without on-join for advanced text search, with the text searchable fields: their access and the ordering of their texts above
 			//. $orderby_join
 			//. $joinaccess
 			. ' WHERE i.id IN ('.implode(',',$item_ids).') '
@@ -954,7 +971,7 @@ class plgSearchFlexiadvsearch extends \Joomla\CMS\Plugin\CMSPlugin
 	 * @access private
 	 * @return array
 	 */
-	function _buildTextSearch($text = null, $phrase = null, $txtmode = 0, & $select_relevance = array())
+	function _buildTextSearch($text = null, $phrase = null, $txtmode = 0, & $select_relevance = array(), $basic_by_field = false)
 	{
 		$app    = \Joomla\CMS\Factory::getApplication();
 		$option = $app->input->getCmd('option', '');
@@ -1030,7 +1047,7 @@ class plgSearchFlexiadvsearch extends \Joomla\CMS\Plugin\CMSPlugin
 		}
 
 		$si_tbl = !$txtmode
-			? 'flexicontent_items_ext'
+			? ($basic_by_field ? 'flexicontent_basicsearch_index' : 'flexicontent_items_ext')
 			: 'flexicontent_advsearch_index';
 
 		// Try to add space between words for current language using a dictionary
@@ -1056,17 +1073,14 @@ class plgSearchFlexiadvsearch extends \Joomla\CMS\Plugin\CMSPlugin
 
 		if (strlen($text))
 		{
-			$ts = !$txtmode ? 'ie' : 'ts';
-			$escaped_text_np = $db->escape($text_np, true);
-			$quoted_text_np  = $db->Quote($escaped_text_np, false);
-
-			$escaped_text = $db->escape($text, true);
-			$quoted_text  = $db->Quote($escaped_text, false);
-			$exact_text   = $db->Quote('%' . $escaped_text . '%', false);
-
-			$isprefix = $phrase !== 'exact';
+			$ts = !$txtmode && !$basic_by_field ? 'ie' : 'ts';
 			$stopwords = array();
 			$shortwords = array();
+			$prefixwords = array();
+			$_words_relev = array();
+
+			// All words: the conditions of the words, one by one
+			$_index_terms = array();
 
 			/*
 			 * LIKE %word% search (needed by languages without spaces),
@@ -1076,7 +1090,7 @@ class plgSearchFlexiadvsearch extends \Joomla\CMS\Plugin\CMSPlugin
 			if (flexicontent_db::useLikeSearch($filter_word_like_any, $text_np))
 			{
 				// The text without the search prefix, because it is also matched inside the words of the index
-				$_index_match = flexicontent_db::getLikeSearchCondition($ts . '.search_index', $text_np, $phrase, $search_prefix);
+				$_index_match = flexicontent_db::getLikeSearchCondition($ts . '.search_index', $text_np, $phrase, $search_prefix, $_index_terms);
 				$_title_relev = flexicontent_db::getLikeSearchCondition('i.title', $text_np, $phrase);
 
 				// Needed by "Most relevant first: Yes". Without it the relevance column was empty: an SQL syntax error
@@ -1085,19 +1099,17 @@ class plgSearchFlexiadvsearch extends \Joomla\CMS\Plugin\CMSPlugin
 
 			elseif (($terms = flexicontent_db::getQuotedSearchTerms($text_np, $phrase)) !== null)
 			{
-				$_index_match = flexicontent_db::getQuotedFulltextCondition($ts . '.search_index', $terms, $phrase, $search_prefix);
-				$_title_relev = flexicontent_db::getQuotedFulltextCondition('i.title', $terms, $phrase);
+				$_index_match = flexicontent_db::getQuotedFulltextCondition($ts . '.search_index', $terms, $phrase, $search_prefix, $si_tbl, $_index_terms);
+				$_title_relev = flexicontent_db::getQuotedFulltextCondition('i.title', $terms, $phrase, '', 'content');
 				$_index_relev = $_index_match;
 			}
 
-			/*
-			 * FullText search
-			 */
-			else
+			// A Thai page in "all words" mode: its words are required without the *, and the typed text is also looked up in the title
+			elseif ($phrase === 'all' && in_array(\Joomla\CMS\Factory::getApplication()->getLanguage()->getTag(), array('th-TH')))
 			{
 				if (!$search_prefix)
 				{
-					$words = flexicontent_db::removeInvalidWords($words, $stopwords, $shortwords, $si_tbl, 'search_index', $isprefix);
+					$words = flexicontent_db::removeInvalidWords($words, $stopwords, $shortwords, $si_tbl, 'search_index', true);
 				}
 
 				// TODO: Check this if using advanced search index we do not have stop words or too short words
@@ -1113,90 +1125,65 @@ class plgSearchFlexiadvsearch extends \Joomla\CMS\Plugin\CMSPlugin
 					return ' AND 0 = 1 ';
 				}
 
-				switch ($phrase)
+				// TODO check if not using the * for THAI is appropriate & needed
+				$quoted_text    = $db->Quote($db->escape('+' . implode(' +', $words)), false);
+				$quoted_text_np = $db->Quote($db->escape(implode('* ', $words_np) . '*'), false);
+
+				// Text nLH (no-Language-Handler, aka NO SPACES added to guess and seperate words), LIKE value with its % wildcards, quoted as one value
+				$quoted_text_nLH = $db->Quote('%' . $db->escape(trim($original_text), true) . '%', false);
+
+				$_index_match = " (MATCH (".$ts.".search_index) AGAINST (".$quoted_text." IN BOOLEAN MODE) OR i.title LIKE ".$quoted_text_nLH.") ";
+				$_title_relev = " (MATCH (i.title) AGAINST (".$quoted_text_np." IN BOOLEAN MODE) OR i.title LIKE ".$quoted_text_nLH.") ";
+				$_index_relev = " (MATCH (".$ts.".search_index) AGAINST (".$quoted_text." IN BOOLEAN MODE) OR i.title LIKE ".$quoted_text_nLH.") ";
+			}
+
+			/*
+			 * FullText search
+			 */
+			else
+			{
+				// One set of rules for the category text filter and the search view, see flexicontent_db::getFulltextSearch()
+				// TODO: Check this if using advanced search index we do not have stop words or too short words
+				$search = flexicontent_db::getFulltextSearch($phrase, $text, $words, $ts . '.search_index', $si_tbl, $search_prefix, $si_tbl != 'flexicontent_advsearch_index');
+
+				// The words that were left out (missing or too common), that could not be searched (too short),
+				// and that were searched as the start of a word
+				$stopwords   = $search['stopwords'];
+				$shortwords  = $search['skippedwords'];
+				$prefixwords = $search['prefixwords'];
+
+				// Abort if no word can be searched: all words are missing or too common, or too short to be searched here
+				if ($search['match'] === '')
 				{
-				case 'natural':
-					$_index_match = ' MATCH ('.$ts.'.search_index) AGAINST ('.$quoted_text.' IN NATURAL LANGUAGE MODE) ';
-					$_title_relev = ' MATCH (i.title) AGAINST ('.$quoted_text_np.' IN NATURAL LANGUAGE MODE) ';
-					$_index_relev = ' MATCH ('.$ts.'.search_index) AGAINST ('.$quoted_text.' IN NATURAL LANGUAGE MODE) ';
-					break;
+					$app->input->set('ignoredwords', implode(' ', $stopwords));
+					$app->input->set('shortwords', implode(' ', $shortwords));
+					$app->input->set('prefixwords', implode(' ', $prefixwords));
 
-				case 'natural_expanded':
-					$_index_match = ' MATCH ('.$ts.'.search_index) AGAINST ('.$quoted_text.' WITH QUERY EXPANSION) ';
-					$_title_relev = ' MATCH (i.title) AGAINST ('.$quoted_text_np.' WITH QUERY EXPANSION) ';
-					$_index_relev = ' MATCH ('.$ts.'.search_index) AGAINST ('.$quoted_text.' WITH QUERY EXPANSION) ';
-					break;
-
-				case 'exact':
-					// Speed optimization ... 2-level searching: first require ALL words via FULLTEXT index, then require exact text via LIKE %phrase%
-					$newtext = '+' . implode(' +', $words);
-					$escaped_text = $db->escape($newtext);
-					$quoted_text  = $db->Quote($escaped_text, false);
-
-					// Relevance by title, try to match (EXACT) words, via OR ignoring stop words and short words ...
-					$newtext_np = implode(' ', $words_np);
-					$escaped_text_np = $db->escape($newtext_np);
-					$quoted_text_np  = $db->Quote($escaped_text_np, false);
-
-					$_index_match = ' MATCH ('.$ts.'.search_index) AGAINST ('.$quoted_text.' IN BOOLEAN MODE) AND '.$ts.'.search_index LIKE '.$exact_text;
-					$_title_relev = ' MATCH (i.title) AGAINST ('.$quoted_text_np.' IN BOOLEAN MODE) ';
-					$_index_relev = ' MATCH ('.$ts.'.search_index) AGAINST ('.$quoted_text.' IN BOOLEAN MODE) ';
-					break;
-
-				case 'all':
-					$nospace_languages = array('th-TH');
-
-					$is_nospace_language = in_array(\Joomla\CMS\Factory::getApplication()->getLanguage()->getTag(), $nospace_languages);
-
-					// TODO check if not using the * for THAI is appropriate & needed
-					$newtext = $is_nospace_language
-						? '+' . implode( ' +', $words ) . ''  // This is worked for Thai language.
-						: '+' . implode( '* +', $words ) . '*';  // This is not worked for Thai language.
-
-					$escaped_text = $db->escape($newtext);
-					$quoted_text  = $db->Quote($escaped_text, false);
-
-					// Relevance by title, try to match (PREFIXED) words, via OR ignoring stop words and short words ...
-					$newtext_np = implode( '* ', $words_np ) . '*';
-					$escaped_text_np = $db->escape($newtext_np);
-					$quoted_text_np  = $db->Quote($escaped_text_np, false);
-
-					if ($is_nospace_language)
-					{
-						// Text nLH (no-Language-Handler, aka NO SPACES added to guess and seperate words)
-						$text_nLH = trim($original_text);  
-						$escaped_text_nLH = $db->escape($text_nLH, true);
-						// LIKE value with its % wildcards, quoted as one value
-						$quoted_text_nLH  = $db->Quote('%' . $escaped_text_nLH . '%', false);
-
-						$_index_match = " (MATCH (".$ts.".search_index) AGAINST (".$quoted_text." IN BOOLEAN MODE) OR i.title LIKE ".$quoted_text_nLH.") ";
-						$_title_relev = " (MATCH (i.title) AGAINST (".$quoted_text_np." IN BOOLEAN MODE) OR i.title LIKE ".$quoted_text_nLH.") ";
-						$_index_relev = " (MATCH (".$ts.".search_index) AGAINST (".$quoted_text." IN BOOLEAN MODE) OR i.title LIKE ".$quoted_text_nLH.") ";
-					}
-					else
-					{
-						$_index_match = ' MATCH ('.$ts.'.search_index) AGAINST ('.$quoted_text.' IN BOOLEAN MODE) ';
-						$_title_relev = ' MATCH (i.title) AGAINST ('.$quoted_text_np.' IN BOOLEAN MODE) ';
-						$_index_relev = ' MATCH ('.$ts.'.search_index) AGAINST ('.$quoted_text.' IN BOOLEAN MODE) ';
-					}
-					break;
-
-				case 'any':
-				default:
-					$newtext = implode( '* ', $words ) . '*';
-					$escaped_text = $db->escape($newtext);
-					$quoted_text  = $db->Quote($escaped_text, false);
-
-					// Relevance by title, try to match (PREFIXED) words, via OR ignoring stop words and short words ...
-					$newtext_np = implode( '* ', $words_np ) . '*';
-					$escaped_text_np = $db->escape($newtext_np);
-					$quoted_text_np  = $db->Quote($escaped_text_np, false);
-
-					$_index_match = ' MATCH ('.$ts.'.search_index) AGAINST ('.$quoted_text.' IN BOOLEAN MODE) ';
-					$_title_relev = ' MATCH (i.title) AGAINST ('.$quoted_text_np.' IN BOOLEAN MODE) ';
-					$_index_relev = ' MATCH ('.$ts.'.search_index) AGAINST ('.$quoted_text.' IN BOOLEAN MODE) ';
-					break;
+					return ' AND 0 = 1 ';
 				}
+
+				$_index_match = $search['match'];
+				$_index_relev = $search['relev'];
+				$_index_terms = $search['terms'];
+				$_title_relev = flexicontent_db::getTitleRelevance($phrase, $text_np, $words_np);
+
+				// The best matching row of the item for every searched word
+				foreach ($search['hits'] as $_hit)
+				{
+					$_words_relev[] = 'MAX(' . $_hit . ')';
+				}
+			}
+
+			// Basic index that has a row per field, all words: every word has to be in one of the fields that the visitor may view,
+			// also in different fields, see flexicontent_db::getFieldScopeSearchCondition(). The joined rows of an item are then
+			// its fields that have one of the words, and a row counts the words that it has
+			$_index_terms = !$txtmode && $basic_by_field ? flexicontent_db::getFieldScopeConditions($_index_terms) : array();
+
+			if (count($_index_terms) > 1 && ($_by_field = flexicontent_db::getViewableTextFieldsScope()) !== null)
+			{
+				$_index_relev = flexicontent_db::getFieldRowRelevance($_index_relev, $_index_terms);
+				$_index_match = ' (' . implode(' OR ', $_index_terms) . ') AND'
+					. flexicontent_db::getFieldScopeSearchCondition($_by_field, $_index_match, $_index_terms);
 			}
 
 			// Field kind priority: the text search clause is part of the JOIN of the index rows, so the rows of an item are only the matching ones,
@@ -1207,6 +1194,12 @@ class plgSearchFlexiadvsearch extends \Joomla\CMS\Plugin\CMSPlugin
 				{
 					$select_relevance['fld_' . $_field_type] = 'MAX(txtf.field_type = ' . $db->Quote($_field_type) . ')';
 				}
+			}
+
+			// Any word, with short words that are matched outside of the index: the items that have more of the searched words come first
+			if ($filter_word_relevance_order > 1 && $_words_relev)
+			{
+				$select_relevance['rel_words'] = implode(' + ', $_words_relev);
 			}
 
 			// Title relevance clause, Search index relevance clause (best matching row of the item, not an arbitrary one)
@@ -1223,6 +1216,7 @@ class plgSearchFlexiadvsearch extends \Joomla\CMS\Plugin\CMSPlugin
 			// Indicate ignored words
 			$app->input->set('ignoredwords', implode(' ', $stopwords));
 			$app->input->set('shortwords', implode(' ', $shortwords));
+			$app->input->set('prefixwords', implode(' ', $prefixwords));
 
 			// Construct TEXT SEARCH limitation clause
 			$text_search = ' AND '. $_index_match;

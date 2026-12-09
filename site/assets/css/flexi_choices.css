@@ -3,6 +3,11 @@
  * Matching the select2 overrides in flexi_shared.less / flexi_form.less
  */
 
+/* Clear sibling editors while open; remain below Joomla's modal layer. */
+.choices.is-open {
+	z-index: 1000;
+}
+
 /* ===========================
    SINGLE SELECT - Core sizing
    =========================== */
@@ -226,6 +231,12 @@ html[dir="rtl"] .choices .choices__inner {
 	cursor: pointer !important;
 	min-width: 32px !important;
 	width: 22px !important;
+}
+
+/* An empty editor multiselect has room for its translated placeholder. */
+.fcfieldval_container .choices[data-type="select-multiple"] .choices__list--multiple:empty + .choices__input--cloned {
+	flex: 1 1 0;
+	min-width: 0 !important;
 }
 
 .choices.is-open .choices__input--cloned {

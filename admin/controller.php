@@ -178,7 +178,6 @@ class FlexicontentController extends \Joomla\CMS\MVC\Controller\AdminController
 		if ( $print_logging_info ) $start_microtime = microtime(true);
 		$model  = $this->getModel('flexicontent');
 		$model->checkCollations();
-		$model->install_template_overrides();
 		$model->install_3rdParty_plugins();
 
 		$params = \Joomla\CMS\Component\ComponentHelper::getParams('com_flexicontent');
@@ -330,5 +329,50 @@ class FlexicontentController extends \Joomla\CMS\MVC\Controller\AdminController
 	function call_extfunc()
 	{
 		flexicontent_ajax::call_extfunc();
+	}
+
+
+	/**
+	 * Create a new key for signing phpThumb URLs (component configuration, phpThumb tab)
+	 *
+	 * @return  void
+	 */
+	public function regeneratePhpThumbKey()
+	{
+		\Joomla\CMS\Session\Session::checkToken('request') or jexit(\Joomla\CMS\Language\Text::_('JINVALID_TOKEN'));
+
+		$app  = \Joomla\CMS\Factory::getApplication();
+		$user = $app->getIdentity();
+		$link = 'index.php?option=com_config&view=component&component=com_flexicontent';
+
+		if (!$user || !$user->authorise('core.admin', 'com_flexicontent'))
+		{
+			$app->enqueueMessage(\Joomla\CMS\Language\Text::_('JERROR_ALERTNOAUTHOR'), 'error');
+			$this->setRedirect($link);
+
+			return;
+		}
+
+		$result = flexicontent_images::phpThumbSyncConfig(true);
+
+		if ($result === false)
+		{
+			$app->enqueueMessage(\Joomla\CMS\Language\Text::sprintf('FLEXI_PHPTHUMB_KEY_FILE_NOT_WRITABLE', flexicontent_images::phpThumbManagedFile()), 'error');
+		}
+		else
+		{
+			// Pages cached with URLs signed by the previous key are now stale
+			try
+			{
+				flexicontent_images::phpThumbClearCaches();
+			}
+			catch (\Throwable $e)
+			{
+			}
+
+			$app->enqueueMessage(\Joomla\CMS\Language\Text::_('FLEXI_PHPTHUMB_KEY_REGENERATED'), 'message');
+		}
+
+		$this->setRedirect($link);
 	}
 }

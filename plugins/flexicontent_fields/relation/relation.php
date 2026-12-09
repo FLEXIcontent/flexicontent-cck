@@ -198,181 +198,18 @@ class plgFlexicontent_fieldsRelation extends FCField
 		// Handle multiple records
 		if ($multiple)
 		{
-			// Add the drag and drop sorting feature
-			if ($add_ctrl_btns) $js .= "
-			jQuery(document).ready(function(){
-				jQuery('#sortables_" . $field->id . "').sortable({
-					handle: '.fcfield-drag-handle',
-					cancel: false,
-					/*containment: 'parent',*/
-					tolerance: 'pointer'
-					" . ($fields_box_placing ? "
-					,start: function(e) {
-						//jQuery(e.target).children().css('float', 'left');
-						//fc_setEqualHeights(jQuery(e.target), 0);
-					}
-					,stop: function(e) {
-						//jQuery(e.target).children().css({'float': 'none', 'min-height': '', 'height': ''});
-					}
-					" : '') . "
-				});
-			});
-			";
+			$config = array(
+				'holderId' => $valueholder_id,
+				'holderName' => $valueholder_nm,
+				'singleCategory' => count($allowedtree) === 1,
+			);
+			$js .= $this->buildValueRepeater($field, $elementid, $fieldname, $max_values, $add_ctrl_btns, $config, 'fcfield_relation');
 
-			if ($max_values) Text::script("FLEXI_FIELD_MAX_ALLOWED_VALUES_REACHED", true);
-			$js .= "
-			function addField" . $field->id . "(el, groupval_box, fieldval_box, params)
-			{
-				var insert_before   = (typeof params!== 'undefined' && typeof params.insert_before   !== 'undefined') ? params.insert_before   : 0;
-				var remove_previous = (typeof params!== 'undefined' && typeof params.remove_previous !== 'undefined') ? params.remove_previous : 0;
-				var scroll_visible  = (typeof params!== 'undefined' && typeof params.scroll_visible  !== 'undefined') ? params.scroll_visible  : 1;
-				var animate_visible = (typeof params!== 'undefined' && typeof params.animate_visible !== 'undefined') ? params.animate_visible : 1;
-
-				if(!remove_previous && (rowCount" . $field->id . " >= maxValues" . $field->id . ") && (maxValues" . $field->id . " != 0)) {
-					alert(Joomla.JText._('FLEXI_FIELD_MAX_ALLOWED_VALUES_REACHED') + maxValues" . $field->id . ");
-					return 'cancel';
-				}
-
-				// Find last container of fields and clone it to create a new container of fields
-				var lastField = fieldval_box ? fieldval_box : jQuery(el).prev().children().last();
-				var newField  = lastField.clone();
-				newField.find('.fc-has-value').removeClass('fc-has-value');
-
-				// New element's field name and id
-				var uniqueRowN = uniqueRowNum" . $field->id . ";
-				var element_id = '" . $elementid . "_' + uniqueRowN;
-				var fname_pfx  = '" . $fieldname . "[' + uniqueRowN + ']';
-				";
-
-			// NOTE: HTML tag id of this form element needs to match the -for- attribute of label HTML tag of this FLEXIcontent field, so that label will be marked invalid when needed
-			$js .= "
-				// Update container
-				var elem= newField.find('div.fcfield-relation-value_box').first();
-				elem.attr('data-elementid', element_id);
-
-				// Update the category selector field
-				var elem= newField.find('select.fcfield-relation-cat_selector').first();
-				var defvals = elem.attr('data-defvals');
-				if ( defvals && defvals.length )
-				{
-					jQuery.each(defvals.split('|||'), function(i, val){
-						elem.find('option[value=\"' + val + '\"]').attr('selected', 'selected');
-					});
-				}
-				else elem.val('');
-				elem.attr('name', element_id + '_cat_selector');
-				elem.attr('id', element_id + '_cat_selector');
-
-				// Update the items selector field
-				var elem= newField.find('select.fcfield-relation-item_selector').first();
-				elem.empty();
-				elem.attr('name', element_id + '_item_selector');
-				elem.attr('id', element_id + '_item_selector');
-
-				// Update the value field
-				var elem= newField.find('select.fcfield-relation-selected_items').first();
-				elem.empty();
-				elem.attr('name', fname_pfx + '[]');
-				elem.attr('id', element_id);
-
-				newField.find('label.cat_selector-lbl').attr('for', element_id + '_cat_selector');
-				newField.find('label.item_selector-lbl').attr('for', element_id + '_item_selector');
-				newField.find('label.selected_items-lbl').attr('for', element_id);
-
-				newField.find('label.cat_selector-lbl').attr('id', element_id + '_cat_selector-lbl');
-				newField.find('label.item_selector-lbl').attr('id', element_id + '_item_selector-lbl');
-				newField.find('label.selected_items-lbl').attr('id', element_id + '-lbl');
-
-				// Destroy any select library elements (select2 or choices.js)
-				fc_destroySelectLib(newField);
-
-				// Update value holder
-				newField.find('.fcfield_value_holder')
-					.attr('id', '" . $valueholder_id . "_'+uniqueRowNum" . $field->id . ")
-					.attr('name', '" . $valueholder_nm . "['+uniqueRowNum" . $field->id . "+']');
-				";
-
-			// Add new field to DOM
-			$js .= "
-				lastField ?
-					(insert_before ? newField.insertBefore( lastField ) : newField.insertAfter( lastField ) ) :
-					newField.appendTo( jQuery('#sortables_" . $field->id . "') ) ;
-				if (remove_previous) lastField.remove();
-
-				// Attach form validation on new element
-				fc_validationAttach(newField);
-
-				// Re-init any select2 elements
-				fc_attachSelect2(newField);
-
-				// In single-field Choices.js UI, hide the redundant standalone item picker
-				if (window.fc_use_choicesjs && window.fcfield_relation) fcfield_relation.hideLegacyPickers(newField);
-
-				" . (count($allowedtree) === 1 ? "
-				var cat_selector = jQuery('#' + element_id + '_cat_selector');
-				if (cat_selector.length)
-				{
-					cat_selector[0].selectedIndex = 1;
-					cat_selector.trigger('change');
-				}
-				" : "") . "
-				";
-
-			// Add new element to sortable objects (if field not in group)
-			if ($add_ctrl_btns) $js .= "
-				//jQuery('#sortables_" . $field->id . "').sortable('refresh');  // Refresh was done appendTo ?
-				";
-
-			// Show new field, increment counters
-			$js .= "
-				//newField.fadeOut({ duration: 400, easing: 'swing' }).fadeIn({ duration: 200, easing: 'swing' });
-				if (scroll_visible) fc_scrollIntoView(newField, 1);
-				if (animate_visible) newField.css({opacity: 0.1}).animate({ opacity: 1 }, 800, function() { jQuery(this).css('opacity', ''); });
-
-				// Enable tooltips on new element
-				newField.find('.hasTooltip').tooltip({html: true, container: newField});
-				newField.find('.hasPopover').popover({html: true, container: newField, trigger : 'hover focus'});
-
-				rowCount" . $field->id . "++;       // incremented / decremented
-				uniqueRowNum" . $field->id . "++;   // incremented only
-			}
-
-
-			function deleteField" . $field->id . "(el, groupval_box, fieldval_box)
-			{
-				// Disable clicks on remove button, so that it is not reclicked, while we do the field value hide effect (before DOM removal of field value)
-				var btn = fieldval_box ? false : jQuery(el);
-				if (btn && rowCount" . $field->id . " > 1) btn.css('pointer-events', 'none').off('click');
-
-				// Find field value container
-				var row = fieldval_box ? fieldval_box : jQuery(el).closest('li');
-
-				// Add empty container if last element, instantly removing the given field value container
-				if(rowCount" . $field->id . " == 1)
-					addField" . $field->id . "(null, groupval_box, row, {remove_previous: 1, scroll_visible: 0, animate_visible: 0});
-
-				// Remove if not last one, if it is last one, we issued a replace (copy,empty new,delete old) above
-				if (rowCount" . $field->id . " > 1)
-				{
-					// Destroy the remove/add/etc buttons, so that they are not reclicked, while we do the field value hide effect (before DOM removal of field value)
-					row.find('.fcfield-delvalue').remove();
-					row.find('.fcfield-expand-view').remove();
-					row.find('.fcfield-insertvalue').remove();
-					row.find('.fcfield-drag-handle').remove();
-					// Do hide effect then remove from DOM
-					row.slideUp(400, function(){ jQuery(this).remove(); });
-					rowCount" . $field->id . "--;
-				}
-			}
-			";
-
-			$css .= '';
-
-			$remove_button = '<span class="' . $btn_item_class . ' fcfield-delvalue ' . $font_icon_class . '" title="' . Text::_('FLEXI_REMOVE_VALUE') . '" onclick="deleteField' . $field->id . '(this);"></span>';
+			$remove_button = '<button type="button" class="' . $btn_item_class . ' fcfield-delvalue ' . $font_icon_class . '" title="' . Text::_('FLEXI_REMOVE_VALUE') . '" onclick="deleteField' . $field->id . '(this);"></button>';
 			$move2         = '<span class="' . $btn_item_class . ' fcfield-drag-handle ' . $font_icon_class . '" title="' . Text::_('FLEXI_CLICK_TO_DRAG') . '"></span>';
 			$add_here      = '';
-			$add_here      .= $add_position == 2 || $add_position == 3 ? '<span class="' . $btn_item_class . ' fcfield-insertvalue fc_before ' . $font_icon_class . '" onclick="addField' . $field->id . '(null, jQuery(this).closest(\'ul\'), jQuery(this).closest(\'li\'), {insert_before: 1});" title="' . Text::_('FLEXI_ADD_BEFORE') . '"></span> ' : '';
-			$add_here      .= $add_position == 1 || $add_position == 3 ? '<span class="' . $btn_item_class . ' fcfield-insertvalue fc_after ' . $font_icon_class . '"  onclick="addField' . $field->id . '(null, jQuery(this).closest(\'ul\'), jQuery(this).closest(\'li\'), {insert_before: 0});" title="' . Text::_('FLEXI_ADD_AFTER') . '"></span> ' : '';
+			$add_here      .= $add_position == 2 || $add_position == 3 ? '<button type="button" class="' . $btn_item_class . ' fcfield-insertvalue fc_before ' . $font_icon_class . '" onclick="addField' . $field->id . '(null, this.closest(\'ul\'), this.closest(\'li\'), {insert_before: 1});" title="' . Text::_('FLEXI_ADD_BEFORE') . '"></button> ' : '';
+			$add_here      .= $add_position == 1 || $add_position == 3 ? '<button type="button" class="' . $btn_item_class . ' fcfield-insertvalue fc_after ' . $font_icon_class . '"  onclick="addField' . $field->id . '(null, this.closest(\'ul\'), this.closest(\'li\'), {insert_before: 0});" title="' . Text::_('FLEXI_ADD_AFTER') . '"></button> ' : '';
 		}
 
 		// Field not multi-value
@@ -467,7 +304,7 @@ class plgFlexicontent_fieldsRelation extends FCField
 			$items_options_select[$n] = '';
 			foreach ($items_arr_v as $itemdata)
 			{
-				$itemtitle = (StringHelper::strlen($itemdata->title) > $maxtitlechars) ? StringHelper::substr($itemdata->title, 0, $maxtitlechars) . "..." : $itemdata->title;
+				$itemtitle = (StringHelper::strlen($itemdata->title) > $maxtitlechars) ? StringHelper::substr($itemdata->title, 0, $maxtitlechars) . '... (#' . (int) $itemdata->id . ')' : $itemdata->title;
 				if ($prepend_item_state)
 				{
 					$statestr = $state_shortname[$itemdata->state] ?? '';
@@ -496,6 +333,7 @@ class plgFlexicontent_fieldsRelation extends FCField
 		if (!$common_css_js_added)
 		{
 			$common_css_js_added = true;
+			flexicontent_html::loadFramework('flexi-lib');
 			flexicontent_html::loadFramework('select2');
 
 			Text::script('FLEXI_RIFLD_ERROR', false);
@@ -612,7 +450,7 @@ class plgFlexicontent_fieldsRelation extends FCField
 
 			// If using single category then trigger loading the items selector
 			$per_val_js .= count($allowedtree) === 1 && $load_method === 3 ? "
-					jQuery('#" . $elementid_n . "_cat_selector').trigger('change');
+					fcfield_relation.cat_selector_change(document.getElementById(" . json_encode($elementid_n . '_cat_selector', JSON_HEX_TAG) . "));
 				" : '';
 		}
 
@@ -620,7 +458,7 @@ class plgFlexicontent_fieldsRelation extends FCField
 		if ($per_val_js)
 		{
 			$js .= "
-			jQuery(document).ready(function()
+			FlexiForm.ready(function()
 			{
 				" . $per_val_js . "
 			});
@@ -628,11 +466,6 @@ class plgFlexicontent_fieldsRelation extends FCField
 		}
 
 		// Add field's CSS / JS
-		if ($multiple) $js .= "
-			var uniqueRowNum" . $field->id . "	= " . count($field->value) . ";  // Unique row number incremented only
-			var rowCount" . $field->id . "	= " . count($field->value) . ";      // Counts existing rows to be able to limit a max number of values
-			var maxValues" . $field->id . " = " . $max_values . ";
-		";
 		$js .= "
 			var sessionToken" . $field->id . " = '" . \Joomla\CMS\Session\Session::getFormToken() . "';
 		";
@@ -653,9 +486,9 @@ class plgFlexicontent_fieldsRelation extends FCField
 			$field->html = '<ul class="fcfield-sortables" id="sortables_' . $field->id . '">' . $field->html . '</ul>';
 			if (!$add_position) $field->html .= '
 				<div class="'.$btn_group_class.' fc-xpended-btns">
-					<span class="fcfield-addvalue ' . $font_icon_class . ' ' . $btn_item_class . '" onclick="addField'.$field->id.'(jQuery(this).closest(\'.fc-xpended-btns\').get(0));" title="'.Text::_('FLEXI_ADD_TO_BOTTOM') . '">
+					<button type="button" class="fcfield-addvalue ' . $font_icon_class . ' ' . $btn_item_class . '" onclick="addField'.$field->id.'(this.closest(\'.fc-xpended-btns\'));" title="'.Text::_('FLEXI_ADD_TO_BOTTOM') . '">
 						' . Text::_('FLEXI_ADD_VALUE') . '
-					</span>
+					</button>
 				</div>';
 		}
 
@@ -928,6 +761,18 @@ class plgFlexicontent_fieldsRelation extends FCField
 		$is_importcsv        = Factory::getApplication()->get('task', '', 'cmd') == 'importcsv';
 		$field->use_suborder = $multiple;
 
+		/**
+		 * A user with no access to the configured categories gets no input for this field in the item form (see onDisplayField),
+		 * so the form posts no value for it. Keep the item's stored values, as is done for a field that is hidden in the form,
+		 * instead of saving the item (or its new version) without them
+		 */
+		if ($field->field_type === 'relation' && empty($post) && !empty($field->value) && !$this->getAllowedCategories($field))
+		{
+			$post = $field->value;
+
+			return;
+		}
+
 		//Factory::getApplication()->enqueueMessage($field->label . ' (before): <pre>' . print_r($post, true) . '</pre>', 'notice');
 
 
@@ -960,7 +805,183 @@ class plgFlexicontent_fieldsRelation extends FCField
 			}
 		}
 
+		// The form posts ids of items, and any id could be posted: keep the items that the user may relate
+		if ($field->field_type === 'relation')
+		{
+			$post = $this->keepSelectableItems($field, $post, $item);
+		}
+
 		//Factory::getApplication()->enqueueMessage($field->label . ' (after): <pre>' . print_r($post, true) . '</pre>', 'notice');
+	}
+
+
+	/**
+	 * The id of the related item of a value ("12" or "12:34", item id and category id), 0 for any other value
+	 */
+	protected static function relatedItemId($value)
+	{
+		return is_scalar($value) && preg_match('/^\s*(\d+)(?::\d+)?\s*$/', (string) $value, $m) ? (int) $m[1] : 0;
+	}
+
+
+	/**
+	 * Keep the posted related items that the user may relate with this field:
+	 *  - an item that is a value of the field already, in this item or in another item (a copy of an item keeps its values)
+	 *  - an item that the item selector of the form offers: viewable by the user, in a category of the field's scope,
+	 *    and inside the state and owner limits of the field.
+	 * The title of a related item is shown in the item form and in the list of related items, so relating an item must
+	 * not be a way to read the title of an item that the user may not view, or to step out of the field's scope.
+	 *
+	 * @param   object  $field  The field, with its stored values in ->value
+	 * @param   array   $post   The posted values: "itemid:catid" texts, or lists of them (multiple value sets, field group)
+	 * @param   object  $item   The item that is saved
+	 *
+	 * @return  array   The posted values without the items that are refused. Other values are left as they are
+	 */
+	protected function keepSelectableItems($field, $post, $item)
+	{
+		if (!is_array($post))
+		{
+			return $post;
+		}
+
+		$ids_of = static function ($values)
+		{
+			$ids = array();
+			array_walk_recursive($values, static function ($v) use (&$ids)
+			{
+				if ($id = self::relatedItemId($v))
+				{
+					$ids[$id] = true;
+				}
+			});
+
+			return $ids;
+		};
+
+		$posted = $ids_of($post);
+
+		if (!$posted)
+		{
+			return $post;
+		}
+
+		// The values that the item has for this field. A legacy value holds all its items in one serialized text
+		$stored_values = isset($field->value) ? (array) $field->value : array();
+
+		if (count($stored_values) === 1 && is_string(reset($stored_values)) && !self::relatedItemId(reset($stored_values)))
+		{
+			$stored_values = (array) flexicontent_db::unserialize_array(reset($stored_values), false, false);
+		}
+
+		$new  = array_diff_key($posted, $ids_of($stored_values));
+		$keep = $new ? $this->getSelectableItemIds($field, array_keys($new), $item) : array();
+		$drop = array_diff_key($new, $keep);
+
+		if (!$drop)
+		{
+			return $post;
+		}
+
+		$is_kept = static function ($v) use ($drop)
+		{
+			return !isset($drop[self::relatedItemId($v)]);
+		};
+
+		foreach ($post as $n => $v)
+		{
+			if (is_array($v))
+			{
+				// A set of items of one value (multiple value sets, field group): its place among the sets is kept
+				$post[$n] = array_values(array_filter($v, $is_kept));
+			}
+			elseif (!$is_kept($v))
+			{
+				unset($post[$n]);
+			}
+		}
+
+		Factory::getApplication()->enqueueMessage(Text::sprintf('FLEXI_RIFLD_ITEMS_NOT_SELECTABLE', $field->label, count($drop)), 'warning');
+
+		// A list of single items is numbered again, sets keep their numbers
+		return array_filter($post, 'is_array') ? $post : array_values($post);
+	}
+
+
+	/**
+	 * The ids, out of the given ones, of the items that the user may relate with this field, see keepSelectableItems()
+	 *
+	 * @return  array  The ids as keys
+	 */
+	protected function getSelectableItemIds($field, array $ids, $item)
+	{
+		$ids  = array_values(array_filter(array_map('intval', $ids)));
+		$user = Factory::getApplication()->getIdentity();
+		$db   = Factory::getContainer()->get(\Joomla\Database\DatabaseInterface::class);
+		$keep = array();
+
+		if (!$ids)
+		{
+			return $keep;
+		}
+
+		// Already a value of this field in an item
+		$value_is = array();
+
+		foreach ($ids as $id)
+		{
+			$value_is[] = 'r.value = ' . $db->quote((string) $id) . ' OR r.value LIKE ' . $db->quote($id . ':%');
+		}
+
+		$query = 'SELECT DISTINCT r.value FROM #__flexicontent_fields_item_relations AS r'
+			. ' WHERE r.field_id = ' . (int) $field->id . ' AND (' . implode(' OR ', $value_is) . ')';
+
+		foreach ($db->setQuery($query)->loadColumn() as $value)
+		{
+			$keep[self::relatedItemId($value)] = true;
+		}
+
+		// Offered by the item selector of the form, see getCategoryItems()
+		$cats = array_values(array_filter(array_map('intval', (array) $this->getAllowedCategories($field))));
+		$ids  = array_values(array_diff($ids, array_keys($keep)));
+
+		if (!$ids || !$cats)
+		{
+			return $keep;
+		}
+
+		$where   = flexicontent_security::viewableItemConditions($user, 'i', 'ty');
+		$where[] = 'i.id IN (' . implode(',', $ids) . ')';
+		$where[] = 'rel.catid IN (' . implode(',', $cats) . ')';
+
+		if ((int) $field->parameters->get('onlypublished', 1))
+		{
+			$where[] = 'i.state IN (1, -5)';
+		}
+
+		$ownedbyuser = (int) $field->parameters->get('ownedbyuser', 0);
+
+		if ($ownedbyuser === 1)
+		{
+			$where[] = 'i.created_by = ' . (int) $user->id;
+		}
+		elseif ($ownedbyuser === 2)
+		{
+			$where[] = 'i.created_by = ' . (int) (isset($item->created_by) ? $item->created_by : 0);
+		}
+
+		$query = 'SELECT DISTINCT i.id FROM #__content AS i'
+			. ' JOIN #__flexicontent_cats_item_relations AS rel ON rel.itemid = i.id'
+			. ' LEFT JOIN #__flexicontent_items_ext AS ie ON ie.item_id = i.id'
+			. ' LEFT JOIN #__flexicontent_types AS ty ON ty.id = ie.type_id'
+			. ' WHERE ' . implode(' AND ', $where);
+
+		foreach ($db->setQuery($query)->loadColumn() as $id)
+		{
+			$keep[(int) $id] = true;
+		}
+
+		return $keep;
 	}
 
 
@@ -1803,7 +1824,7 @@ class plgFlexicontent_fieldsRelation extends FCField
 		{
 			if (!flexicontent_security::canViewItemState($itemdata, $user)) continue;
 			$itemtitle = StringHelper::strlen($itemdata->title) > $maxtitlechars
-				? StringHelper::substr($itemdata->title, 0, $maxtitlechars) . '...'
+				? StringHelper::substr($itemdata->title, 0, $maxtitlechars) . '... (#' . (int) $itemdata->id . ')'
 				: $itemdata->title;
 
 			$itemdata->state = (int) $itemdata->state;
@@ -2207,7 +2228,7 @@ class plgFlexicontent_fieldsRelation extends FCField
 		foreach ($items_arr as $itemdata)
 		{
 			$itemtitle = StringHelper::strlen($itemdata->title) > $maxtitlechars
-				? StringHelper::substr($itemdata->title, 0, $maxtitlechars) . '...'
+				? StringHelper::substr($itemdata->title, 0, $maxtitlechars) . '... (#' . (int) $itemdata->id . ')'
 				: $itemdata->title;
 			$append_field_text = [];
 			foreach ($append_field_ids as $append_field)

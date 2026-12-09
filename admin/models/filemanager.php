@@ -62,6 +62,10 @@ class FlexicontentModelFilemanager extends FCModelAdminList
 	);
 	var $default_order     = 'a.uploaded';
 	var $default_order_dir = 'DESC';
+	var $order_cols        = array(
+		'a.id', 'a.filename_displayed', 'a.altname', 'a.custom1', 'a.custom2', 'a.published', 'a.access', 'a.language',
+		'a.size', 'a.hits', 'a.secure', 'a.stamp', 'a.assignments', 'uploader', 'a.uploaded',
+	);
 
 	/**
 	 * List filters that are always applied
@@ -147,6 +151,7 @@ class FlexicontentModelFilemanager extends FCModelAdminList
 		{
 			\Joomla\CMS\Factory::getApplication()->getLanguage()->load('com_flexicontent', JPATH_ADMINISTRATOR, 'en-GB', true);
 			\Joomla\CMS\Factory::getApplication()->getLanguage()->load('com_flexicontent', JPATH_ADMINISTRATOR, null, true);
+			FLEXIUtilities::loadMediaLanguage(JPATH_ADMINISTRATOR);
 		}
 
 
@@ -323,6 +328,19 @@ class FlexicontentModelFilemanager extends FCModelAdminList
 			$this->countUsage_FcFileBtn_DownloadLinks($this->_data);
 
 
+			// The items using each file, listed as their number by the file manager and by the field picker
+			foreach ($this->_data as $row)
+			{
+				// we have multiple item list indexed by field type, concatanate these
+				$itemids_list = !empty($row->item_list)  ?  implode(',', $row->item_list)  :  '';
+				// now create a item ids array that contains duplicates
+				$itemids_dup = ($itemids_list=='') ? array() : explode(',', $itemids_list);
+				// make an array of unique item ids
+				$itemids = array();  $n = 0;
+				foreach ($itemids_dup as $itemid) $itemids[$itemid] = $n++;
+				$row->itemids = array_flip($itemids);
+			}
+
 			// These can be used by the items manager without need to recalculate
 			if ($this->sess_assignments)
 			{
@@ -331,14 +349,7 @@ class FlexicontentModelFilemanager extends FCModelAdminList
 				$fileid_to_itemids = $session->get('fileid_to_itemids', array(),'flexicontent');
 				foreach ($this->_data as $row)
 				{
-					// we have multiple item list indexed by field type, concatanate these
-					$itemids_list = !empty($row->item_list)  ?  implode(',', $row->item_list)  :  '';
-					// now create a item ids array that contains duplicates
-					$itemids_dup = ($itemids_list=='') ? array() : explode(',', $itemids_list);
-					// make an array of unique item ids
-					$itemids = array();  $n = 0;
-					foreach ($itemids_dup as $itemid) $itemids[$itemid] = $n++;
-					$fileid_to_itemids[$row->id] = $row->itemids = array_flip($itemids);
+					$fileid_to_itemids[$row->id] = $row->itemids;
 				}
 
 				$session->set('fileid_to_itemids', $fileid_to_itemids, 'flexicontent');
@@ -644,6 +655,12 @@ class FlexicontentModelFilemanager extends FCModelAdminList
 		// Currently we only handle image_source '1'
 		if ($image_source===1)
 		{
+			// The id becomes a folder name: item ids and the temporary ids of unsaved items have only these characters
+			if (is_array($itemid) || is_object($itemid) || !preg_match('/^[A-Za-z0-9_]*$/D', (string) $itemid))
+			{
+				die(__FUNCTION__.'(): invalid item id');
+			}
+
 			$field_folder_arr = array(
 				'item_' . $itemid,
 				'field_' . $fieldid
@@ -998,6 +1015,16 @@ class FlexicontentModelFilemanager extends FCModelAdminList
 			}
 		}
 
+		// A field picker lists files the field can actually use, before counting and pagination.
+		if ($this->getName() === 'fileselement' && $field && in_array($field->field_type, ['file', 'mediafile'], true))
+		{
+			$extensions = flexicontent_upload::getAllowedExtensions(flexicontent_upload::getUploadParams($field));
+			$localTypes = $extensions ? 'a.ext IN (' . implode(',', $this->_db->quote($extensions)) . ')' : '1 = 0';
+			$where[] = $field->field_type === 'mediafile'
+				? '(a.url <> 1 AND ' . $localTypes . ')'
+				: '(a.url <> 0 OR ' . $localTypes . ')';
+		}
+
 		// Text search and search scope
 		$scope  = $this->getState('scope');
 		$search = $this->getState('search');
@@ -1067,6 +1094,12 @@ class FlexicontentModelFilemanager extends FCModelAdminList
 		if ($limit_by_uploader || !$CanViewAllFiles)
 		{
 			$where[] = 'a.' . $this->created_by_col . ' = ' . (int) $user->id;
+
+			// Guests share uploaded_by 0: list only the uploads of this session, see flexicontent_security::isOwnGuestUpload()
+			if (!(int) $user->id)
+			{
+				$where[] = 'a.attribs LIKE ' . $this->_db->Quote('%"guest_upload":"' . flexicontent_security::guestUploadMarker($app) . '"%');
+			}
 		}
 
 		// Filter by uploader
@@ -1434,7 +1467,8 @@ class FlexicontentModelFilemanager extends FCModelAdminList
 
 		if (!empty($ignored))
 		{
-			$where[] = ' (i.id NOT IN (' . implode(',', ArrayHelper::toInteger($ignored)) . ') AND i.context = \'com_content.article\')';
+			// Only the links inside the ignored content items are left out, links of every other context still count
+			$where[] = ' NOT (i.id IN (' . implode(',', ArrayHelper::toInteger($ignored)) . ') AND i.context = \'com_content.article\')';
 		}
 
 		$where = count($where)
@@ -1905,8 +1939,9 @@ class FlexicontentModelFilemanager extends FCModelAdminList
 	 *
 	 * @since   3.3.0
 	 */
-	public function getFilesUsageItems(array $file_ids)
+	public function getFilesUsageItems(array $file_ids, &$imageFileIds = null)
 	{
+		$imageFileIds = [];
 		$file_ids = array_values(array_filter(ArrayHelper::toInteger($file_ids)));
 
 		if (!$file_ids)
@@ -1943,7 +1978,11 @@ class FlexicontentModelFilemanager extends FCModelAdminList
 				. ' JOIN #__flexicontent_fields AS fi ON fi.id = rel.field_id AND fi.field_type = ' . $db->Quote('image') . $field_ids_list
 				. ' JOIN #__flexicontent_files AS a ON rel.value LIKE ' . $like_str . ' AND a.filename <> ""'
 				. ' AND a.id IN (' . $file_ids_list . ')';
-			$rows = array_merge($rows, $db->setQuery($query)->loadObjectList());
+			foreach ($db->setQuery($query)->loadObjectList() as $row)
+			{
+				$imageFileIds[(int) $row->file_id] = (int) $row->file_id;
+				$rows[] = $row;
+			}
 		}
 
 		// (c) Download links added to DB tables via the Fcfile XTD button
@@ -1989,7 +2028,11 @@ class FlexicontentModelFilemanager extends FCModelAdminList
 	 */
 	public function candelete($cid, & $cid_noauth = null, & $cid_wassocs = null)
 	{
-		$authorizing_ignored = $cid_noauth ? array_flip($cid_noauth) : array();
+		/**
+		 * The ids of content items whose use of the files is not counted. They are passed on as a list of ids:
+		 * a flipped list (id => position) made every query ignore item 0 only, so the given items always counted
+		 */
+		$authorizing_ignored = $cid_noauth ? array_values(ArrayHelper::toInteger((array) $cid_noauth)) : array();
 		$assignments_ignored = $cid_wassocs ? array_flip($cid_wassocs) : array();
 
 		$cid_noauth  = array();
@@ -2123,22 +2166,6 @@ class FlexicontentModelFilemanager extends FCModelAdminList
 
 		$files = $this->_db->setQuery($query)->loadObjectList();
 
-		foreach($files as $file)
-		{
-			if ($file->url != 1)
-			{
-				$basepath	= $file->secure ? COM_FLEXICONTENT_FILEPATH : COM_FLEXICONTENT_MEDIAPATH;
-				$path 		= \Joomla\Filesystem\Path::clean($basepath.DS.DS.$file->filename);
-
-				// A file that does not exist (anymore) is not an error, the record is deleted anyway
-				if (is_file($path) && !\Joomla\Filesystem\File::delete($path)) {
-					$this->delete_warnings[] = \Joomla\CMS\Language\Text::_( 'FLEXI_UNABLE_TO_DELETE' ) . $path;
-					\Joomla\CMS\Factory::getApplication()->enqueueMessage(\Joomla\CMS\Language\Text::_( 'FLEXI_UNABLE_TO_DELETE' ) . $path, 'warning');
-				}
-			}
-		}
-
-
 		/**
 		 * Get records using the model, we need an array of records to use for calling the events
 		 */
@@ -2178,7 +2205,46 @@ class FlexicontentModelFilemanager extends FCModelAdminList
 		$query = 'DELETE FROM #__flexicontent_files'
 		. ' WHERE id IN ('. $cid_list .')';
 
-		$this->_db->setQuery($query)->execute();
+		if (!$this->_db->setQuery($query)->execute())
+		{
+			return false;
+		}
+
+		$imageFields = $this->_db->setQuery("SELECT id, attribs FROM #__flexicontent_fields WHERE field_type = 'image'")->loadObjectList();
+
+		foreach($files as $file)
+		{
+			// Only owned uploads can be removed, after the last local reference is gone.
+			if ((int) $file->url === 0 && !flexicontent_upload::hasLocalFileReference($this->_db, $file))
+			{
+				$basepath	= $file->secure ? COM_FLEXICONTENT_FILEPATH : COM_FLEXICONTENT_MEDIAPATH;
+				$path 		= \Joomla\Filesystem\Path::clean($basepath.DS.DS.$file->filename);
+
+				// A file that does not exist (anymore) is not an error, the record is deleted anyway
+				if (is_file($path) && !\Joomla\Filesystem\File::delete($path)) {
+					$this->delete_warnings[] = \Joomla\CMS\Language\Text::_( 'FLEXI_UNABLE_TO_DELETE' ) . $path;
+					\Joomla\CMS\Factory::getApplication()->enqueueMessage(\Joomla\CMS\Language\Text::_( 'FLEXI_UNABLE_TO_DELETE' ) . $path, 'warning');
+				}
+				if (!is_file($path))
+				{
+					// Different originals can share the stem of a generated WebP. Keep
+					// those variants while a surviving record could still own them.
+					$stem = pathinfo($file->filename, PATHINFO_FILENAME);
+					$others = $this->_db->setQuery('SELECT filename FROM #__flexicontent_files WHERE id NOT IN (' . $cid_list . ')'
+						. ' AND secure = ' . (int) $file->secure . ' AND filename LIKE ' . $this->_db->quote($this->_db->escape($stem, true) . '.%', false))->loadColumn();
+					if (!in_array($file->filename, $others, true)) foreach (flexicontent_upload::getImageThumbnails($file, $imageFields, !$others) as $thumbnail)
+					{
+						if (!\Joomla\Filesystem\File::delete($thumbnail))
+						{
+							$this->delete_warnings[] = \Joomla\CMS\Language\Text::_('FLEXI_UNABLE_TO_DELETE') . $thumbnail;
+							\Joomla\CMS\Factory::getApplication()->enqueueMessage(\Joomla\CMS\Language\Text::_('FLEXI_UNABLE_TO_DELETE') . $thumbnail, 'warning');
+						}
+					}
+				}
+			}
+		}
+
+
 
 		/**
 		 * Trigger onAfterDelete event

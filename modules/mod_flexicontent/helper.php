@@ -200,6 +200,16 @@ class modFlexicontentHelper
 		return $html;
 	}
 
+
+	private static function integerList ($values)
+	{
+		$values = is_array($values) ? $values : explode(',', (string) $values);
+		$values = array_filter($values, static function ($value) {
+			return is_scalar($value) && preg_match('/^-?\d+$/D', trim((string) $value));
+		});
+		return array_values(array_unique(array_map('intval', $values)));
+	}
+
 	/**
 	 * Convertit une URL de thumb FLEXIcontent en chemin filesystem absolu.
 	 * Gère les installations en sous-répertoire et les URLs avec ou sans domaine.
@@ -263,14 +273,20 @@ class modFlexicontentHelper
 			return '<img src="' . $thumb_url . '" alt="' . $alt . '" style="' . $_style . '"' . $_size . ' loading="lazy" decoding="async" />';
 		}
 
-		// Encoder les espaces dans le chemin source (noms de fichiers avec espaces)
-		// et décoder &amp; → & car srcset est lu directement par le navigateur
-		$src        = str_replace(' ', '%20', $src);
-		$conf_base  = preg_replace('/&(?:amp;)?[wh]=\d+/', '', str_replace('&amp;', '&', $conf_noformat));
+		if (!is_string($src) || $src === '' || !flexicontent_images::phpThumbPublicImage($src, true)) return '';
 
-		$phpthumb_base = \Joomla\CMS\Uri\Uri::root(true)
-			. '/components/com_flexicontent/librairies/phpthumb/phpThumb.php?src='
-			. $base_url . $src;
+		// Extra phpThumb options (e.g. '&amp;aoe=1&amp;q=95&amp;zc=1'), sizes and format are set per srcset level
+		parse_str(ltrim(str_replace('&amp;', '&', (string) $conf_noformat), '&'), $conf_extra);
+		unset($conf_extra['w'], $conf_extra['h'], $conf_extra['f'], $conf_extra['src'], $conf_extra['hash']);
+
+		// Signed phpThumb URL (HTML escaped, valid inside src and srcset attributes), $src is encoded by the helper
+		$phpthumb_url = function ($lw, $lh, $f) use ($base_url, $src, $conf_extra) {
+			return flexicontent_images::phpThumbURL(array_merge(
+				array('src' => $base_url . $src, 'w' => $lw, 'h' => $lh ?: ''),
+				$conf_extra,
+				array('f' => $f)
+			));
+		};
 
 		$ratio = ($w > 0 && $h > 0) ? ($h / $w) : 0;
 
@@ -283,11 +299,10 @@ class modFlexicontentHelper
 		foreach ($levels as $level) {
 			$lw = (int) $level['img_w'];
 			$lh = $ratio > 0 ? (int) round($lw * $ratio) : 0;
-			$conf_level = '&w=' . $lw . ($lh ? '&h=' . $lh : '') . $conf_base;
-			$url_img   = $phpthumb_base . $conf_level;
+			$url_img = $phpthumb_url($lw, $lh, '');
 
 			if ($use_webp) {
-				$srcset_webp[] = $phpthumb_base . $conf_level . '&f=webp' . ' ' . $lw . 'w';
+				$srcset_webp[] = $phpthumb_url($lw, $lh, 'webp') . ' ' . $lw . 'w';
 			}
 			$srcset_img[] = $url_img . ' ' . $lw . 'w';
 
@@ -363,8 +378,9 @@ return $html;
 		$mod_image 				= $params->get('mod_image');
 		$mod_image_ff     = $params->get('mod_image_fallback_field');
 		$mod_link_image		= $params->get('mod_link_image');
-		$mod_default_img_show = $params->get('mod_default_img_show', 1);
 		$mod_default_img_path = $params->get('mod_default_img_path', 'components/com_flexicontent/assets/images/image.png');
+		$mod_default_img_show = $params->get('mod_default_img_show', 1) && is_string($mod_default_img_path)
+			&& flexicontent_images::phpThumbPublicImage($mod_default_img_path, true);
 		$mod_width 				= (int) $params->get('mod_width', 80);
 		$mod_height 			= (int) $params->get('mod_height', 80);
 		$mod_method 			= (int) $params->get('mod_method', 1);
@@ -416,32 +432,28 @@ return $html;
 			$src = $mod_default_img_path;
 
 			// Default image standard (taille normale)
-			$h		= '&amp;h=' . $mod_height;
-			$w		= '&amp;w=' . $mod_width;
-			$aoe	= '&amp;aoe=1';
-			$q		= '&amp;q=95';
-			$ar 	= '&amp;ar=x';
-			$zc		= $mod_method ? '&amp;zc=' . $mod_method : '';
-			$ext = strtolower(pathinfo($src, PATHINFO_EXTENSION));
-			$f = in_array( $ext, array('png', 'gif', 'jpeg', 'jpg', 'webp', 'wbmp', 'bmp', 'ico') ) ? '&amp;f='.$ext : '';
-			$conf	= $w . $h . $aoe . $q . $ar . $zc . $f;
-
-			$base_url = (!preg_match("#^http|^https|^ftp|^/#i", $src)) ?  \Joomla\CMS\Uri\Uri::base(true).'/' : '';
-			$thumb_default = \Joomla\CMS\Uri\Uri::root(true) . '/components/com_flexicontent/librairies/phpthumb/phpThumb.php?src='.$base_url.$src.$conf;
+			$thumb_default = flexicontent_images::phpThumbURL(array(
+				'src' => $src,
+				'w'   => $mod_width,
+				'h'   => $mod_height,
+				'aoe' => 1,
+				'q'   => 95,
+				'ar'  => 'x',
+				'zc'  => $mod_method ?: '',
+				'f'   => flexicontent_images::phpThumbFormat($src),
+			));
 
 			// Default image featured (taille featured)
-			$h		= '&amp;h=' . $mod_height_feat;
-			$w		= '&amp;w=' . $mod_width_feat;
-			$aoe	= '&amp;aoe=1';
-			$q		= '&amp;q=95';
-			$ar 	= '&amp;ar=x';
-			$zc		= $mod_method_feat ? '&amp;zc=' . $mod_method_feat : '';
-			$ext = strtolower(pathinfo($src, PATHINFO_EXTENSION));
-			$f = in_array( $ext, array('png', 'gif', 'jpeg', 'jpg', 'webp', 'wbmp', 'bmp', 'ico') ) ? '&amp;f='.$ext : '';
-			$conf	= $w . $h . $aoe . $q . $ar . $zc . $f;
-
-			$base_url = (!preg_match("#^http|^https|^ftp|^/#i", $src)) ?  \Joomla\CMS\Uri\Uri::base(true).'/' : '';
-			$thumb_default_feat = \Joomla\CMS\Uri\Uri::root(true) . '/components/com_flexicontent/librairies/phpthumb/phpThumb.php?src='.$base_url.$src.$conf;
+			$thumb_default_feat = flexicontent_images::phpThumbURL(array(
+				'src' => $src,
+				'w'   => $mod_width_feat,
+				'h'   => $mod_height_feat,
+				'aoe' => 1,
+				'q'   => 95,
+				'ar'  => 'x',
+				'zc'  => $mod_method_feat ?: '',
+				'f'   => flexicontent_images::phpThumbFormat($src),
+			));
 		}
 
 		// Retrieve custom displayed field data (including their parameters and access):  hits/voting/etc
@@ -721,6 +733,11 @@ return $html;
 			$ord = "__start__";
 			foreach ( $rows as $row )  // Single pass of rows
 			{
+				if (empty($row->fields['text']->has_access))
+				{
+					$row = clone $row;
+					$row->introtext = $row->fulltext = $row->text = '';
+				}
 			  if ($ord != $row->fetching)  // Detect change of next ordering group
 				{
 					$ord = $row->fetching;
@@ -746,7 +763,7 @@ return $html;
 							$_thumb_w = $_thumb_h = 0;
 							if ($thumb_rendered && preg_match('/src=["\'](.*?)["\']/i', $thumb_rendered, $_m)) {
 								$_rs = html_entity_decode($_m[1]);
-								if (strpos($_rs, 'phpThumb.php') === false) {
+								if (strpos($_rs, 'phpThumb.php') === false && flexicontent_images::phpThumbPublicImage($_rs, true)) {
 									$_b2  = (!preg_match("#^http|^https|^ftp|^/#i", $_rs)) ? \Joomla\CMS\Uri\Uri::base(true).'/' : '';
 									$_alt2 = htmlspecialchars($row->title ?? '', ENT_COMPAT, 'UTF-8');
 									// custom display : source inconnue, WebP non garanti → false
@@ -817,6 +834,7 @@ return $html;
 							$src = flexicontent_html::extractimagesrc($row);
 						}
 
+						if ($src && (!is_string($src) || !flexicontent_images::phpThumbPublicImage($src, true))) $src = '';
 						if (!$thumb && !$src && $mod_default_img_show) {
 							$thumb = $thumb_default_feat;
 						}
@@ -943,7 +961,7 @@ return $html;
 							$_thumb_w = $_thumb_h = 0;
 							if ($thumb_rendered && preg_match('/src=["\'](.*?)["\']/i', $thumb_rendered, $_m)) {
 								$_rs = html_entity_decode($_m[1]);
-								if (strpos($_rs, 'phpThumb.php') === false) {
+								if (strpos($_rs, 'phpThumb.php') === false && flexicontent_images::phpThumbPublicImage($_rs, true)) {
 									$_b2  = (!preg_match("#^http|^https|^ftp|^/#i", $_rs)) ? \Joomla\CMS\Uri\Uri::base(true).'/' : '';
 									$_alt2 = htmlspecialchars($row->title ?? '', ENT_COMPAT, 'UTF-8');
 									// custom display : source inconnue, WebP non garanti → false
@@ -1014,6 +1032,7 @@ return $html;
 							$src = flexicontent_html::extractimagesrc($row);
 						}
 
+						if ($src && (!is_string($src) || !flexicontent_images::phpThumbPublicImage($src, true))) $src = '';
 						if (!$thumb && !$src && $mod_default_img_show) {
 							$thumb = $thumb_default;
 						}
@@ -1214,7 +1233,7 @@ return $html;
 
 		// featured items scope parameters
 		$method_states = (int) $params->get('method_states', 0);
-		$item_states   = $params->get('item_states');
+		$item_states   = implode(',', self::integerList($params->get('item_states')));
 
 		$show_nocontent_msg = (int) $params->get('show_nocontent_msg', 1);
 
@@ -1222,7 +1241,7 @@ return $html;
 
 		// categories scope parameters
 		$method_cat 		= (int) $params->get('method_cat', 1);
-		$catids 				= $params->get('catids', array());
+		$catids 				= self::integerList($params->get('catids', array()));
 		$behaviour_cat 	= (int) $params->get('behaviour_cat', 0);
 		$link_via_main  = (int) $params->get('link_via_main', 0);
 		$treeinclude 		= (int) $params->get('treeinclude');
@@ -1230,27 +1249,26 @@ return $html;
 
 		// types scope parameters
 		$method_types 	= (int) $params->get('method_types', 1);
-		$types 					= $params->get('types');
+		$types 					= implode(',', self::integerList($params->get('types')));
 		$behaviour_types= (int) $params->get('behaviour_types', 0);
 
 		// authors scope parameters
 		$method_auth 		= (int) $params->get('method_auth', 1);
-		$authors 				= trim($params->get('authors', ''));
+		$authors 				= implode(',', self::integerList($params->get('authors', '')));
 		$behaviour_auth	= (int) $params->get('behaviour_auth');
 
 		// items scope parameters
 		$method_items 		= (int) $params->get('method_items', 1);
-		$items	 					= trim($params->get('items', ''));
+		$items	 					= implode(',', self::integerList($params->get('items', '')));
 		$items_use_order  = (int) $params->get('items_use_order', 0);
 		$behaviour_items 	= (int) $params->get('behaviour_items', 0);
 		$excluded_tags		= $params->get('excluded_tags', array());
 		$excluded_tags		= !is_array($excluded_tags) ? array($excluded_tags) : $excluded_tags;
-		$relitems_fields	= $params->get('relitems_fields', array());
-		$relitems_fields	= !is_array($relitems_fields) ? array($relitems_fields) : $relitems_fields;
+		$relitems_fields	= self::integerList($params->get('relitems_fields', array()));
 
 		// tags scope parameters
 		$method_tags	= (int) $params->get('method_tags', 1);
-		$tag_ids			= $params->get('tag_ids', array());
+		$tag_ids			= self::integerList($params->get('tag_ids', array()));
 		$tag_combine	= (int) $params->get('tag_combine', 0);
 
 		// date scope parameters
@@ -1259,8 +1277,6 @@ return $html;
 		$nulldates		= (int) $params->get('nulldates', 0);
 		$bdate 				= $params->get('bdate', '');
 		$edate 				= $params->get('edate', '');
-		$raw_bdate		= $params->get('raw_bdate', 0);
-		$raw_edate		= $params->get('raw_edate', 0);
 		$behaviour_dates 	= (int) $params->get('behaviour_dates', 0);
 		$date_compare 		= (int) $params->get('date_compare', 0);
 		$datecomp_field		= (int) $params->get('datecomp_field', 0);
@@ -1329,7 +1345,7 @@ return $html;
 		// *** Filter by publication state, (except for item state which is a special scope, below)
 		// ***
 
-		$where  = ' WHERE c.published = 1';
+		$where  = ' WHERE c.published = 1 AND i.catid IN (' . flexicontent_security::viewableCategoryQuery($user, true, (bool) $show_noauth) . ')';
 		$where .= FLEXI_J16GE ? '' : ' AND i.sectionid = ' . FLEXI_SECTION;
 
 		$ignore_up_down_dates = $params->get('ignore_up_down_dates', 0);  // 1: ignore publish_up, 2: ignore publish_donw, 3: ignore both
@@ -1555,9 +1571,6 @@ return $html;
 		 * Item states scope
 		 */
 
-		$item_states = is_array($item_states)
-			? implode(',', $item_states)
-			: $item_states;
 
 		if ($method_states === 0)
 		{
@@ -1573,7 +1586,7 @@ return $html;
 			// Exclude trashed
 			$where .= ' AND i.state <> -2';
 
-			if ($item_states)
+			if ($item_states !== '')
 			{
 				// Exclude method  ---  exclude specified item states
 		  	if ($method_states === 1)
@@ -1631,11 +1644,6 @@ return $html;
 					</div>';
 				return;
 			}
-
-			// Make sure categories is an array
-			$catids = is_array($catids)
-				? $catids
-				: array($catids);
 
 			// Retrieve extra categories, such children or parent categories
 			$catids_arr = flexicontent_cats::getExtraCats($catids, $treeinclude, array());
@@ -1814,7 +1822,6 @@ return $html;
 			}
 
 			// Make types a comma separated string of ids
-			$types = is_array($types) ? implode(',', $types) : $types;
 
 			// Exclude method
 			if ($method_types === 2)
@@ -2034,7 +2041,6 @@ return $html;
 			}
 
 			// Make sure tag_ids is an array
-			$tag_ids = !is_array($tag_ids) ? array($tag_ids) : $tag_ids;
 
 			// Require ALL is meant only for "include" method
 			if ($method_tags === 2)
@@ -2077,7 +2083,7 @@ return $html;
 		{
 			$negate_op = $method_dates === 2 ? 'NOT' : '';
 
-			if (!$raw_edate && $edate && !FLEXIUtilities::isSqlValidDate($edate))
+			if ($edate && !FLEXIUtilities::isSqlValidDate($edate))
 			{
 				echo '
 					<div class="alert alert-warning">
@@ -2088,12 +2094,12 @@ return $html;
 			elseif ($edate)
 			{
 				$where .= ' AND ( '
-					.$negate_op.' ( '.$comp.' <= '.(!$raw_edate ? $db->Quote($edate) : $edate).' )'
+					.$negate_op.' ( '.$comp.' <= '.$db->quote($edate).' )'
 					.($nulldates ? ' OR '.$comp.' IS NULL OR '.$comp.'="" ' : '')
 				.' )';
 			}
 
-			if (!$raw_bdate && $bdate && !FLEXIUtilities::isSqlValidDate($bdate))
+			if ($bdate && !FLEXIUtilities::isSqlValidDate($bdate))
 			{
 				echo '
 					<div class="alert alert-warning">
@@ -2104,7 +2110,7 @@ return $html;
 			elseif ($bdate)
 			{
 				$where .= ' AND ( '
-					.$negate_op.' ( '.$comp.' >= '.(!$raw_bdate ? $db->Quote($bdate) : $bdate).' )'
+					.$negate_op.' ( '.$comp.' >= '.$db->quote($bdate).' )'
 					.($nulldates ? ' OR '.$comp.' IS NULL OR '.$comp.'="" ' : '')
 				.' )';
 			}
@@ -2466,6 +2472,13 @@ return $html;
 			// These field filters apply a STATIC filtering, regardless of current item being displayed.
 			// Static Field Filters (These are a string that MAPs filter ID TO filter VALUES)
 			$static_filters_data = FlexicontentFields::setFilterValues( $params, 'static_filters', $is_persistent=1, $set_method="array");
+			$rangeOperand = static function ($value) use ($db) {
+				$number = trim($value);
+				// A complete numeric literal preserves numeric comparisons against the text column.
+				return preg_match('/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/D', $number)
+					? $number
+					: $db->quote($value);
+			};
 
 			// Dynamic Field Filters (THIS is filter IDs list)
 			// These field filters apply a DYNAMIC filtering, that depend on current item being displayed. The items that have same value as currently displayed item will be included in the list.
@@ -2473,6 +2486,7 @@ return $html;
 
 			foreach ($static_filters_data as $filter_id => $filter_values)
 			{
+				$filter_id = (int) $filter_id;
 				$relation_field_id = 0;  // Set if current Field is a relation / relation reverse field
 				$ritem_field_id = 0;     // The field of items related via 'relation_field_id' to apply limitation
 
@@ -2497,8 +2511,9 @@ return $html;
 						$ri_field = reset($_fields);
 						$ri_item = null;
 						FlexicontentFields::loadFieldConfig($ri_field, $ri_item);
-						$is_relation = $ri_field->parameters->get('reverse_field', 0, 'INT') === 0;
-						$relation_field_id = $ri_field->parameters->get('reverse_field', 0, 'INT') ?: $filter_id;
+						$reverse_field_id = (int) $ri_field->parameters->get('reverse_field', 0);
+						$is_relation = $reverse_field_id === 0;
+						$relation_field_id = $reverse_field_id ?: $filter_id;
 					}
 				}
 
@@ -2554,14 +2569,16 @@ return $html;
 				// Range value filter
 				else
 				{
+					$range_min = $filter_values[1] ?? '';
+					$range_max = $filter_values[2] ?? '';
 					// Special case only one part of range provided ... must MATCH/INCLUDE empty values or NULL values ...
-					$value_empty = !strlen(@ $filter_values[1]) && strlen(@ $filter_values[2]) ? ' OR ' . $val_tbl . '.value="" OR ' . $val_tbl . '.value IS NULL ' : '';
+					$value_empty = $range_min === '' && $range_max !== '' ? ' OR ' . $val_tbl . '.value="" OR ' . $val_tbl . '.value IS NULL ' : '';
 
-					if ( strlen(@ $filter_values[1]) || strlen(@ $filter_values[2]) )
+					if ($range_min !== '' || $range_max !== '')
 					{
 						$join_field_filters .= ' AND '.$negate_op.' ( 1 ';
-						if ( strlen(@ $filter_values[1]) ) $join_field_filters .= ' AND (' . $val_tbl . '.value >=' . $filter_values[1] . ') ';
-						if ( strlen(@ $filter_values[2]) ) $join_field_filters .= ' AND (' . $val_tbl . '.value <=' . $filter_values[2] . $value_empty . ') ';
+						if ($range_min !== '') $join_field_filters .= ' AND (' . $val_tbl . '.value >= ' . $rangeOperand($range_min) . ') ';
+						if ($range_max !== '') $join_field_filters .= ' AND (' . $val_tbl . '.value <= ' . $rangeOperand($range_max) . $value_empty . ') ';
 						$join_field_filters .= ' )';
 					}
 				}
@@ -2845,8 +2862,7 @@ return $html;
 			$dynamic_cids = $params->get('dynamic_catids', false);
 			$static_cids  = $params->get('catids', array());
 
-			$cids = $dynamic_cids ? unserialize($dynamic_cids) : $static_cids;
-			$cids = (!is_array($cids)) ? array($cids) : $cids;
+			$cids = $dynamic_cids && is_string($dynamic_cids) ? @unserialize($dynamic_cids, array('allowed_classes' => false)) : $static_cids;
 
 			$catconf->orderby    = $params->get('cats_orderby', 'alpha');
 			$catconf->showtitle  = $params->get('cats_showtitle', 0);
@@ -2866,7 +2882,8 @@ return $html;
 			$catconf->readmore	= (int) $params->get('cats_readmore', 1);
 		}
 
-		if (empty($cids) || !count($cids))
+		$cids = self::integerList($cids ?? array());
+		if (!$cids)
 		{
 			return false;
 		}
@@ -2882,6 +2899,8 @@ return $html;
 			. ' FROM #__categories AS c'
 			. ' LEFT JOIN #__users AS u ON u.id = c.created_user_id'
 			. ' WHERE c.id IN (' . implode(',', $cids) . ')'
+			. ' AND c.published = 1'
+			. ($params->get('show_noauth', 0) ? '' : ' AND c.access IN (' . implode(',', array_map('intval', \Joomla\CMS\Factory::getApplication()->getIdentity()->getAuthorisedViewLevels())) . ')')
 			. $orderby
 			;
 		$catdata_arr = $db->setQuery($query)->loadObjectList('id');
@@ -2913,30 +2932,27 @@ return $html;
 				{
 					$src = \Joomla\CMS\Uri\Uri::base(true)."/".$joomla_image_path."/".$catdata->image;
 
-					$h		= '&amp;h=' . $catconf->image_height;
-					$w		= '&amp;w=' . $catconf->image_width;
-					$aoe	= '&amp;aoe=1';
-					$q		= '&amp;q=95';
-					$zc		= $catconf->image_method ? '&amp;zc=' . $catconf->image_method : '';
-					$ext = strtolower(pathinfo($src, PATHINFO_EXTENSION));
-					$f = in_array( $ext, array('png', 'gif', 'jpeg', 'jpg', 'webp', 'wbmp', 'bmp', 'ico') ) ? '&amp;f='.$ext : '';
-					$conf	= $w . $h . $aoe . $q . $zc . $f;
-
-					$catimage = \Joomla\CMS\Uri\Uri::root(true) . '/components/com_flexicontent/librairies/phpthumb/phpThumb.php?src='.$src.$conf;
+					$catimage = flexicontent_images::phpThumbURL(array(
+						'src' => $src,
+						'w'   => $catconf->image_width,
+						'h'   => $catconf->image_height,
+						'aoe' => 1,
+						'q'   => 95,
+						'zc'  => $catconf->image_method ?: '',
+						'f'   => flexicontent_images::phpThumbFormat($src),
+					));
 				}
 				elseif ($catconf->image_source!=1 && $src = flexicontent_html::extractimagesrc($catdata))
 				{
-					$h		= '&amp;h=' . $catconf->image_height;
-					$w		= '&amp;w=' . $catconf->image_width;
-					$aoe	= '&amp;aoe=1';
-					$q		= '&amp;q=95';
-					$zc		= $catconf->image_method ? '&amp;zc=' . $catconf->image_method : '';
-					$ext = strtolower(pathinfo($src, PATHINFO_EXTENSION));
-					$f = in_array( $ext, array('png', 'gif', 'jpeg', 'jpg', 'webp', 'wbmp', 'bmp', 'ico') ) ? '&amp;f='.$ext : '';
-					$conf	= $w . $h . $aoe . $q . $zc . $f;
-
-					$base_url = (!preg_match("#^http|^https|^ftp|^/#i", $src)) ?  \Joomla\CMS\Uri\Uri::base(true).'/' : '';
-					$catimage = \Joomla\CMS\Uri\Uri::root(true) . '/components/com_flexicontent/librairies/phpthumb/phpThumb.php?src='.$base_url.$src.$conf;
+					$catimage = flexicontent_images::phpThumbURL(array(
+						'src' => $src,
+						'w'   => $catconf->image_width,
+						'h'   => $catconf->image_height,
+						'aoe' => 1,
+						'q'   => 95,
+						'zc'  => $catconf->image_method ?: '',
+						'f'   => flexicontent_images::phpThumbFormat($src),
+					));
 				}
 
 				$catdata->image = $catimage;

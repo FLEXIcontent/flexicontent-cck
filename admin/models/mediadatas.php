@@ -59,6 +59,10 @@ class FlexicontentModelMediadatas extends FCModelAdminList
 	);
 	var $default_order     = 'a.id';
 	var $default_order_dir = 'ASC';
+	var $order_cols        = array(
+		'a.state', 'uploader', 'a.media_type', 'a.media_format', 'a.bit_rate', 'a.bits_per_sample', 'a.sample_rate',
+		'a.channels', 'a.channel_layout', 'a.duration', 'a.codec_name', 'a.id',
+	);
 
 	/**
 	 * List filters that are always applied

@@ -412,10 +412,10 @@
 				image.alt = imageData.title;
 				image.src = imageData.slideUrl;
 
-				image.width  = imageData.width;
-				image.height = imageData.height;
-				image.style.maxWidth  = imageData.width + 'px';
-				image.style.maxHeight = (this.slideHeight > imageData.height ? imageData.height + 'px' : '');
+				if (imageData.width > 0) image.width = imageData.width;
+				if (imageData.height > 0) image.height = imageData.height;
+				image.style.maxWidth = imageData.width > 0 ? imageData.width + 'px' : '100%';
+				image.style.maxHeight = (imageData.height > 0 && this.slideHeight > imageData.height ? imageData.height + 'px' : '');
 				return this;
 			},
 
@@ -721,10 +721,10 @@
 					image.alt = imageData.title;
 					image.src = imageData.slideUrl;
 
-					image.width  = imageData.width;
-					image.height = imageData.height;
-					image.style.maxWidth  = imageData.width + 'px';
-					image.style.maxHeight = (this.slideHeight > imageData.height ? imageData.height + 'px' : '');
+					if (imageData.width > 0) image.width = imageData.width;
+					if (imageData.height > 0) image.height = imageData.height;
+					image.style.maxWidth = imageData.width > 0 ? imageData.width + 'px' : '100%';
+					image.style.maxHeight = (imageData.height > 0 && this.slideHeight > imageData.height ? imageData.height + 'px' : '');
 				}
 
 				// This causes the preloader (if still running) to relocate out from the currentIndex
@@ -751,22 +751,19 @@
 						.append('<span class="image-wrapper current index_' + imageData.index + '"></span>')
 						.find('span.image-wrapper.current').css('opacity', '0');
 
-					// Prevent click if a drag was started (minor drags are not considered, see dragstart_margin parameter)
-					var onClick = 'if (gf_gallery_' + this.unique_id + '.mSlider.isDragging) {event.preventDefault(); event.stopPropagation(); return false; }';
-
-					//if (this.enableFancybox && imageData.fancy.attr('href'))
 					if (this.enableFancybox && imageData.fancy)
 					{
 						imageData.fancy.detach().appendTo(newSlide).show();
-						//newSlide.append('<a class="fancy-link" href="' + imageData.fancy.attr('href') + '" title="' + imageData.title + '" onclick="' + onClick + '"> </a>');
-						//newSlide.find('a').fancybox(this.fancyOptions);
 					}
 					else
 					{
-						newSlide.append('<a class="advance-link" rel="history" href="#'+this.data[nextIndex].hash+'" title="'+imageData.title+'" onclick="' + onClick + '"> </a>');
-						newSlide.find('a').click(function(e) {
-							gallery.clickHandler(e, this);
-						});
+						jQuery('<a class="advance-link" rel="history"> </a>')
+							.attr({href: '#' + this.data[nextIndex].hash, title: imageData.title})
+							.on('click', function(e) {
+								if (gallery.mSlider && gallery.mSlider.isDragging) return false;
+								gallery.clickHandler(e, this);
+							})
+							.appendTo(newSlide);
 					}
 
 					newSlide.find('a').prepend(imageData.image);
@@ -1103,13 +1100,11 @@
 		// Setup controls
 		if (this.ssControlsContainerSel) {
 			this.$ssControlsContainer = $(this.ssControlsContainerSel).empty();
-			if (this.autoStart) {
-				this.$ssControlsContainer
-					.append('<div class="ss-controls"><a href="#pause" class="pause" title="'+this.pauseLinkText+'">'+this.pauseLinkText+'</a></div>');
-			} else {
-				this.$ssControlsContainer
-					.append('<div class="ss-controls"><a href="#play" class="play" title="'+this.playLinkText+'">'+this.playLinkText+'</a></div>');
-			}
+			var label = this.autoStart ? this.pauseLinkText : this.playLinkText;
+			var action = this.autoStart ? 'pause' : 'play';
+			$('<div>', {'class': 'ss-controls'}).append(
+				$('<a>', {href: '#' + action, 'class': action, title: $.galleriffic.stripHtml(label)}).html(label)
+			).appendTo(this.$ssControlsContainer);
 
 			this.$ssControlsContainer.find('div.ss-controls a')
 				.click(function(e) {

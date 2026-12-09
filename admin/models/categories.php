@@ -66,6 +66,7 @@ class FlexicontentModelCategories extends FCModelAdminList
 	);
 	var $default_order     = 'a.lft';
 	var $default_order_dir = 'ASC';
+	var $order_cols        = array('a.lft', 'a.published', 'a.title', 'a.alias', 'a.language', 'a.access', 'a.id');
 
 	/**
 	 * List filters that are always applied
@@ -147,6 +148,47 @@ class FlexicontentModelCategories extends FCModelAdminList
 
 		// Manage view permission
 		$this->canManage = FlexicontentHelperPerm::getPerm()->CanCats;
+	}
+
+
+	public function changestate($cid, $state = 1)
+	{
+		$count = parent::changestate($cid, $state);
+		if ($count)
+		{
+			require_once JPATH_ADMINISTRATOR . '/components/com_flexicontent/helpers/findervisibility.php';
+			FlexicontentFinderVisibility::notify('onFinderCategoryChangeState', array('com_content', $cid, $state));
+		}
+		return $count;
+	}
+
+	/**
+	 * Validate the whole batch before Joomla changes the category tree ordering.
+	 */
+	public function saveorder($pks, $order, $group_id = 0)
+	{
+		$pks = ArrayHelper::toInteger($pks);
+		$order = ArrayHelper::toInteger($order);
+		if (!$this->canManage || !$pks || array_keys($pks) !== array_keys($order))
+		{
+			$this->setError(\Joomla\CMS\Language\Text::_('JLIB_APPLICATION_ERROR_EDITSTATE_NOT_PERMITTED'));
+			return false;
+		}
+
+		$query = $this->_db->getQuery(true)
+			->select('COUNT(*)')
+			->from('#__categories')
+			->where('id IN (' . implode(',', $pks) . ')')
+			->where('extension = ' . $this->_db->quote(FLEXI_CAT_EXTENSION))
+			->where('parent_id > 0');
+		$matched = (int) $this->_db->setQuery($query)->loadResult();
+		if ($matched !== count($pks) || $this->filterByPermission($pks, 'core.edit.state'))
+		{
+			$this->setError(\Joomla\CMS\Language\Text::_('JLIB_APPLICATION_ERROR_EDITSTATE_NOT_PERMITTED'));
+			return false;
+		}
+
+		return parent::saveorder(array_values($pks), array_values($order), $group_id);
 	}
 
 

@@ -155,6 +155,7 @@ namespace {
     $host = parse_url($url, PHP_URL_HOST) . ':' . parse_url($url, PHP_URL_PORT);
     $otherHost = '127.0.0.2:' . getenv('FLEXI_TEST_OTHER');
     $otherUrl = 'http://' . $otherHost;
+    $standardSiteUrl = 'http://127.0.0.2/size.txt';
     flexicontent_remote::setSiteHost('127.0.0.2');
     $_SERVER['SERVER_ADDR'] = '127.0.0.2';
     configure(1, array($host));
@@ -177,7 +178,7 @@ namespace {
         check($mode . ' disabled makes no HTTP request', count(requests()) === $before);
         configure(1, array());
         // The site exception makes this URL otherwise valid, but does not authorize automatic sizing.
-        check($mode . ' empty list stores zero', storedSize($mode, $otherUrl . '/size.txt') === 0);
+        check($mode . ' empty list stores zero', storedSize($mode, $standardSiteUrl) === 0);
         check($mode . ' empty list makes no HTTP request', count(requests()) === $before);
         configure(1, array($host));
         check($mode . ' supplied size wins', storedSize($mode, $url . '/size.txt', 2) === 2048);
@@ -186,7 +187,7 @@ namespace {
         check($mode . ' frontend internal call stores size', storedSize($mode, $url . '/size.txt', 0, 'site') === 12345);
         check($mode . ' HTTP failure still stores record', storedSize($mode, $url . '/missing.txt') === 0);
         $before = count(requests());
-        check($mode . ' unlisted site host stores zero', storedSize($mode, $otherUrl . '/size.txt') === 0);
+        check($mode . ' unlisted site host stores zero', storedSize($mode, $standardSiteUrl) === 0);
         check($mode . ' unlisted site host not contacted', count(requests()) === $before);
     }
     configure(1, array($host));
@@ -218,8 +219,12 @@ namespace {
     }
     check('invalid URLs cause no HTTP traffic', count(requests()) === $before);
     $error = '';
-    check('legacy headSize retains site-host policy', flexicontent_remote::headSize($otherUrl . '/size.txt', $error) === 12345);
-    check('legacy proxy retains site-host exception', flexicontent_remote::resolveFinal($otherUrl . '/size.txt', $error, true)['size'] === 12345);
+    check('file size lookup requires the additional site port to be listed', flexicontent_remote::headSize($otherUrl . '/size.txt', $error) < 0);
+    check('proxy requires the additional site port to be listed', flexicontent_remote::resolveFinal($otherUrl . '/size.txt', $error, true) === false);
+    check('the unlisted site service received no request', count(requests()) === $before);
+    configure(1, array($host, $otherHost));
+    check('file size lookup accepts the listed site port', flexicontent_remote::headSize($otherUrl . '/size.txt', $error) === 12345);
+    check('proxy accepts the listed site port', flexicontent_remote::resolveFinal($otherUrl . '/size.txt', $error, true)['size'] === 12345);
     check('strict mode rejects empty list', (function () use ($otherUrl, &$error) { flexicontent_remote::setTrustedHosts(array()); return flexicontent_remote::headSize($otherUrl . '/size.txt', $error, true) < 0; })());
     configure(1, array($host));
     $before = count(requests());

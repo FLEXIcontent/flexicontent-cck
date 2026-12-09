@@ -56,6 +56,12 @@ class FlexicontentViewFccategoryelement extends FlexicontentViewBaseRecords
 		$assocs_id= $jinput->getInt('assocs_id', 0);
 
 		$isAdmin  = $app->isClient('administrator');
+
+		// Reached from the site this picker is for users who write content, a login alone is not enough
+		if (!$isAdmin && !flexicontent_security::isContentAuthor($user))
+		{
+			throw new \RuntimeException(\Joomla\CMS\Language\Text::_('JERROR_ALERTNOAUTHOR'), 403);
+		}
 		$isCtmpl  = $jinput->getCmd('tmpl') === 'component';
 
 		// Some flags & constants
@@ -198,6 +204,11 @@ class FlexicontentViewFccategoryelement extends FlexicontentViewBaseRecords
 		$lang_assocs = $useAssocs ? $model->getLangAssocs() : array();
 		$langs       = FLEXIUtilities::getLanguages('code');
 		$categories  = $globalcats ?: array();
+		if ($category_query = flexicontent_security::pickerCategoryQuery())
+		{
+			$db = \Joomla\CMS\Factory::getContainer()->get(\Joomla\Database\DatabaseInterface::class);
+			$categories = array_intersect_key($categories, array_flip($db->setQuery($category_query)->loadColumn()));
+		}
 
 		if ( $print_logging_info ) @$fc_run_times['execute_main_query'] += round(1000000 * 10 * (microtime(true) - $start_microtime)) / 10;
 

@@ -55,6 +55,20 @@ $item_width_feat = $params->get($layout.'_item_width_feat', '200px');
 $item_fit_feat = $params->get($layout.'_content_width_fit_feat', 'auto-fill');
 $item_height_feat = $params->get($layout.'_content_height_fit_feat', 1); //0 Content height, 1 Force same height
 
+// Older module settings store spacing as bare numbers (e.g. "4"). A bare number makes the calc() of the featured
+// item width invalid, so the browser drops the rule. Treat bare numbers as pixels.
+foreach (array(
+	'padding_top_bottom_feat', 'padding_left_right_feat', 'margin_top_bottom_feat', 'margin_left_right_feat', 'border_width_feat', 'item_width_feat',
+) as $_css_length)
+{
+	$_css_value = trim((string) $$_css_length);
+
+	if ($_css_value !== '' && is_numeric($_css_value))
+	{
+		$$_css_length = ((float) $_css_value) . 'px';
+	}
+}
+
 // Item Dimensions standard
 $inner_inline_css_std = (int)$params->get($layout.'_inner_inline_css', 0);
 $padding_top_bottom_std = $params->get($layout.'_padding_top_bottom', '8px');
@@ -592,7 +606,8 @@ if (empty($fc_swiper_mod_js_added))
 /**
  * Add masonry JS (featured items)
  */
-if ($item_placement_feat === 1 && $item_columns_feat > 1)
+$masonry_feat = $item_placement_feat === 1 && $item_columns_feat > 1;
+if ($masonry_feat)
 {
 	flexicontent_html::loadFramework('masonry');
 	flexicontent_html::loadFramework('imagesLoaded');
@@ -683,9 +698,10 @@ if ($std_builder_layout_num)
  */
 if ($item_placement_feat === 2 || $item_placement_std === 2 || $item_placement_feat === 3 || $item_placement_std === 3)
 {
-	// The active tab / slide is remembered in a cookie (flexi-lib.js), the tab events are handled with jQuery
-	flexicontent_html::loadFramework('jQuery');
+	// The active tab / slide is remembered in a cookie (flexi-lib.js), native Bootstrap events update it
+
 	flexicontent_html::loadFramework('flexi-lib');
+	$wa->registerAndUseScript('mod_flexicontent.tabs', 'modules/mod_flexicontent/tmpl_common/js/tabs.js', [], [], ['core']);
 
 	$cookie_name = 'fc_modules_data';
 	$fcMods_conf = $jcookie->get($cookie_name, '{}', 'string');
@@ -707,8 +723,8 @@ if ($item_placement_feat === 2 || $item_placement_std === 2 || $item_placement_f
 		? $fcMods_conf->{$module->id}
 		: (new stdClass);
 
-	$active_tagids_feat = isset($fcMod_conf->active_tagids_feat) ? $fcMod_conf->active_tagids_feat : (new stdClass);
-	$active_tagids_std  = isset($fcMod_conf->active_tagids_std) ? $fcMod_conf->active_tagids_std : (new stdClass);
+	$active_tagids_feat = isset($fcMod_conf->active_tagids_feat) && is_object($fcMod_conf->active_tagids_feat) ? $fcMod_conf->active_tagids_feat : (new stdClass);
+	$active_tagids_std  = isset($fcMod_conf->active_tagids_std) && is_object($fcMod_conf->active_tagids_std) ? $fcMod_conf->active_tagids_std : (new stdClass);
 }
 
 
@@ -812,16 +828,17 @@ $container_id = $module->id . (count($catdata_arr) > 1 && $catdata ? '_' . $catd
 				$first_item        = reset($list[$ord]['featured']);
 				$itemset_tagid     = 'fc_umod_itemset_feat_' . $uniq_ord_id;
 
-				$last_active_tagid = isset($active_tagids_feat->$itemset_tagid)
+				$last_active_tagid = property_exists($active_tagids_feat, $itemset_tagid)
 					? $active_tagids_feat->$itemset_tagid
 					: $itemset_tagid . '_' . $first_item->id;
 
-				$tagid_parts = explode('_', $last_active_tagid);
+				if ($last_active_tagid !== null && !is_string($last_active_tagid)) $last_active_tagid = '';
+				$tagid_parts = explode('_', (string) $last_active_tagid);
 				$activated_itemid = end($tagid_parts);
-
-				$last_active_tagid = isset($item_ids_index[$activated_itemid])
-					? $last_active_tagid
-					: $itemset_tagid . '_' . $first_item->id;
+				// null records an explicitly closed accordion; tabs always keep an active page.
+				$last_active_tagid = $last_active_tagid === null && $item_placement_feat === 3
+					? ''
+					: (isset($item_ids_index[$activated_itemid]) ? $last_active_tagid : $itemset_tagid . '_' . $first_item->id);
 
 				echo $item_placement_feat === 2
 					? \Joomla\CMS\HTML\HTMLHelper::_('bootstrap.startTabSet', $itemset_tagid, array('active' => $last_active_tagid))
@@ -834,7 +851,7 @@ $container_id = $module->id . (count($catdata_arr) > 1 && $catdata ? '_' . $catd
 				{
 					echo $item_placement_feat === 2
 						? \Joomla\CMS\HTML\HTMLHelper::_('bootstrap.addTab', $itemset_tagid, $itemset_tagid . '_' . $item->id, $item->title)
-						: \Joomla\CMS\HTML\HTMLHelper::_('bootstrap.addSlide', $itemset_tagid, $item->title, $itemset_tagid . '_' . $item->id);
+						: \Joomla\CMS\HTML\HTMLHelper::_('bootstrap.addSlide', $itemset_tagid, htmlspecialchars((string) $item->title, ENT_QUOTES, 'UTF-8'), $itemset_tagid . '_' . $item->id);
 				}
 
 				$img_force_dims_css_feat = $img_auto_dims_css_feat;
@@ -873,9 +890,9 @@ $container_id = $module->id . (count($catdata_arr) > 1 && $catdata ? '_' . $catd
 						<div class="fcitem_title_box">
 							<span class="fcitem_title">
 							<?php if ($link_title_feat) : ?>
-								<a href="<?php echo $item->link; ?>"><h3><?php echo $item->title; ?></h3></a>
+								<a href="<?php echo $item->link; ?>"><h3><?php echo htmlspecialchars((string) $item->title, ENT_QUOTES, 'UTF-8'); ?></h3></a>
 							<?php else : ?>
-								<h3><?php echo $item->title; ?></h3>
+								<h3><?php echo htmlspecialchars((string) $item->title, ENT_QUOTES, 'UTF-8'); ?></h3>
 							<?php endif; ?>
 							</span>
 						</div>
@@ -1036,53 +1053,12 @@ $container_id = $module->id . (count($catdata_arr) > 1 && $catdata ? '_' . $catd
 					? \Joomla\CMS\HTML\HTMLHelper::_('bootstrap.endTabSet')
 					: \Joomla\CMS\HTML\HTMLHelper::_('bootstrap.endAccordion');
 
-				$wa->addInlineScript("
-				(function($) {
-					$(document).ready(function ()
-					{
-						$('#" . $itemset_tagid . ($item_placement_feat === 2 ? 'Tabs' : '') . "').on('shown', function ()
-						{
-							var fcMods_conf = fclib_getCookie('" . $cookie_name ."');
-							try { fcMods_conf = JSON.parse(fcMods_conf); } catch(e) { fcMods_conf = {}; }
-
-							fcMods_conf['" . $module->id ."'] = fcMods_conf['" . $module->id ."'] || {};
-							fcMods_conf['" . $module->id ."']['active_tagids_feat'] = fcMods_conf['" . $module->id ."']['active_tagids_feat'] || {};
-							" . ($item_placement_feat === 2
-								? "fcMods_conf['" . $module->id ."']['active_tagids_feat']['" . $itemset_tagid . "'] = $('#" . $itemset_tagid . "Tabs').next().find('.active').attr('id');"
-								: "fcMods_conf['" . $module->id ."']['active_tagids_feat']['" . $itemset_tagid . "'] = $('#" . $itemset_tagid . " .in').attr('id');") . "
-							fclib_setCookie('" . $cookie_name ."', JSON.stringify(fcMods_conf), 7);
-							window.console.log(JSON.stringify(fcMods_conf));
-						});
-
-						$('#" . $itemset_tagid . ($item_placement_feat === 2 ? 'Tabs' : '') . "').on('hidden', function ()
-						{
-							var fcMods_conf = fclib_getCookie('" . $cookie_name ."');
-							try { fcMods_conf = JSON.parse(fcMods_conf); } catch(e) { fcMods_conf = {}; }
-
-							fcMods_conf['" . $module->id ."'] = fcMods_conf['" . $module->id ."'] || {};
-							fcMods_conf['" . $module->id ."']['active_tagids_feat'] = fcMods_conf['" . $module->id ."']['active_tagids_feat'] || {};
-							fcMods_conf['" . $module->id ."']['active_tagids_feat']['" . $itemset_tagid . "'] = null;
-							fclib_setCookie('" . $cookie_name ."', JSON.stringify(fcMods_conf), 7);
-							window.console.log(JSON.stringify(fcMods_conf));
-						});
-
-						var fcMods_conf = fclib_getCookie('" . $cookie_name ."');
-						try { fcMods_conf = JSON.parse(fcMods_conf); } catch(e) { fcMods_conf = {}; }
-
-						fcMods_conf['" . $module->id ."'] = fcMods_conf['" . $module->id ."'] || {};
-						fcMods_conf['" . $module->id ."']['active_tagids_feat'] = fcMods_conf['" . $module->id ."']['active_tagids_feat'] || {};
-
-						if (!!fcMods_conf['" . $module->id ."']['active_tagids_feat']['" . $itemset_tagid . "'])
-						{
-							// Hide default active slide
-							$('#" . $itemset_tagid ." .collapse').removeClass('in');
-
-							// Show the last active slide
-							$('#' + fcMods_conf['" . $module->id ."']['active_tagids_feat']['" . $itemset_tagid . "']).addClass('in');
-						}
-					});
-				})(jQuery);
-				");
+				$wa->addInlineScript('fc_bindModuleTabs(' . json_encode(array(
+					'moduleId' => (int) $module->id,
+					'group' => 'active_tagids_feat',
+					'id' => $itemset_tagid,
+					'tabs' => $item_placement_feat === 2,
+				)) . ');');
 			}
 			?>
 
@@ -1137,9 +1113,9 @@ $container_id = $module->id . (count($catdata_arr) > 1 && $catdata ? '_' . $catd
 					<div class="fcitem_title_box">
 						<span class="fcitem_title">
 						<?php if ($link_title) : ?>
-							<a href="<?php echo $item->link; ?>"><h3><?php echo $item->title; ?></h3></a>
+							<a href="<?php echo $item->link; ?>"><h3><?php echo htmlspecialchars((string) $item->title, ENT_QUOTES, 'UTF-8'); ?></h3></a>
 						<?php else : ?>
-							<h3><?php echo $item->title; ?></h3>
+							<h3><?php echo htmlspecialchars((string) $item->title, ENT_QUOTES, 'UTF-8'); ?></h3>
 						<?php endif; ?>
 						</span>
 					</div>
@@ -1265,24 +1241,32 @@ $container_id = $module->id . (count($catdata_arr) > 1 && $catdata ? '_' . $catd
 
 
 			// BOF thumbnail (one per item): extract the src of image_rendered (<picture>) or fallback to $item->image
-			$_sw_thumb_raw = '';
-			if (@ $item->image_rendered && preg_match('/src=["\'](.*?)["\' ]/i', $item->image_rendered, $_sw_m))
+			$_sw_raw = $item->image ?? '';
+			if (@ $item->image_rendered && preg_match('/\ssrc=["\'](.*?)["\']/i', $item->image_rendered, $_sw_m))
 			{
-				$_sw_raw = html_entity_decode($_sw_m[1]);
-				if (strpos($_sw_raw, 'phpThumb.php') !== false && preg_match('/[?&]src=([^&]+)/', $_sw_raw, $_sw_sm))
+				$_sw_raw = $_sw_m[1];
+			}
+
+			$_sw_thumb_raw = $img_path . $mod_default_img_path;
+			if ($_sw_raw !== '')
+			{
+				$_sw_raw = html_entity_decode($_sw_raw, ENT_QUOTES, 'UTF-8');
+				$_sw_endpoint = strtok($_sw_raw, '?');
+				if (($_sw_endpoint === flexicontent_images::phpThumbEndpoint() || $_sw_endpoint === flexicontent_images::phpThumbEndpoint(true))
+					&& preg_match('/[?&]src=([^&]+)/', $_sw_raw, $_sw_sm))
 				{
 					$_sw_thumb_raw = urldecode($_sw_sm[1]);
 				}
 				else
 				{
-					$_sw_thumb_raw = $_sw_raw;
+					$_sw_thumb_raw = preg_match('#^(?:[a-z][a-z0-9+.-]*:)?//#i', $_sw_raw) ? $_sw_raw : rawurldecode($_sw_raw);
 				}
 			}
-			elseif (@ $item->image)
+
+			if (!flexicontent_images::phpThumbPublicImage($_sw_thumb_raw, true))
 			{
-				$_sw_thumb_raw = $item->image;
+				$_sw_thumb_raw = $mod_default_img_path ? $img_path . $mod_default_img_path : '';
 			}
-			if (!$_sw_thumb_raw) $_sw_thumb_raw = $img_path . $mod_default_img_path;
 
 			// Pre-generated image sizes (s/m/l) from the FLEXIcontent image field, when available.
 			// The module keeps the first image value of the field ('[0]').
@@ -1312,25 +1296,23 @@ $container_id = $module->id . (count($catdata_arr) > 1 && $catdata ? '_' . $catd
 				// Use the pre-generated FC thumbnail directly (faster, no on-the-fly resize)
 				$sw_thumbs[] = '<div class="swiper-slide"><img src="' . htmlspecialchars($_sw_use_pregen) . '" alt="" style="' . $_sw_style . '" loading="lazy" decoding="async" /></div>';
 			}
+			elseif ($_sw_thumb_raw && flexicontent_images::phpThumbPublicImage($_sw_thumb_raw, true))
+			{
+				$_sw_custom_width = $sw_thumb_size === 'custom' && $sw_thumb_custom_w > 0;
+				$_sw_params = array(
+					'src' => $_sw_thumb_raw,
+					'w' => $_sw_custom_width ? $sw_thumb_custom_w : 0,
+					'h' => $_sw_custom_width ? 0 : $_sw_h,
+					'aoe' => 1, 'q' => 85, 'zc' => 0,
+				);
+				$sw_thumbs[] = '<div class="swiper-slide"><picture>'
+					. '<source type="image/webp" srcset="' . flexicontent_images::phpThumbURL($_sw_params + array('f' => 'webp')) . '">'
+					. '<img src="' . flexicontent_images::phpThumbURL($_sw_params + array('f' => 'jpg')) . '" alt="" style="'.$_sw_style.'" loading="lazy" decoding="async" />'
+					. '</picture></div>';
+			}
 			else
 			{
-				$_sw_hb = (!preg_match('#^http|^https|^ftp|^/#i', $_sw_thumb_raw)) ? \Joomla\CMS\Uri\Uri::base(true).'/' : '';
-				$_sw_thumb_raw_enc = str_replace(' ', '%20', $_sw_thumb_raw);
-				if ($sw_thumb_size === 'custom' && $sw_thumb_custom_w > 0)
-				{
-					// phpThumb: custom width, height automatic (aspect ratio preserved, no crop)
-					$_sw_conf = '&w='.$sw_thumb_custom_w.'&h=0&aoe=1&q=85&zc=0';
-				}
-				else
-				{
-					// phpThumb: fixed height (aspect ratio preserved, no crop)
-					$_sw_conf = '&h='.$_sw_h.'&w=0&aoe=1&q=85&zc=0';
-				}
-				$_sw_base = \Joomla\CMS\Uri\Uri::root(true).'/components/com_flexicontent/librairies/phpthumb/phpThumb.php?src='.$_sw_hb.$_sw_thumb_raw_enc;
-				$sw_thumbs[] = '<div class="swiper-slide"><picture>'
-					. '<source type="image/webp" srcset="'.$_sw_base.$_sw_conf.'&f=webp">'
-					. '<img src="'.$_sw_base.$_sw_conf.'&amp;f=jpg" alt="" style="'.$_sw_style.'" loading="lazy" decoding="async" />'
-					. '</picture></div>';
+				$sw_thumbs[] = '<div class="swiper-slide"></div>';
 			}
 			// EOF thumbnail
 
@@ -1471,9 +1453,8 @@ $container_id = $module->id . (count($catdata_arr) > 1 && $catdata ? '_' . $catd
 		$item_columns_feat = $item_width_feat;
 	}
 
-	$item_columns_feat_int = (int) $item_columns_feat;
 
-	$css = '';
+	$css = '#mod_flexicontent_swiper' . $container_id . ' { min-width: 0; max-width: 100%; }';
 
 	$css .= '/* CONTAINER of featured items */
 #mod_fcitems_box_featured_'.$uniq_ord_id.' {
@@ -1749,7 +1730,7 @@ $container_id = $module->id . (count($catdata_arr) > 1 && $catdata ? '_' . $catd
 	if ($css) $wa->addInlineStyle($css);
 
 
-	if ($item_placement_feat == 1 && $item_columns_feat_int > 1)
+	if ($masonry_feat)
 	{
 		$js = "
 		document.addEventListener('DOMContentLoaded', function(){

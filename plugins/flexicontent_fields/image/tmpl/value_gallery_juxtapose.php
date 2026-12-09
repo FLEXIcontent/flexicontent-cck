@@ -33,57 +33,10 @@ foreach ($values as $n => $value)
 
 //var_dump($field->{$prop});
 
-// ***
-// *** Add per field custom JS
-// ***
-
-if ( !isset(static::$js_added[$field->id][__FILE__]) )
-{
-	//flexicontent_html::loadFramework('juxtapose'); TODO ADDING script inline not in CDN
-
-	$js = "
-	(function($)
-	{
-		$(document).ready(function()
-		{
-			var juxtapose = $('.juxtapose_" . $field->id . "');
-
-			juxtapose.each(function(index, element) {
-				var juxtaposeContainer = juxtapose.parent();
-				var juxtaposeRatio;
-			
-				$(window).on('load', function (event) {
-					juxtaposeRatio = $(element).outerHeight() / $(element).outerWidth();
-				});
-			
-				$(window).on('resize', function (event) {
-					var newWidth = juxtaposeContainer.outerWidth();
-					var newHeight = newWidth * juxtaposeRatio;
-					$(element).css({width: newWidth, height: newHeight});
-				});
-			});
-		});
-	})(jQuery);
-	";
-
-	if ($js) \Joomla\CMS\Factory::getApplication()->getDocument()->getWebAssetManager()->addInlineScript($js);
-
-	static::$js_added[$field->id][__FILE__] = array();
-}
-
-// ***
-// *** Add - per (field, item) pair - custom JS
-// ***
-
-$uid = 'fc_'.$field_name_js."_fcitem".$item->id;
-
-if (!isset(static::$js_added[$field->id][__FILE__][$item->id]))
-{
-	$js = "";
-
-	if ($js) \Joomla\CMS\Factory::getApplication()->getDocument()->getWebAssetManager()->addInlineScript($js);
-	static::$js_added[$field->id][__FILE__][$item->id] = true;
-}
+// The gallery engine is native. Initialize explicitly so its HTML scanner does
+// not overwrite the vertical mode with data-makeresponsive (Juxtapose 1.2.2).
+$document = \Joomla\CMS\Factory::getApplication()->getDocument();
+$document->addScript(\Joomla\CMS\Uri\Uri::root(true) . '/components/com_flexicontent/assets/js/juxtapose.js');
 
 /**
  * Include common layout code before finalize values
@@ -116,8 +69,8 @@ if ($result !== _FC_RETURN_)
 		 */
 		$html[] = '
 			<div
-				id="juxtapose-wrapper_' . $item->id . '_' . $field->id . '"
-				class="juxtapose juxtapose_' . $field->id . '"
+				id="juxtapose-wrapper_' . $item->id . '_' . $field->id . '_' . $i . '"
+				class="fc-juxtapose juxtapose_' . $field->id . '"
 				data-startingposition="'.$slider_position.'%"
 				data-showlabels="' . $display_label . '"
 				data-showcredits="' . $display_credit . '"
@@ -140,11 +93,13 @@ if ($result !== _FC_RETURN_)
 	$field->{$prop}  = $opentag . $field->{$prop} . $closetag;
 }
 
+// A fixed version with the hash of its files: the browser refuses a file that the CDN serves with other content.
+// When the version is changed the hashes must be changed with it.
 if ( !isset(static::$js_added['juxtapose']) )
 {
 	static::$js_added['juxtapose'] = true;
 	$field->{$prop} .= '
-		<script src="https://cdn.knightlab.com/libs/juxtapose/latest/js/juxtapose.min.js"></script>
-		<link rel="stylesheet" href="https://cdn.knightlab.com/libs/juxtapose/latest/css/juxtapose.css">
+		<script src="https://cdn.knightlab.com/libs/juxtapose/1.2.5/js/juxtapose.min.js" integrity="sha384-hyQbYggopL5ZGItSD9lBfTEVchc9jxTxKQUNRxoGuXEijpsW2Ft6chNLTEOXQ++v" crossorigin="anonymous"></script>
+		<link rel="stylesheet" href="https://cdn.knightlab.com/libs/juxtapose/1.2.5/css/juxtapose.css" integrity="sha384-C8zS0wnmECnEHBKNDm+/sMLSggLjfEbZIi0SqlhgdnW3sNQLUEsQsJOiyCP6ZjWI" crossorigin="anonymous">
 	';
 }

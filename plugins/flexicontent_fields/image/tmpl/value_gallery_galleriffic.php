@@ -13,9 +13,7 @@ if ($is_ingroup)
 	return;
 }
 
-// In Choices.js mode the front is jQuery-free, so the jQuery based Galleriffic JS is skipped
-// (thumbnail grid stays visible, no slideshow animation, no popup, no console errors).
-$gallery_useChoices_gf = (int) \Joomla\CMS\Component\ComponentHelper::getParams('com_flexicontent')->get('select_lib_type', 0) === 1;
+// The selected gallery loads its own dependencies, independently of Choices.
 
 
 // ***
@@ -63,12 +61,15 @@ foreach ($values as $n => $value)
 	if ($result === _FC_BREAK_) break;
 
 
-	$size_w_s = isset($value['size_w_s']) ? $value['size_w_s'] : 0;
-	$size_h_s = isset($value['size_h_s']) ? $value['size_h_s'] : 0;
-	$size_w_m = isset($value['size_w_m']) ? $value['size_w_m'] : 0;
-	$size_h_m = isset($value['size_h_m']) ? $value['size_h_m'] : 0;
-	$size_w_l = isset($value['size_w_l']) ? $value['size_w_l'] : 0;
-	$size_h_l = isset($value['size_h_l']) ? $value['size_h_l'] : 0;
+	// Sizes stored with the value are printed in attributes: integers only
+	$_int_size = static function ($v) { return is_scalar($v) ? (int) $v : 0; };
+
+	$size_w_s = $_int_size($value['size_w_s'] ?? 0);
+	$size_h_s = $_int_size($value['size_h_s'] ?? 0);
+	$size_w_m = $_int_size($value['size_w_m'] ?? 0);
+	$size_h_m = $_int_size($value['size_h_m'] ?? 0);
+	$size_w_l = $_int_size($value['size_w_l'] ?? 0);
+	$size_h_l = $_int_size($value['size_h_l'] ?? 0);
 
 	$group_str = $group_name ? 'data-fancybox="' . $group_name . '"' : '';
 
@@ -84,7 +85,7 @@ foreach ($values as $n => $value)
 		'<a class="thumb" name="drop" href="'.\Joomla\CMS\Uri\Uri::root(true).'/'.$srcl.'"' . $_data_webp_thumb_gf . ' data-width="' . $size_w_l . '" data-height="' . $size_h_l . '" title="' . $title_encoded . '">
 			'.$img_legend.'
 		</a>
-		<a class="gf_fancybox" href="'.\Joomla\CMS\Uri\Uri::root(true).'/'.$srcl.'"' . $_data_src_fancybox_gf . ' data-title="' . $title_encoded . '" data-caption="' . $desc_encoded . '" ' . $group_str . '
+		<a class="gf_fancybox" href="'.\Joomla\CMS\Uri\Uri::root(true).'/'.$srcl.'"' . $_data_src_fancybox_gf . ' data-title="' . htmlspecialchars($title_encoded, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . '" data-caption="' . htmlspecialchars($desc_encoded, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . '" ' . $group_str . '
 			onclick="if (gf_gallery_' . $uid . '.mSlider.isDragging) {event.preventDefault(); event.stopPropagation(); return false; }" style="display: none;">
         </a>
 			' . ($display_title || $display_desc ? '
@@ -95,9 +96,6 @@ foreach ($values as $n => $value)
 ';
 	$firstImageHtml = $firstImage ?: '<img class="image-fist-image" src="'.\Joomla\CMS\Uri\Uri::root(true).'/'.$srcl.'" alt="' . $title_encoded . '" style="width: 100%; height: 100%;" />';
 }
-$js = "";
-if (!$gallery_useChoices_gf)
-{
 $js = "
 var gf_gallery_" . $uid . ";
 
@@ -112,7 +110,7 @@ $(document).ready(function()
 
 	var sliderBox  = $('#gf_thumbs_" . $uid . "');
 
-	sliderBox.find('.gf_fancybox').fancybox({
+	if (" . ($enable_popup ? 'true' : 'false') . ") sliderBox.find('.gf_fancybox').fancybox({
 		'openEffect'	: 'elastic',
 		'closeEffect'	: 'elastic',
 		'openEasing'  : 'easeOutCubic',
@@ -168,7 +166,6 @@ $(document).ready(function()
 });
 })(jQuery);
 ";
-}
 
 if ($js) \Joomla\CMS\Factory::getApplication()->getDocument()->getWebAssetManager()->addInlineScript($js);
 
@@ -179,17 +176,8 @@ if ($js) \Joomla\CMS\Factory::getApplication()->getDocument()->getWebAssetManage
 
 if ( !isset(static::$js_added[$field->id][__FILE__]) )
 {
-	// Skip jQuery based frameworks in Choices.js (jQuery-free) mode
-	if (!$gallery_useChoices_gf)
-	{
-		flexicontent_html::loadFramework('galleriffic');
-
-		// Load Fancybox if needed
-		//if ( $enable_popup )
-		//{
-			flexicontent_html::loadFramework('fancybox');
-		//}
-	}
+	flexicontent_html::loadFramework('galleriffic');
+	if ($enable_popup) flexicontent_html::loadFramework('fancybox');
 
 	static::$js_added[$field->id][__FILE__] = array();
 }
@@ -282,7 +270,7 @@ if ($result !== _FC_RETURN_)
 
 			'. $navigation_top .'
 
-		<div class="gf_controls_box" ' . ($over_image_btns ? 'style="height: 0; overflow: hidden;"' : '') . '>
+		<div class="gf_controls_box' . ($over_image_btns ? ' gf_controls_overlay' : '') . '">
 			<div id="gf_sscontrols_' . $uid . '" class="controls ss-controls-box"></div>
 			' . (!$over_image_btns ? '
 			<div id="gf_navcontrols_' . $uid . '" class="controls nav-controls-box"></div>

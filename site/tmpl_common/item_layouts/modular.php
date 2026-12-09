@@ -92,7 +92,7 @@ $microdata_itemtype_code = 'itemscope itemtype="http://schema.org/'.$microdata_i
 	<?php if (\Joomla\CMS\Factory::getApplication()->input->getInt('print', 0)) : ?>
 		<!-- BOF Print handling -->
 		<?php if ($this->params->get('print_behaviour', 'auto') == 'auto') : ?>
-			<script>jQuery(document).ready(function(){ window.print(); });</script>
+			<script>window.addEventListener('load', () => window.print(), {once: true});</script>
 		<?php	elseif ($this->params->get('print_behaviour') == 'button') : ?>
 			<input type='button' id='printBtn' name='printBtn' value='<?php echo \Joomla\CMS\Language\Text::_('Print');?>' class='btn btn-info' onclick='this.style.display="none"; window.print(); return false;'>
 		<?php endif; ?>
@@ -173,8 +173,9 @@ $microdata_itemtype_code = 'itemscope itemtype="http://schema.org/'.$microdata_i
 		<?php echo '<h'.$itemTitleHeaderLevel; ?> class="contentheading">
 			<span class="fc_item_title" itemprop="name">
 			<?php
-				echo ( StringHelper::strlen($item->title) > (int) $this->params->get('title_cut_text',200) ) ?
+				$heading = ( StringHelper::strlen($item->title) > (int) $this->params->get('title_cut_text',200) ) ?
 					StringHelper::substr($item->title, 0, (int) $this->params->get('title_cut_text',200)) . ' ...'  :  $item->title;
+				echo htmlspecialchars((string) $heading, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
 			?>
 			</span>
 		<?php echo '</h'.$itemTitleHeaderLevel; ?>>

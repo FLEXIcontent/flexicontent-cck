@@ -31,6 +31,7 @@ use Joomla\Registry\Registry;
 
 // phpcs:disable PSR1.Files.SideEffects
 \defined('_JEXEC') or die;
+require_once JPATH_ADMINISTRATOR . '/components/com_flexicontent/helpers/findervisibility.php';
 // phpcs:enable PSR1.Files.SideEffects
 
 /// **** !!!! REMOVE CLASS ALIAS when this file is converted to FULLY use J6 API **** ///
@@ -135,6 +136,15 @@ class Flexicontent extends _Flexicontent
     protected $autoloadLanguage = true;
 
     /**
+     * The access level of a content type before save.
+     *
+     * @var    integer
+     */
+    protected $old_typeaccess;
+
+    private $categoryVisibility = array();
+
+    /**
      * Returns an array of events this subscriber will listen to.
      *
      * @return  array
@@ -193,7 +203,10 @@ class Flexicontent extends _Flexicontent
         // Make sure we're handling com_content categories.
         if ($extension === 'com_content' || $extension === 'com_flexicontent')
         {
-            $this->categoryStateChange($pks, $value);
+            foreach ($pks as $pk)
+            {
+                $this->categoryAccessChange((object) array('id' => (int) $pk));
+            }
         }
     }
 
@@ -270,13 +283,20 @@ class Flexicontent extends _Flexicontent
             $this->reindex($row->id);
         }
 
-        // Check for access changes in the category.
-        if ($context === 'com_categories.category')
+        // Category form saves can change visibility or the parent.
+        if (!$isNew && in_array($context, array('com_categories.category', 'com_flexicontent.category'), true)
+            && ($row->extension ?? 'com_content') === 'com_content')
         {
-            // Check if the access levels are different.
-            if (!$isNew && $this->old_cataccess != $row->access)
+            // Moving a category or changing its state can affect every descendant.
+            $this->categoryAccessChange($row);
+        }
+
+        // Check for access changes in the content type.
+        if ($context === 'com_flexicontent.type')
+        {
+            if (!$isNew && $this->old_typeaccess != $row->access)
             {
-                $this->categoryAccessChange($row);
+                $this->typeAccessChange($row);
             }
         }
 
@@ -322,6 +342,17 @@ class Flexicontent extends _Flexicontent
             }
         }
 
+        // Store the access level of the content type, to determine if it changes
+        if ($context === 'com_flexicontent.type') {
+            if (!$isNew) {
+                $this->old_typeaccess = $this->db->setQuery($this->db->getQuery(true)
+                    ->select('access')
+                    ->from('#__flexicontent_types')
+                    ->where('id = ' . (int) $row->id)
+                )->loadResult();
+            }
+        }
+
         return true;
     }
 
@@ -357,6 +388,10 @@ class Flexicontent extends _Flexicontent
                 }
             }
             $this->itemStateChange($pks, $value);
+        }
+
+        if ($context === 'com_content.category') {
+            $this->onFinderCategoryChangeState('com_content', $pks, $value);
         }
 
         // Handle when the plugin is disabled.
@@ -431,6 +466,12 @@ class Flexicontent extends _Flexicontent
         {
             $item->type_state = $itemType ? $itemType->published : 0;
         }
+
+        // Smart Search filters its results only by the access level of the link,
+        // so this must also carry the levels of the main category and of the type
+        $path = $this->getCategoryVisibility($item->catid);
+        $item->access = $this->getLinkAccess($item->access, $itemType->access ?? 0, $path);
+        if (!$path || !$path->published) $item->cat_state = 0;
 
         $item->setLanguage();
 
@@ -652,12 +693,44 @@ class Flexicontent extends _Flexicontent
     }
 
 
+    /** A nested category tree is read once per category during an index run. */
+    private function getCategoryVisibility($catid)
+    {
+        $catid = (int) $catid;
+        if (!array_key_exists($catid, $this->categoryVisibility))
+        {
+            $sql = "SELECT MIN(CASE WHEN p.published = 1 THEN 1 ELSE 0 END) AS published, MIN(NULLIF(p.access, 1)) AS lowest,"
+                . " MAX(NULLIF(p.access, 1)) AS highest FROM #__categories AS c"
+                . " JOIN #__categories AS p ON p.extension = c.extension AND c.lft BETWEEN p.lft AND p.rgt"
+                . " WHERE c.extension = 'com_content' AND c.id = " . $catid;
+            $this->categoryVisibility[$catid] = $this->db->setQuery($sql)->loadObject();
+        }
+        return $this->categoryVisibility[$catid];
+    }
+
+    /** Finder can store one view level. Distinct non-public requirements cannot be represented by one of their IDs. */
+    private function getLinkAccess($article, $type, $path)
+    {
+        return \FlexicontentFinderVisibility::accessLevel($article, $type, $path);
+    }
+
+    protected function itemStateChange($pks, $value)
+    {
+        foreach ($pks as $pk)
+        {
+            $item = $this->db->setQuery($this->getStateQuery()->where('a.id = ' . (int) $pk))->loadObject();
+            if (!$item) continue;
+            $path = $this->getCategoryVisibility($item->catid);
+            $this->change((int) $pk, 'state', $this->translateState($item->state, $path->published ?? 0, $item->type_state ?? 0));
+        }
+    }
+
     // override ...
     protected function getStateQuery()
     {
         $sql = $this->db->getQuery(true);
         // Item ID
-        $sql->select('a.id');
+        $sql->select('a.id, a.catid');
         // Item, category, type published state
         $sql->select('a.' . $this->state_field . ' AS state, c.published AS cat_state, t.published AS type_state');
         // Item, category, type access levels
@@ -665,7 +738,7 @@ class Flexicontent extends _Flexicontent
         $sql->from($this->table . ' AS a');
         $sql->join('LEFT', '#__categories AS c ON c.id = a.catid');
         $sql->join('LEFT', '#__flexicontent_items_ext AS ie ON ie.item_id = a.id');
-        $sql->join('LEFT', '#__flexicontent_types AS t ON t.id = ie.type_id');
+        $sql->join('LEFT', '#__flexicontent_types AS t ON t.id = COALESCE(ie.type_id, 1)');
 
         return $sql;
     }
@@ -682,10 +755,53 @@ class Flexicontent extends _Flexicontent
         $item = $this->db->loadObject();
 
         // Set the access level.
-        $temp = max($row->access, $item->cat_access, $item->type_access);
+        if (!$item) return;
+        $temp = $this->getLinkAccess($row->access, $item->type_access, $this->getCategoryVisibility($item->catid));
 
         // Update the item.
         $this->change((int) $row->id, 'access', $temp);
+    }
+
+
+    // override ... the parent method combines only the item and category levels, dropping the level of the type
+    protected function categoryAccessChange($row)
+    {
+        $sql = clone($this->getStateQuery());
+        $this->categoryVisibility = array();
+        $sql->join('INNER', '#__categories AS parent ON parent.extension = c.extension AND c.lft BETWEEN parent.lft AND parent.rgt');
+        $sql->where('parent.id = ' . (int) $row->id);
+
+        $this->db->setQuery($sql);
+        $items = $this->db->loadObjectList();
+
+        foreach ($items as $item)
+        {
+            $path = $this->getCategoryVisibility($item->catid);
+            $this->change((int) $item->id, 'access', $this->getLinkAccess($item->access, $item->type_access, $path));
+            $this->change((int) $item->id, 'state', $this->translateState($item->state, $path->published ?? 0, $item->type_state ?? 0));
+        }
+    }
+
+
+    /**
+     * Method to update index data on type access level changes
+     *
+     * @param   Table  $row  A Table object
+     *
+     * @return  void
+     */
+    protected function typeAccessChange($row)
+    {
+        $sql = clone($this->getStateQuery());
+        $sql->where('t.id = ' . (int) $row->id);
+
+        $this->db->setQuery($sql);
+        $items = $this->db->loadObjectList();
+
+        foreach ($items as $item)
+        {
+            $this->change((int) $item->id, 'access', $this->getLinkAccess($item->access, $row->access, $this->getCategoryVisibility($item->catid)));
+        }
     }
 
 }

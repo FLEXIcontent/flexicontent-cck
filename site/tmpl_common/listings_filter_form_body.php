@@ -11,6 +11,7 @@ $params  = & $this->params;
 $form_id = $form_name = 'adminForm';
 $filters = & $this->filters;
 $text_search_val = $this->lists['filter'];
+$text_search_notice = isset($this->lists['filter_notice']) ? $this->lists['filter_notice'] : '';
 
 file_exists(dirname(__FILE__).DS.'filters.php')
     ? include(dirname(__FILE__).DS.'filters.php')

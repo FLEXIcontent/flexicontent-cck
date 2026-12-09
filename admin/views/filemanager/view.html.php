@@ -145,7 +145,7 @@ class FlexicontentViewFilemanager extends FlexicontentViewBaseRecords
 		$filter_item      = $model->getState('filter_item');
 
 		$target_dir = $layout === 'image' ? 0 : 2;  // 0: Force media, 1: force secure, 2: allow selection
-		$optional_cols = array('state', 'access', 'lang', 'hits', 'target', 'stamp', 'usage', 'uploader', 'upload_time', 'file_id');
+		$optional_cols = array('state', 'access', 'lang', 'hits', 'target', 'stamp', 'usage', 'uploader', 'upload_time', 'file_id', 'custom1', 'custom2');
 		$cols = array();
 
 
@@ -206,6 +206,14 @@ class FlexicontentViewFilemanager extends FlexicontentViewBaseRecords
 		{
 			unset($cols['lang']);
 			unset($cols['target']);
+		}
+
+		// Custom file properties: DB columns (not available in folder mode), each one shown only if it is enabled
+		require_once JPATH_SITE . '/components/com_flexicontent/classes/helpers/fileeditor.php';
+		$custom_headings = $folder_mode ? array() : flexicontent_fileeditor::customListHeadings();
+		foreach (array(1, 2) as $n)
+		{
+			if (!isset($custom_headings[$n])) unset($cols['custom' . $n]);
 		}
 
 		// Case of uploader column not applicable or not allowed
@@ -278,7 +286,6 @@ class FlexicontentViewFilemanager extends FlexicontentViewBaseRecords
 
 			// Add JS frameworks
 			flexicontent_html::loadFramework('select2');
-			flexicontent_html::loadFramework('prettyCheckable');
 			flexicontent_html::loadFramework('flexi-lib');
 			flexicontent_html::loadFramework('flexi-lib-form');
 
@@ -647,6 +654,7 @@ class FlexicontentViewFilemanager extends FlexicontentViewBaseRecords
 		$this->target_dir = $target_dir;
 		$this->optional_cols = $optional_cols;
 		$this->cols = $cols;
+		$this->custom_headings = $custom_headings;
 		$this->count_filters = $count_filters;
 
 		$this->params      = $cparams;
@@ -700,6 +708,12 @@ class FlexicontentViewFilemanager extends FlexicontentViewBaseRecords
 
 		if ( $print_logging_info ) { global $fc_run_times; $start_microtime = microtime(true); }
 
+		if ($jinput->getString('fc_confirm_unlink'))
+		{
+			// Use the same confirmation in the manager, modal and template overrides.
+			require JPATH_ADMINISTRATOR . '/components/com_flexicontent/views/filemanager/tmpl/unlink_confirmation.php';
+			return;
+		}
 		parent::display($tpl);
 
 		if ( $print_logging_info ) @$fc_run_times['template_render'] += round(1000000 * 10 * (microtime(true) - $start_microtime)) / 10;
@@ -801,8 +815,8 @@ class FlexicontentViewFilemanager extends FlexicontentViewBaseRecords
 
 				foreach (\Joomla\CMS\HTML\HTMLHelper::_('access.assetgroups') as $_level)
 				{
-					$set_js = "var f = jQuery('#adminForm'); f.find('input[name=batch_access]').remove();"
-						. " f.append(jQuery('<input type=\"hidden\" name=\"batch_access\" />').val(" . (int) $_level->value . "));"
+					$set_js = "var f = document.getElementById('adminForm'); var access = f.elements.namedItem('batch_access');"
+						. " if (!access) { access = document.createElement('input'); access.type = 'hidden'; access.name = 'batch_access'; f.append(access); } access.value = " . (int) $_level->value . ";"
 						. " Joomla.submitbutton('" . $contrl . "access', 'adminForm', false); return false;";
 
 					$btn_arr[] = $mk_btn(
@@ -821,17 +835,20 @@ class FlexicontentViewFilemanager extends FlexicontentViewBaseRecords
 			$btn_arr = array();
 			$confirm_js = function ($msg_key) use ($contrl)
 			{
-				return "if (confirm('" . flexicontent_html::escapeJsText(\Joomla\CMS\Language\Text::_($msg_key), 'd') . "')) { Joomla.submitbutton('%s', 'adminForm', false); } return false;";
+				return "if (await FlexiForm.confirm('" . flexicontent_html::escapeJsText(\Joomla\CMS\Language\Text::_($msg_key), 'd') . "')) { Joomla.submitbutton('%s', 'adminForm', false); } return false;";
 			};
 
 			$btn_arr[] = $mk_btn(
 				'FLEXI_DELETE', 'delete', sprintf($confirm_js('FLEXI_ARE_YOU_SURE'), $contrl . 'remove'), '', 'icon-remove',
 				\Joomla\CMS\Language\Text::_('FLEXI_FILEMAN_DELETE_UNUSED_DESC'), 'btn-warning'
 			);
-			$btn_arr[] = $mk_btn(
-				'FLEXI_FILEMAN_REMOVE_ASSOC_DELETE', 'delete_unlink', sprintf($confirm_js('FLEXI_FILEMAN_REMOVE_ASSOC_DELETE_CONFIRM'), $contrl . 'removeunlink'), '', 'icon-unlink',
-				\Joomla\CMS\Language\Text::_('FLEXI_FILEMAN_REMOVE_ASSOC_DELETE_DESC'), 'btn-danger'
-			);
+			if ($user->authorise('flexicontent.deletefile', 'com_flexicontent') && $user->authorise('core.edit', 'com_content'))
+			{
+				$btn_arr[] = $mk_btn(
+					'FLEXI_FILEMAN_REMOVE_ASSOC_DELETE', 'delete_unlink', sprintf($confirm_js('FLEXI_FILEMAN_REMOVE_ASSOC_DELETE_CONFIRM'), $contrl . 'removeunlink'), '', 'icon-unlink',
+					\Joomla\CMS\Language\Text::_('FLEXI_FILEMAN_REMOVE_ASSOC_DELETE_DESC'), 'btn-danger'
+				);
+			}
 			$mk_drop('toolbar-delete', 'icon-delete', 'FLEXI_DELETE', $btn_arr, 'files_delete_btns_group');
 		}
 
@@ -857,7 +874,7 @@ class FlexicontentViewFilemanager extends FlexicontentViewBaseRecords
 			$popup_load_url = \Joomla\CMS\Uri\Uri::base(true) . '/index.php?option=com_flexicontent&amp;view=filemanager&amp;layout=indexer&amp;tmpl=component&amp;indexer=filemanager_stats';
 			$btn_text = \Joomla\CMS\Language\Text::_('FLEXI_INDEX_FILE_STATISTICS') . ' (' . \Joomla\CMS\Language\Text::_('FLEXI_SIZE') . ', ' . \Joomla\CMS\Language\Text::_('FLEXI_USAGE') . ' )';
 			$btn_name = 'index_files_stats';
-			$full_js="if (!confirm('" . str_replace('<br>', '\n', flexicontent_html::encodeHTML(\Joomla\CMS\Language\Text::_('FLEXI_INDEX_FILE_STATISTICS_DESC'), 'd')) . "')) return false; var url = jQuery(this).data('taskurl'); fc_showDialog(url, 'fc_modal_popup_container', 0, 550, 350, function(){document.body.innerHTML='<span class=\"fc_loading_msg\">"
+			$full_js="if (!(await FlexiForm.confirm('" . str_replace('<br>', '\n', flexicontent_html::encodeHTML(\Joomla\CMS\Language\Text::_('FLEXI_INDEX_FILE_STATISTICS_DESC'), 'd')) . "'))) return false; var url = this.dataset.taskurl; fc_showDialog(url, 'fc_modal_popup_container', 0, 550, 350, function(){document.body.innerHTML='<span class=\"fc_loading_msg\">"
 						.$loading_msg."<\/span>'; window.location.reload(false)}, {'title': '".flexicontent_html::encodeHTML(\Joomla\CMS\Language\Text::_('FLEXI_INDEX_FILE_STATISTICS'), 'd')."'}); return false;";
 			$btn_arr[] = flexicontent_html::addToolBarButton(
 				$btn_text, $btn_name, $full_js,
@@ -870,7 +887,7 @@ class FlexicontentViewFilemanager extends FlexicontentViewBaseRecords
 			$popup_load_url = \Joomla\CMS\Uri\Uri::base(true) . '/index.php?option=com_flexicontent&amp;view=filemanager&amp;layout=indexer&amp;tmpl=component&amp;indexer=filemanager_stats&amp;index_urls=1';
 			$btn_text = \Joomla\CMS\Language\Text::_('FLEXI_INDEX_FILE_STATISTICS') . ' (' . \Joomla\CMS\Language\Text::_('FLEXI_SIZE') . ', ' . \Joomla\CMS\Language\Text::_('FLEXI_USAGE') . ', ' . \Joomla\CMS\Language\Text::_('FLEXI_URL') . ' )';
 			$btn_name = 'index_files_urls_stats';
-			$full_js="if (!confirm('" . str_replace('<br>', '\n', flexicontent_html::encodeHTML(\Joomla\CMS\Language\Text::_('FLEXI_INDEX_FILE_STATISTICS_DESC'), 'd')) . "')) return false; var url = jQuery(this).data('taskurl'); fc_showDialog(url, 'fc_modal_popup_container', 0, 550, 350, function(){document.body.innerHTML='<span class=\"fc_loading_msg\">"
+			$full_js="if (!(await FlexiForm.confirm('" . str_replace('<br>', '\n', flexicontent_html::encodeHTML(\Joomla\CMS\Language\Text::_('FLEXI_INDEX_FILE_STATISTICS_DESC'), 'd')) . "'))) return false; var url = this.dataset.taskurl; fc_showDialog(url, 'fc_modal_popup_container', 0, 550, 350, function(){document.body.innerHTML='<span class=\"fc_loading_msg\">"
 						.$loading_msg."<\/span>'; window.location.reload(false)}, {'title': '".flexicontent_html::encodeHTML(\Joomla\CMS\Language\Text::_('FLEXI_INDEX_FILE_STATISTICS'), 'd')."'}); return false;";
 			$btn_arr[] = flexicontent_html::addToolBarButton(
 				$btn_text, $btn_name, $full_js,
@@ -886,10 +903,10 @@ class FlexicontentViewFilemanager extends FlexicontentViewBaseRecords
 			$no_selection_msg = flexicontent_html::escapeJsText(\Joomla\CMS\Language\Text::_('FLEXI_NO_ITEMS_SELECTED'), 'd');
 			$confirm_msg      = flexicontent_html::escapeJsText(\Joomla\CMS\Language\Text::_('FLEXI_RECALCULATE_SIZES_SELECTED_DESC'), 'd');
 			$dialog_title     = flexicontent_html::encodeHTML(\Joomla\CMS\Language\Text::_('FLEXI_RECALCULATE_SIZES_SELECTED'), 'd');
-			$full_js = "var cid = jQuery('[name=\"cid[]\"]').filter(':checked').map(function(){ return this.value; }).get();"
-				. " if (!cid.length) { alert('" . $no_selection_msg . "'); return false; }"
-				. " if (!confirm('" . $confirm_msg . "')) return false;"
-				. " var url = jQuery(this).data('taskurl') + '&selected_ids=' + cid.join(',');"
+			$full_js = "var cid = Array.from(document.querySelectorAll('[name=\"cid[]\"]:checked'), input => input.value);"
+				. " if (!cid.length) { FlexiForm.alert('" . $no_selection_msg . "'); return false; }"
+				. " if (!(await FlexiForm.confirm('" . $confirm_msg . "'))) return false;"
+				. " var url = this.dataset.taskurl + '&selected_ids=' + cid.join(',');"
 				. " fc_showDialog(url, 'fc_modal_popup_container', 0, 550, 350, function(){document.body.innerHTML='<span class=\"fc_loading_msg\">" . $loading_msg . "<\\/span>'; window.location.reload(false)}, {'title': '" . $dialog_title . "'});"
 				. " return false;";
 			$btn_arr[] = flexicontent_html::addToolBarButton(
@@ -905,7 +922,7 @@ class FlexicontentViewFilemanager extends FlexicontentViewBaseRecords
 		{
 			$popup_load_url = \Joomla\CMS\Uri\Uri::base(true) . '/index.php?option=com_flexicontent&amp;view=filemanager&amp;layout=indexer&amp;tmpl=component&amp;indexer=orphans';
 			$btn_name = 'delete_orphans';
-			$full_js = "var url = jQuery(this).data('taskurl'); fc_showDialog(url, 'fc_modal_popup_container', 0, 650, 450, function(){document.body.innerHTML='<span class=\"fc_loading_msg\">"
+			$full_js = "var url = this.dataset.taskurl; fc_showDialog(url, 'fc_modal_popup_container', 0, 650, 450, function(){document.body.innerHTML='<span class=\"fc_loading_msg\">"
 						. $loading_msg . "<\/span>'; window.location.reload(false)}, {'title': '" . flexicontent_html::encodeHTML(\Joomla\CMS\Language\Text::_('FLEXI_ORPHANS_TITLE'), 'd') . "'}); return false;";
 			$btn_arr[] = flexicontent_html::addToolBarButton(
 				\Joomla\CMS\Language\Text::_('FLEXI_ORPHANS_TITLE'), $btn_name, $full_js,
@@ -991,7 +1008,7 @@ class FlexicontentViewFilemanager extends FlexicontentViewBaseRecords
 		if ($js)
 		{
 			$document->addScriptDeclaration('
-				jQuery(document).ready(function(){
+				FlexiForm.ready(function(){
 					' . $js . '
 				});
 			');

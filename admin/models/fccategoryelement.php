@@ -66,6 +66,7 @@ class FlexicontentModelFccategoryelement extends FCModelAdminList
 	);
 	var $default_order     = 'a.lft';
 	var $default_order_dir = 'ASC';
+	var $order_cols        = array('a.lft', 'a.title', 'a.language', 'author', 'a.access', 'a.id');
 
 	/**
 	 * List filters that are always applied
@@ -348,6 +349,11 @@ class FlexicontentModelFccategoryelement extends FCModelAdminList
 	{
 		// Inherited filters : filter_state, filter_access, filter_lang, filter_author, filter_id, search
 		$where = parent::_buildContentWhere(false);
+		if ($category_query = flexicontent_security::pickerCategoryQuery())
+		{
+			$where[] = 'a.id IN (' . $category_query . ')';
+		}
+
 
 		// Various filters
 		$filter_cats     = $this->getState('filter_cats');

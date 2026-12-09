@@ -24,6 +24,8 @@ use Joomla\Database\DatabaseInterface;
  */
 class FlexicontentModelFlexicontent extends \Joomla\CMS\MVC\Model\BaseDatabaseModel
 {
+	private const EDIT_FILE_PROPERTIES = 'flexicontent.editfileproperties';
+
 	/**
 	 * Constructor
 	 *
@@ -708,66 +710,11 @@ class FlexicontentModelFlexicontent extends \Joomla\CMS\MVC\Model\BaseDatabaseMo
 		// Handle JCE integration
 		// **********************
 
-		$pathDestName   = Path::clean(JPATH_ROOT.'/components/com_jce/editor/extensions/links');
-		$pathSourceName = Path::clean(JPATH_ROOT.'/components/com_flexicontent/librairies/JCE/links');
+		// JCE 2.9 and JCE 3 load the link browser of FLEXIcontent as a plugin of their "jce" plugin group.
+		// It is installed (and enabled) if JCE is installed and active, and updated when its files have changed
+		require_once JPATH_ROOT . '/components/com_flexicontent/librairies/JCE/installer.php';
 
-		// Check if JCE installed and active
-		if (!is_dir($pathDestName) || !\Joomla\CMS\Plugin\PluginHelper::isEnabled('editors', 'jce'))
-		{
-			return true; // Nothing to do, JCE not installed
-		}
-
-		$plg_exists = file_exists($pathDestName.'/flexicontentlinks.php');
-		if ($plg_exists && filemtime(__FILE__) < filemtime($pathDestName.'/flexicontentlinks.php'))
-		{
-			return true; // Nothing to do, already up-to-date
-		}
-
-		// 2. Copy all files
-		$files = glob($pathSourceName."/*.*");
-		foreach ($files as $file)
-		{
-			$file_dest = $pathDestName .DS. basename($file);
-			\Joomla\Filesystem\File::copy($file, $file_dest);
-		}
-
-		// Check DESTINATION folder
-		$pathSourceName = Path::clean($pathSourceName.'/flexicontentlinks');
-		$pathDestName   = Path::clean($pathDestName.'/flexicontentlinks');
-		if ( !is_dir($pathDestName) && !mkdir($pathDestName) )
-		{
-			Factory::getApplication()->enqueueMessage(\Joomla\CMS\Language\Text::sprintf('JLIB_INSTALLER_ABORT_PLG_INSTALL_CREATE_DIRECTORY', 'JCE Links plugin for FLEXIcontent', $pathDestName), 'warning');
-		}
-
-		// Copy all files
-		$files = glob($pathSourceName."/*.*");
-		foreach ($files as $file)
-		{
-			$file_dest = $pathDestName .DS. basename($file);
-			\Joomla\Filesystem\File::copy($file, $file_dest);
-		}
-
-		$folders = array('css', 'images');
-		foreach ($folders as $folder)
-		{
-			// Check DESTINATION folder
-			$sub_pathSourceName = Path::clean($pathSourceName.'/'.$folder);
-			$sub_pathDestName   = Path::clean($pathDestName.'/'.$folder);
-			if ( !is_dir($sub_pathDestName) && !mkdir($sub_pathDestName) )
-			{
-				Factory::getApplication()->enqueueMessage(\Joomla\CMS\Language\Text::sprintf('JLIB_INSTALLER_ABORT_PLG_INSTALL_CREATE_DIRECTORY', 'JCE Links plugin for FLEXIcontent', $sub_pathDestName), 'warning');
-			}
-
-			// Copy all files
-			$files = glob($sub_pathSourceName."/*.*");
-			foreach ($files as $file)
-			{
-				$file_dest = $sub_pathDestName .DS. basename($file);
-				\Joomla\Filesystem\File::copy($file, $file_dest);
-			}
-		}
-
-		Factory::getApplication()->enqueueMessage('<span class="badge">' . \Joomla\CMS\Language\Text::_(!$plg_exists ? 'FLEXI_INSTALLED' : 'FLEXI_UPDATED') . '</span> JCE Links plugin for FLEXIcontent', 'message');
+		FlexicontentJceLinks::install();
 	}
 
 
@@ -1262,6 +1209,12 @@ class FlexicontentModelFlexicontent extends \Joomla\CMS\MVC\Model\BaseDatabaseMo
 			}
 		}
 
+
+		// CHECK / CREATE the phpThumb configuration file managed by FLEXIcontent (signing key, high security flag)
+		if (flexicontent_images::phpThumbSyncConfig() === false)
+		{
+			Factory::getApplication()->enqueueMessage(\Joomla\CMS\Language\Text::sprintf('FLEXI_PHPTHUMB_KEY_FILE_NOT_WRITABLE', flexicontent_images::phpThumbManagedFile()), 'notice');
+		}
 
 		$phpthumbcache 	= Path::clean(JPATH_SITE.DS.'components'.DS.'com_flexicontent'.DS.'librairies'.DS.'phpthumb'.DS.'cache');
 
@@ -1830,8 +1783,36 @@ class FlexicontentModelFlexicontent extends \Joomla\CMS\MVC\Model\BaseDatabaseMo
 		}*/
 	}
 
+	public static function assertInstalledLanguageTag($code)
+	{
+		if (!is_string($code) || strlen($code) > 63 || !preg_match('/^[a-z]{2,8}(?:-[a-z0-9]{1,8})*$/iD', $code))
+		{
+			throw new \InvalidArgumentException('Invalid language tag', 400);
+		}
+
+		$adminRoot = realpath(JPATH_ADMINISTRATOR . '/language');
+		$adminDir = $adminRoot ? realpath($adminRoot . '/' . $code) : false;
+		if (!$adminDir || !is_dir($adminDir) || dirname($adminDir) !== $adminRoot)
+		{
+			throw new \InvalidArgumentException('Administrator language is not installed', 400);
+		}
+
+		// An administrator-only language is valid, but an existing site directory must stay within its language root.
+		$sitePath = JPATH_SITE . '/language/' . $code;
+		if (file_exists($sitePath) || is_link($sitePath))
+		{
+			$siteDir = realpath($sitePath);
+			if (!$siteDir || !is_dir($siteDir) || dirname($siteDir) !== realpath(JPATH_SITE . '/language'))
+			{
+				throw new \InvalidArgumentException('Invalid site language directory', 400);
+			}
+		}
+	}
+
+
 	function createLanguagePack($code = 'en-GB', $method = '', $params = array())
 	{
+		self::assertInstalledLanguageTag($code);
 
 		$prefix 	= $code . '.';
 		$suffix 	= '.ini';
@@ -1868,7 +1849,7 @@ class FlexicontentModelFlexicontent extends \Joomla\CMS\MVC\Model\BaseDatabaseMo
 			'plg_flexicontent_fields_relation_reverse',
 			'plg_flexicontent_fields_select',
 			'plg_flexicontent_fields_selectmultiple',
-			'plg_flexicontent_fields_sharemedia',
+			'plg_flexicontent_fields_sharedmedia',
 			'plg_flexicontent_fields_text',
 			'plg_flexicontent_fields_textarea',
 			'plg_flexicontent_fields_textselect',
@@ -1900,9 +1881,13 @@ class FlexicontentModelFlexicontent extends \Joomla\CMS\MVC\Model\BaseDatabaseMo
 			'mod_flexitagcloud',
 			'mod_flexifilter'
 		);
-		$targetfolder = JPATH_SITE.DS.'tmp'.DS.$code."_".time();
+		if ($method === 'create' && !is_dir($sitepath) && !\Joomla\Filesystem\Folder::create($sitepath))
+		{
+			throw new \RuntimeException('Could not create site language directory', 500);
+		}
 
 		if ($method == 'zip') {
+			$targetfolder = JPATH_SITE.DS.'tmp'.DS.$code.'_'.time().'_'.bin2hex(random_bytes(8));
 			if (count($adminfiles))
 				mkdir($targetfolder.DS.'admin', 0755, true);
 			if (count($sitefiles))
@@ -2006,6 +1991,30 @@ class FlexicontentModelFlexicontent extends \Joomla\CMS\MVC\Model\BaseDatabaseMo
 	}
 
 
+	/** Compare declared actions with the rules Joomla stored for this component. */
+	private function getComponentActionChanges($component_name, $rules)
+	{
+		$actions = \Joomla\CMS\Access\Access::getActionsFromFile(
+			JPATH_ADMINISTRATOR . '/components/' . $component_name . '/access.xml',
+			"/access/section[@name='component']/"
+		);
+		$declared = array();
+		$required = array();
+		foreach ($actions as $action)
+		{
+			$declared[] = $action->name;
+			// Joomla omits all-inherited rules. Advanced file properties are opt-in.
+			if (strpos($action->name, 'core.') !== 0 && $action->name !== self::EDIT_FILE_PROPERTIES)
+			{
+				$required[] = $action->name;
+			}
+		}
+
+		$stored = array_keys($rules->getData());
+		// Joomla can store core.api independently of the component's access.xml.
+		return array(array_diff($required, $stored), array_diff($stored, $declared, array('core.api')));
+	}
+
 	function checkInitialPermission()
 	{
 		$debug_initial_perms = \Joomla\CMS\Component\ComponentHelper::getParams('com_flexicontent')->get('debug_initial_perms');
@@ -2049,21 +2058,7 @@ class FlexicontentModelFlexicontent extends \Joomla\CMS\MVC\Model\BaseDatabaseMo
 
 			// ok, component asset not missing, proceed to cross check for deleted / added actions
 			$rules = new \Joomla\CMS\Access\Rules($asset->rules);
-			$rules_data = $rules->getData();
-			$component_actions = \Joomla\CMS\Access\Access::getActionsFromFile(
-				JPATH_ADMINISTRATOR . '/components/' . $component_name . '/access.xml',
-				"/access/section[@name='component']/"
-			);
-
-			$db_action_names = array();
-			foreach ($rules_data as $action_name => $data)  $db_action_names[]   = $action_name;
-			foreach ($component_actions as $action)         $file_action_names[] = $action->name;
-			$deleted_actions =  array_diff($db_action_names,   $file_action_names);
-			$added_actions   =  array_diff($file_action_names, $db_action_names  );
-			foreach($added_actions as $i => $action_name)
-			{
-				if (substr($action_name, 0, 5) === 'core.') unset($added_actions[$i]);
-			}
+			list($added_actions, $deleted_actions) = $this->getComponentActionChanges($component_name, $rules);
 
 			$comp_section = ! ( count($deleted_actions) || count($added_actions) );  // false if deleted or addeded actions exist
 			if ($debug_initial_perms) { echo "Deleted actions: "; print_r($deleted_actions); echo "<br> Added actions: "; print_r($added_actions); echo "<br>"; }
@@ -2177,22 +2172,7 @@ class FlexicontentModelFlexicontent extends \Joomla\CMS\MVC\Model\BaseDatabaseMo
 
 			// Get existing DB rules and component's actions from the access.xml file
 			$existing_rules = new \Joomla\CMS\Access\Rules($asset->rules);
-			$rules_data = $existing_rules->getData();
-			$component_actions = \Joomla\CMS\Access\Access::getActionsFromFile(
-				JPATH_ADMINISTRATOR . '/components/' . $component_name . '/access.xml',
-				"/access/section[@name='component']/"
-			);
-
-			// Find any deleted / added actions ...
-			$db_action_names = array();
-			foreach ($rules_data as $action_name => $data)  $db_action_names[]   = $action_name;
-			foreach ($component_actions as $action)         $file_action_names[] = $action->name;
-			$deleted_actions =  array_diff($db_action_names,   $file_action_names);
-			$added_actions   =  array_diff($file_action_names, $db_action_names  );
-			foreach($added_actions as $i => $action_name)
-			{
-				if (substr($action_name, 0, 5) === 'core.') unset($added_actions[$i]);
-			}
+			list($added_actions, $deleted_actions) = $this->getComponentActionChanges($component_name, $existing_rules);
 
 			if ( count($deleted_actions) || count($added_actions) )
 			{
@@ -2491,7 +2471,7 @@ class FlexicontentModelFlexicontent extends \Joomla\CMS\MVC\Model\BaseDatabaseMo
 				\Joomla\CMS\Language\Text::sprintf('FLEXI_ALERT_UPDATE_SINDEX_BASIC',
 					$dirty_basic,
 					' href="index.php?option=com_flexicontent&view=search&layout=indexer&tmpl=component&indexer=basic" '.
-					' class="btn" onclick="var url = jQuery(this).attr(\'href\'); fc_showDialog(url, \'fc_modal_popup_container\', 0, 550, 420, function(){window.location.reload(false)}); return false;" '
+					' class="btn" onclick="var url = this.getAttribute(\'href\'); fc_showDialog(url, \'fc_modal_popup_container\', 0, 550, 420, function(){window.location.reload(false)}); return false;" '
 				) . '
 			</div>';
 		}
@@ -2503,7 +2483,7 @@ class FlexicontentModelFlexicontent extends \Joomla\CMS\MVC\Model\BaseDatabaseMo
 				\Joomla\CMS\Language\Text::sprintf('FLEXI_ALERT_UPDATE_SINDEX_ADVANCED',
 					$dirty_advanced,
 					' href="index.php?option=com_flexicontent&view=search&layout=indexer&tmpl=component&indexer=advanced" ' .
-					' class="btn" onclick="var url = jQuery(this).attr(\'href\'); fc_showDialog(url, \'fc_modal_popup_container\', 0, 550, 420, function(){window.location.reload(false)}); return false;" '
+					' class="btn" onclick="var url = this.getAttribute(\'href\'); fc_showDialog(url, \'fc_modal_popup_container\', 0, 550, 420, function(){window.location.reload(false)}); return false;" '
 				) . '
 			</div>';
 		}
@@ -2613,6 +2593,9 @@ class FlexicontentModelFlexicontent extends \Joomla\CMS\MVC\Model\BaseDatabaseMo
 		// *** Grant FLEXIcontent specific rules to user having GLOBAL "core.manage"
 		// ***
 
+		// Only an explicit component permission or an inherited grant should allow advanced file properties.
+		unset($new_actions[self::EDIT_FILE_PROPERTIES], $flexi_rules[self::EDIT_FILE_PROPERTIES]);
+
 		$groups = $this->_getUserGroups();
 		$added = false;
 
@@ -2644,11 +2627,20 @@ class FlexicontentModelFlexicontent extends \Joomla\CMS\MVC\Model\BaseDatabaseMo
 		// *** Rules that should be allowed by default, give these to the "Public" and "Registered" user groups
 		// ***
 
-		$grant_to_all = array('flexicontent.change.cat', 'flexicontent.change.cat.sec', 'flexicontent.change.cat.feat', 'flexicontent.uploadfiles', 'flexicontent.editownfile', 'flexicontent.publishownfile', 'flexicontent.deleteownfile');
+		$grant_to_all = array('flexicontent.change.cat', 'flexicontent.change.cat.sec', 'flexicontent.change.cat.feat');
 		foreach($grant_to_all as $_name)
 		{
 			if ( !isset($new_actions[$_name] ) ) continue;
 			$flexi_rules[$_name][1] = $flexi_rules[$_name][2] = 1;
+		}
+
+		// File rights go to "Registered" only. As in Joomla's media manager, guests cannot upload unless a site allows it,
+		// which keeps the upload endpoint closed to anonymous use (disk filling, file hosting). Existing rules are not changed.
+		$grant_to_registered = array('flexicontent.uploadfiles', 'flexicontent.editownfile', 'flexicontent.publishownfile', 'flexicontent.deleteownfile');
+		foreach($grant_to_registered as $_name)
+		{
+			if ( !isset($new_actions[$_name] ) ) continue;
+			$flexi_rules[$_name][2] = 1;
 		}
 		//echo "<pre>"; print_r($flexi_rules); echo "</pre>"; exit;
 
