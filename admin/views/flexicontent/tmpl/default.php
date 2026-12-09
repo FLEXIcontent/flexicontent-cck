@@ -320,7 +320,8 @@ $items_task = 'task=items.';
 
 		if ($dash_ready)
 		{
-			$dash_registry = FlexicontentDashboard::getRegistry($this->perms, $this->params, $user, $showReviews);
+			$dash_registry = FlexicontentDashboard::getRegistry($this->perms, $this->params, $user, $showReviews,
+				FlexicontentDashboard::getCounts($this->totalrows, $showReviews, $this->showDiscussions));
 
 			if ($dash_is_admin)
 			{
@@ -664,6 +665,12 @@ $items_task = 'task=items.';
 					// The view is shown only to users that can manage reviews
 					$canEdit = true;
 
+					// Reviews are configured without title: the start of the text names the review
+					if (flexicontent_html::reviewsNoTitle())
+					{
+						$row->title = flexicontent_html::reviewExcerpt($row->text);
+					}
+
 					// Reviews without title: show a placeholder as link text
 					if (trim((string) $row->title) === '')
 					{
@@ -691,6 +698,61 @@ $items_task = 'task=items.';
 			<?php
 				echo \Joomla\CMS\HTML\HTMLHelper::_('bootstrap.endSlide');
 			endif; /* $showReviews && !isset($ssliders['reviews']) */ ?>
+
+
+			<?php if ($this->showDiscussions && !isset($ssliders['discussions'])):
+				// The texts of the comments manager are in the language file of the field
+				$language = \Joomla\CMS\Factory::getApplication()->getLanguage();
+				$language->load('plg_flexicontent_fields_discussion', JPATH_ADMINISTRATOR, 'en-GB', true);
+				$language->load('plg_flexicontent_fields_discussion', JPATH_ADMINISTRATOR, null, true);
+
+				$title = \Joomla\CMS\Language\Text::_( 'FLEXI_PENDING_DISCUSSIONS_SLIDER' ).' - <span class="badge bg-warning badge-warning">'.$this->totalrows['discussions'].'</span>';
+				echo \Joomla\CMS\HTML\HTMLHelper::_('bootstrap.addSlide', 'fc-dash-sliders', $title, 'fc-dash-sliders-discussions' );
+				$show_all_link = 'index.php?option=com_flexicontent&amp;view=discussions&amp;fcform=1&amp;filter_approved=0&amp;filter_view=list';
+			?>
+			<table class="table">
+
+				<thead>
+				<tr>
+					<th><?php echo \Joomla\CMS\Language\Text::_('FLEXI_DC_COL_TEXT'); ?></th>
+					<th><?php echo \Joomla\CMS\Language\Text::_('FLEXI_ITEM'); ?></th>
+					<th><?php echo \Joomla\CMS\Language\Text::_('FLEXI_CREATED'); ?></th>
+					<th><?php echo \Joomla\CMS\Language\Text::_('FLEXI_AUTHOR'); ?></th>
+				</tr>
+				</thead>
+
+				<tbody>
+				<?php
+				foreach ($this->discussions as $i => $row)
+				{
+					// The view is shown only to users that can manage the comments
+					$canEdit = true;
+
+					// Guests have no user account, use the name that they have submitted
+					$author = $row->creator ?: (string) $row->name;
+				?>
+				<tr>
+					<td>
+						<?php if ((int) $row->parent_id) : ?><span class="icon-undo-2" aria-hidden="true" title="<?php echo htmlspecialchars(\Joomla\CMS\Language\Text::_('FLEXI_DC_FORM_REPLY_TO'), ENT_QUOTES, 'UTF-8'); ?>"></span><?php endif; ?>
+						<?php echo \Joomla\CMS\HTML\HTMLHelper::_('fcdiscussions.edit_link', $row, $i, $canEdit); ?>
+					</td>
+					<td><?php echo htmlspecialchars((string) $row->item_title, ENT_QUOTES, 'UTF-8'); ?></td>
+					<td><?php echo \Joomla\CMS\HTML\HTMLHelper::_('date',  $row->submit_date); ?></td>
+					<td><?php echo htmlspecialchars($author !== '' ? $author : \Joomla\CMS\Language\Text::_('FLEXI_GUEST'), ENT_QUOTES, 'UTF-8'); ?></td>
+				</tr>
+				<?php } ?>
+				<tr>
+					<td colspan="4">
+						... &nbsp;
+						<?php echo '<button type="button" class="'.$btn_class.'" onclick="window.open(\''.$show_all_link.'\')" >' . \Joomla\CMS\Language\Text::_('FLEXI_SHOW_ALL') . ' ( ' . \Joomla\CMS\Language\Text::_('FLEXI_DISCUSSIONS') . ' )</button><br/>'; ?>
+					</td>
+				</tr>
+				</tbody>
+
+			</table>
+			<?php
+				echo \Joomla\CMS\HTML\HTMLHelper::_('bootstrap.endSlide');
+			endif; /* $this->showDiscussions && !isset($ssliders['discussions']) */ ?>
 
 			<?php
 			echo \Joomla\CMS\HTML\HTMLHelper::_('bootstrap.endAccordion');

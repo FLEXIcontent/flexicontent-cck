@@ -917,8 +917,16 @@ $fc_plgs[$fieldtype] = new $className($dispatcher, array('type'=>'flexicontent_f
 
 				if ($allow_reviews && $perms->CanReviews)
 				{
-					call_user_func($addEntry, '<span class="fcsb-icon-reviews icon-comments-2"></span>'.\Joomla\CMS\Language\Text::_( 'FLEXI_REVIEWS' ), 'index.php?option=com_flexicontent&view=reviews', $view=='reviews');
+					\Joomla\CMS\Factory::getApplication()->getDocument()->addStyleSheet(\Joomla\CMS\Uri\Uri::base(true).'/components/com_flexicontent/assets/css/fc_icons.css', array('version' => FLEXI_VHASH));
+					call_user_func($addEntry, '<span class="fcsb-icon-reviews icon-fc-review"></span>'.\Joomla\CMS\Language\Text::_( 'FLEXI_REVIEWS' ), 'index.php?option=com_flexicontent&view=reviews', $view=='reviews');
 				}
+			}
+
+			// Comments / questions of the 'discussion' fields (shown as soon as the field plugin is enabled)
+			if ($perms->CanReviews && file_exists(JPATH_ADMINISTRATOR.DS.'components'.DS.'com_flexicontent'.DS.'views'.DS.'discussions')
+				&& \Joomla\CMS\Plugin\PluginHelper::isEnabled('flexicontent_fields', 'discussion'))
+			{
+				call_user_func($addEntry, '<span class="fcsb-icon-reviews icon-comments-2"></span>'.\Joomla\CMS\Language\Text::_( 'FLEXI_DISCUSSIONS' ), 'index.php?option=com_flexicontent&view=discussions', $view=='discussions');
 			}
 
 			if ($perms->CanTypes || $perms->CanFields || $perms->CanTags || $perms->CanFiles)

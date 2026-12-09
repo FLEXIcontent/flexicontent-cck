@@ -105,6 +105,7 @@ class FlexicontentViewReviews extends FlexicontentViewBaseRecords
 
 		$filter_item      = (array) $model->getState('filter_item');
 		$filter_user      = (array) $model->getState('filter_user');
+		$filter_reviewer  = (string) $model->getState('filter_reviewer');
 
 		if (strlen($filter_state)) $count_filters++;
 		if (strlen($filter_approved)) $count_filters++;
@@ -113,6 +114,7 @@ class FlexicontentViewReviews extends FlexicontentViewBaseRecords
 		if (strlen($filter_translation)) $count_filters++;
 		if ($filter_item) $count_filters++;
 		if ($filter_user) $count_filters++;
+		if (strlen($filter_reviewer)) $count_filters++;
 
 		// Text search
 		$scope  = $model->getState('scope');
@@ -378,6 +380,16 @@ class FlexicontentViewReviews extends FlexicontentViewBaseRecords
 		));
 
 
+		// Build reviewer name filter: most reviews are of guests, who can be found only by their name
+		$lists['filter_reviewer'] = $this->getFilterDisplay(array(
+			'label' => \Joomla\CMS\Language\Text::_('FLEXI_REVIEW_NAME'),
+			'label_extra_class' => (strlen($filter_reviewer) ? ' fc-lbl-inverted' : ''),
+			'html' => '<input type="text" name="filter_reviewer" id="filter_reviewer" class="fcfield_textval" maxlength="100"'
+				. ' value="' . htmlspecialchars($filter_reviewer, ENT_QUOTES, 'UTF-8') . '"'
+				. ' onchange="if (!!document.adminForm.limitstart) document.adminForm.limitstart.value=0; Joomla.submitform();" />',
+		));
+
+
 		// Build reviewed items filter (only items having reviews)
 		$options = array();
 
@@ -472,6 +484,7 @@ class FlexicontentViewReviews extends FlexicontentViewBaseRecords
 		$this->langs            = FLEXIUtilities::getLanguages('code');
 		$this->review_languages = $review_languages;
 		$this->reviews_multilang = flexicontent_html::reviewsMultilang(flexicontent_html::getVotingFieldConfig());
+		$this->reviews_no_title  = flexicontent_html::reviewsNoTitle();
 		$this->translations     = FlexicontentReviewTranslations::load(array_map(function ($_row) { return (int) $_row->id; }, $rows ?: array()));
 
 		$this->lists       = $lists;

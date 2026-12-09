@@ -280,7 +280,7 @@ namespace
 		if (preg_match($neverSortKey, $key) || preg_match($namedSortKey, $key)) throw new RuntimeException('The base list model does not order by ' . $key);
 	}
 
-	// The lists that name contact data columns as sort keys: the user accounts and the reviews with the reviewer's e-mail
+	// The lists that name contact data columns as sort keys: the user accounts, the reviews and the comments with the author's e-mail
 	$namingLists = [];
 	foreach (glob($root . '/admin/models/*.php') as $modelFile)
 	{
@@ -292,7 +292,7 @@ namespace
 		if ($named) $namingLists[basename($modelFile, '.php')] = $named;
 	}
 	ksort($namingLists);
-	if ($namingLists !== ['reviews' => ['a.email'], 'users' => ['a.username', 'a.activation', 'a.email', 'a.registerDate', 'a.lastvisitDate']])
+	if ($namingLists !== ['discussions' => ['a.email'], 'reviews' => ['a.email'], 'users' => ['a.username', 'a.activation', 'a.email', 'a.registerDate', 'a.lastvisitDate']])
 	{
 		throw new RuntimeException('Other lists than expected name contact data columns as sort keys: ' . json_encode($namingLists));
 	}

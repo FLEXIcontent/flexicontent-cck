@@ -189,7 +189,7 @@
 			return txt('BATCH_PROGRESS').replace('%1', processed).replace('%2', total).replace('%3', translated);
 		}
 
-		post('reviewqueue', { mode: mode, cid: selected, languages: tags, overwrite: overwrite }).then(function (queue) {
+		post((options().kind || 'review') + 'queue', { mode: mode, cid: selected, languages: tags, overwrite: overwrite }).then(function (queue) {
 			if (queue.error) throw new Error(queue.error);
 
 			if (queue.nosource) notes.appendChild(message(txt('BATCH_NO_SOURCE').replace('%1', queue.nosource), 'warning'));
@@ -205,7 +205,7 @@
 				if (stopped) return finish(txt('BATCH_STOPPED') + '. ' + summary(total), 'warning');
 				if (!ids.length) return finish(txt('BATCH_DONE') + '. ' + summary(total), 'success');
 
-				return post('reviewbatch', { cid: ids.splice(0, queue.size || 3), languages: tags, overwrite: overwrite }).then(function (result) {
+				return post((options().kind || 'review') + 'batch', { cid: ids.splice(0, queue.size || 3), languages: tags, overwrite: overwrite }).then(function (result) {
 					if (result.error) throw new Error(result.error);
 
 					processed += result.done;
@@ -227,7 +227,7 @@
 
 
 	/* ================================================================
-	 *  Review edit form: translate the title and the text into other languages
+	 *  Review / comment edit form: translate the title and the text into other languages
 	 * ================================================================ */
 
 	function field(name) {
@@ -290,7 +290,8 @@
 				report(txt('TRANSLATING'), 'info');
 				popup.buttons([{ label: txt('BATCH_CANCEL'), action: popup.close }]);
 
-				post('reviewtext', values).then(function (result) {
+				// Comments have only a text
+				post((options().kind || 'review') + 'text', values).then(function (result) {
 					if (!popup.box.isConnected) return; // cancelled meanwhile
 
 					Object.keys(result.translations || {}).forEach(function (tag) {
@@ -314,7 +315,8 @@
 
 	// Put a machine translation into the fields of a language, it is stored when the review is saved
 	function fill(block, translation) {
-		block.querySelector('input[type="text"]').value = translation.title;
+		var title = block.querySelector('input[type="text"]');
+		if (title) title.value = translation.title;
 		block.querySelector('textarea').value = translation.text;
 		block.querySelector('input[data-machine="engine"]').value = translation.engine;
 		block.querySelector('input[data-machine="uptodate"]').value = '1';

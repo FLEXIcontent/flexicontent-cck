@@ -164,7 +164,7 @@ function fcReviewsOfItem(id)
 	var sel  = form.elements['filter_item[]'];
 
 	// Reset the other filters so that the list matches the counter
-	['filter_state', 'filter_approved', 'filter_hastext', 'filter_lang', 'filter_translation', 'filter_verified', 'search'].forEach(function(name) {
+	['filter_state', 'filter_approved', 'filter_hastext', 'filter_lang', 'filter_translation', 'filter_verified', 'filter_reviewer', 'search'].forEach(function(name) {
 		if (form.elements[name]) form.elements[name].value = '';
 	});
 	if (form.elements['filter_user[]']) {
@@ -196,6 +196,7 @@ function delAllFilters()
 	delFilter('filter_verified');
 	delFilter('filter_item');
 	delFilter('filter_user');
+	delFilter('filter_reviewer');
 	delFilter('filter_order');
 	delFilter('filter_order_Dir');
 }
@@ -367,8 +368,9 @@ if ($js)
 				$filters_modern = (int) \Joomla\CMS\Component\ComponentHelper::getParams('com_flexicontent')->get('backend_filters_style', 1) === 1;
 				$filters_apply_btn = $filters_modern && (int) \Joomla\CMS\Component\ComponentHelper::getParams('com_flexicontent')->get('backend_filters_apply', 1) === 1;
 				?>
-				<div id="fc-filters-box" <?php if (!$this->count_filters || empty($tools_state->filters_box)) echo 'style="display:none;"'; ?> class="fcman-abs<?php echo $filters_modern ? ' fc-filters-modern' : ''; ?>">
+				<div id="fc-filters-box" style="display:none;" class="fcman-abs<?php echo $filters_modern ? ' fc-filters-modern' : ''; ?>">
 					<?php
+					echo $this->lists['filter_reviewer'];
 					echo $this->lists['filter_item'];
 					echo $this->lists['filter_user'];
 					echo $this->lists['filter_state'];
@@ -616,13 +618,22 @@ if ($js)
 				 * Display title with edit link ... (row editable and not checked out)
 				 * Display title with no edit link ... if row is not-editable for any reason (no ACL or checked-out by other user)
 				 */
-				// Reviews without title: placeholder as link text (a review that has only a rating, created by voting with the stars, has neither title nor text)
-				if (trim((string) $row->title) === '')
+				// Reviews are configured without title: the start of the text names the review. A copy of the row is changed,
+				// the status of the translations is calculated from the stored title
+				$link_row = clone $row;
+
+				if ($this->reviews_no_title)
 				{
-					$row->custom_title = \Joomla\CMS\Language\Text::_(trim((string) $row->text) === '' ? 'FLEXI_REVIEW_RATING_ONLY' : 'FLEXI_REVIEW_NO_TITLE');
+					$link_row->title = flexicontent_html::reviewExcerpt($row->text);
 				}
 
-				echo '<span class="fc-review-title-text">' . \Joomla\CMS\HTML\HTMLHelper::_($hlpname . '.edit_link', $row, $i, $row->canEdit) . '</span>';
+				// Reviews without title: placeholder as link text (a review that has only a rating, created by voting with the stars, has neither title nor text)
+				if (trim((string) $link_row->title) === '')
+				{
+					$link_row->custom_title = \Joomla\CMS\Language\Text::_(trim((string) $row->text) === '' ? 'FLEXI_REVIEW_RATING_ONLY' : 'FLEXI_REVIEW_NO_TITLE');
+				}
+
+				echo '<span class="fc-review-title-text">' . \Joomla\CMS\HTML\HTMLHelper::_($hlpname . '.edit_link', $link_row, $i, $row->canEdit) . '</span>';
 
 				/**
 				 * Quick view of the review text, without opening the edit form
@@ -682,7 +693,7 @@ if ($js)
 									</div>
 									<?php endif; ?>
 									<div<?php echo $version['language'] !== '' ? ' lang="' . htmlspecialchars($version['language'], ENT_QUOTES, 'UTF-8') . '"' : ''; ?>>
-										<?php if (trim((string) $version['title']) !== '') : ?>
+										<?php if (!$this->reviews_no_title && trim((string) $version['title']) !== '') : ?>
 										<div><strong><?php echo htmlspecialchars((string) $version['title'], ENT_QUOTES, 'UTF-8'); ?></strong></div>
 										<?php endif; ?>
 										<div><?php echo nl2br(htmlspecialchars((string) $version['text'], ENT_QUOTES, 'UTF-8')); ?></div>

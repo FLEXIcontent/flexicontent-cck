@@ -327,6 +327,22 @@ class com_flexicontentInstallerScript
 			$jinstaller->setUpgrade(true);
 			$jinstaller->setDatabase($db);
 
+			// A field plugin that is installed for the first time (e.g. a field type added by this version) is enabled,
+			// like the other field plugins; one that exists keeps its state, so that a plugin disabled by the admin stays disabled
+			if ($extensions[$i]['ext_folder'] === 'flexicontent_fields' && $extensions[$i]['type'] === 'plugin' && !$extensions[$i]['enabled'])
+			{
+				$exists = (int) $db->setQuery('SELECT COUNT(*) FROM #__extensions'
+					. ' WHERE type = ' . $db->Quote('plugin')
+					. '  AND folder = ' . $db->Quote('flexicontent_fields')
+					. '  AND element = ' . $db->Quote($extensions[$i]['ext_name'])
+				)->loadResult();
+
+				if (!$exists)
+				{
+					$extensions[$i]['enabled'] = 1;
+				}
+			}
+
 			if ($jinstaller->install($extensions[$i]['folder']))
 			{
 				$extensions[$i]['status'] = true;
@@ -648,6 +664,15 @@ class com_flexicontentInstallerScript
 		$query = 'SHOW TABLES LIKE "' . $dbprefix . 'flexicontent_reviews_translations"';
 		$db->setQuery($query);
 		$reviews_translations_tbl_exists = (bool) count($db->loadObjectList());
+
+		// Comments / questions of the 'discussion' field: the comments, their likes, their reactions and their translations
+		$comments_tbls_exist = true;
+
+		foreach (array('flexicontent_comments', 'flexicontent_comments_votes', 'flexicontent_comments_reactions', 'flexicontent_comments_subscriptions', 'flexicontent_comments_translations') as $_comments_tbl)
+		{
+			$db->setQuery('SHOW TABLES LIKE "' . $dbprefix . $_comments_tbl . '"');
+			$comments_tbls_exist = $comments_tbls_exist && (bool) count($db->loadObjectList());
+		}
 
 		$query = 'SHOW TABLES LIKE "' . $dbprefix . '__flexicontent_mediadatas"';
 		$db->setQuery($query);
@@ -1283,6 +1308,127 @@ class com_flexicontentInstallerScript
 					{
 						echo '<span class="badge bg-info badge-info">nothing to do</span>';
 					}
+					?>
+					</td>
+				</tr>
+
+		<?php
+		// Create the tables of the comments / questions ('discussion' field) if they do not exist
+		?>
+				<tr class="row1">
+					<td class="key" style="font-size:11px;">Create/Upgrade comments DB tables: </td>
+					<td>
+					<?php
+
+					$queries = array();
+
+					if (!$comments_tbls_exist)
+					{
+						$queries[] = "
+						CREATE TABLE IF NOT EXISTS `#__flexicontent_comments` (
+						  `id` int(11) NOT NULL auto_increment,
+						  `field_id` int(11) NOT NULL DEFAULT '0',
+						  `content_id` int(11) NOT NULL DEFAULT '0',
+						  `parent_id` int(11) NOT NULL DEFAULT '0',
+						  `thread_id` int(11) NOT NULL DEFAULT '0',
+						  `depth` tinyint(3) NOT NULL DEFAULT '0',
+						  `user_id` int(11) NOT NULL DEFAULT '0',
+						  `name` varchar(255) NOT NULL DEFAULT '',
+						  `email` varchar(255) NOT NULL DEFAULT '',
+						  `title` varchar(255) NOT NULL DEFAULT '',
+						  `text` mediumtext NULL,
+						  `text_old` mediumtext NULL,
+						  `language` char(7) NOT NULL DEFAULT '',
+						  `state` tinyint(3) NOT NULL DEFAULT '1',
+						  `approved` tinyint(3) NOT NULL DEFAULT '0',
+						  `verified` tinyint(3) NOT NULL DEFAULT '1',
+						  `is_official` tinyint(3) NOT NULL DEFAULT '0',
+						  `likes` int(11) NOT NULL DEFAULT '0',
+						  `dislikes` int(11) NOT NULL DEFAULT '0',
+						  `ip` varchar(50) NOT NULL DEFAULT '',
+						  `submit_date` datetime NOT NULL,
+						  `update_date` datetime NOT NULL DEFAULT '1000-01-01 00:00:00',
+						  `import_source` varchar(20) NOT NULL DEFAULT '',
+						  `import_id` int(11) NOT NULL DEFAULT '0',
+						  `checked_out` int(11) unsigned NOT NULL DEFAULT '0',
+						  `checked_out_time` datetime NOT NULL DEFAULT '1000-01-01 00:00:00',
+						  `attribs` mediumtext NULL,
+						  PRIMARY KEY  (`id`),
+						  KEY `item` (`field_id`, `content_id`, `state`, `approved`),
+						  KEY `content_id` (`content_id`),
+						  KEY `thread_id` (`thread_id`),
+						  KEY `parent_id` (`parent_id`),
+						  KEY `user_id` (`user_id`),
+						  KEY `submit_date` (`submit_date`),
+						  KEY `import` (`import_source`, `import_id`)
+						) ENGINE=MyISAM CHARACTER SET `utf8mb4` COLLATE `utf8mb4_unicode_ci`";
+
+						$queries[] = "
+						CREATE TABLE IF NOT EXISTS `#__flexicontent_comments_votes` (
+						  `comment_id` int(11) NOT NULL,
+						  `user_id` int(11) NOT NULL DEFAULT '0',
+						  `ip` varchar(50) NOT NULL DEFAULT '',
+						  `vote` tinyint(1) NOT NULL DEFAULT '1',
+						  `vote_date` datetime NOT NULL,
+						  PRIMARY KEY  (`comment_id`, `user_id`, `ip`),
+						  KEY `user_id` (`user_id`)
+						) ENGINE=MyISAM CHARACTER SET `utf8mb4` COLLATE `utf8mb4_unicode_ci`";
+
+						$queries[] = "
+						CREATE TABLE IF NOT EXISTS `#__flexicontent_comments_reactions` (
+						  `comment_id` int(11) NOT NULL,
+						  `user_id` int(11) NOT NULL DEFAULT '0',
+						  `ip` varchar(50) NOT NULL DEFAULT '',
+						  `reaction` varchar(20) NOT NULL,
+						  `react_date` datetime NOT NULL,
+						  PRIMARY KEY  (`comment_id`, `user_id`, `ip`, `reaction`),
+						  KEY `user_id` (`user_id`)
+						) ENGINE=MyISAM CHARACTER SET `utf8mb4` COLLATE `utf8mb4_unicode_ci`";
+
+						$queries[] = "
+						CREATE TABLE IF NOT EXISTS `#__flexicontent_comments_subscriptions` (
+						  `id` int(11) NOT NULL AUTO_INCREMENT,
+						  `field_id` int(11) NOT NULL DEFAULT '0',
+						  `content_id` int(11) NOT NULL DEFAULT '0',
+						  `user_id` int(11) NOT NULL DEFAULT '0',
+						  `email` varchar(191) NOT NULL DEFAULT '',
+						  `token` char(32) NOT NULL,
+						  `created` datetime NOT NULL,
+						  PRIMARY KEY  (`id`),
+						  UNIQUE KEY `subscriber` (`content_id`, `field_id`, `email`),
+						  UNIQUE KEY `token` (`token`),
+						  KEY `user_id` (`user_id`)
+						) ENGINE=MyISAM CHARACTER SET `utf8mb4` COLLATE `utf8mb4_unicode_ci`";
+
+						$queries[] = "
+						CREATE TABLE IF NOT EXISTS `#__flexicontent_comments_translations` (
+						  `comment_id` int(11) NOT NULL,
+						  `language` char(7) NOT NULL,
+						  `text` mediumtext NULL,
+						  `original_hash` char(32) NOT NULL DEFAULT '',
+						  `engine` varchar(20) NOT NULL DEFAULT '',
+						  `modified` datetime NOT NULL,
+						  `modified_by` int(11) NOT NULL DEFAULT '0',
+						  PRIMARY KEY  (`comment_id`, `language`)
+						) ENGINE=MyISAM CHARACTER SET `utf8mb4` COLLATE `utf8mb4_unicode_ci`";
+					}
+
+					$upgrade_count = 0;
+
+					foreach ($queries as $query)
+					{
+						try {
+							$db->setQuery($query)->execute();
+							$upgrade_count++;
+						}
+						catch (Exception $e) {
+							echo '<span class="badge badge-error">SQL Error</span> '. $e->getMessage() . '<br/>';
+						}
+					}
+
+					echo $upgrade_count
+						? '<span class="badge bg-success badge-success">table(s) created / upgraded: ' . $upgrade_count . '</span>'
+						: '<span class="badge bg-info badge-info">nothing to do</span>';
 					?>
 					</td>
 				</tr>

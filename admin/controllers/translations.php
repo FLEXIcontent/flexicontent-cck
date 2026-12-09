@@ -221,6 +221,147 @@ class FlexicontentControllerTranslations extends \Joomla\CMS\MVC\Controller\Base
 
 
 	/**
+	 * Comment edit form: translate the text of the form (nothing is saved)
+	 */
+	public function commenttext()
+	{
+		$this->guard(FlexicontentHelperPerm::getPerm()->CanReviews);
+		$this->loadDiscussion();
+
+		$text   = FlexicontentCommentTranslations::filter($this->input->post->get('text', '', 'raw'), FlexicontentCommentTranslations::MAX_TEXT);
+		$source = $this->input->post->get('source', '', 'cmd');
+
+		$translations = array();
+		$error        = '';
+
+		if (trim($text) === '')
+		{
+			$this->respond(array('error' => Text::_('FLEXI_DC_FORM_EMPTY')));
+		}
+
+		try
+		{
+			$engine = FlexicontentTranslator::getEngine();
+
+			foreach ($this->languages() as $tag)
+			{
+				// The language of the original is not translated
+				if (FlexicontentCommentTranslations::sameLanguage($source, $tag))
+				{
+					continue;
+				}
+
+				$translated = $engine->translate(array('text' => $text), $source, $tag);
+
+				$translations[$tag] = array(
+					'title'  => '',
+					'text'   => FlexicontentCommentTranslations::filter($translated['text'], FlexicontentCommentTranslations::MAX_TEXT),
+					// The service that translated, the rotation can change it
+					'engine' => $engine->serviceName(),
+				);
+			}
+		}
+		catch (FlexicontentTranslationException $e)
+		{
+			$error = $e->getMessage();
+		}
+
+		$this->respond(array('translations' => (object) $translations, 'error' => $error));
+	}
+
+
+	/**
+	 * Batch translation of the comments / questions, step 1: the comments that have something to translate
+	 */
+	public function commentqueue()
+	{
+		$this->guard(FlexicontentHelperPerm::getPerm()->CanReviews);
+		$this->loadDiscussion();
+
+		$ids = null;
+
+		if ($this->input->post->get('mode', '', 'cmd') !== 'all')
+		{
+			$ids = array_map('intval', (array) $this->input->post->get('cid', array(), 'array'));
+		}
+
+		list($queue, $no_source) = FlexicontentDiscussion::translationQueue($ids, $this->languages(), (bool) $this->input->post->get('overwrite', 0, 'int'));
+
+		$this->respond(array('ids' => $queue, 'nosource' => $no_source, 'size' => 5));
+	}
+
+
+	/**
+	 * Batch translation of the comments / questions, step 2 (repeated): translate some of the comments
+	 */
+	public function commentbatch()
+	{
+		$this->guard(FlexicontentHelperPerm::getPerm()->CanReviews);
+		$this->loadDiscussion();
+
+		@set_time_limit(300);
+
+		$ids       = array_slice(array_map('intval', (array) $this->input->post->get('cid', array(), 'array')), 0, self::BATCH_SIZE);
+		$tags      = $this->languages();
+		$overwrite = (bool) $this->input->post->get('overwrite', 0, 'int');
+		$count     = 0;
+		$done      = 0;
+		$errors    = array();
+		$fatal     = false;
+
+		try
+		{
+			$engine = FlexicontentTranslator::getEngine();
+			$stored = FlexicontentCommentTranslations::load($ids);
+
+			foreach ($ids as $id)
+			{
+				$comment = FlexicontentDiscussion::getComment($id);
+
+				if ($comment && (int) $comment->state === 1 && (int) $comment->approved)
+				{
+					try
+					{
+						$pending = FlexicontentDiscussion::pendingLanguages($comment, $tags, $stored[(int) $comment->id] ?? array(), $overwrite);
+						FlexicontentDiscussion::translateComment($engine, $comment, $pending, $count);
+					}
+					catch (FlexicontentTranslationException $e)
+					{
+						if ($e->fatal)
+						{
+							throw $e;
+						}
+
+						$errors[] = '#' . (int) $comment->id . ': ' . $e->getMessage();
+					}
+				}
+
+				$done++;
+			}
+		}
+		catch (FlexicontentTranslationException $e)
+		{
+			// The other comments would fail too
+			$errors[] = $e->getMessage();
+			$fatal    = true;
+		}
+
+		$this->respond(array('done' => $done, 'translated' => $count, 'errors' => $errors, 'fatal' => $fatal));
+	}
+
+
+	private function loadDiscussion()
+	{
+		require_once JPATH_ADMINISTRATOR . '/components/com_flexicontent/helpers/discussion/discussion.php';
+		require_once JPATH_ADMINISTRATOR . '/components/com_flexicontent/helpers/discussion/translations.php';
+
+		// The texts of the comments manager
+		Factory::getApplication()->getLanguage()->load('plg_flexicontent_fields_discussion', JPATH_ADMINISTRATOR, 'en-GB', true);
+		Factory::getApplication()->getLanguage()->load('plg_flexicontent_fields_discussion', JPATH_ADMINISTRATOR, null, true);
+	}
+
+
+	/**
 	 * A service with the key typed in the configuration page, and with the other settings of its models on the page
 	 */
 	private function typedService($name, $key)

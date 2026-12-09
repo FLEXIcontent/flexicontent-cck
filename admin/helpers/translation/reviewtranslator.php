@@ -323,10 +323,15 @@ class FlexicontentReviewTranslator
 	/**
 	 * Add the script of the translation buttons to the page, with its data
 	 *
+	 * @param   string  $kind  'review', or 'comment' for the comments / questions manager: its batch uses the tasks
+	 *                         comment*, and its texts FLEXI_DC_* where the text of the reviews names the reviews
+	 *
 	 * @return  void
 	 */
-	public static function loadScript()
+	public static function loadScript($kind = 'review')
 	{
+		$kind = $kind === 'comment' ? 'comment' : 'review';
+
 		$app      = Factory::getApplication();
 		$document = $app->getDocument();
 
@@ -350,7 +355,9 @@ class FlexicontentReviewTranslator
 			'FORM_EMPTY', 'FORM_REPLACES', 'FORM_DONE', 'TRANSLATING', 'TRANSLATE_OTHERS',
 		) as $key)
 		{
-			$text[$key] = Text::_('FLEXI_REVIEW_' . $key);
+			$text[$key] = $kind === 'comment' && Factory::getApplication()->getLanguage()->hasKey('FLEXI_DC_' . $key)
+				? Text::_('FLEXI_DC_' . $key)
+				: Text::_('FLEXI_REVIEW_' . $key);
 		}
 
 		try
@@ -364,6 +371,7 @@ class FlexicontentReviewTranslator
 		}
 
 		$document->addScriptOptions('flexicontent.translate', array(
+			'kind'      => $kind,
 			'token'     => Session::getFormToken(),
 			'languages' => $languages,
 			'problem'   => $problem,

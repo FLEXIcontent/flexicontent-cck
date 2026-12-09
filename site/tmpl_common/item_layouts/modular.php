@@ -481,6 +481,21 @@ $microdata_itemtype_code = 'itemscope itemtype="http://schema.org/'.$microdata_i
 		<!-- EOF reviews list -->
 	<?php endif; ?>
 
+	<?php
+	/**
+	 * Lists of the 'discussion' fields (comments / questions), used when the field parameter 'Placement' is set to
+	 * 'Counter + template': the counter is displayed where the field was placed, and the list is displayed here
+	 */
+	foreach ($item->fields ?? array() as $_dc_field) :
+		if ($_dc_field->field_type === 'discussion' && !empty($_dc_field->display_list)) : ?>
+		<!-- BOF discussion list -->
+		<section class="fc_discussion_list">
+			<?php echo $_dc_field->display_list; ?>
+		</section>
+		<!-- EOF discussion list -->
+	<?php endif;
+	endforeach; ?>
+
 	<?php echo $mainAreaTag == 'section' ? '</article>' : ''; ?>
 
 	<?php if ($this->params->get('comments') && !\Joomla\CMS\Factory::getApplication()->input->getInt('print', 0)) : ?>

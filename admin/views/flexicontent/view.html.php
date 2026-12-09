@@ -146,6 +146,7 @@ class FlexicontentViewFlexicontent extends \Joomla\CMS\MVC\View\HtmlView
 
 		// Dashboard cards + update column, loaded last so legacy dashboard floats are overridden
 		$document->addStyleSheet(\Joomla\CMS\Uri\Uri::base(true).'/components/com_flexicontent/assets/css/flexi_dashboard.css', array('version' => FLEXI_VHASH));
+		$document->addStyleSheet(\Joomla\CMS\Uri\Uri::base(true).'/components/com_flexicontent/assets/css/fc_icons.css', array('version' => FLEXI_VHASH));
 
 
 
@@ -161,6 +162,12 @@ class FlexicontentViewFlexicontent extends \Joomla\CMS\MVC\View\HtmlView
 
 		$totalrows['reviews'] = 0;
 		$reviews = $showReviews ? $model->getPendingReviews($totalrows['reviews']) : array();
+
+		// Comments / questions: shown if the field plugin is enabled and the user manages the reviews
+		$showDiscussions = FlexicontentDashboard::discussionsEnabled($perms);
+
+		$totalrows['discussions'] = 0;
+		$discussions = $showDiscussions ? $model->getPendingDiscussions($totalrows['discussions']) : array();
 
 		// Number of DB tables that an administrator could move to InnoDB (optional task, shown as a note)
 		$this->dbengine_pending = 0;
@@ -260,6 +267,8 @@ class FlexicontentViewFlexicontent extends \Joomla\CMS\MVC\View\HtmlView
 		$this->inprogress = $inprogress;
 		$this->reviews = $reviews;
 		$this->showReviews = $showReviews;
+		$this->discussions = $discussions;
+		$this->showDiscussions = $showDiscussions;
 		$this->totalrows = $totalrows;
 		$this->existcat = $existcat;
 		$this->existmenu = $existmenu;

@@ -275,6 +275,46 @@ class FlexicontentModelFlexicontent extends \Joomla\CMS\MVC\Model\BaseDatabaseMo
 
 
 	/**
+	 * Comments / questions waiting for approval (not trashed), the latest first
+	 *
+	 * @param   int  $total  The number of the comments waiting for approval
+	 *
+	 * @return  array  The latest 5 of them, with the title of their item and the name of their author
+	 */
+	function getPendingDiscussions(&$total=null)
+	{
+		$query_from_where = ''
+				. ' FROM #__flexicontent_comments AS c'
+				. ' LEFT JOIN #__users AS cr ON cr.id = c.user_id'
+				. ' LEFT JOIN #__content AS i ON i.id = c.content_id'
+				. ' WHERE c.approved = 0 AND c.state <> -2'
+				;
+
+		try
+		{
+			$total = (int) $this->_db->setQuery('SELECT COUNT(*)' . $query_from_where)->loadResult();
+		}
+		catch (\Throwable $e)
+		{
+			// The table is created when the component is updated
+			$total = 0;
+		}
+
+		if (!$total)
+		{
+			return array();
+		}
+
+		$query = 'SELECT c.id, c.parent_id, c.content_id, c.text, c.name, c.submit_date, c.checked_out, c.checked_out_time,'
+				. ' cr.name AS creator, i.title AS item_title' . $query_from_where
+				. ' ORDER BY c.submit_date DESC, c.id DESC';
+		$this->_db->setQuery($query, 0, 5);
+
+		return $this->_db->loadObjectList();
+	}
+
+
+	/**
 	 * Method to check if default Flexi Menu Items exist
 	 *
 	 * @access public

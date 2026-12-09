@@ -1011,3 +1011,29 @@ dialog.fc-dash-dialog .fc-dash-error {
 	opacity: 0;
 	cursor: pointer;
 }
+
+
+/*
+ * Counter of the records waiting for moderation, at the bottom corner of a button where the label leaves room
+ * (the top corner of a button with a "+" link is not at the edge of the button)
+ */
+#flexicontent div#fc-dash-boardbtns .fc-board-button:not(.fc-board-button-combo) a,
+#flexicontent div#fc-dash-boardbtns .fc-board-button.fc-board-button-combo .quickicon a {
+	position: relative;
+}
+
+#flexicontent div#fc-dash-boardbtns .fc-board-count {
+	position: absolute;
+	bottom: .1rem;
+	inset-inline-start: .1rem;
+	min-width: 1.6em;
+	padding: .3em .55em;
+	font-size: .7rem;
+	font-weight: 700;
+	line-height: 1;
+	text-align: center;
+	color: #fff;
+	background: var(--danger, #c52827);
+	border-radius: 50rem;
+	box-shadow: 0 0 0 2px var(--template-quickicon-bg, var(--tertiary-bg, #f8f9fa));
+}

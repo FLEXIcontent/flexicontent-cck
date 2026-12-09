@@ -1650,7 +1650,7 @@ if ($this->fields && $typeid) :
 	<div class="fc_edit_container_full">
 
 		<?php
-		$hide_ifempty_fields = array('fcloadmodule', 'fcpagenav', 'toolbar', 'comments');
+		$hide_ifempty_fields = array('fcloadmodule', 'fcpagenav', 'toolbar', 'comments', 'discussion');
 		$row_k = 0;
 
 		foreach ($this->fields as $field_name => $field) :

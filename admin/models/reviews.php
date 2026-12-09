@@ -57,6 +57,7 @@ class FlexicontentModelReviews extends FCModelAdminList
 	var $search_cols = array(
 		'FLEXI_REVIEW_SEARCH_TITLE' => 'title',
 		'FLEXI_REVIEW_SEARCH_TEXT'  => 'text',
+		'FLEXI_REVIEW_NAME'         => 'name',
 	);
 	var $default_order     = 'a.title';
 	var $default_order_dir = 'ASC';
@@ -139,6 +140,12 @@ class FlexicontentModelReviews extends FCModelAdminList
 		$this->setState('filter_hastext', $filter_hastext);
 		$app->setUserState($p . 'filter_hastext', $filter_hastext);
 
+		// Filter by the name of the reviewer, a part of it is enough
+		$filter_reviewer = $fcform ? $jinput->get('filter_reviewer', '', 'string') : $app->getUserStateFromRequest($p . 'filter_reviewer', 'filter_reviewer', '', 'string');
+		$filter_reviewer = trim((string) $filter_reviewer);
+		$this->setState('filter_reviewer', $filter_reviewer);
+		$app->setUserState($p . 'filter_reviewer', $filter_reviewer);
+
 		// Filter by reviewed items and by reviewers (arrays of ids, reviewer id 0 means guests)
 		foreach (array('filter_item', 'filter_user') as $filter_name)
 		{
@@ -158,7 +165,7 @@ class FlexicontentModelReviews extends FCModelAdminList
 			$app->setUserState($p . $filter_name, $filter_value);
 		}
 
-		// Text search scope: search in all columns (review title and text) by default
+		// Text search scope: search in all columns (review title, text and name of a guest) by default
 		if (!strlen((string) $this->getState('scope')))
 		{
 			$this->setState('scope', '-1');
@@ -181,6 +188,26 @@ class FlexicontentModelReviews extends FCModelAdminList
 
 		// Manage view permission
 		$this->canManage = FlexicontentHelperPerm::getPerm()->CanReviews;
+	}
+
+
+	/**
+	 * Reviews without title: the title column displays the start of the text, so it is sorted by the text
+	 */
+	protected function _buildContentOrderBy($q = false)
+	{
+		if ($this->getState('filter_order') !== 'a.title' || !flexicontent_html::reviewsNoTitle())
+		{
+			return parent::_buildContentOrderBy($q);
+		}
+
+		$this->setState('filter_order', 'a.text');
+		$order = parent::_buildContentOrderBy($q);
+
+		// The column of the list stays the selected one
+		$this->setState('filter_order', 'a.title');
+
+		return $order;
 	}
 
 
@@ -271,6 +298,15 @@ class FlexicontentModelReviews extends FCModelAdminList
 		{
 			$where[] = 'a.type = ' . $this->_db->Quote('item');
 			$where[] = 'a.content_id IN (' . implode(',', ArrayHelper::toInteger($filter_item)) . ')';
+		}
+
+		// Filter by the name of the reviewer: guests have it in the review, users in their account
+		$filter_reviewer = (string) $this->getState('filter_reviewer');
+
+		if ($filter_reviewer !== '')
+		{
+			$name_like = $this->_db->Quote('%' . $this->_db->escape($filter_reviewer, true) . '%', false);
+			$where[]   = '(a.name LIKE ' . $name_like . ' OR a.user_id IN (SELECT id FROM #__users WHERE name LIKE ' . $name_like . '))';
 		}
 
 		// Filter by reviewers (0 = guests)

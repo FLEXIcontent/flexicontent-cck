@@ -2122,6 +2122,38 @@
 				<option value="1">FLEXI_YES</option>
 			</field>
 			<field name="text_notify_review" type="textarea" rows="2" cols="60" default="" label="FLEXI_CUSTOM_NOTIFY_TEXT" description="FLEXI_CUSTOM_NOTIFY_TEXT_DESC" class="disp_review_notifications input-xxlarge" />
+
+			<field name="" type="separator" default="FLEXI_DISCUSSION_NOTIFICATIONS_CONF" label="" level="level3" class="alert alert-info fcpadded " />
+
+			<field name="" type="separator" default="FLEXI_NF_DC_MAIL_TEMPLATES_INFO" label="" level="level3" class="alert alert-info fcpadded " />
+
+			<field name="enable_discussion_notifications" type="multilist" subtype="radio" default="0" label="FLEXI_ENABLE_DISCUSSION_NOTIFICATIONS" toggle_related="0" description="FLEXI_ENABLE_DISCUSSION_NOTIFICATIONS_DESC" class="btn-group btn-group-yesno">
+				<option value="0" show_list="" hide_list="disp_dc_notifications">FLEXI_NO</option>
+				<option value="1" show_list="disp_dc_notifications" hide_list="">FLEXI_YES</option>
+			</field>
+
+			<field name="" type="separator" default="FLEXI_NF_REVIEW_EVENTS" label="" level="level2" class="disp_dc_notifications" />
+			<field name="dc_notify_new" type="fcradio" default="1" label="FLEXI_NF_DC_NEW" description="FLEXI_NF_DC_NEW_DESC" class="disp_dc_notifications btn-group btn-group-yesno">
+				<option value="0">FLEXI_NO</option>
+				<option value="1">FLEXI_YES</option>
+			</field>
+			<field name="dc_notify_replies" type="fcradio" default="1" label="FLEXI_NF_DC_REPLIES" description="FLEXI_NF_DC_REPLIES_DESC" class="disp_dc_notifications btn-group btn-group-yesno">
+				<option value="0">FLEXI_NO</option>
+				<option value="1">FLEXI_YES</option>
+			</field>
+			<field name="dc_notify_scope" type="fcradio" default="0" label="FLEXI_NF_DC_SCOPE" description="FLEXI_NF_DC_SCOPE_DESC" class="disp_dc_notifications btn-group group-fcmethod">
+				<option value="0">FLEXI_NF_DC_SCOPE_ALL</option>
+				<option value="1">FLEXI_NF_DC_SCOPE_PENDING</option>
+			</field>
+
+			<field name="" type="separator" default="FLEXI_NF_DC_RECIPIENTS" label="" level="level2" class="disp_dc_notifications" />
+			<field name="usergrps_notify_discussion" type="flexiusergroup" multiple="true" default="" label="FLEXI_USERGROUPS" description="FLEXI_USERGROUPS_DESC" class="disp_dc_notifications" />
+			<field name="userlist_notify_discussion" type="text" default="" label="FLEXI_USERLIST" description="FLEXI_USERLIST_DESC" class="disp_dc_notifications input-xxlarge" />
+			<field name="dc_nf_send_as_bcc" type="fcradio" default="1" label="FLEXI_NF_SEND_AS_BCC" description="FLEXI_NF_SEND_AS_BCC_DESC" class="disp_dc_notifications btn-group btn-group-yesno">
+				<option value="0">FLEXI_NO</option>
+				<option value="1">FLEXI_YES</option>
+			</field>
+			<field name="text_notify_discussion" type="textarea" rows="2" cols="60" default="" label="FLEXI_CUSTOM_NOTIFY_TEXT" description="FLEXI_CUSTOM_NOTIFY_TEXT_DESC" class="disp_dc_notifications input-xxlarge" />
 			<!--
 			<field name="owner_notification" type="radio" default="1" label="FLEXI_OWNER_NOTIFY" description="FLEXI_OWNER_NOTIFY_DESC" class="disp_notifications btn-group">
 				<option value="0">FLEXI_NO</option>
@@ -2179,13 +2211,13 @@
 			</field>
 
 			<field name="dashboard_buttons_hide" type="fccheckbox" default="" display_useglobal="0" cols="4.1"
-				checkoptions="FLEXI_ITEMS,FLEXI_NEW_ITEM,FLEXI_CATEGORIES,FLEXI_NEW_CATEGORY,FLEXI_COMMENTS,FLEXI_TYPES,FLEXI_ADD_TYPE,FLEXI_FIELDS,FLEXI_ADD_FIELD,FLEXI_TAGS,FLEXI_NEW_TAG,FLEXI_FILES,FLEXI_TEMPLATES,FLEXI_INDEX,FLEXI_STATISTICS,FLEXI_USERS,FLEXI_ADD_USER,FLEXI_GROUPS,FLEXI_ADD_GROUP,FLEXI_IMPORT,Plugins-Fields,Plugins-System,Plugins-Flexicontent,FLEXI_REVIEWS"
-				checkvals="items,additem,cats,addcat,comments,types,addtype,fields,addfield,tags,addtag,files,templates,index,stats,users,adduser,groups,addgroup,import,plgfields,plgsystem,plgflexicontent,reviews"
+				checkoptions="FLEXI_ITEMS,FLEXI_NEW_ITEM,FLEXI_CATEGORIES,FLEXI_NEW_CATEGORY,FLEXI_COMMENTS,FLEXI_TYPES,FLEXI_ADD_TYPE,FLEXI_FIELDS,FLEXI_ADD_FIELD,FLEXI_TAGS,FLEXI_NEW_TAG,FLEXI_FILES,FLEXI_TEMPLATES,FLEXI_INDEX,FLEXI_STATISTICS,FLEXI_USERS,FLEXI_ADD_USER,FLEXI_GROUPS,FLEXI_ADD_GROUP,FLEXI_IMPORT,Plugins-Fields,Plugins-System,Plugins-Flexicontent,FLEXI_REVIEWS,FLEXI_DISCUSSIONS"
+				checkvals="items,additem,cats,addcat,comments,types,addtype,fields,addfield,tags,addtag,files,templates,index,stats,users,adduser,groups,addgroup,import,plgfields,plgsystem,plgflexicontent,reviews,discussions"
 				defaultvals=""
 				label="FLEXI_DASH_HIDE_BTNS" description="FLEXI_DASH_HIDE_BTNS_DESC" />
 			<field name="dashboard_sliders_disable" type="fccheckbox" default="" display_useglobal="0"
-				checkoptions="FLEXI_PENDING,FLEXI_REVISED,FLEXI_IN_PROGRESS,FLEXI_TO_WRITE,FLEXI_REVIEWS,FLEXI_VERSION_CHECKING"
-				checkvals="pending,revised,inprogress,draft,reviews,version" defaultvals=""
+				checkoptions="FLEXI_PENDING,FLEXI_REVISED,FLEXI_IN_PROGRESS,FLEXI_TO_WRITE,FLEXI_REVIEWS,FLEXI_DISCUSSIONS,FLEXI_VERSION_CHECKING"
+				checkvals="pending,revised,inprogress,draft,reviews,discussions,version" defaultvals=""
 				label="FLEXI_DASH_DISABLE_SLIDERS" description="FLEXI_DASH_DISABLE_SLIDERS_DESC" class="fc-cleared"/>
 			<field name="dashboard_modal_item_edit" type="fcradio" default="1" label="FLEXI_DASH_MODAL_ITEM_EDIT" description="FLEXI_DASH_MODAL_ITEM_EDIT_DESC" class="btn-group btn-group-yesno">
 				<option value="0">FLEXI_NO</option>

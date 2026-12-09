@@ -4182,6 +4182,50 @@ class flexicontent_html
 
 
 	/**
+	 * Are the reviews written without a title (parameter of the voting field).
+	 * Titles that are stored already stay in the database, but they are not used
+	 *
+	 * @param   object|null   $field   The voting field (with its parameters), default: its configuration without item type
+	 *
+	 * @return  boolean
+	 */
+	static function reviewsNoTitle($field = null)
+	{
+		$field = $field ?: static::getVotingFieldConfig();
+
+		return $field && (int) $field->parameters->get('reviews_no_title', 0);
+	}
+
+
+	/**
+	 * The start of the text of a review, in one line, cut between words. It names a review that has no title
+	 *
+	 * @param   string   $text     The text of the review
+	 * @param   int      $length   Maximum number of characters
+	 *
+	 * @return  string   Plain text (not escaped)
+	 */
+	static function reviewExcerpt($text, $length = 60)
+	{
+		$text = trim((string) preg_replace('/\s+/u', ' ', (string) $text));
+
+		if (mb_strlen($text, 'UTF-8') <= $length)
+		{
+			return $text;
+		}
+
+		// One character more: a word that ends at the limit is kept
+		$cut   = mb_substr($text, 0, $length + 1, 'UTF-8');
+		$space = mb_strrpos($cut, ' ', 0, 'UTF-8');
+
+		// A text without spaces (or with a very long word) is cut inside the word
+		$cut = mb_substr($cut, 0, $space > $length / 2 ? $space : $length, 'UTF-8');
+
+		return rtrim($cut, ' .,;:!?-') . '…';
+	}
+
+
+	/**
 	 * Get the language that the displayed reviews must be readable in: the language of the page, if the reviews of
 	 * other languages without translation are hidden, otherwise empty (reviews of every language are displayed)
 	 *

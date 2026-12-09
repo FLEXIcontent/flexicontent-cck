@@ -46,6 +46,7 @@ if ($allow_reviews)
 	// Multilingual reviews: those written in other languages than the language of the page are marked and translated,
 	// or hidden if they have no translation (according to the field configuration)
 	$rv_multilang = flexicontent_html::reviewsMultilang($field);
+	$rv_no_title  = flexicontent_html::reviewsNoTitle($field);
 	$rv_page_lang = !empty($item->language) && $item->language !== '*'
 		? $item->language
 		: \Joomla\CMS\Factory::getApplication()->getLanguage()->getTag();
@@ -159,7 +160,7 @@ if ($allow_reviews)
 	$rv_chars = flexicontent_html::getVotingCharacteristics($field);
 
 	// Renders a review of the list
-	$rv_render = function ($review, $rv_own) use ($rv_group, $rv_multilang, $rv_page_lang, $rv_chars, $rv_user, $rv_stars, $rv_token, $rv_item_id, $rv_btn_style, $rv_btn_outline, $rv_icon_check, $rv_icon_trash, $rv_icon_edit, $rv_useful_mode, $rv_can_vote, $rv_useful_btn, &$rv_my_votes)
+	$rv_render = function ($review, $rv_own) use ($rv_group, $rv_multilang, $rv_no_title, $rv_page_lang, $rv_chars, $rv_user, $rv_stars, $rv_token, $rv_item_id, $rv_btn_style, $rv_btn_outline, $rv_icon_check, $rv_icon_trash, $rv_icon_edit, $rv_useful_mode, $rv_can_vote, $rv_useful_btn, &$rv_my_votes)
 	{
 		// Pending (unapproved) reviews are displayed dimmed, moderators can approve them or move them to the trash
 		$rv_pending = !(int) $review->approved;
@@ -264,7 +265,7 @@ if ($allow_reviews)
 					. ($rv_edited ? ' <span class="fcvote-review-edited">(' . \Joomla\CMS\Language\Text::_('FLEXI_VOTE_REVIEW_EDITED') . ')</span>' : '') . '
 				</div>'
 				. $rv_extra_html
-				. ((string) $review->title !== '' ? '<h4 class="fcvote-review-title">' . htmlspecialchars((string) $review->title, ENT_QUOTES, 'UTF-8') . '</h4>' : '') . '
+				. (!$rv_no_title && (string) $review->title !== '' ? '<h4 class="fcvote-review-title">' . htmlspecialchars((string) $review->title, ENT_QUOTES, 'UTF-8') . '</h4>' : '') . '
 				<p class="fcvote-review-text"' . ($rv_translated ? ' lang="' . htmlspecialchars($rv_translated, ENT_QUOTES, 'UTF-8') . '"' : '') . '>' . nl2br(htmlspecialchars((string) $review->text, ENT_QUOTES, 'UTF-8')) . '</p>'
 				. $rv_lang_html
 				. $rv_useful_html
@@ -352,11 +353,15 @@ if ($allow_reviews)
 
 
 	/**
-	 * Modal window placement: the list is not included in the page, it is loaded when the counter button is clicked
+	 * Modal window placement: the list is loaded when the counter button is clicked, or included in the page (hidden) for search engines
 	 * (Inline placement: the list is included only when it is requested by the item template via display_reviews)
 	 */
 
 	$rv_need_list = $rv_list_only || $reviews_placement !== 1;
+
+	// Modal window placement, the list can be included in the page (hidden): search engines read it, and the window opens at once
+	$rv_preload = !$rv_list_only && $reviews_placement === 1 && (int) $field->parameters->get('reviews_modal_preload', 1);
+	$rv_need_list = $rv_need_list || $rv_preload;
 
 	if ($rv_need_list)
 	{
@@ -389,7 +394,7 @@ if ($allow_reviews)
 		}
 
 		// The box is displayed inline (page): 'All reviews' button, otherwise (modal window) the next reviews are loaded by scrolling
-		$rv_box_inline = !$rv_list_only || !empty($rv_inline_box);
+		$rv_box_inline = !$rv_preload && (!$rv_list_only || !empty($rv_inline_box));
 
 		// The 'useful' votes of the current user for the reviews of the page
 		if ($rv_useful_mode && $rv_can_vote)
@@ -579,6 +584,12 @@ if ($allow_reviews)
 	}
 
 
+	// The list included in the page for the modal window (hidden), the window takes it when it is opened the first time
+	if ($rv_preload && $reviews_total)
+	{
+		$field->{$prop} .= '<div class="fcvote-reviews-preload" hidden data-item="' . $rv_item_id . '">' . $reviews_text . '</div>';
+	}
+
 	// Container of the stars and the reviews button: it is replaced by fcvote.js when the reviews change (without reloading the page)
 	if (!$rv_list_only)
 	{
@@ -592,7 +603,7 @@ if ($allow_reviews)
 	 * (nothing to display if there are no reviews and the user cannot add one)
 	 */
 
-	if ($rv_need_list && ($reviews_total || $rv_can_submit))
+	if ($rv_need_list && !$rv_preload && ($reviews_total || $rv_can_submit))
 	{
 		$field->display_reviews = '
 			<div id="fcvote-reviews-' . $rv_item_id . '" class="fcvote-reviews-card">
