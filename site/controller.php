@@ -13,6 +13,7 @@ defined('_JEXEC') or die;
 
 // Public handlers may run before the database helper is autoloaded.
 require_once JPATH_SITE . '/components/com_flexicontent/classes/helpers/security.php';
+require_once __DIR__ . '/classes/helpers/categorylanding.php';
 
 use Joomla\Filesystem\Path;
 use Joomla\String\StringHelper;
@@ -180,6 +181,35 @@ class FlexicontentController extends \Joomla\CMS\MVC\Controller\BaseController
 		$layout = $this->input->get('layout', '', 'cmd');
 
 
+		$landingCategory = 0;
+		if ($view === 'category' && in_array($layout, ['', 'default'], true) && $this->input->get('format', 'html', 'cmd') === 'html')
+		{
+			$categoryId = (int) $this->input->get('cid', 0, 'int');
+			$landingId = FlexicontentCategoryLanding::itemId($categoryId);
+			if ($landingId)
+			{
+				// Apply the normal category and ancestor access checks before displaying the item.
+				$category = $this->getModel('category')->getCategory($categoryId);
+				$app = \Joomla\CMS\Factory::getApplication();
+				if (\Joomla\CMS\Language\Multilanguage::isEnabled())
+				{
+					$language = $app->getLanguage()->getTag();
+					$landingId = $category->language === '*' || $category->language === $language
+						? FlexicontentCategoryLanding::translatedId($categoryId, $language) : 0;
+				}
+				FlexicontentCategoryLanding::assertPublished($landingId, $categoryId);
+				$landingCategory = $categoryId;
+				$app->set('flexicontent.landing_category', $categoryId);
+				$categoryInput = ['view' => $view, 'id' => $this->input->get('id'),
+					'version' => $this->input->get('version'), 'preview' => $this->input->get('preview')];
+				$view = 'item';
+				$this->input->set('view', $view);
+				$this->input->set('id', $landingId);
+				$this->input->set('version', 0);
+				$this->input->set('preview', 0);
+			}
+		}
+
 		// Access checking for --items-- viewing, will be handled by the items model, this is because THIS display() TASK is used by other views too
 		// in future it maybe moved here to the controller, e.g. create a special task item_display() for item viewing, or insert some IF bellow
 
@@ -340,7 +370,25 @@ class FlexicontentController extends \Joomla\CMS\MVC\Controller\BaseController
 		$this->input->set('browser_cachable', $browser_cachable);
 
 		//echo "cacheable: ".(int)$cachable." - " . print_r($safeurlparams, true) ."<br/>";
-		parent::display($cachable, $safeurlparams);
+		if (!$landingCategory)
+		{
+			parent::display($cachable, $safeurlparams);
+			return;
+		}
+
+		try
+		{
+			parent::display(false, $safeurlparams);
+		}
+		finally
+		{
+			// Language switchers and modules run after the component and need the original category.
+			foreach ($categoryInput as $key => $value)
+			{
+				$this->input->set($key, $value);
+			}
+			$app->set('flexicontent.landing_category', 0);
+		}
 	}
 
 
@@ -611,10 +659,13 @@ class FlexicontentController extends \Joomla\CMS\MVC\Controller\BaseController
 			$query = $db->getQuery(true)
 				->select('*')
 				->from('#__flexicontent_reviews AS r')
-				->where('r.content_id = ' . (int) $content_id)
+				// It may belong to another language version of the item, if they share their reviews
+				->where('r.content_id = ' . flexicontent_html::getUserReviewItemId($content_id, $field))
 				->where('r.type = ' . $db->Quote($review_type))
 				->where('r.user_id = ' . (int) $user->id);
-			$review = $db->setQuery($query)->loadObject();
+
+			// The form edits the original review: ask the Falang database driver to not translate (other drivers ignore the 2nd argument)
+			$review = $db->setQuery($query)->loadObject('stdClass', false);
 
 			// A review deleted by the user (trashed) is treated as non-existent
 			if ($review && (int) $review->state === -2)
@@ -912,6 +963,20 @@ class FlexicontentController extends \Joomla\CMS\MVC\Controller\BaseController
 			$this->reviewPrepare($content_id, $item, $field, $errors, $_checkSubmit = true);
 		}
 
+		// Language versions that share their reviews: a user has a single review for all of them, it is updated in the item that holds it
+		if (!count($errors))
+		{
+			$review_item_id = flexicontent_html::getUserReviewItemId($content_id, $field);
+
+			if ($review_item_id !== (int) $content_id)
+			{
+				$content_id = $review_item_id;
+				$item  = null;
+				$field = null;
+				$this->reviewPrepare($content_id, $item, $field, $errors, $_checkSubmit = true);
+			}
+		}
+
 		$char_votes = array();
 		$char_percents = array();
 
@@ -956,7 +1021,7 @@ class FlexicontentController extends \Joomla\CMS\MVC\Controller\BaseController
 			$query = $db->getQuery(true)
 				->select('COUNT(*)')
 				->from('#__flexicontent_reviews')
-				->where('content_id = ' . (int) $content_id)
+				->where('content_id IN (' . implode(',', array_keys(flexicontent_html::getReviewItemGroups($content_id, $field)[(int) $content_id])) . ')')
 				->where('type = ' . $db->Quote($review_type))
 				->where('email = ' . $db->Quote($email));
 
@@ -975,6 +1040,31 @@ class FlexicontentController extends \Joomla\CMS\MVC\Controller\BaseController
 			if ($max_length && $text_length > $max_length)
 			{
 				$errors[] = \Joomla\CMS\Language\Text::sprintf('FLEXI_VOTE_REVIEW_ERR_TOO_LONG', $max_length);
+			}
+		}
+
+		// A rating without review that the user gave to another language version is replaced by the rating of this review
+		if (!count($errors) && !(int) $field->parameters->get('enable_extra_votes', 0))
+		{
+			$other_ids = array_diff(array_keys(flexicontent_html::getReviewItemGroups($content_id, $field)[(int) $content_id]), array((int) $content_id));
+
+			// Logged users: ratings stored as records without text
+			foreach (flexicontent_html::getUserRatingOnlyRecords($other_ids) as $rating_record)
+			{
+				$this->revertReviewVote($field, (int) $rating_record->content_id, (int) $rating_record->average_rating, $is_own = true);
+				$db->setQuery('DELETE FROM #__flexicontent_reviews WHERE id = ' . (int) $rating_record->id)->execute();
+			}
+
+			// Votes (stars) of the current session, that are not stored in a record (the reverted ones are no longer in the session)
+			$vote_history = \Joomla\CMS\Factory::getApplication()->getSession()->get('vote_history', array(), 'flexicontent');
+
+			foreach ($other_ids as $other_id)
+			{
+				if (!empty($vote_history[$other_id]['main']))
+				{
+					$other_percent = (int) round(100 * $vote_history[$other_id]['main'] / $this->getReviewResolution($field));
+					$this->revertReviewVote($field, (int) $other_id, $other_percent, $is_own = true);
+				}
 			}
 		}
 
@@ -1175,6 +1265,12 @@ class FlexicontentController extends \Joomla\CMS\MVC\Controller\BaseController
 				$review->text_old  = $review->text;
 			}
 
+			// Language of the original text: set when the text is written for the first time, editing the review keeps it
+			if (!$had_text)
+			{
+				$review->language = flexicontent_reviews::getOriginalLanguage($content_id);
+			}
+
 			$review->content_id = $content_id;
 			$review->type  = $review_type;
 			$review->title = $title;
@@ -1215,6 +1311,17 @@ class FlexicontentController extends \Joomla\CMS\MVC\Controller\BaseController
 			if (!$review->store())
 			{
 				$errors[] = \Joomla\CMS\Language\Text::sprintf('FLEXI_VOTE_REVIEW_ERR_STORE', htmlspecialchars((string) $review->getError(), ENT_QUOTES, 'UTF-8'));
+			}
+
+			// Notify the configured recipients, before the translation that may take long (never fails the saving)
+			else
+			{
+				require_once JPATH_ADMINISTRATOR . '/components/com_flexicontent/helpers/reviewnotifier.php';
+				FlexicontentReviewNotifier::notify($review, $item, $user, (bool) $had_text, $rating_stars);
+
+				// A review published without approval is translated now (if enabled in the voting field)
+				require_once JPATH_ADMINISTRATOR . '/components/com_flexicontent/helpers/translation/reviewtranslator.php';
+				FlexicontentReviewTranslator::autoTranslate(array($review->id));
 			}
 		}
 
@@ -1322,6 +1429,9 @@ class FlexicontentController extends \Joomla\CMS\MVC\Controller\BaseController
 				require_once JPATH_ADMINISTRATOR . '/components/com_flexicontent/tables/' . strtolower($__tblType) . '.php';
 				$review = new $__tblClass($__tblDb);
 			}
+
+			// The review may belong to another language version of the item, if they share their reviews
+			$content_id = flexicontent_html::getUserReviewItemId($content_id, $field);
 
 			$review_props = array(
 				'content_id' => $content_id,
@@ -1512,6 +1622,80 @@ class FlexicontentController extends \Joomla\CMS\MVC\Controller\BaseController
 				? '<div class="fc-mssg fc-warning fc-nobgimage">' . implode('<br>', $errors) . '</div>'
 				: $html
 		)));
+	}
+
+
+	/**
+	 * Ajax task: get the original title and text of a review, that is displayed translated
+	 *
+	 * @access public
+	 * @since 3.3.0
+	 */
+	function getreviewtext()
+	{
+		$user = \Joomla\CMS\Factory::getApplication()->getIdentity();
+		$db   = \Joomla\CMS\Factory::getContainer()->get(DatabaseInterface::class);
+
+		$review_id = $this->input->get('review_id', 0, 'int');
+		$errors    = array();
+
+		$this->loadReviewLanguage();
+
+		// The 2nd argument asks the Falang database driver to not translate the original, other drivers ignore it
+		$review = $review_id
+			? $db->setQuery(
+				$db->getQuery(true)
+					->select('id, content_id, title, text, language')
+					->from('#__flexicontent_reviews')
+					->where('id = ' . (int) $review_id)
+					->where('type = ' . $db->Quote('item'))
+			)->loadObject('stdClass', false)
+			: null;
+
+		$item  = null;
+		$field = null;
+
+		if (!$review)
+		{
+			$errors[] = \Joomla\CMS\Language\Text::_('FLEXI_VOTE_REVIEW_ERR_NOT_FOUND');
+		}
+		else
+		{
+			$this->reviewPrepare((int) $review->content_id, $item, $field, $errors, $_checkSubmit = false);
+		}
+
+		// The user must be able to view the item
+		if (!count($errors) && (!in_array((int) $item->access, $user->getAuthorisedViewLevels())
+			|| (!in_array((int) $item->state, array(1, -5), true) && !$user->authorise('core.edit.state', 'com_content.article.' . (int) $item->id))))
+		{
+			$errors[] = \Joomla\CMS\Language\Text::_('JERROR_ALERTNOAUTHOR');
+		}
+
+		// And the review: the same conditions as in the reviews list
+		if (!count($errors))
+		{
+			$query = $db->getQuery(true)
+				->select('COUNT(*)')
+				->from('#__flexicontent_reviews AS r')
+				->where(flexicontent_html::reviewsVisibleWhere($db, array((int) $review->content_id)))
+				->where('r.id = ' . (int) $review->id);
+
+			if (!flexicontent_html::reviewsMultilang($field) || !(int) $db->setQuery($query)->loadResult())
+			{
+				$errors[] = \Joomla\CMS\Language\Text::_('FLEXI_VOTE_REVIEW_ERR_NOT_FOUND');
+			}
+		}
+
+		// The texts are sent as HTML, like they are displayed in the list
+		jexit(json_encode(count($errors)
+			? array('error' => 1, 'msg' => strip_tags(implode(' ', $errors)))
+			: array(
+				'error'    => 0,
+				'title'    => htmlspecialchars((string) $review->title, ENT_QUOTES, 'UTF-8'),
+				'text'     => nl2br(htmlspecialchars((string) $review->text, ENT_QUOTES, 'UTF-8')),
+				'language' => (string) $review->language,
+			)
+		));
 	}
 
 
@@ -1899,6 +2083,11 @@ class FlexicontentController extends \Joomla\CMS\MVC\Controller\BaseController
 			{
 				$errors[] = \Joomla\CMS\Language\Text::sprintf('FLEXI_VOTE_REVIEW_ERR_STORE', htmlspecialchars((string) $review->getError(), ENT_QUOTES, 'UTF-8'));
 			}
+			else
+			{
+				require_once JPATH_ADMINISTRATOR . '/components/com_flexicontent/helpers/translation/reviewtranslator.php';
+				FlexicontentReviewTranslator::autoTranslate(array($review->id));
+			}
 		}
 
 		// The updated review, rendered like in the list (the list is updated without reloading the page)
@@ -2023,6 +2212,12 @@ class FlexicontentController extends \Joomla\CMS\MVC\Controller\BaseController
 			if (!$review->store())
 			{
 				$errors[] = \Joomla\CMS\Language\Text::sprintf('FLEXI_VOTE_REVIEW_ERR_STORE', htmlspecialchars((string) $review->getError(), ENT_QUOTES, 'UTF-8'));
+			}
+			elseif ($action === 'approve')
+			{
+				// Automatic translation of the published review (if enabled in the voting field)
+				require_once JPATH_ADMINISTRATOR . '/components/com_flexicontent/helpers/translation/reviewtranslator.php';
+				FlexicontentReviewTranslator::autoTranslate(array($review->id));
 			}
 			elseif ($action === 'trash' && $vote_counted)
 			{

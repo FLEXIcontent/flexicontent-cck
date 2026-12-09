@@ -241,14 +241,14 @@ class FlexicontentModelReview extends FCModelAdmin
 				array(
 					'state', 'approved', 'verified', 'useful_yes', 'useful_no',
 					'id', 'type', 'average_rating', 'custom_ratings', 'user_id',
-					'submit_date', 'update_date',
+					'submit_date', 'update_date', 'language',
 				)
 			);
 			$hiddenFields   = array_merge($hiddenFields,
 				array(
 					'state', 'approved', 'verified', 'useful_yes', 'useful_no',
 					'id', 'type', 'average_rating', 'custom_ratings', 'user_id',
-					'submit_date', 'update_date',
+					'submit_date', 'update_date', 'language',
 					'content_id',  // Form submitted but hidden
 				)
 			);
@@ -444,6 +444,29 @@ class FlexicontentModelReview extends FCModelAdmin
 	protected function _afterStore($record, & $data)
 	{
 		parent::_afterStore($record, $data);
+
+		require_once JPATH_ADMINISTRATOR . '/components/com_flexicontent/helpers/translation/reviewtranslator.php';
+
+		// Translations of the review, posted by the edit form of the reviews managers
+		$translations = \Joomla\CMS\Factory::getApplication()->input->post->get('review_translations', null, 'array');
+		$removed      = array();
+
+		if ($translations !== null && $this->canManage)
+		{
+			$id     = (int) $record->id;
+			$before = FlexicontentReviewTranslations::load($id)[$id] ?? array();
+
+			FlexicontentReviewTranslations::save($record, $translations);
+
+			// Translations deleted by the manager are not translated again by the automatic translation below
+			$removed = array_keys(array_diff_key($before, FlexicontentReviewTranslations::load($id)[$id] ?? array()));
+
+			// Saved, the edit form does not need the posted values anymore
+			\Joomla\CMS\Factory::getApplication()->setUserState('com_flexicontent.edit.review.translations', null);
+		}
+
+		// Automatic translation of a published review (if enabled in the voting field)
+		FlexicontentReviewTranslator::autoTranslate(array($record->id), $removed);
 	}
 
 
@@ -548,6 +571,29 @@ class FlexicontentModelReview extends FCModelAdmin
 
 		// Return the further validated data
 		return $data;
+	}
+
+
+	/**
+	 * Method to change the state of a review, a published review is translated automatically (if enabled in the voting field)
+	 *
+	 * @param   int      $id           The review
+	 * @param   int      $state        The new state
+	 * @param   boolean  $cleanCache   Clean the cache
+	 *
+	 * @return  boolean  True on success
+	 */
+	public function setitemstate($id, $state = 1, $cleanCache = true)
+	{
+		$result = parent::setitemstate($id, $state, $cleanCache);
+
+		if ($result !== false && (int) $state === 1)
+		{
+			require_once JPATH_ADMINISTRATOR . '/components/com_flexicontent/helpers/translation/reviewtranslator.php';
+			FlexicontentReviewTranslator::autoTranslate(array((int) $id));
+		}
+
+		return $result;
 	}
 
 

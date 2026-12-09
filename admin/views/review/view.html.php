@@ -273,16 +273,18 @@ class FlexicontentViewReview extends FlexicontentViewBaseRecord
 			? \Joomla\CMS\Toolbar\ToolbarHelper::cancel($ctrl.'.cancel', $isAdmin ? 'JTOOLBAR_CANCEL' : 'FLEXI_CANCEL')
 			: \Joomla\CMS\Toolbar\ToolbarHelper::cancel($ctrl.'.cancel', $isAdmin ? 'JTOOLBAR_CLOSE' : 'FLEXI_CLOSE_FORM');
 
+		// The reviewed item: its title, and the links to edit it and to view the review on the site
+		$this->reviewed_item = $isnew ? null : $this->getReviewedItem($row);
+
+		// The reviewer: a user account (name, link to edit it) or a guest
+		$this->reviewer = $isnew ? null : $this->getReviewer($row);
+
 		// Preview button
-		if (!$isnew)
+		if ($this->reviewed_item)
 		{
-			// Create preview link (with xhtml to false ... we will do it manually) (at least for the ampersand)
-			$record_link = str_replace('&', '&amp;', FlexicontentHelperRoute::getItemRoute($row->content_id));
-			$previewlink = \Joomla\CMS\Router\Route::_(\Joomla\CMS\Uri\Uri::root() . $record_link, $xhtml=false)
-				. "#review_id_".$row->id
-				;
+			$previewlink = htmlspecialchars(json_encode($this->reviewed_item->site_url), ENT_QUOTES, 'UTF-8');
 			$toolbar->appendButton( 'Custom', '
-				<button class="preview btn btn-small btn-fcaction btn-info spaced-btn" onclick="window.open(\''.$previewlink.'\'); return false;">
+				<button class="preview btn btn-small btn-fcaction btn-info spaced-btn" onclick="window.open('.$previewlink.'); return false;">
 					<span title="'.\Joomla\CMS\Language\Text::_('FLEXI_PREVIEW').'" class="icon-screen"></span>
 					'.\Joomla\CMS\Language\Text::_('FLEXI_PREVIEW').'
 				</button>', 'preview'
@@ -323,6 +325,173 @@ class FlexicontentViewReview extends FlexicontentViewBaseRecord
 		$this->controller = $controller;
 		$this->_tmpl    = $tmpl;
 
+		$this->prepareTranslations($row, $model);
+
 		parent::display($tpl);
+	}
+
+
+	/**
+	 * The item of a review
+	 *
+	 * @param   object   $row   The review
+	 *
+	 * @return  object|null   id, title, language, edit_url (empty if the item cannot be edited here), site_url (the page of the item, at the review)
+	 */
+	protected function getReviewedItem($row)
+	{
+		if (($row->type ?? 'item') !== 'item' || !(int) $row->content_id)
+		{
+			return null;
+		}
+
+		$db    = \Joomla\CMS\Factory::getContainer()->get(\Joomla\Database\DatabaseInterface::class);
+		$query = $db->getQuery(true)
+			->select('i.*')
+			->select('CASE WHEN CHAR_LENGTH(c.alias) THEN CONCAT_WS(\':\', c.id, c.alias) ELSE c.id END as categoryslug')
+			->from('#__content AS i')
+			->leftJoin('#__categories AS c ON i.catid = c.id')
+			->where('i.id = ' . (int) $row->content_id);
+		$item = $db->setQuery($query)->loadObject();
+
+		if (!$item)
+		{
+			return null;
+		}
+
+		// The page of the item in its own language (not the associated item of the default language of the site)
+		$url       = FlexicontentHelperRoute::getItemRoute($item->id . ':' . $item->alias, $item->categoryslug, 0, $item);
+		$languages = FLEXIUtilities::getLanguages();
+
+		if ($item->language !== '*' && isset($languages->{$item->language}))
+		{
+			$url .= '&lang=' . $languages->{$item->language}->sef;
+		}
+
+		$app      = \Joomla\CMS\Factory::getApplication();
+		$user     = $app->getIdentity();
+		$can_edit = $app->isClient('administrator') && ($user->authorise('core.edit', 'com_content.article.' . (int) $item->id)
+			|| ($user->authorise('core.edit.own', 'com_content.article.' . (int) $item->id) && (int) $item->created_by === (int) $user->id));
+
+		return (object) array(
+			'id'       => (int) $item->id,
+			'title'    => (string) $item->title,
+			'language' => (string) $item->language,
+			'edit_url' => $can_edit ? 'index.php?option=com_flexicontent&task=items.edit&view=item&id=' . (int) $item->id : '',
+			'site_url' => flexicontent_html::getSefUrl($url . '&preview=2') . '#review_' . (int) $row->id,
+		);
+	}
+
+
+	/**
+	 * The user account of a review
+	 *
+	 * @param   object   $row   The review
+	 *
+	 * @return  object   id (0: a guest), found (the account exists), name, username, edit_url (empty if the account cannot be edited here)
+	 */
+	protected function getReviewer($row)
+	{
+		$reviewer = (object) array('id' => (int) ($row->user_id ?? 0), 'found' => false, 'name' => '', 'username' => '', 'edit_url' => '');
+
+		if (!$reviewer->id)
+		{
+			return $reviewer;
+		}
+
+		$db    = \Joomla\CMS\Factory::getContainer()->get(\Joomla\Database\DatabaseInterface::class);
+		$query = $db->getQuery(true)
+			->select('name, username')
+			->from('#__users')
+			->where('id = ' . $reviewer->id);
+		$account = $db->setQuery($query)->loadObject();
+
+		if (!$account)
+		{
+			return $reviewer;
+		}
+
+		$reviewer->found    = true;
+		$reviewer->name     = (string) $account->name;
+		$reviewer->username = (string) $account->username;
+
+		$app  = \Joomla\CMS\Factory::getApplication();
+		$user = $app->getIdentity();
+
+		// Like the users manager of Joomla: only a Super User can edit the account of a Super User
+		if ($app->isClient('administrator') && $user->authorise('core.manage', 'com_users') && $user->authorise('core.edit', 'com_users')
+			&& ($user->authorise('core.admin')
+				|| !\Joomla\CMS\Factory::getContainer()->get(\Joomla\CMS\User\UserFactoryInterface::class)->loadUserById($reviewer->id)->authorise('core.admin')))
+		{
+			$reviewer->edit_url = 'index.php?option=com_users&task=user.edit&id=' . $reviewer->id;
+		}
+
+		return $reviewer;
+	}
+
+
+	/**
+	 * Data of the translations blocks of the form, for reviews managers
+	 *
+	 * @param   object   $row     The review
+	 * @param   object   $model   The review model
+	 *
+	 * @return  void
+	 */
+	protected function prepareTranslations($row, $model)
+	{
+		$this->translation_languages = array();
+		$this->translations          = array();
+
+		// Multilingual reviews are configured in the voting field, which can be customized per item type
+		$db      = \Joomla\CMS\Factory::getContainer()->get(\Joomla\Database\DatabaseInterface::class);
+		$type_id = (int) $db->setQuery('SELECT type_id FROM #__flexicontent_items_ext WHERE item_id = ' . (int) ($row->content_id ?? 0))->loadResult();
+
+		if (!flexicontent_html::reviewsMultilang($model->getVotingReviewsField((object) array('type_id' => $type_id))))
+		{
+			$this->form->removeField('language');
+			return;
+		}
+
+		if (!$model->canManage)
+		{
+			return;
+		}
+
+		require_once JPATH_ADMINISTRATOR . '/components/com_flexicontent/helpers/reviewtranslations.php';
+		require_once JPATH_ADMINISTRATOR . '/components/com_flexicontent/helpers/translation/reviewtranslator.php';
+
+		$app    = \Joomla\CMS\Factory::getApplication();
+		$stored = $row->id ? (FlexicontentReviewTranslations::load($row->id)[$row->id] ?? array()) : array();
+
+		// Values that could not be saved, they are displayed again
+		$posted = $app->getUserState('com_flexicontent.edit.review.translations');
+		$posted = $posted && $posted['id'] === (int) $row->id ? $posted['values'] : array();
+		$app->setUserState('com_flexicontent.edit.review.translations', null);
+
+		foreach (FlexicontentReviewTranslations::getLanguages() as $tag => $language)
+		{
+			// The language of the original is not a translation
+			if ($tag === (string) ($row->language ?? ''))
+			{
+				continue;
+			}
+
+			$translation = $stored[$tag] ?? null;
+
+			$this->translation_languages[$tag] = $language;
+			$this->translations[$tag] = (object) array(
+				'status' => FlexicontentReviewTranslations::status($row, $translation),
+				'title'  => (string) ($posted[$tag]['title'] ?? ($translation->title ?? '')),
+				'text'   => (string) ($posted[$tag]['text'] ?? ($translation->text ?? '')),
+				'engine' => (string) ($translation->engine ?? ''),
+				'loaded' => FlexicontentReviewTranslations::hash($translation->title ?? '', $translation->text ?? ''),
+			);
+		}
+
+		if ($this->translations)
+		{
+			FlexicontentReviewTranslator::loadScript();
+		}
 	}
 }

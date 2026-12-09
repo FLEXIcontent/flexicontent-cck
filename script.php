@@ -645,6 +645,10 @@ class com_flexicontentInstallerScript
 		$db->setQuery($query);
 		$reviews_useful_tbl_exists = (bool) count($db->loadObjectList());
 
+		$query = 'SHOW TABLES LIKE "' . $dbprefix . 'flexicontent_reviews_translations"';
+		$db->setQuery($query);
+		$reviews_translations_tbl_exists = (bool) count($db->loadObjectList());
+
 		$query = 'SHOW TABLES LIKE "' . $dbprefix . '__flexicontent_mediadatas"';
 		$db->setQuery($query);
 		$mediadatas_tbl_exists = (bool) count($db->loadObjectList());
@@ -1175,6 +1179,7 @@ class com_flexicontentInstallerScript
 							`title_old` varchar(255) NULL,
 							`text` mediumtext NULL,
 							`text_old` mediumtext NULL,
+							`language` char(7) NOT NULL DEFAULT '',
 							`state` tinyint(3) NOT NULL DEFAULT '0',
 							`approved` tinyint(3) NOT NULL DEFAULT '0',
 							`verified` tinyint(3) NOT NULL DEFAULT '0',
@@ -1214,6 +1219,29 @@ class com_flexicontentInstallerScript
 						) ENGINE=MyISAM CHARACTER SET `utf8mb4` COLLATE `utf8mb4_unicode_ci`;";
 					}
 
+					// Table with the translations of the reviews
+					if (!$reviews_translations_tbl_exists)
+					{
+						$queries[] = "
+						CREATE TABLE IF NOT EXISTS `#__flexicontent_reviews_translations` (
+							`review_id` int(11) NOT NULL,
+							`language` char(7) NOT NULL,
+							`title` varchar(255) NOT NULL DEFAULT '',
+							`text` mediumtext NULL,
+							`original_hash` char(32) NOT NULL DEFAULT '',
+							`engine` varchar(20) NOT NULL DEFAULT '',
+							`modified` datetime NOT NULL,
+							`modified_by` int(11) NOT NULL DEFAULT '0',
+							PRIMARY KEY  (`review_id`, `language`)
+						) ENGINE=MyISAM CHARACTER SET `utf8mb4` COLLATE `utf8mb4_unicode_ci`;";
+					}
+
+					// Engine of the machine translations, empty for manual translations
+					if ($reviews_translations_tbl_exists && !array_key_exists('engine', $db->getTableColumns('#__flexicontent_reviews_translations')))
+					{
+						$queries[] = "ALTER TABLE `#__flexicontent_reviews_translations` ADD `engine` varchar(20) NOT NULL DEFAULT '' AFTER `original_hash`";
+					}
+
 					if ( $reviews_tbl_exists && !array_key_exists('name', $tbl_fields['#__flexicontent_reviews']) ) {
 						$queries[] = "ALTER TABLE `#__flexicontent_reviews` ADD `name` varchar(255) NOT NULL DEFAULT '' AFTER `user_id`";
 					}
@@ -1225,6 +1253,12 @@ class com_flexicontentInstallerScript
 					}
 					if ( $reviews_tbl_exists && !array_key_exists('verified', $tbl_fields['#__flexicontent_reviews']) ) {
 						$queries[] = "ALTER TABLE `#__flexicontent_reviews` ADD `verified` tinyint(3) NOT NULL DEFAULT '0' AFTER `approved`";
+					}
+					if ( $reviews_tbl_exists && !array_key_exists('language', $tbl_fields['#__flexicontent_reviews']) ) {
+						// Language of the original title / text, existing reviews get the language of the reviewed item (items for all languages: unknown)
+						$queries[] = "ALTER TABLE `#__flexicontent_reviews` ADD `language` char(7) NOT NULL DEFAULT '' AFTER `text_old`";
+						$queries[] = "UPDATE `#__flexicontent_reviews` AS r INNER JOIN `#__content` AS c ON c.id = r.content_id"
+							. " SET r.language = c.language WHERE r.type = 'item' AND r.language = '' AND c.language <> '*'";
 					}
 
 					$upgrade_count = 0;
@@ -2278,6 +2312,7 @@ class com_flexicontentInstallerScript
 			JPATH_SITE . '/components/com_flexicontent/layouts/html/com_media/imageslist' => array('default_fc.php'),
 			// json_encode() / json_decode() fallback for PHP < 5.2, removed in 5.3
 			JPATH_SITE . '/components/com_flexicontent/librairies/json' => array('JSON.php', 'jsonwrapper_inner.php'),
+			JPATH_SITE . '/components/com_flexicontent/librairies/lessphp' => array('lessify', 'lessify.inc.php'),
 		);
 
 		foreach ($obsolete as $folder => $files)

@@ -67,6 +67,8 @@ namespace {
         public function set($name, $value) { $this->data[$name] = $value; }
         public function getArray() { return $this->data; }
     }
+    // This fixture exercises ordinary category listings with no landing item selected.
+    final class FlexicontentCategoryLanding { public static function itemId($id) { return 0; } }
     final class AppDouble {
         public $user_id = 0, $menu = null, $session = array(), $input;
         public function getIdentity() { $id = $this->user_id; return new class($id) { public $id; public function __construct($id) { $this->id = $id; } public function getAuthorisedViewLevels() { return array(1); } public function get($name) { return $this->$name; } }; }

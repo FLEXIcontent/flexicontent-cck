@@ -48,9 +48,13 @@ namespace {
     foreach (array('flexicontent_items', 'flexicontent_reviews') as $table) {
         file_put_contents($scratch . '/components/com_flexicontent/tables/' . $table . '.php', "<?php\n");
     }
+    // Publishing a review translates it automatically when its voting field says so, these tests translate nothing
+    mkdir($scratch . '/components/com_flexicontent/helpers/translation', 0700, true);
+    file_put_contents($scratch . '/components/com_flexicontent/helpers/translation/reviewtranslator.php', "<?php\nfinal class FlexicontentReviewTranslator { public static function autoTranslate(array \$ids, array \$skip = array()) { return 0; } }\n");
+    file_put_contents($scratch . '/components/com_flexicontent/helpers/reviewnotifier.php', "<?php\nfinal class FlexicontentReviewNotifier { public static \$calls = array(); public static function notify(\$review, \$item, \$user, \$isUpdate, \$stars, \$params = null) { self::\$calls[] = array(\$isUpdate, \$stars); return null; } }\n");
     register_shutdown_function(static function () use ($scratch) {
-        array_map('unlink', glob($scratch . '/components/com_flexicontent/tables/*.php'));
-        foreach (array('/components/com_flexicontent/tables', '/components/com_flexicontent', '/components', '') as $dir) rmdir($scratch . $dir);
+        array_map('unlink', array_merge(glob($scratch . '/components/com_flexicontent/tables/*.php'), glob($scratch . '/components/com_flexicontent/helpers/translation/*.php'), glob($scratch . '/components/com_flexicontent/helpers/*.php')));
+        foreach (array('/components/com_flexicontent/helpers/translation', '/components/com_flexicontent/helpers', '/components/com_flexicontent/tables', '/components/com_flexicontent', '/components', '') as $dir) rmdir($scratch . $dir);
     });
 
     function methodSource($source, $name) {
@@ -207,7 +211,8 @@ namespace {
                 list($table, $content_id, $field_id) = $this->target();
                 return $this->row($table, $content_id, $field_id) ? 1 : 0;
             }
-            if (preg_match("/^SELECT COUNT\(\*\) FROM #__flexicontent_reviews WHERE content_id = (\d+) AND type = 'item' AND email = '([^']*)'$/", $this->sql, $m)) {
+            // The language versions of an item that share their reviews are asked for together, these tests have one version
+            if (preg_match("/^SELECT COUNT\(\*\) FROM #__flexicontent_reviews WHERE content_id (?:= |IN \()(\d+)\)? AND type = 'item' AND email = '([^']*)'$/", $this->sql, $m)) {
                 return count(array_filter($this->reviews, static function ($r) use ($m) { return $r->content_id == $m[1] && $r->email === $m[2]; }));
             }
             throw new LogicException('Query without a scripted answer: ' . $this->sql);
@@ -269,6 +274,8 @@ namespace {
         'hasCharVotes' => '($attribs) { return false; }', 'setCharVotes' => '($review, $stored) {}') as $name => $fallback) {
         $helpers .= methods('/admin/tables/flexicontent_reviews.php', array($name), 'public static ') ?: 'public static function ' . $name . $fallback;
     }
+    // The language of the reviewed item only matters for multilingual reviews, the doubles of these tests know no languages
+    $helpers .= 'public static function getOriginalLanguage($content_id, $use_visitor = true) { return ""; }';
     eval('final class flexicontent_reviews extends FakeReviewsTable { ' . $helpers . ' }');
     final class flexicontent_items { public $type_id = 1, $id = 0; public function __construct($db = null) {} public function load($id) { $this->id = (int) $id; return isset(Factory::$db->items[(int) $id]); } public function getError() { return 'not found'; } }
 
@@ -277,6 +284,11 @@ namespace {
     eval('final class flexicontent_html {
         public static function dataFilter($value, $maxlength = 0, $type = "STRING", $decode = 0) { return trim(strip_tags((string) $value)); }
         public static function getVotingFieldConfig() { return (new FakeReviewModel)->getVotingReviewsField(); }
+        // Language versions of an item share their reviews only when the voting field says so, these tests have one version
+        public static function getUserReviewItemId($item_id, $field) { return (int) $item_id; }
+        public static function getReviewItemGroups($item_ids, $field) { $groups = array(); foreach ((array) $item_ids as $id) $groups[(int) $id] = array((int) $id => ""); return $groups; }
+        public static function getUserRatingOnlyRecords($content_ids) { return array(); }
+        public static function reviewsMultilang($field) { return false; }
         public static ' . methodSource(file_get_contents(JPATH_ROOT . '/site/classes/helpers/html.php'), 'getVotingCharacteristics') . ' }');
 
     // Back-end reviews controller: the real methods, on top of doubles for the base controller and the review model

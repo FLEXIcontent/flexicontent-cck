@@ -32,8 +32,7 @@ $dashboard_buttons_hide = FLEXIUtilities::paramToArray($dashboard_buttons_hide);
 
 $sbtns = array_flip($dashboard_buttons_hide);
 // Reviews button: show only if reviews are enabled in the voting field and user can manage reviews
-require_once JPATH_ADMINISTRATOR . '/components/com_flexicontent/helpers/dashboard.php';
-$showReviews = FlexicontentDashboard::reviewsEnabled($this->perms);
+$showReviews = $this->showReviews;
 
 
 // disable dashboard sliders
@@ -636,6 +635,62 @@ $items_task = 'task=items.';
 			<?php
 				echo \Joomla\CMS\HTML\HTMLHelper::_('bootstrap.endSlide');
 			endif; /* !isset($ssliders['draft']) */ ?>
+
+
+			<?php if ($showReviews && !isset($ssliders['reviews'])):
+				// Review titles placeholders are in the language file of the voting (reviews) field
+				$language = \Joomla\CMS\Factory::getApplication()->getLanguage();
+				$language->load('plg_flexicontent_fields_core', JPATH_ADMINISTRATOR, 'en-GB', true);
+				$language->load('plg_flexicontent_fields_core', JPATH_ADMINISTRATOR, null, true);
+
+				$title = \Joomla\CMS\Language\Text::_( 'FLEXI_PENDING_REVIEWS_SLIDER' ).' - <span class="badge bg-warning badge-warning">'.$this->totalrows['reviews'].'</span>';
+				echo \Joomla\CMS\HTML\HTMLHelper::_('bootstrap.addSlide', 'fc-dash-sliders', $title, 'fc-dash-sliders-reviews' );
+				$show_all_link = 'index.php?option=com_flexicontent&amp;view=reviews&amp;fcform=1&amp;filter_approved=0';
+			?>
+			<table class="table">
+
+				<thead>
+				<tr>
+					<th><?php echo \Joomla\CMS\Language\Text::_('FLEXI_TITLE'); ?></th>
+					<th><?php echo \Joomla\CMS\Language\Text::_('FLEXI_CREATED'); ?></th>
+					<th><?php echo \Joomla\CMS\Language\Text::_('FLEXI_AUTHOR'); ?></th>
+				</tr>
+				</thead>
+
+				<tbody>
+				<?php
+				foreach ($this->reviews as $i => $row)
+				{
+					// The view is shown only to users that can manage reviews
+					$canEdit = true;
+
+					// Reviews without title: show a placeholder as link text
+					if (trim((string) $row->title) === '')
+					{
+						$row->custom_title = \Joomla\CMS\Language\Text::_(trim((string) $row->text) === '' ? 'FLEXI_REVIEW_RATING_ONLY' : 'FLEXI_REVIEW_NO_TITLE');
+					}
+
+					// Guests have no user account, use the name that they have submitted
+					$author = $row->creator ?: (isset($row->name) ? $row->name : '');
+				?>
+				<tr>
+					<td><?php echo \Joomla\CMS\HTML\HTMLHelper::_('fcreviews.edit_link', $row, $i, $canEdit); ?></td>
+					<td><?php echo \Joomla\CMS\HTML\HTMLHelper::_('date',  $row->submit_date); ?></td>
+					<td><?php echo htmlspecialchars($author !== '' ? $author : \Joomla\CMS\Language\Text::_('FLEXI_GUEST'), ENT_QUOTES, 'UTF-8'); ?></td>
+				</tr>
+				<?php } ?>
+				<tr>
+					<td colspan="3">
+						... &nbsp;
+						<?php echo '<button type="button" class="'.$btn_class.'" onclick="window.open(\''.$show_all_link.'\')" >' . \Joomla\CMS\Language\Text::_('FLEXI_SHOW_ALL') . ' ( ' . \Joomla\CMS\Language\Text::_('FLEXI_REVIEWS') . ' )</button><br/>'; ?>
+					</td>
+				</tr>
+				</tbody>
+
+			</table>
+			<?php
+				echo \Joomla\CMS\HTML\HTMLHelper::_('bootstrap.endSlide');
+			endif; /* $showReviews && !isset($ssliders['reviews']) */ ?>
 
 			<?php
 			echo \Joomla\CMS\HTML\HTMLHelper::_('bootstrap.endAccordion');
