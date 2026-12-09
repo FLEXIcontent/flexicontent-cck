@@ -1,7 +1,10 @@
 # Profil de développement DDEV (utilisé par run-dev.sh).
 # Le token reste fourni par FLEXI_API_TOKEN, jamais écrit dans ce fichier.
+# Un profil = un site. D'autres blocs [profiles.<nom>] peuvent être ajoutés :
+# le serveur démarre sur `dev` et `--list-sites` les affiche.
 default_profile = "dev"
 
 [profiles.dev]
+label = "Développement DDEV"
 base_url = "https://flexi-dev.ddev.site/api/index.php/v1/flexicontent"
 verify_ssl = false

@@ -75,5 +75,46 @@ class CliTests(unittest.TestCase):
         )
 
 
+    def test_site_option_is_an_alias_of_profile(self) -> None:
+        args = build_parser().parse_args(["--site", "client-a"])
+        self.assertEqual(config_overrides(args)["profile"], "client-a")
+
+    def test_list_sites_prints_sites_and_exits(self) -> None:
+        import io
+        import os
+        import tempfile
+        from contextlib import redirect_stdout
+        from pathlib import Path
+
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "config.toml"
+            path.write_text(
+                'default_profile = "dev"\n'
+                '[profiles.dev]\n'
+                'label = "Développement DDEV"\n'
+                'base_url = "https://dev.test/api"\n'
+                '[profiles.client-a]\n'
+                'label = "Client A"\n'
+                'base_url = "https://a.test/api"\n'
+                'read_only = true\n',
+                encoding="utf-8",
+            )
+
+            buffer = io.StringIO()
+            with (
+                patch.dict(os.environ, {"FLEXI_CONFIG": str(path)}, clear=True),
+                patch.object(server.server, "run") as run,
+                redirect_stdout(buffer),
+            ):
+                server.main(["--list-sites"])
+
+        run.assert_not_called()
+        output = buffer.getvalue()
+        self.assertIn("dev", output)
+        self.assertIn("Développement DDEV", output)
+        self.assertIn("client-a", output)
+        self.assertIn("read-only", output)
+
+
 if __name__ == "__main__":
     unittest.main()

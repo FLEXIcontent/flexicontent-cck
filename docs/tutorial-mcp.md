@@ -8,6 +8,8 @@ account you choose.
 
 The server uses the **Model Context Protocol (MCP)**, an open standard: no
 client owns the server. The same setup therefore works across several AI tools.
+A single server can also drive **several sites** (one per profile) and switch
+sites mid-conversation.
 
 > **Estimated time: 15 minutes.** No changes to the Joomla or FLEXIcontent core
 > are required.
@@ -35,7 +37,8 @@ adds the Joomla token, calls the API, then returns a readable result.
 | List categories, types, fields and tags | `flexi_list_taxonomies`, `flexi_get_taxonomy` |
 | Discover valid ids before writing | `flexi_describe` |
 | Create or update content | `flexi_create_item`, `flexi_update_item` |
-| Delete content (confirmation required) | `flexi_delete_item` |
+| Delete content (trash by default, `confirm` required) | `flexi_delete_item`, `flexi_restore_item` |
+| Undo mistakes and review past writes | `flexi_list_actions`, `flexi_preview_undo`, `flexi_undo` |
 | Create a category, type, field or tag | `flexi_create_taxonomy`, `flexi_update_taxonomy` |
 | Import an image or document | `flexi_upload_file` |
 
@@ -163,12 +166,38 @@ token_command = "security find-generic-password -s flexicontent -w"  # macOS key
 Priority is always: **CLI options > environment variables > TOML profile >
 built-in defaults**.
 
+### Add another site
+
+Each profile is an independent site (a distinct Joomla and FLEXIcontent
+structure). Just add a second block and name it:
+
+```toml
+[profiles.client-a]
+label = "Client A"
+base_url = "https://a.example.com/api/index.php/v1/flexicontent"
+token_file = "client-a.token"
+```
+
+At startup, `--site client-a` (an alias of `--profile`) selects the active site.
+During the conversation the assistant can call `flexi_list_sites`,
+`flexi_use_site` and `flexi_describe` to switch and rediscover ids, which may
+differ between sites.
+
+As soon as **two or more sites** are configured, every write requires an explicit
+`site`: the active site alone is not enough. Use `dry_run=true` to inspect the
+payload or diff before writing:
+
+```jsonc
+flexi_update_item(151, catid=27, site="client-a", dry_run=True)
+flexi_update_item(151, catid=27, site="client-a")
+```
+
 ### Why start with `read_only = true`?
 
 With this setting, all write tools are disabled. Start in read-only mode, check
 that the assistant can see your content, then set `read_only = false` (or pass
-`--no-read-only`) when you want to allow changes. Deletions still require
-`confirm: true`.
+`--no-read-only`) when you want to allow changes. Deletions go through the trash
+and still require `confirm: true`; they remain undoable through the journal.
 
 Test the profile:
 
@@ -300,13 +329,34 @@ Then make concrete requests, for example:
 Before any write, the assistant should call `flexi_describe` to learn the valid
 type, field and category ids. This avoids the common `422` errors.
 
-### Deletion
+### Deletion, restore and undo
 
 > "Delete item 151."
 
-The server will refuse until confirmation is explicit. Then ask:
+By default `flexi_delete_item` moves the item to the **trash** (`state=-2`), so
+nothing is lost. The server refuses until confirmation is explicit. Then ask:
 
 > "Confirm deletion of item 151."
+
+To take it back out of the trash:
+
+> "Restore item 151."
+
+`flexi_restore_item` returns the item to the state it had before deletion (or an
+explicit `state`: 0 unpublished, 1 published, 2 archived). A permanent deletion —
+`flexi_delete_item(..., hard=True)` — is irreversible and returns a warning; it
+is not the default.
+
+Every write returns an `operation_id`. To undo a mistake or a write made on the
+wrong site:
+
+1. `flexi_list_actions(all_sites=True)` to find the operation and its site;
+2. `flexi_preview_undo(operation_id="op_…")` to see the plan and diff;
+3. `flexi_undo(operation_id="op_…", confirm=True)` to apply it.
+
+`flexi_undo` always acts on the operation's **original site**, even if another
+site has been active since. It refuses to overwrite a newer change unless
+`force=True`. Hard deletes, taxonomy deletions and uploads cannot be undone.
 
 ---
 
@@ -365,6 +415,9 @@ server.
 | `404` error | Wrong base URL or id | The URL must end in `/v1/flexicontent`, with no trailing slash |
 | `422` error | Invalid field or type | Call `flexi_describe` before writing |
 | `Writes are disabled` | Profile is read-only | Remove `read_only = true` or pass `--no-read-only` |
+| `Multiple sites are configured…` | Write without `site` while several sites exist | Add `site="site-name"` to the call |
+| `Profile '…' was not found` | Site name missing from the configuration | Check `flexicontent-mcp --list-sites` and the profile name |
+| `Item changed since the journal entry` | The target changed since the write | Re-read the state, then `flexi_undo(..., force=True)` if intended |
 | TLS error on a dev site | Self-signed certificate (DDEV) | Add `--no-verify-ssl` **in development only** |
 | HTTP request rejected (`Invalid Host header`) | Proxy in front of localhost | Add `--allowed-host your-domain:*` |
 | Client sees no tools | Bad stdio configuration | Use the absolute path to `.venv/bin/flexicontent-mcp` |
@@ -381,6 +434,10 @@ stderr, so they do not pollute the MCP conversation.
   never in an AI client config file.
 - Start in read-only mode, then enable writes.
 - Always call `flexi_describe` before creating or updating.
+- With several sites, name the site on every write and preview with `dry_run`
+  before applying.
+- Keep the write journal: `flexi_list_actions` and `flexi_undo` are the safety
+  net for mistakes or the wrong site.
 - Use HTTPS in production, keep Basic Auth disabled, revoke the token if it
   leaks.
 - Over HTTP, never expose the server port directly without an authenticated

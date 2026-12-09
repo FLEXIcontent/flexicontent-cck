@@ -8,7 +8,8 @@ avec les permissions du compte Joomla que vous aurez choisi.
 
 Le serveur utilise le **Model Context Protocol (MCP)**, un standard ouvert :
 aucun client n'est propriétaire du serveur. Les mêmes réglages fonctionnent donc
-dans plusieurs outils d'IA.
+dans plusieurs outils d'IA. Un même serveur peut aussi piloter **plusieurs
+sites** (un par profil) et changer de site en cours de conversation.
 
 > **Durée estimée : 15 minutes.** Aucune modification du cœur de Joomla ni de
 > FLEXIcontent n'est nécessaire.
@@ -36,7 +37,8 @@ ajoute le token Joomla, appelle l'API puis renvoie un résultat lisible.
 | Voir les catégories, types, champs et tags | `flexi_list_taxonomies`, `flexi_get_taxonomy` |
 | Découvrir les ids valides avant d'écrire | `flexi_describe` |
 | Créer ou modifier un contenu | `flexi_create_item`, `flexi_update_item` |
-| Supprimer un contenu (confirmation obligatoire) | `flexi_delete_item` |
+| Supprimer un contenu (corbeille par défaut, `confirm` obligatoire) | `flexi_delete_item`, `flexi_restore_item` |
+| Annuler une erreur et retrouver une écriture | `flexi_list_actions`, `flexi_preview_undo`, `flexi_undo` |
 | Créer une catégorie, un type, un champ, un tag | `flexi_create_taxonomy`, `flexi_update_taxonomy` |
 | Importer une image ou un document | `flexi_upload_file` |
 
@@ -167,12 +169,39 @@ token_command = "security find-generic-password -s flexicontent -w"  # trousseau
 La priorité est toujours : **options CLI > variables d'environnement > profil
 TOML > valeurs par défaut**.
 
+### Ajouter un autre site
+
+Chaque profil est un site indépendant (Joomla et structure FLEXIcontent
+distincts). Ajoutez simplement un second bloc et donnez-lui un nom :
+
+```toml
+[profiles.client-a]
+label = "Client A"
+base_url = "https://a.example.com/api/index.php/v1/flexicontent"
+token_file = "client-a.token"
+```
+
+Au démarrage, `--site client-a` (alias de `--profile`) choisit le site actif.
+Ensuite, l'assistant peut appeler `flexi_list_sites`, `flexi_use_site` et
+`flexi_describe` pour basculer et redécouvrir les ids, qui peuvent différer d'un
+site à l'autre.
+
+Dès que **deux sites ou plus** sont déclarés, chaque écriture exige un `site`
+explicite : le site actif ne suffit plus. Utilisez `dry_run=true` pour voir le
+payload ou le diff avant d'écrire :
+
+```jsonc
+flexi_update_item(151, catid=27, site="client-a", dry_run=True)
+flexi_update_item(151, catid=27, site="client-a")
+```
+
 ### Pourquoi `read_only = true` au début ?
 
 Avec ce réglage, tous les outils d'écriture sont désactivés. Commencez en
 lecture seule, validez que l'assistant voit bien vos contenus, puis passez à
 `read_only = false` (ou lancez avec `--no-read-only`) quand vous voulez autoriser
-les modifications. Les suppressions demandent de toute façon `confirm: true`.
+les modifications. Les suppressions passent par la corbeille et demandent de
+toute façon `confirm: true` ; elles restent annulables via le journal.
 
 Test du profil :
 
@@ -306,14 +335,36 @@ Avant chaque écriture, l'assistant doit appeler `flexi_describe` pour connaîtr
 les ids valides. Cela évite les erreurs classiques `422` sur les types, champs ou
 catégories.
 
-### Suppression
+### Suppression, restauration et annulation
 
 > « Supprime l'item 151. »
 
-Le serveur refusera tant que la confirmation n'est pas explicite. Demandez
-alors :
+Par défaut, `flexi_delete_item` déplace l'item dans la **corbeille**
+(`state=-2`) : rien n'est perdu. Le serveur refuse tant que la confirmation n'est
+pas explicite. Demandez alors :
 
 > « Confirme la suppression de l'item 151. »
+
+Pour le sortir de la corbeille :
+
+> « Restaure l'item 151. »
+
+`flexi_restore_item` lui rend l'état qu'il avait avant la suppression (ou un
+`state` explicite : 0 non publié, 1 publié, 2 archivé). Une suppression
+définitive — `flexi_delete_item(..., hard=True)` — est irréversible et renvoie un
+avertissement ; elle n'est pas utilisée par défaut.
+
+Chaque écriture renvoie un `operation_id`. Pour annuler une erreur ou une action
+faite sur le mauvais site :
+
+1. `flexi_list_actions(all_sites=True)` pour retrouver l'opération et son site ;
+2. `flexi_preview_undo(operation_id="op_…")` pour voir le plan et le diff ;
+3. `flexi_undo(operation_id="op_…", confirm=True)` pour appliquer.
+
+`flexi_undo` agit toujours sur le **site d'origine** de l'opération, même si un
+autre site est actif depuis. Il refuse d'écraser une modification plus récente
+sauf `force=True`. Les suppressions physiques, les suppressions de taxonomie et
+les uploads ne sont pas annulables.
 
 ---
 
@@ -374,6 +425,9 @@ gérée par le serveur MCP.
 | Erreur `404` | URL de base ou id incorrect | L'URL doit se terminer par `/v1/flexicontent`, sans slash final |
 | Erreur `422` | Champ ou type invalide | Appelez `flexi_describe` avant d'écrire |
 | `Writes are disabled` | Profil en lecture seule | Retirez `read_only = true` ou utilisez `--no-read-only` |
+| `Multiple sites are configured…` | Écriture sans `site` alors que plusieurs sites existent | Ajoutez `site="nom-du-site"` à l'appel |
+| `Profile '…' was not found` | Nom de site absent de la configuration | Vérifiez `flexicontent-mcp --list-sites` et le nom du profil |
+| `Item changed since the journal entry` | La cible a changé depuis l'écriture | Relisez l'état, puis `flexi_undo(..., force=True)` si c'est voulu |
 | Erreur TLS sur un site de dev | Certificat auto-signé (DDEV) | Ajoutez `--no-verify-ssl` **en développement uniquement** |
 | Requête HTTP rejetée (`Invalid Host header`) | Proxy derrière localhost | Ajoutez `--allowed-host nom-de-domaine:*` |
 | Le client ne voit aucun outil | Connexion stdio mal configurée | Utilisez le chemin absolu vers `.venv/bin/flexicontent-mcp` |
@@ -391,6 +445,10 @@ conversation MCP.
   trousseau — jamais dans un fichier de configuration de client IA.
 - Commencer en lecture seule, puis activer l'écriture.
 - Toujours passer par `flexi_describe` avant de créer ou modifier.
+- En multi-sites, nommer le site sur chaque écriture et prévisualiser avec
+  `dry_run` avant d'appliquer.
+- Garder le journal des écritures : `flexi_list_actions` et `flexi_undo` sont le
+  filet de sécurité en cas d'erreur ou de mauvais site.
 - HTTPS en production, Basic Auth désactivé, token révoqué en cas de fuite.
 - En HTTP, ne jamais exposer directement le port du serveur sans proxy
   authentifié.

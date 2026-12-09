@@ -26,14 +26,27 @@ Profil dans `$XDG_CONFIG_HOME/flexicontent-mcp/config.toml`
 default_profile = "dev"
 
 [profiles.dev]
+label = "Développement DDEV"
 base_url = "https://flexi-dev.ddev.site/api/index.php/v1/flexicontent"
 token_env = "FLEXI_API_TOKEN"
 verify_ssl = false
 
 [profiles.prod]
+label = "Production"
 base_url = "https://example.com/api/index.php/v1/flexicontent"
 token_file = "prod.token"     # relatif au fichier de configuration, 0600
 read_only = true
+```
+
+Chaque profil est un **site**. Un même serveur MCP peut en déclarer plusieurs :
+`flexi_list_sites` les affiche, `flexi_use_site` change le site actif pour la
+suite de la conversation, et chaque réponse contient le champ `site`. Les tokens
+sont lus à la première utilisation du site, donc un site mal configuré ne bloque
+pas les autres.
+
+```sh
+flexicontent-mcp --list-sites           # liste les sites configurés
+flexicontent-mcp --site prod            # alias de --profile
 ```
 
 Le token peut venir de `token_env`, `token_file` ou `token_command` (commande
@@ -53,8 +66,9 @@ flexicontent-mcp --help
 |---|---|---|---|
 | `FLEXI_BASE_URL` | oui | — | URL de base de l’API, sans slash final |
 | `FLEXI_API_TOKEN` | oui* | — | Token Joomla API (Bearer) |
-| `FLEXI_PROFILE` | non | — | Profil à utiliser |
+| `FLEXI_PROFILE` | non | — | Profil (site) à utiliser |
 | `FLEXI_CONFIG` | non | — | Chemin du fichier TOML |
+| `FLEXI_JOURNAL_DIR` | non | `~/.local/state/flexicontent-mcp/journal` | Journal des écritures |
 | `FLEXI_TOKEN_ENV` / `FLEXI_TOKEN_FILE` / `FLEXI_TOKEN_COMMAND` | non | — | Source du token |
 | `FLEXI_READONLY` | non | `0` | `1` désactive `create`/`update`/`delete` |
 | `FLEXI_VERIFY_SSL` | non | `1` | `0` accepte le certificat DDEV auto-signé |
@@ -129,21 +143,91 @@ opencode mcp list
 
 | Outil | Accès | Rôle |
 |---|---|---|
+| `flexi_list_sites` | lecture | Sites configurés et site actif |
+| `flexi_use_site` | lecture | Change le site actif (`site`) |
+| `flexi_list_actions` | lecture | Dernières écritures journalisées |
+| `flexi_preview_undo` | lecture | Aperçu d’annulation, sans écriture |
+| `flexi_undo` | écriture | Annule une opération sur son site d’origine |
+| `flexi_restore_item` | écriture | Sort un item de la corbeille ; `site`, `dry_run` |
 | `flexi_search_items` | lecture | Recherche d’items avec filtres JSON:API |
 | `flexi_get_item` | lecture | Détail d’un item + `flexi_fields` |
 | `flexi_list_taxonomies` | lecture | Catégories, tags, types, champs |
 | `flexi_get_taxonomy` | lecture | Détail d’un type, champ, catégorie ou tag |
 | `flexi_describe` | lecture | Ids/noms et schémas `kind="taxonomies"` |
-| `flexi_create_item` | écriture | `POST /items` |
-| `flexi_update_item` | écriture | `PATCH /items/{id}` partiel, y compris `catid` |
-| `flexi_delete_item` | écriture | `DELETE /items/{id}`, exige `confirm=true` |
-| `flexi_upload_file` | écriture | Upload image/fichier (`POST /media`) |
-| `flexi_create_taxonomy` | écriture | `POST /{types,fields,categories,tags}` |
-| `flexi_update_taxonomy` | écriture | `PATCH /{resource}/{id}` partiel |
-| `flexi_delete_taxonomy` | écriture | `DELETE /{resource}/{id}`, exige `confirm=true` |
+| `flexi_create_item` | écriture | `POST /items` ; `site`, `dry_run` |
+| `flexi_update_item` | écriture | `PATCH /items/{id}` partiel, y compris `catid` ; `site`, `dry_run` |
+| `flexi_delete_item` | écriture | Corbeille (`state=-2`), ou `DELETE /items/{id}` si `hard=true` ; `site`, `dry_run`, `confirm` |
+| `flexi_upload_file` | écriture | Upload image/fichier (`POST /media`) ; `site`, `dry_run` |
+| `flexi_create_taxonomy` | écriture | `POST /{types,fields,categories,tags}` ; `site`, `dry_run` |
+| `flexi_update_taxonomy` | écriture | `PATCH /{resource}/{id}` partiel ; `site`, `dry_run` |
+| `flexi_delete_taxonomy` | écriture | `DELETE /{resource}/{id}` ; `site`, `dry_run`, `confirm` |
 
 Les écritures suivent l’ACL du token Joomla. `FLEXI_READONLY=1` permet de
 brancher le même serveur sur un profil OpenCode en lecture seule.
+
+Chaque écriture renvoie un `operation_id` et enregistre l’état complet
+avant/après dans un journal JSONL par site
+(`$XDG_STATE_HOME/flexicontent-mcp/journal`, ou `FLEXI_JOURNAL_DIR` /
+`--journal-dir`). `flexi_list_actions` liste les dernières opérations (avec leur
+site) et `flexi_preview_undo` montre ce qu’une annulation changerait, sans rien
+écrire. Rétention par défaut : 1000 entrées et 30 jours par site.
+
+`flexi_undo` applique l’action compensatoire sur le **site d’origine** de
+l’opération, même si un autre site est actif :
+
+| Opération | Annulation |
+|---|---|
+| `create` item | corbeille (`state=-2`) |
+| `update` item | `PATCH` des attributs et champs personnalisés d’avant |
+| soft delete item | restauration à l’état d’avant |
+| `create` taxonomie | suppression de l’enregistrement créé |
+| `update` taxonomie | `PATCH` des attributs d’avant |
+| hard delete, `delete` taxonomie, upload | non annulable (l’API ne permet pas de restaurer) |
+
+Par défaut l’annulation refuse d’écraser une modification plus récente
+(conflit détecté sur les attributs journalisés) ; `force=true` passe outre.
+`flexi_delete_item` fait une corbeille par défaut, donc il est annulable ;
+`hard=true` est définitif. `flexi_restore_item` sort un item de la corbeille et
+reprend l’état qu’il avait avant la suppression (ou `state=` explicite).
+
+### Garde-fous multi-sites
+
+Dès que **plusieurs sites** sont configurés, chaque outil d’écriture exige un
+`site` explicite : le site actif ne suffit pas. Avec un seul site, le paramètre
+reste optionnel.
+
+Les écritures acceptent `dry_run=true` : le serveur lit l’état courant et
+renvoie le payload ou le diff sans rien modifier ni journaliser.
+
+```jsonc
+// 1. Vérifier la cible et le diff, sans écrire.
+flexi_update_item(151, catid=27, site="client-a", dry_run=True)
+// 2. Appliquer.
+flexi_update_item(151, catid=27, site="client-a")
+
+// Corbeille : dry_run ne demande pas confirm.
+flexi_delete_item(151, site="client-a", dry_run=True)
+flexi_delete_item(151, site="client-a", confirm=true)
+
+// Suppression définitive : permanente, avertissement explicite.
+flexi_delete_item(151, site="client-a", confirm=true, hard=true)
+```
+
+Les suppressions physiques (`hard=true`, `flexi_delete_taxonomy`) renvoient un
+`warning` et sont journalisées comme non annulables.
+
+### Récupérer après une erreur de site
+
+1. `flexi_list_actions(all_sites=true, limit=20)` retrouve l’opération : notez
+   `operation_id` et `site`.
+2. `flexi_preview_undo(operation_id="op_…")` affiche `plan`, `changes` et
+   `undoable`.
+3. `flexi_undo(operation_id="op_…", confirm=true)` applique l’action
+   compensatoire sur le site d’origine, même si un autre site est actif.
+
+Pour une simple corbeille, `flexi_restore_item(id, site="…")` suffit. Si la cible
+a changé depuis l’écriture, l’undo est refusé pour conflit ; relisez l’état puis
+utilisez `force=true` seulement si c’est volontaire.
 
 Exemples :
 

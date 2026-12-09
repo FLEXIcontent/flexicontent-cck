@@ -28,6 +28,7 @@ TEST_CONFIG = Config(
     verify_ssl=True,
     timeout=5.0,
     max_limit=25,
+    journal_dir=tempfile.mkdtemp(prefix="flexi-mcp-test-journal-"),
 )
 
 

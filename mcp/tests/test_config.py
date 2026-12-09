@@ -172,5 +172,108 @@ class ConfigTests(unittest.TestCase):
                 Config.load(cli={"port": 70000})
 
 
+class SiteListTests(unittest.TestCase):
+    def test_profiles_are_listed_without_resolving_tokens(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "config.toml"
+            path.write_text(
+                'default_profile = "prod"\n'
+                '[profiles.dev]\n'
+                'label = "Développement DDEV"\n'
+                'base_url = "https://dev.test/api/"\n'
+                'token_env = "MISSING_TOKEN_VAR"\n'
+                '[profiles.prod]\n'
+                'label = "Production"\n'
+                'base_url = "https://prod.test/api"\n'
+                'token_env = "ALSO_MISSING"\n'
+                'read_only = true\n',
+                encoding="utf-8",
+            )
+
+            with patch.dict(os.environ, {"FLEXI_CONFIG": str(path)}, clear=True):
+                sites = Config.list_sites()
+
+        self.assertEqual([site.name for site in sites], ["prod", "dev"])
+        self.assertTrue(sites[0].is_default)
+        self.assertEqual(sites[0].label, "Production")
+        self.assertTrue(sites[0].read_only)
+        self.assertEqual(sites[0].base_url, "https://prod.test/api")
+        self.assertEqual(sites[1].label, "Développement DDEV")
+        self.assertEqual(sites[1].base_url, "https://dev.test/api")
+        self.assertFalse(sites[1].read_only)
+        self.assertTrue(all(site.configured for site in sites))
+
+    def test_list_sites_falls_back_to_a_single_implicit_site(self) -> None:
+        with patch.dict(os.environ, {
+            "FLEXI_BASE_URL": "https://example.test/api/",
+        }, clear=True):
+            sites = Config.list_sites(config_path=os.devnull)
+
+        self.assertEqual(len(sites), 1)
+        self.assertTrue(sites[0].is_default)
+        self.assertEqual(sites[0].name, "default")
+        self.assertEqual(sites[0].base_url, "https://example.test/api")
+        self.assertTrue(sites[0].configured)
+
+    def test_load_can_skip_token_resolution(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "config.toml"
+            path.write_text(
+                '[profiles.dev]\n'
+                'base_url = "https://dev.test/api"\n'
+                'token_env = "MISSING_TOKEN_VAR"\n',
+                encoding="utf-8",
+            )
+
+            with patch.dict(os.environ, {"FLEXI_CONFIG": str(path)}, clear=True):
+                config = Config.load(profile="dev", resolve_token=False)
+                with self.assertRaisesRegex(RuntimeError, "MISSING_TOKEN_VAR"):
+                    Config.load(profile="dev")
+
+        self.assertEqual(config.profile, "dev")
+        self.assertEqual(config.base_url, "https://dev.test/api")
+        self.assertEqual(config.token, "")
+
+    def test_profile_label_is_exposed(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "config.toml"
+            path.write_text(
+                '[profiles.dev]\n'
+                'label = "Développement DDEV"\n'
+                'base_url = "https://dev.test/api"\n',
+                encoding="utf-8",
+            )
+
+            with patch.dict(os.environ, {
+                "FLEXI_CONFIG": str(path),
+                "FLEXI_API_TOKEN": "token",
+            }, clear=True):
+                config = Config.load(profile="dev")
+
+        self.assertEqual(config.label, "Développement DDEV")
+
+
+    def test_missing_base_url_is_reported(self) -> None:
+        with patch.dict(os.environ, {}, clear=True):
+            with self.assertRaisesRegex(RuntimeError, "base_url"):
+                Config.load(config_path=os.devnull)
+
+        sites = Config.list_sites(config_path=os.devnull)
+        self.assertEqual(len(sites), 1)
+        self.assertFalse(sites[0].configured)
+
+    def test_journal_dir_comes_from_env_or_cli(self) -> None:
+        with patch.dict(os.environ, {
+            **BASE_ENV,
+            "FLEXI_JOURNAL_DIR": "/tmp/from-env",
+        }, clear=True):
+            self.assertEqual(Config.load().journal_dir, "/tmp/from-env")
+
+        with patch.dict(os.environ, BASE_ENV, clear=True):
+            config = Config.load(cli={"journal_dir": "/tmp/from-cli"})
+
+        self.assertEqual(config.journal_dir, "/tmp/from-cli")
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -45,6 +45,96 @@ Voir [`mcp/README.md`](../mcp/README.md) pour la liste complète des options.
 > sur stdout (ex. trousseau macOS ci-dessous) ; elle est exécutée comme argv,
 > sans shell.
 
+## Un seul serveur pour plusieurs sites
+
+Chaque `[profiles.*]` est un **site** : un Joomla (et une structure FLEXIcontent)
+distinct. Une seule entrée MCP suffit, même avec plusieurs sites.
+
+```toml
+default_profile = "dev"
+
+[profiles.dev]
+label = "Développement"
+base_url = "https://flexi-dev.ddev.site/api/index.php/v1/flexicontent"
+token_env = "FLEXI_API_TOKEN"
+verify_ssl = false
+
+[profiles.client-a]
+label = "Client A"
+base_url = "https://a.example.com/api/index.php/v1/flexicontent"
+token_file = "client-a.token"
+
+[profiles.prod]
+label = "Production"
+base_url = "https://example.com/api/index.php/v1/flexicontent"
+token_file = "prod.token"
+read_only = true
+```
+
+- `flexicontent-mcp --list-sites` liste les sites ; `--site <nom>` (alias de
+  `--profile`) choisit le site actif au démarrage.
+- En conversation, `flexi_list_sites` affiche les sites et le site actif,
+  `flexi_use_site` bascule, et chaque réponse contient le champ `site`.
+- Les tokens sont lus à la première utilisation : un site mal configuré ne bloque
+  pas les autres.
+- Les structures peuvent différer : appeler `flexi_describe` après chaque
+  bascule.
+
+### Écritures : `site` explicite obligatoire
+
+Dès que **deux sites ou plus** sont configurés, le site actif ne suffit plus pour
+une écriture : les huit outils d'écriture exigent `site="..."`. Avec un seul
+site, le paramètre reste optionnel.
+
+```jsonc
+// Refusé : ambigu avec plusieurs sites.
+flexi_update_item(151, catid=27)
+
+// Correct : prévisualiser, puis appliquer.
+flexi_update_item(151, catid=27, site="client-a", dry_run=True)
+flexi_update_item(151, catid=27, site="client-a")
+```
+
+Un site `read_only = true` refuse toute écriture, même avec le bon `site`.
+
+## Journal, annulation et récupération
+
+Chaque écriture renvoie un `operation_id` et enregistre l'état **avant/après**
+dans un journal JSONL par site :
+
+```
+~/.local/state/flexicontent-mcp/journal/<site>.jsonl
+```
+
+Le chemin se change avec `FLEXI_JOURNAL_DIR` ou `--journal-dir`. Rétention par
+défaut : 1000 entrées et 30 jours par site.
+
+| Outil | Rôle |
+|---|---|
+| `flexi_list_actions` | Liste les écritures récentes (site actif, `site=`, ou `all_sites=true`) |
+| `flexi_preview_undo` | Montre le plan d'annulation et le diff, sans écrire |
+| `flexi_undo` | Applique l'action compensatoire sur le **site d'origine** |
+| `flexi_restore_item` | Sort un item de la corbeille (état d'avant, ou `state=`) |
+
+`flexi_undo` cible toujours le site enregistré dans l'opération, même si un autre
+site est actif depuis. Il exige `confirm=true` et refuse d'écraser une
+modification plus récente (conflit sur les attributs journalisés), sauf avec
+`force=true`.
+
+### Récupérer après une erreur de site
+
+1. `flexi_list_actions(all_sites=true, limit=20)` pour retrouver l'opération :
+   notez son `operation_id` et son site.
+2. `flexi_preview_undo(operation_id="op_…")` : vérifiez `undoable`, `plan` et
+   `changes`.
+3. `flexi_undo(operation_id="op_…", confirm=true)` : l'écriture compensatoire
+   part sur le site d'origine, pas sur le site actif.
+
+Si l'item a seulement été mis à la corbeille, `flexi_restore_item(id,
+site="…")` suffit. Une suppression `hard=true`, une suppression de taxonomie ou
+un upload ne sont pas annulables ; `flexi_preview_undo` le signale avec
+`undoable: false`.
+
 ## OpenCode (V2)
 
 Local, avec référence d'environnement :
@@ -249,6 +339,11 @@ Points importants :
   sinon la protection anti-DNS-rebinding du SDK rejette les requêtes ;
 - les clients HTTP se connectent à `https://mcp.example.com/mcp`.
 
+Le mode HTTP partage un seul **site actif** pour tous les clients du processus
+(`flexi_use_site` est global). En multi-sites, passez donc `site="…"` sur chaque
+écriture et vérifiez `flexi_list_sites` : ne comptez pas sur une bascule faite par
+un autre client.
+
 ## Vérification rapide (stdio)
 
 ```sh
@@ -260,4 +355,4 @@ printf '%s\n' \
 ```
 
 La réponse doit contenir `serverInfo` avec le nom `flexicontent` et une liste
-de 12 outils via `tools/list`.
+de 18 outils via `tools/list`.

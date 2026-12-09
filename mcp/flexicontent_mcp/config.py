@@ -26,6 +26,8 @@ LOGGER = logging.getLogger("flexicontent_mcp.config")
 TRANSPORTS = ("stdio", "sse", "streamable-http")
 
 PROFILE_KEYS = {
+    "label",
+    "description",
     "base_url",
     "token",
     "token_env",
@@ -203,16 +205,30 @@ def _resolve_token(
 
 
 @dataclass(frozen=True)
+class SiteInfo:
+    """Description of one configured site, without resolving its token."""
+
+    name: str
+    label: str
+    base_url: str = ""
+    read_only: bool = False
+    configured: bool = False
+    is_default: bool = False
+
+
+@dataclass(frozen=True)
 class Config:
     """Runtime configuration."""
 
     base_url: str
-    token: str = field(repr=False)
+    token: str = field(default="", repr=False)
     read_only: bool = False
     verify_ssl: bool = True
     timeout: float = 30.0
     max_limit: int = 100
     profile: str = "default"
+    label: str = ""
+    journal_dir: str = ""
     transport: str = "stdio"
     host: str = "127.0.0.1"
     port: int = 8000
@@ -225,14 +241,91 @@ class Config:
         return cls.load(config_path=os.devnull)
 
     @classmethod
+    def list_sites(
+        cls,
+        *,
+        config_path: str | None = None,
+        cli: dict[str, Any] | None = None,
+    ) -> list[SiteInfo]:
+        """Describe the configured sites without resolving any token.
+
+        Profiles from the TOML file are returned as sites. When no profile is
+        configured, a single implicit site is described from the environment so
+        the legacy single-site setup keeps working.
+        """
+        cli = cli or {}
+        config_file = _config_path(config_path or cli.get("config"))
+        document = _load_document(config_file)
+        profiles = document.get("profiles", {})
+
+        if not isinstance(profiles, dict):
+            raise RuntimeError("Configuration key 'profiles' must be a TOML table")
+
+        default_name = str(_first(
+            cli.get("profile"),
+            os.environ.get("FLEXI_PROFILE"),
+            document.get("default_profile"),
+            "default",
+        ))
+
+        if not profiles:
+            base_url = str(_first(
+                cli.get("base_url"),
+                os.environ.get("FLEXI_BASE_URL"),
+                "",
+            ) or "").strip().rstrip("/")
+            return [SiteInfo(
+                name=default_name,
+                label=default_name,
+                base_url=base_url,
+                configured=bool(base_url),
+                is_default=True,
+            )]
+
+        ordered = sorted(map(str, profiles))
+        if default_name in ordered:
+            ordered.remove(default_name)
+            ordered.insert(0, default_name)
+
+        sites: list[SiteInfo] = []
+        for name in ordered:
+            section = profiles.get(name, {})
+            if not isinstance(section, dict):
+                raise RuntimeError(f"Profile {name!r} must be a TOML table")
+
+            base_url = str(section.get("base_url") or "").strip().rstrip("/")
+            read_only = False
+            if "read_only" in section:
+                try:
+                    read_only = _bool(section["read_only"], f"profile.{name}.read_only")
+                except RuntimeError as exc:  # listing must never fail on one site
+                    LOGGER.warning("%s", exc)
+
+            sites.append(SiteInfo(
+                name=name,
+                label=str(section.get("label") or name),
+                base_url=base_url,
+                read_only=read_only,
+                configured=bool(base_url),
+                is_default=name == default_name,
+            ))
+        return sites
+
+    @classmethod
     def load(
         cls,
         *,
         profile: str | None = None,
         config_path: str | None = None,
         cli: dict[str, Any] | None = None,
+        resolve_token: bool = True,
     ) -> "Config":
-        """Build the configuration from CLI, environment, TOML and defaults."""
+        """Build the configuration from CLI, environment, TOML and defaults.
+
+        With ``resolve_token=False`` the site is described without reading its
+        token, so listing or switching sites never fails on a broken token
+        source.
+        """
         cli = cli or {}
         config_file = _config_path(config_path or cli.get("config"))
         document = _load_document(config_file)
@@ -276,7 +369,7 @@ class Config:
             os.environ.get("FLEXI_BASE_URL"),
             section.get("base_url"),
             "",
-        )).strip().rstrip("/")
+        ) or "").strip().rstrip("/")
         if not base_url:
             raise RuntimeError(
                 "FLEXI_BASE_URL (or profile base_url) is required, e.g. "
@@ -304,12 +397,22 @@ class Config:
 
         return cls(
             base_url=base_url,
-            token=_resolve_token(cli, env_sources, section, config_file.parent),
+            token=(
+                _resolve_token(cli, env_sources, section, config_file.parent)
+                if resolve_token
+                else ""
+            ),
             read_only=read_only,
             verify_ssl=verify_ssl,
             timeout=timeout,
             max_limit=max_limit,
             profile=profile_name,
+            label=str(section.get("label") or profile_name),
+            journal_dir=str(_first(
+                cli.get("journal_dir"),
+                os.environ.get("FLEXI_JOURNAL_DIR"),
+                "",
+            ) or ""),
             transport=transport,
             host=str(_first(
                 cli.get("host"),

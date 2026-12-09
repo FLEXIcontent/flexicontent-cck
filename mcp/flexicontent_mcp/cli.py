@@ -28,6 +28,22 @@ def build_parser() -> argparse.ArgumentParser:
         help="Profile to use in the config file (default: default_profile or 'default')",
     )
     parser.add_argument(
+        "--site",
+        dest="profile",
+        metavar="NAME",
+        help="Alias of --profile: the site (profile) to use",
+    )
+    parser.add_argument(
+        "--list-sites",
+        action="store_true",
+        help="List the sites configured in the config file and exit",
+    )
+    parser.add_argument(
+        "--journal-dir",
+        metavar="PATH",
+        help="Directory of the write journal (default: $XDG_STATE_HOME/flexicontent-mcp/journal)",
+    )
+    parser.add_argument(
         "--base-url",
         metavar="URL",
         help="Joomla FLEXIcontent API base URL (overrides env and config)",
@@ -94,6 +110,7 @@ def config_overrides(args: argparse.Namespace) -> dict[str, Any]:
     keys = (
         "config",
         "profile",
+        "journal_dir",
         "base_url",
         "token_env",
         "token_file",
