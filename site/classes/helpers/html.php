@@ -1569,6 +1569,97 @@ class flexicontent_html
 			), true));
 	}
 
+	/**
+	 * Are the secondary assets loaded without blocking the display of the page
+	 * (component option 'defer_frontend_assets', only in the HTML pages of the frontend)
+	 *
+	 * @return  boolean
+	 */
+	static function deferAssets()
+	{
+		$app = Factory::getApplication();
+
+		return $app->isClient('site')
+			&& (int) \Joomla\CMS\Component\ComponentHelper::getParams('com_flexicontent')->get('defer_frontend_assets', 0) === 1
+			&& $app->getDocument()->getType() === 'html';
+	}
+
+
+	/**
+	 * Add a script that the page does not need while it is displayed: with the option 'defer_frontend_assets' it gets
+	 * 'defer', so inline scripts that use it must wait for DOMContentLoaded
+	 *
+	 * @param   string  $url         URL of the script (with $asset_name: its path from the root of the site)
+	 * @param   array   $options     Options of the asset, e.g. array('version' => FLEXI_VHASH)
+	 * @param   string  $asset_name  When given, the script is added with the WebAssetManager, under this name
+	 *
+	 * @return  void
+	 */
+	static function addDeferrableScript($url, array $options = array(), $asset_name = '')
+	{
+		$document   = Factory::getApplication()->getDocument();
+		$attributes = self::deferAssets() ? array('defer' => true) : array();
+
+		if ($asset_name !== '')
+		{
+			$document->getWebAssetManager()->registerAndUseScript($asset_name, $url, $options, $attributes);
+		}
+		else
+		{
+			$document->addScript($url, $options, $attributes);
+		}
+	}
+
+
+	/**
+	 * Add a style sheet of something that is not seen when the page is first displayed: with the option
+	 * 'defer_frontend_assets' it is loaded without blocking the display
+	 *
+	 * @param   string  $url         URL of the style sheet (with $asset_name: its path from the root of the site)
+	 * @param   array   $options     Options of the asset, e.g. array('version' => FLEXI_VHASH)
+	 * @param   string  $asset_name  When given, the style sheet is added with the WebAssetManager, under this name
+	 *
+	 * @return  void
+	 */
+	static function addDeferrableStyle($url, array $options = array(), $asset_name = '')
+	{
+		$document = Factory::getApplication()->getDocument();
+		$defer    = self::deferAssets();
+
+		// A style sheet for printing does not block the display, it is applied to the screen when it is loaded
+		$attributes = $defer
+			? array('media' => 'print', 'onload' => "this.media='all'", 'data-fc-deferred-css' => '1')
+			: array();
+
+		if ($asset_name !== '')
+		{
+			$document->getWebAssetManager()->registerAndUseStyle($asset_name, $url, $options, $attributes);
+		}
+		else
+		{
+			$document->addStyleSheet($url, $options, $attributes);
+		}
+
+		if (!$defer)
+		{
+			return;
+		}
+
+		// Without JavaScript
+		$href = ($asset_name !== '' ? \Joomla\CMS\Uri\Uri::root(true) . '/' : '') . $url;
+
+		if (!empty($options['version']))
+		{
+			$href .= (strpos($href, '?') === false ? '?' : '&') . $options['version'];
+		}
+
+		$document->addCustomTag('<noscript><link rel="stylesheet" href="' . htmlspecialchars($href, ENT_QUOTES, 'UTF-8') . '"></noscript>');
+
+		// With a Content Security Policy that forbids inline event handlers, 'onload' does not run: this script does its work
+		$document->addScript(\Joomla\CMS\Uri\Uri::root(true) . '/components/com_flexicontent/assets/js/fc-deferred-css.js', array('version' => FLEXI_VHASH), array('defer' => true));
+	}
+
+
 	/** Load a JavaScript framework once per request. */
 	static function loadFramework( $framework, $mode='', $params=null )
 	{
@@ -1951,8 +2042,9 @@ class flexicontent_html
 				// GLightbox is a pure vanilla JS lightbox (MIT), no jQuery dependency.
 				// It is loaded in both standard and Choices.js (jQuery-free front) modes.
 				$framework_path = \Joomla\CMS\Uri\Uri::root(true).$lib_path.'/glightbox';
-				$document->addStyleSheet($framework_path.'/dist/css/glightbox.min.css');
-				$document->addScript($framework_path.'/dist/js/glightbox.min.js', array(
+				// With the option 'defer_frontend_assets' the code that uses it must wait for DOMContentLoaded
+				self::addDeferrableStyle($framework_path.'/dist/css/glightbox.min.css');
+				self::addDeferrableScript($framework_path.'/dist/js/glightbox.min.js', array(
 					'version' => (string) filemtime(dirname(__DIR__, 2).'/librairies/glightbox/dist/js/glightbox.min.js'),
 				));
 
@@ -5325,7 +5417,31 @@ class flexicontent_html
 			$document =Factory::getApplication()->getDocument();
 			$document->addStyleSheet(\Joomla\CMS\Uri\Uri::root(true).'/components/com_flexicontent/assets/css/fcvote.css', array('version' => FLEXI_VHASH));
 			self::loadFramework('flexi-lib');
-			$document->addScript(\Joomla\CMS\Uri\Uri::root(true).'/components/com_flexicontent/assets/js/fcvote.js', array('version' => FLEXI_VHASH));
+			self::addDeferrableScript(\Joomla\CMS\Uri\Uri::root(true).'/components/com_flexicontent/assets/js/fcvote.js', array('version' => FLEXI_VHASH));
+
+			// The stars are seen before a deferred fcvote.js runs: a click made meanwhile (on a star, or on a button
+			// of the reviews) is held, and repeated when the script is there
+			if (self::deferAssets())
+			{
+				$document->addScriptDeclaration('
+				(function () {
+					var held = null;
+					function hold(e) {
+						var el = e.target.closest ? e.target.closest("a.fc_dovote, [onclick*=\'fcvote_\']") : null;
+						if (!el) return;
+						e.preventDefault();
+						e.stopImmediatePropagation();
+						held = el;
+					}
+					document.addEventListener("click", hold, true);
+					// Deferred scripts have run when this event fires
+					document.addEventListener("DOMContentLoaded", function () {
+						document.removeEventListener("click", hold, true);
+						if (held && window.fcvote_reviews_modal) held.click();
+					});
+				})();
+				');
+			}
 
 			// Make the CSRF token available to the JS, via: Joomla.getOptions('csrf.token')
 			\Joomla\CMS\HTML\HTMLHelper::_('form.csrf');

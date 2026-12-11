@@ -148,7 +148,7 @@ class plgFlexicontent_fieldsDiscussion extends FCField
 		$document = Factory::getApplication()->getDocument();
 		$wam      = $document->getWebAssetManager();
 
-		$wam->registerAndUseStyle('plg_flexicontent_fields_discussion', 'plugins/flexicontent_fields/discussion/css/discussion.css', array('version' => FLEXI_VHASH));
+		\flexicontent_html::addDeferrableStyle('plugins/flexicontent_fields/discussion/css/discussion.css', array('version' => FLEXI_VHASH), 'plg_flexicontent_fields_discussion');
 		$wam->registerAndUseScript('plg_flexicontent_fields_discussion', 'plugins/flexicontent_fields/discussion/js/discussion.js', array('version' => FLEXI_VHASH), array('defer' => true));
 
 		$text = array();
