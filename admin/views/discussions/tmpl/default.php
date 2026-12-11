@@ -18,6 +18,7 @@ use Joomla\String\StringHelper;
 
 require_once JPATH_ADMINISTRATOR . '/components/com_flexicontent/helpers/html/fc_service_registry.php';
 require_once JPATH_ADMINISTRATOR . '/components/com_flexicontent/helpers/translation/translator.php';
+require_once JPATH_ADMINISTRATOR . '/components/com_flexicontent/helpers/discussion/bbcode.php';
 flexicontent_register_html_helpers(JPATH_ADMINISTRATOR . '/components/com_flexicontent/helpers/html');
 
 $app      = Factory::getApplication();
@@ -377,7 +378,10 @@ $document->addStyleDeclaration('
 					 * An edit pencil or a check-in button, and the text with an edit link (as the titles of the reviews)
 					 */
 					echo '<span class="fc-review-title-icon">' . HTMLHelper::_($hlpname . '.checkedout', $row, $user, $i) . '</span>';
-					echo '<span class="fc-review-title-text">' . HTMLHelper::_($hlpname . '.edit_link', $row, $i, $row->canEdit) . '</span>';
+					// The start of the text, without its BBCode
+				$title_row       = clone $row;
+				$title_row->text = FlexicontentDiscussionBBCode::plain($row->text);
+				echo '<span class="fc-review-title-text">' . HTMLHelper::_($hlpname . '.edit_link', $title_row, $i, $row->canEdit) . '</span>';
 
 					// Reply: the edit form of a new reply to the comment
 					if ($row->canEdit && (int) $row->state !== -2 && in_array((int) $row->field_id, $this->reply_fields, true)) :

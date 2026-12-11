@@ -17,6 +17,7 @@ use Joomla\CMS\Uri\Uri;
 use Joomla\Database\DatabaseInterface;
 use Joomla\Registry\Registry;
 
+require_once __DIR__ . '/bbcode.php';
 require_once __DIR__ . '/translations.php';
 require_once __DIR__ . '/subscriptions.php';
 
@@ -34,6 +35,9 @@ class FlexicontentDiscussion
 
 	/** Most reply levels of the comments mode */
 	const MAX_LEVELS = 5;
+
+	/** Whose links to other sites are clickable: everyone, logged users, moderators and official authors, nobody */
+	const LINKS = array('all', 'registered', 'trusted', 'none');
 
 	/** The reactions that a field can offer (their icons are in images/reactions/<icon set>/ of the plugin) */
 	const REACTIONS = array('like', 'love', 'haha', 'wow', 'sad', 'angry', 'fire', 'clap', 'think');
@@ -204,6 +208,112 @@ class FlexicontentDiscussion
 		$label = trim((string) $field->parameters->get('dc_official_label', ''));
 
 		return $label !== '' ? Text::_($label) : Text::_('FLEXI_DC_BADGE_AUTHOR');
+	}
+
+
+	/**
+	 * The setting of the field: whose links to other sites are clickable
+	 */
+	public static function linksMode($field)
+	{
+		$mode = (string) $field->parameters->get('dc_links', 'registered');
+
+		return in_array($mode, self::LINKS, true) ? $mode : 'registered';
+	}
+
+
+	/**
+	 * What a moderator has decided about the links of a comment
+	 *
+	 * @return  bool|null  null: nothing, the setting of the field applies
+	 */
+	public static function linksChoice($comment)
+	{
+		$attribs = json_decode((string) ($comment->attribs ?? ''), true);
+
+		return isset($attribs['links']) ? (bool) $attribs['links'] : null;
+	}
+
+
+	/**
+	 * Are the links of a comment clickable
+	 *
+	 * @param   object  $field    The field
+	 * @param   object  $comment  The comment (user_id, content_id, is_official, attribs)
+	 */
+	public static function linksAllowed($field, $comment)
+	{
+		$choice = static::linksChoice($comment);
+
+		if ($choice !== null)
+		{
+			return $choice;
+		}
+
+		$user_id = (int) ($comment->user_id ?? 0);
+
+		switch (static::linksMode($field))
+		{
+			case 'all':
+				return true;
+			case 'none':
+				return false;
+			case 'trusted':
+				return $user_id && ((int) ($comment->is_official ?? 0) === 1 || static::isModeratorId((int) $comment->content_id, $user_id));
+			default:
+				return $user_id > 0;
+		}
+	}
+
+
+	/**
+	 * Is the user with this id a moderator of an item, kept for the other comments of the user in the page
+	 */
+	protected static function isModeratorId($item_id, $user_id)
+	{
+		static $cache = array();
+
+		$key = $user_id . ':' . $item_id;
+
+		if (!isset($cache[$key]))
+		{
+			$user = Factory::getContainer()->get(\Joomla\CMS\User\UserFactoryInterface::class)->loadUserById($user_id);
+
+			$cache[$key] = (bool) static::isModerator($item_id, $user);
+		}
+
+		return $cache[$key];
+	}
+
+
+	/**
+	 * Store the decision about the links of a comment, null: the setting of the field applies again
+	 */
+	public static function setLinks($comment_id, $allow)
+	{
+		$db      = static::db();
+		$stored  = (string) $db->setQuery('SELECT attribs FROM #__flexicontent_comments WHERE id = ' . (int) $comment_id)->loadResult();
+		$attribs = json_decode($stored, true);
+		$attribs = is_array($attribs) ? $attribs : array();
+
+		if ($allow === null)
+		{
+			if (!isset($attribs['links']))
+			{
+				return;
+			}
+
+			unset($attribs['links']);
+		}
+		else
+		{
+			$attribs['links'] = $allow ? 1 : 0;
+		}
+
+		$db->setQuery(
+			'UPDATE #__flexicontent_comments SET attribs = ' . $db->quote($attribs ? json_encode($attribs) : '')
+			. ' WHERE id = ' . (int) $comment_id
+		)->execute();
 	}
 
 
@@ -1083,7 +1193,7 @@ class FlexicontentDiscussion
 
 
 	/**
-	 * Approve or trash a comment (moderators), a trashed comment takes its replies with it
+	 * Approve or trash a comment, allow or disable its links (moderators), a trashed comment takes its replies with it
 	 *
 	 * @return  bool
 	 */
@@ -1101,6 +1211,13 @@ class FlexicontentDiscussion
 			}
 
 			static::autoTranslate($field, array((int) $comment->id));
+
+			return true;
+		}
+
+		if ($action === 'links_on' || $action === 'links_off')
+		{
+			static::setLinks((int) $comment->id, $action === 'links_on');
 
 			return true;
 		}

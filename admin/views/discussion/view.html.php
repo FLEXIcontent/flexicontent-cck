@@ -348,7 +348,7 @@ class FlexicontentViewDiscussion extends FlexicontentViewBaseRecord
 			return (object) array('id' => (int) $row->parent_id, 'found' => false, 'approved' => true, 'author' => '', 'text' => '', 'edit_url' => '');
 		}
 
-		$text = trim((string) $parent->text);
+		$text = trim(FlexicontentDiscussionBBCode::plain($parent->text));
 
 		return (object) array(
 			'id'       => (int) $parent->id,

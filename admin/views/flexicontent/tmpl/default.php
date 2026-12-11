@@ -734,7 +734,11 @@ $items_task = 'task=items.';
 				<tr>
 					<td>
 						<?php if ((int) $row->parent_id) : ?><span class="icon-undo-2" aria-hidden="true" title="<?php echo htmlspecialchars(\Joomla\CMS\Language\Text::_('FLEXI_DC_FORM_REPLY_TO'), ENT_QUOTES, 'UTF-8'); ?>"></span><?php endif; ?>
-						<?php echo \Joomla\CMS\HTML\HTMLHelper::_('fcdiscussions.edit_link', $row, $i, $canEdit); ?>
+						<?php
+						require_once JPATH_ADMINISTRATOR . '/components/com_flexicontent/helpers/discussion/bbcode.php';
+						$row->text = FlexicontentDiscussionBBCode::plain($row->text);
+						echo \Joomla\CMS\HTML\HTMLHelper::_('fcdiscussions.edit_link', $row, $i, $canEdit);
+						?>
 					</td>
 					<td><?php echo htmlspecialchars((string) $row->item_title, ENT_QUOTES, 'UTF-8'); ?></td>
 					<td><?php echo \Joomla\CMS\HTML\HTMLHelper::_('date',  $row->submit_date); ?></td>

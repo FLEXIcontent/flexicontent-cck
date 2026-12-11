@@ -153,7 +153,7 @@ class plgFlexicontent_fieldsDiscussion extends FCField
 
 		$text = array();
 
-		foreach (array('CLOSE', 'ERR_REQUEST', 'ERR_TEXT', 'ERR_NAME', 'ERR_EMAIL', 'SENDING', 'LOADING', 'SHOW_ORIGINAL', 'SHOW_TRANSLATION', 'QUOTE', 'ERR_SUBSCRIBE_EMAIL') as $key)
+		foreach (array('CLOSE', 'ERR_REQUEST', 'ERR_TEXT', 'ERR_NAME', 'ERR_EMAIL', 'SENDING', 'LOADING', 'SHOW_ORIGINAL', 'SHOW_TRANSLATION', 'QUOTE', 'ERR_SUBSCRIBE_EMAIL', 'BB_LINK_TEXT') as $key)
 		{
 			$text[$key] = Text::_('FLEXI_DC_' . $key);
 		}
@@ -351,7 +351,7 @@ class plgFlexicontent_fieldsDiscussion extends FCField
 
 
 	/**
-	 * Approve or trash a comment (moderators of the item): field_id, item_id, comment_id, action
+	 * Approve or trash a comment, allow or disable its links (moderators of the item): field_id, item_id, comment_id, action
 	 */
 	public function dcModerate()
 	{
@@ -381,6 +381,22 @@ class plgFlexicontent_fieldsDiscussion extends FCField
 		if (!FlexicontentDiscussion::moderate($field, $comment, $action))
 		{
 			$this->respond(array('error' => Text::_('FLEXI_DC_ERR_REQUEST')));
+		}
+
+		// The links of a comment: the answer has its new text and button
+		if ($action === 'links_on' || $action === 'links_off')
+		{
+			$comment = FlexicontentDiscussion::getComment((int) $comment->id);
+			$renderer->prepare(array($comment));
+			$links = FlexicontentDiscussion::linksAllowed($field, $comment);
+
+			$this->respond(array(
+				'action'   => $action,
+				'id'       => (int) $comment->id,
+				'text'     => $renderer::textHtml($comment->text, $links),
+				'original' => !empty($comment->translated) ? $renderer::textHtml($comment->original_text, $links) : '',
+				'button'   => $renderer->linksButton($comment),
+			));
 		}
 
 		$total = (int) (FlexicontentDiscussion::counts($field, array((int) $item->id), $ctx->page_lang)[(int) $item->id] ?? 0);

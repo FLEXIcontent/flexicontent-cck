@@ -292,11 +292,38 @@ class FlexicontentModelDiscussion extends FCModelAdmin
 
 
 	/**
-	 * Save the translations posted by the edit form, then translate the comment automatically (if enabled in its field)
+	 * 'links' is not a column: the edit form reads it from the attributes of the comment
+	 */
+	protected function loadFormData()
+	{
+		$data = parent::loadFormData();
+
+		if (is_object($data) && !isset($data->links) && !empty($data->id))
+		{
+			require_once JPATH_ADMINISTRATOR . '/components/com_flexicontent/helpers/discussion/discussion.php';
+
+			$comment     = FlexicontentDiscussion::getComment((int) $data->id);
+			$choice      = $comment ? FlexicontentDiscussion::linksChoice($comment) : null;
+			$data->links = $choice === null ? '' : ($choice ? '1' : '0');
+		}
+
+		return $data;
+	}
+
+
+	/**
+	 * Save the links choice and the translations posted by the edit form, then translate the comment automatically
+	 * (if enabled in its field)
 	 */
 	protected function _afterStore($record, & $data)
 	{
 		parent::_afterStore($record, $data);
+
+		if (isset($data['links']) && $this->canManage)
+		{
+			require_once JPATH_ADMINISTRATOR . '/components/com_flexicontent/helpers/discussion/discussion.php';
+			FlexicontentDiscussion::setLinks((int) $record->id, $data['links'] === '' ? null : (bool) (int) $data['links']);
+		}
 
 		require_once JPATH_ADMINISTRATOR . '/components/com_flexicontent/helpers/discussion/translations.php';
 

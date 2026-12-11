@@ -78,6 +78,13 @@
 				<option value="2">FLEXI_DC_CFG_APPROVAL_ALL</option>
 			</field>
 
+			<field name="dc_links" type="list" default="registered" label="FLEXI_DC_CFG_LINKS" description="FLEXI_DC_CFG_LINKS_DESC">
+				<option value="all">FLEXI_DC_CFG_LINKS_ALL</option>
+				<option value="registered">FLEXI_DC_CFG_LINKS_REGISTERED</option>
+				<option value="trusted">FLEXI_DC_CFG_LINKS_TRUSTED</option>
+				<option value="none">FLEXI_DC_CFG_LINKS_NONE</option>
+			</field>
+
 			<field name="dc_max_length" type="number" default="1000" min="0" max="60000" step="100" label="FLEXI_DC_CFG_MAX_LENGTH" description="FLEXI_DC_CFG_MAX_LENGTH_DESC" />
 
 			<field name="dc_subscribe" type="radio" default="1" label="FLEXI_DC_CFG_SUBSCRIBE" description="FLEXI_DC_CFG_SUBSCRIBE_DESC" class="btn-group group-fcmethod">

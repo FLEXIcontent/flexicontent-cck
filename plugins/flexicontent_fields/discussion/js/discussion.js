@@ -388,6 +388,8 @@
 		var node = range.commonAncestorContainer;
 		var textEl = (node.nodeType === 1 ? node : node.parentElement);
 
+		var inCode = textEl && textEl.closest('.fcdc-text code, .fcdc-original code') ? textEl : null;
+
 		textEl = textEl && textEl.closest('.fcdc-text, .fcdc-original');
 
 		var article = textEl && textEl.closest('.fcdc-comment');
@@ -397,7 +399,40 @@
 			return null;
 		}
 
-		return { article: article, range: range, text: quote };
+		return { article: article, range: range, text: keepCode(inCode || textEl, range, quote) };
+	}
+
+	// The code in a quoted fragment stays code, so that its addresses do not become links
+	function keepCode(textEl, range, quote) {
+		var codes = textEl.closest('code') ? [textEl.closest('code')] : textEl.querySelectorAll('code');
+
+		Array.prototype.forEach.call(codes, function (code) {
+			if (!range.intersectsNode(code)) {
+				return;
+			}
+
+			var part = document.createRange();
+
+			part.selectNodeContents(code);
+
+			if (range.compareBoundaryPoints(Range.START_TO_START, part) > 0) {
+				part.setStart(range.startContainer, range.startOffset);
+			}
+
+			if (range.compareBoundaryPoints(Range.END_TO_END, part) < 0) {
+				part.setEnd(range.endContainer, range.endOffset);
+			}
+
+			var selected = part.toString().trim();
+
+			if (selected) {
+				quote = quote.replace(selected, function () {
+					return '[code]' + selected + '[/code]';
+				});
+			}
+		});
+
+		return quote;
 	}
 
 	function showQuote() {
@@ -468,6 +503,11 @@
 
 		var cut = Math.min(1000, textarea.maxLength > 0 ? Math.floor(textarea.maxLength / 2) : 1000);
 		var quote = info.text.length > cut ? info.text.slice(0, cut).replace(/\s+\S*$/, '') + '\u2026' : info.text;
+
+		// A shortened quote can lose the end of its code
+		if ((quote.match(/\[code\]/g) || []).length > (quote.match(/\[\/code\]/g) || []).length) {
+			quote += '[/code]';
+		}
 		var author = (article.querySelector('.fcdc-author') || {}).textContent || '';
 		var block = (author ? author.trim() + ':\n' : '') + quote.split('\n').map(function (line) {
 			return '> ' + line;
@@ -480,6 +520,47 @@
 		textarea.setSelectionRange(textarea.value.length, textarea.value.length);
 		window.getSelection().removeAllRanges();
 		hideQuote();
+	}
+
+	/* *** BBCode: the buttons above the text put the tags around the selected text *** */
+
+	function insertTag(button) {
+		var textarea = button.closest('form').querySelector('textarea');
+		var tag = button.getAttribute('data-bb');
+		var start = textarea.selectionStart;
+		var end = textarea.selectionEnd;
+		var selected = textarea.value.slice(start, end);
+		var open = '[' + tag + ']';
+		var close = '[/' + tag + ']';
+		var inner = selected;
+		var select = null;
+
+		if (tag === 'url' && !/^https?:\/\/\S+$/i.test(selected.trim())) {
+			// The address is selected, to be typed or pasted over
+			open = '[url=https://]';
+			inner = selected || t('BB_LINK_TEXT', 'link text');
+			select = [start + 5, start + 13];
+		}
+
+		var added = open + inner + close;
+
+		if (textarea.maxLength > 0 && textarea.value.length - selected.length + added.length > textarea.maxLength) {
+			textarea.focus();
+			return;
+		}
+
+		textarea.setRangeText(added, start, end, 'end');
+		textarea.focus();
+
+		if (select) {
+			textarea.setSelectionRange(select[0], select[1]);
+		} else if (!selected) {
+			textarea.setSelectionRange(start + open.length, start + open.length);
+		} else {
+			textarea.setSelectionRange(start + open.length, start + open.length + inner.length);
+		}
+
+		textarea.dispatchEvent(new Event('input', { bubbles: true }));
 	}
 
 	function submitForm(form) {
@@ -709,6 +790,16 @@
 
 		request(cfg.data, 'dcModerate', { comment_id: article.getAttribute('data-id'), action: action }, true)
 			.then(function (data) {
+				if (action === 'links_on' || action === 'links_off') {
+					var shown = article.querySelector(':scope > .fcdc-text');
+					var original = article.querySelector(':scope > .fcdc-original');
+
+					shown && (shown.innerHTML = data.text);
+					original && data.original && (original.innerHTML = data.original);
+					button.replaceWith(html(data.button));
+					return;
+				}
+
 				if (action === 'approve') {
 					article.classList.remove('is-pending');
 					article.querySelectorAll('.fcdc-pending, .fcdc-approve').forEach(function (el) {
@@ -804,8 +895,10 @@
 
 			closePicker(false);
 			addButton && react(addButton, el.getAttribute('data-reaction'));
-		} else if ((el = e.target.closest('.fcdc-approve, .fcdc-trash'))) {
+		} else if ((el = e.target.closest('.fcdc-approve, .fcdc-trash, .fcdc-links'))) {
 			moderate(el);
+		} else if ((el = e.target.closest('.fcdc-bb'))) {
+			insertTag(el);
 		} else if ((el = e.target.closest('.fcdc-show-replies'))) {
 			var thread = el.closest('.fcdc-thread');
 

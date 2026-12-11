@@ -14,6 +14,7 @@ use Joomla\CMS\Factory;
 use Joomla\CMS\HTML\HTMLHelper;
 use Joomla\CMS\Language\Text;
 use Joomla\CMS\Session\Session;
+use Joomla\CMS\Uri\Uri;
 
 require_once __DIR__ . '/discussion.php';
 
@@ -259,6 +260,7 @@ class FlexicontentDiscussionRenderer
 		return '
 				<form class="fcdc-form' . ($reply ? ' fcdc-form-reply' : '') . '" novalidate>
 					<input type="hidden" name="parent_id" value="0" />
+					' . $this->toolbar() . '
 					<textarea name="text" rows="' . ($reply ? 2 : 3) . '" required' . ($max ? ' maxlength="' . $max . '"' : '') . '
 						placeholder="' . htmlspecialchars($placeholder, ENT_QUOTES, 'UTF-8') . '"
 						aria-label="' . htmlspecialchars($placeholder, ENT_QUOTES, 'UTF-8') . '"></textarea>' . $guest_html . $subscribe_html . '
@@ -449,7 +451,8 @@ class FlexicontentDiscussionRenderer
 		$official && $classes[] = 'is-official';
 		$own      && $classes[] = 'is-own';
 
-		$text = '<div class="fcdc-text">' . static::textHtml($comment->text) . '</div>';
+		$links = FlexicontentDiscussion::linksAllowed($ctx->field, $comment);
+		$text  = '<div class="fcdc-text">' . static::textHtml($comment->text, $links) . '</div>';
 
 		// A translated comment: the original can be displayed
 		$translated = '';
@@ -461,7 +464,7 @@ class FlexicontentDiscussionRenderer
 				? htmlspecialchars(Text::_((string) ($comment->translation_engine ?? '') !== '' ? 'FLEXI_DC_TRANSLATED' : 'FLEXI_DC_TRANSLATED_MANUAL'), ENT_QUOTES, 'UTF-8') . ' '
 				: '';
 
-			$translated = '<div class="fcdc-original" hidden>' . static::textHtml($comment->original_text) . '</div>'
+			$translated = '<div class="fcdc-original" hidden>' . static::textHtml($comment->original_text, $links) . '</div>'
 				. '<p class="fcdc-translated">' . $note
 				. '<button type="button" class="fcdc-btn-link fcdc-toggle-original" data-alt="'
 				. htmlspecialchars(Text::_('FLEXI_DC_SHOW_TRANSLATION'), ENT_QUOTES, 'UTF-8') . '">'
@@ -525,6 +528,7 @@ class FlexicontentDiscussionRenderer
 			$moderate = '<span class="fcdc-moderate">'
 				. ($pending ? '<button type="button" class="fcdc-btn fcdc-btn-small fcdc-approve" data-action="approve">' . static::icon('check')
 					. '<span>' . htmlspecialchars(Text::_('FLEXI_DC_APPROVE'), ENT_QUOTES, 'UTF-8') . '</span></button>' : '')
+				. $this->linksButton($comment)
 				. '<button type="button" class="fcdc-btn fcdc-btn-small fcdc-trash" data-action="trash" data-confirm="'
 				. htmlspecialchars(Text::_('FLEXI_DC_TRASH_CONFIRM'), ENT_QUOTES, 'UTF-8') . '">' . static::icon('trash')
 				. '<span>' . htmlspecialchars(Text::_('FLEXI_DC_TRASH'), ENT_QUOTES, 'UTF-8') . '</span></button>'
@@ -619,70 +623,60 @@ class FlexicontentDiscussionRenderer
 
 
 	/**
-	 * The text of a comment: escaped, line breaks kept, links clickable. The lines that start with '> ' are a quote
-	 * (what the Quote button writes, and what the import of JComment makes of its [quote] tags)
+	 * The text of a comment: escaped, line breaks kept, BBCode and quoted lines ('> ') formatted
+	 *
+	 * @param   string  $text   The text
+	 * @param   bool    $links  The links to other sites are clickable (the links of this site always are)
 	 */
-	public static function textHtml($text)
+	public static function textHtml($text, $links = true)
 	{
-		$html  = htmlspecialchars((string) $text, ENT_QUOTES, 'UTF-8');
-		$lines = preg_split('~\r\n|\r|\n~', $html);
+		return FlexicontentDiscussionBBCode::toHtml($text, $links, static::siteHost());
+	}
 
-		// Groups of lines: a quote (its lines without the mark) or a plain text
-		$groups = array();
 
-		foreach ($lines as $line)
+	protected static function siteHost()
+	{
+		return (string) parse_url((string) Uri::root(), PHP_URL_HOST);
+	}
+
+
+	/**
+	 * The button of a moderator that allows or disables the links of a comment, empty if it has no link to another site
+	 */
+	public function linksButton($comment)
+	{
+		$host = static::siteHost();
+
+		if (!FlexicontentDiscussionBBCode::hasLinks($comment->text, $host)
+			&& !FlexicontentDiscussionBBCode::hasLinks($comment->original_text ?? '', $host))
 		{
-			$quoted = (bool) preg_match('~^&gt;[ \t]?(.*)$~', $line, $m);
-			$last   = count($groups) - 1;
-
-			if ($last >= 0 && $groups[$last][0] === $quoted)
-			{
-				$groups[$last][1][] = $quoted ? $m[1] : $line;
-			}
-			else
-			{
-				$groups[] = array($quoted, array($quoted ? $m[1] : $line));
-			}
+			return '';
 		}
 
-		$linkify = function ($lines) {
-			$html = preg_replace_callback('~\bhttps?://[^\s<>"\']+~i', function ($m) {
-				$url = rtrim($m[0], '.,;:!?)');
-				$end = substr($m[0], strlen($url));
+		$active = FlexicontentDiscussion::linksAllowed($this->ctx->field, $comment);
 
-				return '<a href="' . $url . '" rel="nofollow ugc noopener" target="_blank">' . $url . '</a>' . $end;
-			}, implode("\n", $lines));
+		return '<button type="button" class="fcdc-btn fcdc-btn-small fcdc-links" data-action="' . ($active ? 'links_off' : 'links_on') . '">'
+			. static::icon('link') . '<span>' . htmlspecialchars(Text::_($active ? 'FLEXI_DC_LINKS_DISABLE' : 'FLEXI_DC_LINKS_ALLOW'), ENT_QUOTES, 'UTF-8') . '</span></button>';
+	}
 
-			return nl2br($html, false);
-		};
 
-		$out = '';
+	/**
+	 * The buttons above the text of the form, they put the BBCode around the selected text
+	 */
+	protected function toolbar()
+	{
+		$buttons = '';
 
-		foreach ($groups as $i => $group)
+		foreach (array('b' => 'BOLD', 'i' => 'ITALIC', 'u' => 'UNDERLINE', 's' => 'STRIKE', 'url' => 'LINK', 'quote' => 'QUOTE', 'code' => 'CODE') as $tag => $key)
 		{
-			if ($group[0])
-			{
-				$out .= '<blockquote class="fcdc-quote">' . $linkify($group[1]) . '</blockquote>';
-				continue;
-			}
+			$label = htmlspecialchars(Text::_('FLEXI_DC_BB_' . $key), ENT_QUOTES, 'UTF-8');
+			$face  = strlen($tag) === 1 ? '<span class="fcdc-bb-' . $tag . '" aria-hidden="true">' . strtoupper($tag) . '</span>'
+				: static::icon($tag === 'url' ? 'link' : $tag);
 
-			$lines = $group[1];
-
-			// The line break before and after a quote is not an empty line
-			if ($i > 0 && $lines && $lines[0] === '')
-			{
-				array_shift($lines);
-			}
-
-			if ($i < count($groups) - 1 && $lines && end($lines) === '')
-			{
-				array_pop($lines);
-			}
-
-			$out .= $linkify($lines);
+			$buttons .= '<button type="button" class="fcdc-bb" data-bb="' . $tag . '" title="' . $label . '" aria-label="' . $label . '">' . $face . '</button>';
 		}
 
-		return $out;
+		return '<div class="fcdc-toolbar" role="toolbar" aria-label="' . htmlspecialchars(Text::_('FLEXI_DC_BB_TOOLBAR'), ENT_QUOTES, 'UTF-8') . '">' . $buttons . '</div>';
 	}
 
 
@@ -729,6 +723,9 @@ class FlexicontentDiscussionRenderer
 			'check'      => '<path d="M4 12.5l5 5L20 6.5"/>',
 			'trash'      => '<path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/>',
 			'close'      => '<path d="M6 6l12 12M18 6 6 18"/>',
+			'link'       => '<path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/>',
+			'quote'      => '<path d="M10 7H6a1 1 0 0 0-1 1v4a1 1 0 0 0 1 1h4zm0 6c0 2-1 3.5-3 4"/><path d="M19 7h-4a1 1 0 0 0-1 1v4a1 1 0 0 0 1 1h4zm0 6c0 2-1 3.5-3 4"/>',
+			'code'       => '<path d="m8 7-5 5 5 5M16 7l5 5-5 5"/>',
 			'mood-plus'  => '<path d="M20.985 12.528a9 9 0 1 0-8.45 8.456"/><path d="M16 19h6M19 16v6"/><path d="M9 10h.01M15 10h.01"/><path d="M9.5 15a3.5 3.5 0 0 0 5 0"/>',
 		);
 

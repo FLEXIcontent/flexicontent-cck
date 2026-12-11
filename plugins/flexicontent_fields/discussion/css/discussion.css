@@ -233,6 +233,50 @@ span.fcdc-trigger-label {
 	resize: vertical;
 }
 
+/* The BBCode buttons above the text */
+.fcdc-toolbar {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 2px;
+	margin-bottom: 0.3rem;
+}
+
+.fcdc-bb {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	min-width: 2rem;
+	height: 1.9rem;
+	margin: 0;
+	padding: 0 0.4rem;
+	border: 1px solid transparent;
+	border-radius: 6px;
+	background: none;
+	color: var(--fcdc-muted);
+	font: inherit;
+	font-size: 0.9em;
+	line-height: 1;
+	cursor: pointer;
+}
+
+.fcdc-bb:hover,
+.fcdc-bb:focus-visible {
+	border-color: var(--fcdc-border);
+	background: var(--fcdc-bg-soft);
+	color: var(--fcdc-accent);
+}
+
+.fcdc-bb .fcdc-icon {
+	width: 16px;
+	height: 16px;
+	vertical-align: middle;
+}
+
+.fcdc-bb-b { font-weight: 700; }
+.fcdc-bb-i { font-family: serif; font-style: italic; font-size: 1.1em; }
+.fcdc-bb-u { text-decoration: underline; }
+.fcdc-bb-s { text-decoration: line-through; }
+
 .fcdc-form textarea:focus,
 .fcdc-form input:focus {
 	border-color: var(--fcdc-accent);
@@ -416,13 +460,48 @@ span.fcdc-trigger-label {
 	overflow-wrap: anywhere;
 }
 
-/* Quote: the lines of a comment that start with '> ' */
+/* Quote: the lines of a comment that start with '> ', or [quote] */
 .fcdc-quote {
 	margin: 0.4rem 0;
 	padding: 0.1rem 0 0.1rem 0.75rem;
 	border-left: 3px solid var(--fcdc-border);
 	color: var(--fcdc-muted);
 	font-size: 0.95em;
+}
+
+.fcdc-cite {
+	display: block;
+	font-style: normal;
+	font-weight: 600;
+}
+
+/* [code]: a word in a line, or a block of lines */
+.fcdc-text code.fcdc-code,
+.fcdc-original code.fcdc-code {
+	padding: 0.1em 0.35em;
+	border-radius: 4px;
+	background: var(--fcdc-bg-soft);
+	color: inherit;
+	font-size: 0.9em;
+}
+
+.fcdc-pre {
+	margin: 0.4rem 0;
+	padding: 0.6rem 0.75rem;
+	overflow-x: auto;
+	border: 1px solid var(--fcdc-border);
+	border-radius: 6px;
+	background: var(--fcdc-bg-soft);
+	color: inherit;
+	line-height: 1.45;
+}
+
+.fcdc-text .fcdc-pre code.fcdc-code,
+.fcdc-original .fcdc-pre code.fcdc-code {
+	padding: 0;
+	background: none;
+	overflow-wrap: normal;
+	white-space: pre;
 }
 
 /* The button that appears over a selected fragment of a comment */

@@ -356,7 +356,8 @@ class FlexicontentDiscussionImportJcomment
 
 
 	/**
-	 * The text of a JComment comment as plain text: JComment stores HTML entities, <br /> and BBCode
+	 * The text of a JComment comment: JComment stores HTML entities, <br /> and BBCode. The tags that the comments
+	 * of the field know ([b] [i] [u] [s] [code] [url]) are kept, quotes become lines that start with '> '
 	 *
 	 * @param   string  $html  The stored comment
 	 *
@@ -375,12 +376,23 @@ class FlexicontentDiscussionImportJcomment
 			return "\n" . ($name !== '' ? $name . ":\n" : '') . implode("\n", $quoted) . "\n";
 		}, $text);
 
-		// Links and images: the address stays (the field makes the addresses clickable)
-		$text = preg_replace('~\[url=([^\]]+)\](.*?)\[/url\]~is', '$2 ($1)', $text);
-		$text = preg_replace('~\[(?:url|img|email)\](.*?)\[/(?:url|img|email)\]~is', '$1', $text);
+		// A link without a web address (e.g. relative) becomes its text followed by the address
+		$text = preg_replace_callback('~\[url=([^\]]+)\](.*?)\[/url\]~is', function ($m) {
+			$url = trim($m[1], " \t\"'");
+			$url = stripos($url, 'www.') === 0 ? 'http://' . $url : $url;
 
-		// Other BBCode tags are removed, their text stays
-		$text = preg_replace('~\[/?(?:b|i|u|s|code|hide|size|color|font|list|\*)(?:=[^\]]*)?\]~i', '', $text);
+			return preg_match('~^https?://~i', $url) ? '[url=' . $url . ']' . $m[2] . '[/url]' : $m[2] . ' (' . $url . ')';
+		}, $text);
+
+		// Images and emails: the address stays
+		$text = preg_replace('~\[(img|email)(?:=[^\]]*)?\](.*?)\[/\1\]~is', '$2', $text);
+		$text = preg_replace('~\[url\]((?!https?://).*?)\[/url\]~is', '$1', $text);
+
+		// [code=php] is [code]
+		$text = preg_replace('~\[code=[^\]]*\]~i', '[code]', $text);
+
+		// The tags that are not known are removed, their text stays
+		$text = preg_replace('~\[/?(?:hide|size|color|font|list|\*)(?:=[^\]]*)?\]~i', '', $text);
 
 		$text = strip_tags($text);
 		$text = html_entity_decode($text, ENT_QUOTES | ENT_HTML5, 'UTF-8');

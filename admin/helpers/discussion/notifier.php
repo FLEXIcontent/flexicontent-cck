@@ -18,6 +18,7 @@ use Joomla\CMS\Uri\Uri;
 
 require_once dirname(__DIR__) . '/reviewnotifier.php';
 require_once __DIR__ . '/subscriptions.php';
+require_once __DIR__ . '/bbcode.php';
 
 /**
  * Email notifications about the comments and questions that visitors write in the 'discussion' fields.
@@ -189,7 +190,7 @@ class FlexicontentDiscussionNotifier extends FlexicontentReviewNotifier
 			'siteurl'          => Uri::root(),
 			'comment_id'       => (string) (int) $comment->id,
 			'comment_kind'     => static::getKind($comment, $questions),
-			'comment_text'     => static::cutText($comment->text),
+			'comment_text'     => static::cutText(FlexicontentDiscussionBBCode::plain($comment->text)),
 			'comment_status'   => Text::_($approved ? 'FLEXI_NF_REVIEW_STATUS_APPROVED' : 'FLEXI_NF_REVIEW_STATUS_PENDING'),
 			'comment_language' => (string) $comment->language,
 			'comment_date'     => static::formatDate($comment->submit_date),
@@ -198,7 +199,7 @@ class FlexicontentDiscussionNotifier extends FlexicontentReviewNotifier
 			'author_email'     => (string) $comment->email,
 			'parent_author'    => $parent ? (string) ($parent->author_name ?? $parent->name ?? '') : '',
 			// A short quote on one line: the email is about the reply, the replied comment is only its context
-			'parent_text'      => $parent ? static::quoteText($parent->text) : '',
+			'parent_text'      => $parent ? static::quoteText(FlexicontentDiscussionBBCode::plain($parent->text)) : '',
 			'item_title'       => (string) $item->title,
 			'item_id'          => (string) (int) $item->id,
 			'item_url'         => $item_url,
@@ -381,12 +382,12 @@ class FlexicontentDiscussionNotifier extends FlexicontentReviewNotifier
 				'siteurl'          => Uri::root(),
 				'comment_id'       => (string) (int) $comment->id,
 				'comment_kind'     => static::getKind($comment, $questions),
-				'comment_text'     => static::cutText($comment->text),
+				'comment_text'     => static::cutText(FlexicontentDiscussionBBCode::plain($comment->text)),
 				'comment_date'     => static::formatDate($comment->submit_date),
 				'comment_language' => (string) $comment->language,
 				'author_name'      => $author,
 				'parent_author'    => $parent ? (string) ($parent->author_name ?? $parent->name ?? '') : '',
-				'parent_text'      => $parent ? static::quoteText($parent->text) : '',
+				'parent_text'      => $parent ? static::quoteText(FlexicontentDiscussionBBCode::plain($parent->text)) : '',
 				'item_title'       => (string) $item->title,
 				'item_id'          => (string) (int) $item->id,
 				'item_url'         => $item_url,

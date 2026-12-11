@@ -13,6 +13,12 @@
 		<field name="email" type="text" filter="EMAIL" label="FLEXI_DC_FORM_EMAIL" description="FLEXI_DC_FORM_EMAIL_DESC" labelclass="fc-prop-lbl" />
 		<field name="text" type="textarea" filter="STRING" required="true" label="FLEXI_DC_COL_TEXT" description="" class="input-xxlarge" rows="8" cols="80" labelclass="fc-prop-lbl" />
 
+		<field name="links" type="list" default="" filter="CMD" label="FLEXI_DC_FORM_LINKS" description="FLEXI_DC_FORM_LINKS_DESC" class="use_select2_lib" labelclass="fc-prop-lbl">
+			<option value="">FLEXI_DC_FORM_LINKS_FIELD</option>
+			<option value="1">FLEXI_DC_FORM_LINKS_ON</option>
+			<option value="0">FLEXI_DC_FORM_LINKS_OFF</option>
+		</field>
+
 		<field name="language" type="contentlanguage" default="" filter="CMD" label="JFIELD_LANGUAGE_LABEL" description="FLEXI_DC_FORM_LANGUAGE_DESC" class="use_select2_lib" labelclass="fc-prop-lbl">
 			<option value="">FLEXI_REVIEW_LANGUAGE_OF_ITEM</option>
 		</field>

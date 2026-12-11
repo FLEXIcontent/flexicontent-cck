@@ -30,7 +30,10 @@ check($I::convertText('комп&quot;ютер &amp; &lt;b&gt;') === 'комп"ю
 check($I::convertText('<script>x</script>Hi <b>there</b>') === 'xHi there', 'HTML tags removed');
 check($I::convertText('[quote name="Oxana"]Quoted text[/quote]<br /><br />Answer') === "Oxana:\n> Quoted text\n\nAnswer", 'quote with a name');
 check($I::convertText('[quote]Line A<br />Line B[/quote]Answer') === "> Line A\n> Line B\nAnswer", 'quote without a name, many lines');
-check($I::convertText('[b]Bold[/b] [i]it[/i] [url=https://a.example]site[/url] [url]https://b.example[/url]') === 'Bold it site (https://a.example) https://b.example', 'BBCode');
+check($I::convertText('[b]Bold[/b] [i]it[/i] [url=https://a.example]site[/url] [url]https://b.example[/url]') === '[b]Bold[/b] [i]it[/i] [url=https://a.example]site[/url] [url]https://b.example[/url]', 'the BBCode of the field is kept');
+check($I::convertText('[url=www.a.example]site[/url] [url=/page]local[/url] [url]b.example[/url]') === '[url=http://www.a.example]site[/url] local (/page) b.example', 'addresses without http');
+check($I::convertText('[size=3][color=red]Big[/color][/size] [img]https://a.example/i.png[/img] [email]a@b.example[/email]') === 'Big https://a.example/i.png a@b.example', 'other tags are removed, the addresses stay');
+check($I::convertText('[code=php]https://a.example[/code]') === '[code]https://a.example[/code]', 'code stays code');
 check($I::convertText("  \n<br />  ") === '', 'empty text');
 check($I::convertText("a<br /><br /><br /><br />b") === "a\n\nb", 'many empty lines reduced');
 check($I::convertText('Smile :) ;)') === 'Smile :) ;)', 'smileys stay');
