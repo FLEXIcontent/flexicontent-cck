@@ -821,6 +821,16 @@ class FlexicontentController extends \Joomla\CMS\MVC\Controller\BaseController
 		$rv_max  = $this->getReviewMaxLength($field);
 		$rv_text = $review ? (string) $review->text : '';
 
+		$title_html = flexicontent_html::reviewsNoTitle($field) ? '' : '
+						<div class="fcvote-form-group">
+							<label class="fcvote-form-label" for="fcvote_review_form_' . $item->id . '_title">' . \Joomla\CMS\Language\Text::_('FLEXI_VOTE_REVIEW_TITLE') . '</label>
+							<input type="text" name="title"
+								value="'.htmlspecialchars( ($review ? $review->title : ''), ENT_COMPAT, 'UTF-8' ).'"
+								id="fcvote_review_form_' . $item->id . '_title"
+							/>
+						</div>
+';
+
 		$result = (object) array(
 			'html' => '
 				<form id="fcvote_review_form_' . $item->id . '" name="fcvote_review_form_' . $item->id . '" action="javascript:;">
@@ -830,15 +840,7 @@ class FlexicontentController extends \Joomla\CMS\MVC\Controller\BaseController
 					<input type="hidden" name="review_type" value="' . $review_type . '" />
 					<input type="hidden" name="' . \Joomla\CMS\Session\Session::getFormToken() . '" value="1" />
 
-					<div class="fcvote-form-fields">' . $rating_html . '
-
-						<div class="fcvote-form-group">
-							<label class="fcvote-form-label" for="fcvote_review_form_' . $item->id . '_title">' . \Joomla\CMS\Language\Text::_('FLEXI_VOTE_REVIEW_TITLE') . '</label>
-							<input type="text" name="title"
-								value="'.htmlspecialchars( ($review ? $review->title : ''), ENT_COMPAT, 'UTF-8' ).'"
-								id="fcvote_review_form_' . $item->id . '_title"
-							/>
-						</div>
+					<div class="fcvote-form-fields">' . $rating_html . $title_html . '
 
 						<div class="fcvote-form-group">
 							<label class="fcvote-form-label" for="fcvote_review_form_' . $item->id . '_name">' . \Joomla\CMS\Language\Text::_('FLEXI_VOTE_REVIEW_NAME') . '</label>
@@ -883,7 +885,7 @@ class FlexicontentController extends \Joomla\CMS\MVC\Controller\BaseController
 	function storereviewform()
 	{
 		// Check for request forgeries
-		\Joomla\CMS\Session\Session::checkToken('request') or die(\Joomla\CMS\Language\Text::_('JINVALID_TOKEN'));
+		$this->checkReviewToken();
 
 		$app  = \Joomla\CMS\Factory::getApplication();
 		$user = \Joomla\CMS\Factory::getApplication()->getIdentity();
@@ -1273,7 +1275,17 @@ class FlexicontentController extends \Joomla\CMS\MVC\Controller\BaseController
 
 			$review->content_id = $content_id;
 			$review->type  = $review_type;
-			$review->title = $title;
+
+			// Reviews without title: a stored title is left as it is, a new review has none
+			if (!flexicontent_html::reviewsNoTitle($field))
+			{
+				$review->title = $title;
+			}
+			elseif (!$had_text)
+			{
+				$review->title = '';
+			}
+
 			$review->name  = $name;
 			$review->email = $email;
 			$review->user_id = $user->id;
@@ -1379,7 +1391,7 @@ class FlexicontentController extends \Joomla\CMS\MVC\Controller\BaseController
 	function deletereviewform()
 	{
 		// Check for request forgeries
-		\Joomla\CMS\Session\Session::checkToken('request') or die(\Joomla\CMS\Language\Text::_('JINVALID_TOKEN'));
+		$this->checkReviewToken();
 
 		$user = \Joomla\CMS\Factory::getApplication()->getIdentity();
 
@@ -1691,7 +1703,7 @@ class FlexicontentController extends \Joomla\CMS\MVC\Controller\BaseController
 			? array('error' => 1, 'msg' => strip_tags(implode(' ', $errors)))
 			: array(
 				'error'    => 0,
-				'title'    => htmlspecialchars((string) $review->title, ENT_QUOTES, 'UTF-8'),
+				'title'    => flexicontent_html::reviewsNoTitle($field) ? '' : htmlspecialchars((string) $review->title, ENT_QUOTES, 'UTF-8'),
 				'text'     => nl2br(htmlspecialchars((string) $review->text, ENT_QUOTES, 'UTF-8')),
 				'language' => (string) $review->language,
 			)
@@ -1771,7 +1783,7 @@ class FlexicontentController extends \Joomla\CMS\MVC\Controller\BaseController
 	function votereviewuseful()
 	{
 		// Check for request forgeries
-		\Joomla\CMS\Session\Session::checkToken('request') or die(\Joomla\CMS\Language\Text::_('JINVALID_TOKEN'));
+		$this->checkReviewToken();
 
 		$user = \Joomla\CMS\Factory::getApplication()->getIdentity();
 		$db   = \Joomla\CMS\Factory::getContainer()->get(DatabaseInterface::class);
@@ -1963,6 +1975,18 @@ class FlexicontentController extends \Joomla\CMS\MVC\Controller\BaseController
 
 			$form_id = 'fcvote_review_edit_form_' . (int) $review->id;
 
+			$item  = null;
+			$field = null;
+			$this->reviewPrepare((int) $review->content_id, $item, $field, $errors, $_checkSubmit = false);
+
+			$title_html = flexicontent_html::reviewsNoTitle($field) ? '' : '
+						<div class="fcvote-form-group">
+							<label class="fcvote-form-label" for="' . $form_id . '_title">' . \Joomla\CMS\Language\Text::_('FLEXI_VOTE_REVIEW_TITLE') . '</label>
+							<input type="text" name="title" id="' . $form_id . '_title" maxlength="255"
+								value="' . htmlspecialchars((string) $review->title, ENT_COMPAT, 'UTF-8') . '" />
+						</div>
+';
+
 			// Composite voting: ratings of the characteristics (read-only, as the overall rating)
 			$rv_extra_html = '';
 			$rv_chars      = flexicontent_html::getVotingCharacteristics(flexicontent_html::getVotingFieldConfig());
@@ -1999,13 +2023,7 @@ class FlexicontentController extends \Joomla\CMS\MVC\Controller\BaseController
 							<span class="fcvote-review-author">' . htmlspecialchars((string) $author, ENT_QUOTES, 'UTF-8') . '</span>
 							' . ((int) $review->average_rating > 0 ? '<div>' . flexicontent_html::reviewStars($review->average_rating, flexicontent_html::reviewStarsCount(), '1em') . '</div>' : '') . $rv_extra_html . '
 						</div>
-
-						<div class="fcvote-form-group">
-							<label class="fcvote-form-label" for="' . $form_id . '_title">' . \Joomla\CMS\Language\Text::_('FLEXI_VOTE_REVIEW_TITLE') . '</label>
-							<input type="text" name="title" id="' . $form_id . '_title" maxlength="255"
-								value="' . htmlspecialchars((string) $review->title, ENT_COMPAT, 'UTF-8') . '" />
-						</div>
-
+' . $title_html . '
 						<div class="fcvote-form-group">
 							<label class="fcvote-form-label" for="' . $form_id . '_text">' . \Joomla\CMS\Language\Text::_('FLEXI_VOTE_REVIEW_TEXT') . '</label>
 							<textarea required name="text" rows="6" id="' . $form_id . '_text">' . htmlspecialchars((string) $review->text, ENT_COMPAT, 'UTF-8') . '</textarea>
@@ -2048,7 +2066,7 @@ class FlexicontentController extends \Joomla\CMS\MVC\Controller\BaseController
 	function savereviewedit()
 	{
 		// Check for request forgeries
-		\Joomla\CMS\Session\Session::checkToken('request') or die(\Joomla\CMS\Language\Text::_('JINVALID_TOKEN'));
+		$this->checkReviewToken();
 
 		$review_id = $this->input->get('review_id', 0, 'int');
 		$errors    = array();
@@ -2064,6 +2082,19 @@ class FlexicontentController extends \Joomla\CMS\MVC\Controller\BaseController
 		if ($review && trim($text) === '')
 		{
 			$errors[] = \Joomla\CMS\Language\Text::_('FLEXI_VOTE_REVIEW_ERR_TEXT');
+		}
+
+		if (!count($errors))
+		{
+			$item  = null;
+			$field = null;
+			$this->reviewPrepare((int) $review->content_id, $item, $field, $errors, $_checkSubmit = false);
+
+			// Reviews without title: the form has none, the stored title is left as it is
+			if (flexicontent_html::reviewsNoTitle($field))
+			{
+				$title = (string) $review->title;
+			}
 		}
 
 		if (!count($errors))
@@ -2152,7 +2183,7 @@ class FlexicontentController extends \Joomla\CMS\MVC\Controller\BaseController
 	private function moderateReview($action)
 	{
 		// Check for request forgeries
-		\Joomla\CMS\Session\Session::checkToken('request') or die(\Joomla\CMS\Language\Text::_('JINVALID_TOKEN'));
+		$this->checkReviewToken();
 
 		$user = \Joomla\CMS\Factory::getApplication()->getIdentity();
 		$review_id = $this->input->get('review_id', 0, 'int');
@@ -2403,6 +2434,33 @@ class FlexicontentController extends \Joomla\CMS\MVC\Controller\BaseController
 	 *
 	 * @since   3.3.0
 	 */
+
+	/**
+	 * Check the form token of an AJAX request of the reviews. The page of a guest can come from the page cache with
+	 * the token of another visitor: the answer is then a JSON with the current token of the session, and the script
+	 * of the page repeats the request once with it (instead of a text that the script cannot read)
+	 *
+	 * @return  void  It exits when the token is not valid
+	 *
+	 * @since   5.5
+	 */
+	private function checkReviewToken()
+	{
+		if (\Joomla\CMS\Session\Session::checkToken('request'))
+		{
+			return;
+		}
+
+		$msg = \Joomla\CMS\Language\Text::_('JINVALID_TOKEN');
+
+		jexit(json_encode(array(
+			'error' => 1,
+			'msg'   => $msg,
+			'html'  => '<div class="fc-mssg fc-warning fc-nobgimage"><button type="button" class="close" data-dismiss="alert">&times;</button>' . $msg . '</div>',
+			'token' => \Joomla\CMS\Session\Session::getFormToken(),
+		)));
+	}
+
 	/**
 	 * Maximum number of characters of a review text (field parameter), 0: no limit
 	 */

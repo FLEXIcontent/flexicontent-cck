@@ -13,6 +13,11 @@ body.com_flexicontent .container-main,
 #flexicontent .fc-table-scroll > table.fcmanlist {
   margin-block-end: 0;
 }
+/* The box cuts what goes below the table: while a state selector is open, it makes room for its list (the last rows,
+   or a table with a single record) */
+#flexicontent .fc-table-scroll:has(> table .statetoggler.active) {
+  padding-block-end: 220px;
+}
 #flexicontent .fc-table-scroll:focus-visible {
   outline: 2px solid var(--focus, var(--link-color, #0d6efd));
   outline-offset: 2px;

@@ -1183,6 +1183,35 @@ td.col_edit_layout {
 .flexicontent #fc-managers-header select.fc_is_selarrow + #search {
   margin-left: 25px !important;
 }
+/* Search scope selector: before the script replaces the SELECT, it looks like the replacement (width, font, place of
+   the label, arrow), so nothing moves or changes when it appears. The values are those of .choices */
+.flexicontent #fc-managers-header .filter-search select.fc_is_selarrow:not(.choices__input):not(.select2-offscreen) {
+  position: static !important;
+  flex: 0 0 12rem;
+  width: 12rem !important;
+  max-width: 12rem !important;
+  height: auto !important;
+  padding: 0 28px 0 18px !important;
+  font-family: inherit;
+  font-size: 14px !important;
+  font-weight: normal;
+  -webkit-appearance: none;
+  appearance: none;
+  color: inherit;
+  border: 0 !important;
+  border-radius: 0;
+  box-shadow: none;
+  background: transparent url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='5'%3E%3Cpath d='M0 0h10L5 5z' fill='%23333'/%3E%3C/svg%3E") no-repeat right 11.5px center !important;
+  background-size: 10px 5px !important;
+}
+.flexicontent #fc-managers-header .filter-search select.fc_is_selarrow:not(.choices__input):not(.select2-offscreen) + #search {
+  margin: 0 !important;
+  border-inline-start: 1px solid var(--fc-ctl-border, #b9c5d8) !important;
+}
+.flexicontent #fc-managers-header .filter-search .choices:has(select.fc_is_selarrow) {
+  flex: 0 0 12rem;
+  width: 12rem;
+}
 .flexicontent #fc-managers-header #search {
   margin: 0px !important;
   padding: 0 0.6rem;

@@ -279,6 +279,27 @@ class FlexicontentModelReview extends FCModelAdmin
 
 
 	/**
+	 * The edit form, without the title if reviews have none
+	 *
+	 * @param   array     $data      Data for the form
+	 * @param   boolean   $loadData  True if the form is to load its own data
+	 *
+	 * @return  \Joomla\CMS\Form\Form|boolean
+	 */
+	public function getForm($data = array(), $loadData = true)
+	{
+		$form = parent::getForm($data, $loadData);
+
+		if ($form && flexicontent_html::reviewsNoTitle())
+		{
+			$form->removeField('title');
+		}
+
+		return $form;
+	}
+
+
+	/**
 	 * Method to change the title & alias.
 	 *
 	 * @param   integer  $parent_id  If applicable, the id of the parent (e.g. assigned category)
@@ -510,8 +531,15 @@ class FlexicontentModelReview extends FCModelAdmin
 
 		$errors = array();
 
-		// Validate title, decode entities, and strip HTML
-		$data['title'] = flexicontent_html::dataFilter($data['title'], $maxlength=255, 'STRING', 0);
+		// Validate title, decode entities, and strip HTML (reviews without title: nothing is posted, a stored title is kept)
+		if (flexicontent_html::reviewsNoTitle())
+		{
+			unset($data['title']);
+		}
+		else
+		{
+			$data['title'] = flexicontent_html::dataFilter($data['title'], $maxlength=255, 'STRING', 0);
+		}
 
 		// Validate name: required for guests, logged users are identified by their account
 		$data['name'] = $user->id ? '' : trim(flexicontent_html::dataFilter(isset($data['name']) ? $data['name'] : '', $maxlength=100, 'STRING', 0));

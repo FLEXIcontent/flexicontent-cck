@@ -1,0 +1,953 @@
+/**
+ * FLEXIcontent - Comments / Questions field (discussion)
+ * The colors are CSS variables, a template can override them in .fcdc / .fcdc-dialog
+ */
+
+.fcdc,
+.fcdc-dialog {
+	--fcdc-text: inherit;
+	--fcdc-muted: #6b7280;
+	--fcdc-border: #e5e7eb;
+	--fcdc-bg: #fff;
+	--fcdc-bg-soft: #f6f7f9;
+	--fcdc-accent: #2563eb;
+	--fcdc-accent-text: #fff;
+	--fcdc-official: #0f766e;
+	--fcdc-official-bg: #ecfdf5;
+	--fcdc-pending: #b45309;
+	--fcdc-pending-bg: #fffbeb;
+	--fcdc-danger: #b91c1c;
+	--fcdc-radius: 10px;
+	--fcdc-indent: 2.75rem;
+}
+
+.fcdc {
+	color: var(--fcdc-text);
+	line-height: 1.5;
+}
+
+.fcdc *,
+.fcdc-dialog * {
+	box-sizing: border-box;
+}
+
+.fcdc-icon {
+	display: inline-block;
+	flex: none;
+	vertical-align: -0.2em;
+}
+
+.fcdc-visually-hidden {
+	position: absolute !important;
+	width: 1px;
+	height: 1px;
+	padding: 0;
+	margin: -1px;
+	overflow: hidden;
+	clip: rect(0, 0, 0, 0);
+	white-space: nowrap;
+	border: 0;
+}
+
+.fcdc [hidden],
+.fcdc-dialog [hidden] {
+	display: none !important;
+}
+
+
+/* *** Counter button and counter of the lists *** */
+
+.fcdc-trigger {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.4em;
+	padding: 0.15em 0.7em;
+	border: 1px solid var(--fcdc-border);
+	border-radius: 999px;
+	color: inherit;
+	text-decoration: none;
+	background: var(--fcdc-bg);
+	transition: border-color 0.15s, color 0.15s;
+}
+
+.fcdc-trigger:hover,
+.fcdc-trigger:focus-visible {
+	border-color: var(--fcdc-accent);
+	color: var(--fcdc-accent);
+	text-decoration: none;
+}
+
+.fcdc-trigger-empty {
+	color: var(--fcdc-accent);
+}
+
+.fcdc > .fcdc-trigger {
+	margin-bottom: 1rem;
+}
+
+.fcdc-counter {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.3em;
+	color: var(--fcdc-muted);
+	font-size: 0.9em;
+}
+span.fcdc-trigger-label {
+	font-weight: 600;
+	font-size: 0.8em;
+}
+
+/* *** Box *** */
+
+.fcdc-box {
+	margin: 1.5rem 0;
+}
+
+.fcdc-head {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 1rem;
+	margin-bottom: 0.75rem;
+}
+
+.fcdc-title {
+	margin: 0;
+	font-size: 1.25rem;
+}
+
+.fcdc-total {
+	color: var(--fcdc-muted);
+	font-weight: normal;
+}
+
+.fcdc-sort-select {
+	width: auto;
+	padding: 0.25em 0.5em;
+	border: 1px solid var(--fcdc-border);
+	border-radius: 6px;
+	background: var(--fcdc-bg);
+	font-size: 0.9em;
+}
+
+.fcdc-box.is-loading .fcdc-list {
+	opacity: 0.5;
+	pointer-events: none;
+}
+
+.fcdc-empty,
+.fcdc-login,
+.fcdc-loading {
+	color: var(--fcdc-muted);
+}
+
+.fcdc-loading {
+	padding: 2rem 0;
+	text-align: center;
+}
+
+
+/* *** Buttons *** */
+
+.fcdc-btn {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.35em;
+	padding: 0.45em 1em;
+	border: 1px solid var(--fcdc-border);
+	border-radius: 6px;
+	background: var(--fcdc-bg);
+	color: inherit;
+	font: inherit;
+	line-height: 1.2;
+	cursor: pointer;
+}
+
+.fcdc-btn:hover:not(:disabled) {
+	border-color: var(--fcdc-accent);
+}
+
+.fcdc-btn:disabled {
+	opacity: 0.6;
+	cursor: default;
+}
+
+.fcdc-btn-primary {
+	border-color: var(--fcdc-accent);
+	background: var(--fcdc-accent);
+	color: var(--fcdc-accent-text);
+}
+
+.fcdc-btn-primary:hover:not(:disabled) {
+	filter: brightness(1.08);
+}
+
+.fcdc-btn-link {
+	padding: 0.2em 0.1em;
+	border: 0;
+	background: none;
+	color: var(--fcdc-muted);
+	font: inherit;
+	font-size: 0.875em;
+	cursor: pointer;
+}
+
+.fcdc-btn-link:hover:not(:disabled) {
+	color: var(--fcdc-accent);
+}
+
+.fcdc-btn-small {
+	padding: 0.2em 0.55em;
+	font-size: 0.8em;
+}
+
+.fcdc-more {
+	display: flex;
+	margin: 1rem auto 0;
+}
+
+
+/* *** Form *** */
+
+.fcdc-form {
+	margin: 0 0 1.25rem;
+}
+
+.fcdc-form textarea,
+.fcdc-form input[type="text"],
+.fcdc-form input[type="email"] {
+	display: block;
+	width: 100%;
+	max-width: none;
+	margin: 0;
+	padding: 0.6em 0.75em;
+	border: 1px solid var(--fcdc-border);
+	border-radius: 8px;
+	background: var(--fcdc-bg);
+	color: inherit;
+	font: inherit;
+}
+
+.fcdc-form textarea {
+	min-height: 4.5em;
+	resize: vertical;
+}
+
+/* The BBCode buttons above the text */
+.fcdc-toolbar {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 2px;
+	margin-bottom: 0.3rem;
+}
+
+.fcdc-bb {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	min-width: 2rem;
+	height: 1.9rem;
+	margin: 0;
+	padding: 0 0.4rem;
+	border: 1px solid transparent;
+	border-radius: 6px;
+	background: none;
+	color: var(--fcdc-muted);
+	font: inherit;
+	font-size: 0.9em;
+	line-height: 1;
+	cursor: pointer;
+}
+
+.fcdc-bb:hover,
+.fcdc-bb:focus-visible {
+	border-color: var(--fcdc-border);
+	background: var(--fcdc-bg-soft);
+	color: var(--fcdc-accent);
+}
+
+.fcdc-bb .fcdc-icon {
+	width: 16px;
+	height: 16px;
+	vertical-align: middle;
+}
+
+.fcdc-bb-b { font-weight: 700; }
+.fcdc-bb-i { font-family: serif; font-style: italic; font-size: 1.1em; }
+.fcdc-bb-u { text-decoration: underline; }
+.fcdc-bb-s { text-decoration: line-through; }
+
+.fcdc-form textarea:focus,
+.fcdc-form input:focus {
+	border-color: var(--fcdc-accent);
+	outline: 2px solid color-mix(in srgb, var(--fcdc-accent) 20%, transparent);
+	outline-offset: 0;
+}
+
+.fcdc-guest {
+	display: grid;
+	grid-template-columns: 1fr 1fr;
+	gap: 0.5rem;
+	margin-top: 0.5rem;
+}
+
+/* The checkbox "Notify me about replies and new comments" */
+.fcdc-subscribe {
+	display: flex;
+	align-items: center;
+	gap: 0.5rem;
+	margin: 0.5rem 0 0;
+	color: var(--fcdc-muted);
+	font-size: 0.9em;
+	cursor: pointer;
+}
+
+.fcdc-subscribe input[type="checkbox"] {
+	flex: none;
+	margin: 0;
+	width: 1rem;
+	height: 1rem;
+	accent-color: var(--fcdc-accent);
+}
+
+.fcdc-form-bar {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 1rem;
+	margin-top: 0.5rem;
+}
+
+.fcdc-form-buttons {
+	display: inline-flex;
+	gap: 0.5rem;
+}
+
+.fcdc-chars {
+	color: var(--fcdc-muted);
+	font-size: 0.8em;
+}
+
+.fcdc-chars.is-over {
+	color: var(--fcdc-danger);
+}
+
+.fcdc-form-msg {
+	margin-top: 0.5rem;
+	font-size: 0.9em;
+	color: var(--fcdc-official);
+}
+
+.fcdc-form-msg.is-error {
+	color: var(--fcdc-danger);
+}
+
+.fcdc-form-reply {
+	margin: 0.5rem 0 0.75rem var(--fcdc-indent);
+}
+
+
+/* *** Lists *** */
+
+.fcdc-list,
+.fcdc-replies {
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.fcdc-thread {
+	margin: 0;
+	padding: 1rem 0;
+	border-top: 1px solid var(--fcdc-border);
+}
+
+.fcdc-replies {
+	margin-top: 0.5rem;
+}
+
+.fcdc-reply-item {
+	margin: 0;
+	padding: 0.5rem 0 0;
+}
+
+.fcdc-level-1 { margin-left: var(--fcdc-indent); }
+.fcdc-level-2 { margin-left: calc(var(--fcdc-indent) * 2); }
+.fcdc-level-3 { margin-left: calc(var(--fcdc-indent) * 3); }
+.fcdc-level-4 { margin-left: calc(var(--fcdc-indent) * 4); }
+.fcdc-level-5 { margin-left: calc(var(--fcdc-indent) * 5); }
+
+.fcdc-show-replies {
+	margin: 0.5rem 0 0 var(--fcdc-indent);
+	color: var(--fcdc-accent);
+}
+
+
+/* *** Comment *** */
+
+.fcdc-comment {
+	position: relative;
+	padding-left: var(--fcdc-indent);
+}
+
+.fcdc-meta {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 0.25rem 0.5rem;
+	min-height: 2rem;
+}
+
+.fcdc-avatar {
+	position: absolute;
+	top: 0;
+	left: 0;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 2rem;
+	height: 2rem;
+	border-radius: 50%;
+	background: hsl(var(--fcdc-hue, 210) 55% 88%);
+	color: hsl(var(--fcdc-hue, 210) 45% 30%);
+	font-weight: 600;
+	font-size: 0.9rem;
+}
+
+.fcdc-author {
+	font-weight: 600;
+}
+
+.fcdc-date,
+.fcdc-mention {
+	color: var(--fcdc-muted);
+	font-size: 0.85em;
+}
+
+.fcdc-mention {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.2em;
+}
+
+.fcdc-mention .fcdc-icon {
+	width: 14px;
+	height: 14px;
+}
+
+.fcdc-badge {
+	display: inline-block;
+	padding: 0.1em 0.55em;
+	border-radius: 999px;
+	background: var(--fcdc-official);
+	color: #fff;
+	font-size: 0.75em;
+	font-weight: 600;
+	letter-spacing: 0.02em;
+}
+
+.fcdc-pending {
+	display: inline-block;
+	padding: 0.1em 0.55em;
+	border-radius: 999px;
+	background: var(--fcdc-pending-bg);
+	color: var(--fcdc-pending);
+	font-size: 0.75em;
+}
+
+.fcdc-text {
+	margin-top: 0.15rem;
+	overflow-wrap: anywhere;
+}
+
+/* Quote: the lines of a comment that start with '> ', or [quote] */
+.fcdc-quote {
+	margin: 0.4rem 0;
+	padding: 0.1rem 0 0.1rem 0.75rem;
+	border-left: 3px solid var(--fcdc-border);
+	color: var(--fcdc-muted);
+	font-size: 0.95em;
+}
+
+.fcdc-cite {
+	display: block;
+	font-style: normal;
+	font-weight: 600;
+}
+
+/* [code]: a word in a line, or a block of lines */
+.fcdc-text code.fcdc-code,
+.fcdc-original code.fcdc-code {
+	padding: 0.1em 0.35em;
+	border-radius: 4px;
+	background: var(--fcdc-bg-soft);
+	color: inherit;
+	font-size: 0.9em;
+}
+
+.fcdc-pre {
+	margin: 0.4rem 0;
+	padding: 0.6rem 0.75rem;
+	overflow-x: auto;
+	border: 1px solid var(--fcdc-border);
+	border-radius: 6px;
+	background: var(--fcdc-bg-soft);
+	color: inherit;
+	line-height: 1.45;
+}
+
+.fcdc-text .fcdc-pre code.fcdc-code,
+.fcdc-original .fcdc-pre code.fcdc-code {
+	padding: 0;
+	background: none;
+	overflow-wrap: normal;
+	white-space: pre;
+}
+
+/* The button that appears over a selected fragment of a comment */
+.fcdc-quote-btn {
+	--fcdc-nub-x: 50%;
+	position: absolute;
+	z-index: 5;
+	padding: 0.3rem 0.8rem;
+	border: 1px solid var(--fcdc-border);
+	border-radius: 999px;
+	background: var(--fcdc-bg);
+	color: var(--fcdc-muted);
+	font: inherit;
+	font-size: 0.8rem;
+	font-weight: 500;
+	line-height: 1.4;
+	white-space: nowrap;
+	cursor: pointer;
+	box-shadow: 0 2px 10px rgba(0, 0, 0, 0.12);
+	animation: fcdc-pop 0.12s ease-out;
+}
+
+/* The nub points at the selection */
+.fcdc-quote-btn::after {
+	content: "";
+	position: absolute;
+	left: var(--fcdc-nub-x);
+	bottom: -5px;
+	width: 8px;
+	height: 8px;
+	margin-left: -4px;
+	border: solid var(--fcdc-border);
+	border-width: 0 1px 1px 0;
+	background: var(--fcdc-bg);
+	transform: rotate(45deg);
+}
+
+.fcdc-quote-btn.fcdc-below::after {
+	bottom: auto;
+	top: -5px;
+	border-width: 1px 0 0 1px;
+}
+
+.fcdc-quote-btn:hover,
+.fcdc-quote-btn:focus-visible {
+	background: var(--fcdc-bg-soft);
+	color: var(--fcdc-text);
+}
+
+.fcdc-quote-btn:hover::after,
+.fcdc-quote-btn:focus-visible::after {
+	background: var(--fcdc-bg-soft);
+}
+
+.fcdc-original {
+	margin-top: 0.15rem;
+	overflow-wrap: anywhere;
+	font-style: italic;
+}
+
+.fcdc-translated {
+	margin: 0.25rem 0 0;
+	color: var(--fcdc-muted);
+	font-size: 0.8em;
+}
+
+.fcdc-translated .fcdc-btn-link {
+	font-size: 1em;
+	text-decoration: underline;
+}
+
+.fcdc-actions {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 0.25rem 0.75rem;
+	margin-top: 0.35rem;
+}
+
+.fcdc-replies-count {
+	color: var(--fcdc-muted);
+	font-size: 0.85em;
+}
+
+.fcdc-moderate {
+	display: inline-flex;
+	gap: 0.35rem;
+	margin-left: auto;
+}
+
+.fcdc-trash:hover:not(:disabled) {
+	border-color: var(--fcdc-danger);
+	color: var(--fcdc-danger);
+}
+
+.fcdc-chip {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.25em;
+	padding: 0.1em 0.6em;
+	border-radius: 999px;
+	background: var(--fcdc-official-bg);
+	color: var(--fcdc-official);
+	font-size: 0.8em;
+}
+
+.fcdc-chip .fcdc-icon {
+	width: 14px;
+	height: 14px;
+}
+
+.fcdc-flash {
+	margin-top: 0.35rem;
+	color: var(--fcdc-official);
+	font-size: 0.85em;
+}
+
+/* Pending: seen by its author and the moderators only */
+.fcdc-comment.is-pending > .fcdc-text {
+	opacity: 0.7;
+}
+
+/* Answer of the seller / author */
+.fcdc-comment.is-official {
+	padding-top: 0.5rem;
+	padding-right: 0.75rem;
+	padding-bottom: 0.5rem;
+	border-radius: var(--fcdc-radius);
+	background: var(--fcdc-official-bg);
+}
+
+.fcdc-comment.is-official .fcdc-avatar {
+	top: 0.5rem;
+	left: 0.4rem;
+}
+
+
+/* *** Likes *** */
+
+.fcdc-vote {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.3em;
+	padding: 0.2em 0.35em;
+	border: 0;
+	border-radius: 6px;
+	background: none;
+	color: var(--fcdc-muted);
+	font: inherit;
+	font-size: 0.875em;
+	cursor: pointer;
+}
+
+.fcdc-vote:hover:not(:disabled):not([aria-disabled="true"]) {
+	background: var(--fcdc-bg-soft);
+	color: inherit;
+}
+
+.fcdc-vote:disabled,
+.fcdc-vote[aria-disabled="true"] {
+	opacity: 0.5;
+	cursor: not-allowed;
+}
+
+.fcdc-vote-up.is-active {
+	color: var(--fcdc-accent);
+}
+
+.fcdc-vote-down.is-active {
+	color: var(--fcdc-danger);
+}
+
+.fcdc-vote.is-active .fcdc-icon {
+	fill: currentColor;
+	fill-opacity: 0.15;
+}
+
+.fcdc-vote-count:empty {
+	display: none;
+}
+
+
+/* *** Reactions *** */
+
+.fcdc-emoji {
+	display: block;
+	flex: none;
+}
+
+/* Monochrome icon set: the icon is a mask, drawn in the color of the text */
+.fcdc-emoji-mask {
+	background-color: currentColor;
+	-webkit-mask: var(--fcdc-emoji) center / contain no-repeat;
+	mask: var(--fcdc-emoji) center / contain no-repeat;
+}
+
+/* The emoji of the device of the visitor */
+.fcdc-emoji-char {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	font-family: "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", "Twemoji Mozilla", sans-serif;
+	font-style: normal;
+	line-height: 1;
+}
+
+/* The reactions given: pills under the text, nothing when there is none */
+.fcdc-reactions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.35rem;
+	margin-top: 0.4rem;
+}
+
+.fcdc-reactions:empty {
+	display: none;
+}
+
+.fcdc-reaction {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.3em;
+	padding: 0.15em 0.55em 0.15em 0.35em;
+	border: 1px solid var(--fcdc-border);
+	border-radius: 999px;
+	background: var(--fcdc-bg);
+	color: var(--fcdc-muted);
+	font: inherit;
+	font-size: 0.8em;
+	line-height: 1.4;
+	cursor: pointer;
+	transition: border-color 0.15s, background-color 0.15s;
+}
+
+.fcdc-reaction .fcdc-emoji {
+	width: 16px;
+	height: 16px;
+}
+
+.fcdc-reaction:hover:not(:disabled):not([aria-disabled="true"]) {
+	border-color: color-mix(in srgb, var(--fcdc-accent) 45%, var(--fcdc-border));
+}
+
+.fcdc-reaction[aria-disabled="true"] {
+	cursor: default;
+}
+
+/* The reaction of the user: the same pill, only the number is marked */
+.fcdc-reaction.is-active {
+	color: var(--fcdc-accent);
+	font-weight: 600;
+}
+
+.fcdc-reaction-count {
+	font-variant-numeric: tabular-nums;
+}
+
+/* The add reaction button: quiet, like the like buttons */
+.fcdc-actions {
+	position: relative;
+}
+
+.fcdc-react-add {
+	display: inline-flex;
+	align-items: center;
+	padding: 0.2em 0.35em;
+	border: 0;
+	border-radius: 6px;
+	background: none;
+	color: var(--fcdc-muted);
+	font: inherit;
+	font-size: 0.875em;
+	cursor: pointer;
+}
+
+.fcdc-react-add:hover:not(:disabled):not([aria-disabled="true"]),
+.fcdc-react-add[aria-expanded="true"] {
+	background: var(--fcdc-bg-soft);
+	color: inherit;
+}
+
+.fcdc-react-add[aria-disabled="true"] {
+	opacity: 0.5;
+}
+
+/* The window of the reactions, above the button */
+.fcdc-react-picker {
+	position: absolute;
+	bottom: calc(100% + 6px);
+	z-index: 20;
+	display: flex;
+	gap: 2px;
+	padding: 4px 6px;
+	border: 1px solid var(--fcdc-border);
+	border-radius: 999px;
+	background: var(--fcdc-bg);
+	box-shadow: 0 6px 20px rgba(0, 0, 0, 0.12);
+	animation: fcdc-pop 0.12s ease-out;
+}
+
+.fcdc-react-pick {
+	display: inline-flex;
+	padding: 5px;
+	border: 0;
+	border-radius: 50%;
+	background: none;
+	color: inherit;
+	cursor: pointer;
+	transition: transform 0.12s ease-out, background-color 0.12s;
+}
+
+.fcdc-react-pick .fcdc-emoji {
+	width: 24px;
+	height: 24px;
+}
+
+.fcdc-react-pick:hover,
+.fcdc-react-pick:focus-visible {
+	transform: scale(1.2);
+	outline: none;
+}
+
+.fcdc-react-pick:focus-visible {
+	background: var(--fcdc-bg-soft);
+}
+
+.fcdc-react-pick.is-active {
+	background: color-mix(in srgb, var(--fcdc-accent) 12%, transparent);
+	color: var(--fcdc-accent);
+}
+
+@keyframes fcdc-pop {
+	from { opacity: 0; transform: translateY(4px) scale(0.96); }
+	to   { opacity: 1; transform: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.fcdc-react-picker { animation: none; }
+	.fcdc-react-pick { transition: none; }
+	.fcdc-react-pick:hover,
+	.fcdc-react-pick:focus-visible { transform: none; }
+}
+
+
+/* *** Questions mode *** */
+
+.fcdc-mode-questions .fcdc-thread > .fcdc-comment > .fcdc-text {
+	font-weight: 600;
+}
+
+
+/* *** Modal window *** */
+
+.fcdc-dialog {
+	width: min(1100px, calc(100vw - 4rem));
+	max-height: calc(100vh - 2rem);
+	padding: 0;
+	border: 0;
+	border-radius: 14px;
+	background: var(--fcdc-bg);
+	color: #111827;
+	box-shadow: 0 20px 50px rgba(0, 0, 0, 0.25);
+}
+
+.fcdc-dialog::backdrop {
+	background: rgba(17, 24, 39, 0.5);
+}
+
+.fcdc-dialog-head {
+	position: sticky;
+	top: 0;
+	z-index: 1;
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	padding: 0.75rem 1.25rem;
+	border-bottom: 1px solid var(--fcdc-border);
+	background: var(--fcdc-bg);
+}
+
+.fcdc-dialog-title {
+	font-weight: 600;
+	font-size: 1.1rem;
+}
+
+.fcdc-dialog-close {
+	padding: 0 0.3em;
+	border: 0;
+	background: none;
+	color: var(--fcdc-muted);
+	font-size: 1.75rem;
+	line-height: 1;
+	cursor: pointer;
+}
+
+.fcdc-dialog-close:hover {
+	color: inherit;
+}
+
+.fcdc-dialog-body {
+	padding: 0 1.25rem 1.25rem;
+}
+
+.fcdc-dialog-body .fcdc-box {
+	margin-top: 1rem;
+}
+
+/* The title is in the head of the window, the box keeps the number and the sorting */
+.fcdc-dialog-body .fcdc-head {
+	justify-content: flex-end;
+}
+
+.fcdc-dialog-body .fcdc-title {
+	display: none;
+}
+
+.fcdc-dialog-body .fcdc-head:has(.fcdc-sort[hidden]) {
+	display: none;
+}
+
+
+/* *** Small screens *** */
+
+@media (max-width: 575px) {
+	.fcdc,
+	.fcdc-dialog {
+		--fcdc-indent: 1.25rem;
+	}
+
+	.fcdc-comment {
+		padding-left: 2.5rem;
+	}
+
+	.fcdc-thread .fcdc-replies .fcdc-comment {
+		padding-left: 2.5rem;
+	}
+
+	.fcdc-guest {
+		grid-template-columns: 1fr;
+	}
+
+	.fcdc-dialog {
+		width: 100vw;
+		max-width: 100vw;
+		height: 100vh;
+		max-height: 100vh;
+		border-radius: 0;
+	}
+}

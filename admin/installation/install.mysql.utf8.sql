@@ -115,6 +115,89 @@ CREATE TABLE IF NOT EXISTS `#__flexicontent_reviews_useful` (
   KEY `user_id` (`user_id`)
 ) ENGINE=MyISAM CHARACTER SET `utf8mb4` COLLATE `utf8mb4_unicode_ci`;
 
+CREATE TABLE IF NOT EXISTS `#__flexicontent_comments` (
+  `id` int(11) NOT NULL auto_increment,
+  `field_id` int(11) NOT NULL DEFAULT '0',
+  `content_id` int(11) NOT NULL DEFAULT '0',
+  `parent_id` int(11) NOT NULL DEFAULT '0',
+  `thread_id` int(11) NOT NULL DEFAULT '0',
+  `depth` tinyint(3) NOT NULL DEFAULT '0',
+  `user_id` int(11) NOT NULL DEFAULT '0',
+  `name` varchar(255) NOT NULL DEFAULT '',
+  `email` varchar(255) NOT NULL DEFAULT '',
+  `title` varchar(255) NOT NULL DEFAULT '',
+  `text` mediumtext NULL,
+  `text_old` mediumtext NULL,
+  `language` char(7) NOT NULL DEFAULT '',
+  `state` tinyint(3) NOT NULL DEFAULT '1',
+  `approved` tinyint(3) NOT NULL DEFAULT '0',
+  `verified` tinyint(3) NOT NULL DEFAULT '1',
+  `is_official` tinyint(3) NOT NULL DEFAULT '0',
+  `likes` int(11) NOT NULL DEFAULT '0',
+  `dislikes` int(11) NOT NULL DEFAULT '0',
+  `ip` varchar(50) NOT NULL DEFAULT '',
+  `submit_date` datetime NOT NULL,
+  `update_date` datetime NOT NULL DEFAULT '1000-01-01 00:00:00',
+  `import_source` varchar(20) NOT NULL DEFAULT '',
+  `import_id` int(11) NOT NULL DEFAULT '0',
+  `checked_out` int(11) unsigned NOT NULL DEFAULT '0',
+  `checked_out_time` datetime NOT NULL DEFAULT '1000-01-01 00:00:00',
+  `attribs` mediumtext NULL,
+  PRIMARY KEY  (`id`),
+  KEY `item` (`field_id`, `content_id`, `state`, `approved`),
+  KEY `content_id` (`content_id`),
+  KEY `thread_id` (`thread_id`),
+  KEY `parent_id` (`parent_id`),
+  KEY `user_id` (`user_id`),
+  KEY `submit_date` (`submit_date`),
+  KEY `import` (`import_source`, `import_id`)
+) ENGINE=MyISAM CHARACTER SET `utf8mb4` COLLATE `utf8mb4_unicode_ci`;
+
+CREATE TABLE IF NOT EXISTS `#__flexicontent_comments_votes` (
+  `comment_id` int(11) NOT NULL,
+  `user_id` int(11) NOT NULL DEFAULT '0',
+  `ip` varchar(50) NOT NULL DEFAULT '',
+  `vote` tinyint(1) NOT NULL DEFAULT '1',
+  `vote_date` datetime NOT NULL,
+  PRIMARY KEY  (`comment_id`, `user_id`, `ip`),
+  KEY `user_id` (`user_id`)
+) ENGINE=MyISAM CHARACTER SET `utf8mb4` COLLATE `utf8mb4_unicode_ci`;
+
+CREATE TABLE IF NOT EXISTS `#__flexicontent_comments_reactions` (
+  `comment_id` int(11) NOT NULL,
+  `user_id` int(11) NOT NULL DEFAULT '0',
+  `ip` varchar(50) NOT NULL DEFAULT '',
+  `reaction` varchar(20) NOT NULL,
+  `react_date` datetime NOT NULL,
+  PRIMARY KEY  (`comment_id`, `user_id`, `ip`, `reaction`),
+  KEY `user_id` (`user_id`)
+) ENGINE=MyISAM CHARACTER SET `utf8mb4` COLLATE `utf8mb4_unicode_ci`;
+
+CREATE TABLE IF NOT EXISTS `#__flexicontent_comments_subscriptions` (
+  `id` int(11) NOT NULL AUTO_INCREMENT,
+  `field_id` int(11) NOT NULL DEFAULT '0',
+  `content_id` int(11) NOT NULL DEFAULT '0',
+  `user_id` int(11) NOT NULL DEFAULT '0',
+  `email` varchar(191) NOT NULL DEFAULT '',
+  `token` char(32) NOT NULL,
+  `created` datetime NOT NULL,
+  PRIMARY KEY  (`id`),
+  UNIQUE KEY `subscriber` (`content_id`, `field_id`, `email`),
+  UNIQUE KEY `token` (`token`),
+  KEY `user_id` (`user_id`)
+) ENGINE=MyISAM CHARACTER SET `utf8mb4` COLLATE `utf8mb4_unicode_ci`;
+
+CREATE TABLE IF NOT EXISTS `#__flexicontent_comments_translations` (
+  `comment_id` int(11) NOT NULL,
+  `language` char(7) NOT NULL,
+  `text` mediumtext NULL,
+  `original_hash` char(32) NOT NULL DEFAULT '',
+  `engine` varchar(20) NOT NULL DEFAULT '',
+  `modified` datetime NOT NULL,
+  `modified_by` int(11) NOT NULL DEFAULT '0',
+  PRIMARY KEY  (`comment_id`, `language`)
+) ENGINE=MyISAM CHARACTER SET `utf8mb4` COLLATE `utf8mb4_unicode_ci`;
+
 CREATE TABLE IF NOT EXISTS `#__flexicontent_fields` (
   `id` int(11) unsigned NOT NULL auto_increment,
   `asset_id` int(11) unsigned NOT NULL default '0',

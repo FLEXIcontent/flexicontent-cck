@@ -194,6 +194,7 @@
 		<plugin name="comments"           folder="plugins/flexicontent_fields/comments"           instfolder="flexicontent_fields">FLEXIcontent - Comments</plugin>
 		<plugin name="core"               folder="plugins/flexicontent_fields/core"               instfolder="flexicontent_fields">FLEXIcontent - Core Fields (Joomla article properties)</plugin>
 		<plugin name="coreprops"          folder="plugins/flexicontent_fields/coreprops"          instfolder="flexicontent_fields">FLEXIcontent - Item Form CORE property placer</plugin>
+		<plugin name="discussion"         folder="plugins/flexicontent_fields/discussion"         instfolder="flexicontent_fields">FLEXIcontent - Comments / Questions (discussion with replies and likes)</plugin>
 		<plugin name="date"               folder="plugins/flexicontent_fields/date"               instfolder="flexicontent_fields">FLEXIcontent - Date / Timestamp / Publish Up-Down Dates</plugin>
 		<plugin name="email"              folder="plugins/flexicontent_fields/email"              instfolder="flexicontent_fields">FLEXIcontent - Email</plugin>
 		<plugin name="fcloadmodule"       folder="plugins/flexicontent_fields/fcloadmodule"       instfolder="flexicontent_fields">FLEXIcontent - Load Module / Module position</plugin>

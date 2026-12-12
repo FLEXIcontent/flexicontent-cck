@@ -106,16 +106,18 @@ class FlexicontentReviewNotifier
 	 * Blocked users and addresses that are not valid are left out.
 	 *
 	 * @param   object  $params  Component parameters
+	 * @param   string  $kind    The notifications: 'review' or 'discussion' (comments / questions), the options of their recipients
 	 *
 	 * @return  array
 	 */
-	public static function getRecipients($params)
+	public static function getRecipients($params, $kind = 'review')
 	{
-		$db = Factory::getContainer()->get(\Joomla\Database\DatabaseInterface::class);
+		$db   = Factory::getContainer()->get(\Joomla\Database\DatabaseInterface::class);
+		$kind = $kind === 'discussion' ? 'discussion' : 'review';
 
 		$user_ids   = array();
 		$user_names = array();
-		$list       = $params->get('userlist_notify_review', '');
+		$list       = $params->get('userlist_notify_' . $kind, '');
 		$list       = is_array($list) ? implode(',', $list) : (string) $list;
 
 		foreach (preg_split('/\s*,\s*/', trim($list), -1, PREG_SPLIT_NO_EMPTY) as $entry)
@@ -131,7 +133,7 @@ class FlexicontentReviewNotifier
 		}
 
 		$group_ids = array();
-		$groups    = $params->get('usergrps_notify_review', array());
+		$groups    = $params->get('usergrps_notify_' . $kind, array());
 
 		// The groups come from stored parameters: use them as integers only
 		foreach ((array) $groups as $group_id)
@@ -325,13 +327,18 @@ class FlexicontentReviewNotifier
 
 		$notify_text = trim((string) $params->get('text_notify_review', ''));
 
+		// Reviews without title: the start of the text takes the place of the title
+		$no_title  = class_exists('flexicontent_html', false) && method_exists('flexicontent_html', 'reviewsNoTitle') && \flexicontent_html::reviewsNoTitle();
+		$title     = $no_title ? \flexicontent_html::reviewExcerpt($review->text) : (string) $review->title;
+		$title_old = $no_title ? \flexicontent_html::reviewExcerpt($review->text_old ?? '') : (string) ($review->title_old ?? '');
+
 		return array(
 			'sitename'          => (string) $app->get('sitename'),
 			'siteurl'           => Uri::root(),
 			'review_id'         => (string) (int) $review->id,
-			'review_title'      => (string) $review->title,
+			'review_title'      => $title,
 			'review_text'       => static::cutText($review->text),
-			'review_title_old'  => (string) ($review->title_old ?? ''),
+			'review_title_old'  => $title_old,
 			'review_text_old'   => static::cutText($review->text_old ?? ''),
 			'review_rating'     => static::getRatingText((int) $review->average_rating, $stars),
 			'review_status'     => Text::_($approved ? 'FLEXI_NF_REVIEW_STATUS_APPROVED' : 'FLEXI_NF_REVIEW_STATUS_PENDING'),

@@ -98,6 +98,17 @@ table.fc-table-fixed td:has(img, picture, svg, video) {
 	text-overflow: clip;
 }
 
+/* An open state selector: its list is taller than the row, the cell must not cut it */
+table.fc-table-fixed td:has(.statetoggler.active) {
+	overflow: visible;
+}
+
+/* A table with a horizontal scrollbar cuts at its bottom edge too: room for the list of the last rows (only the box
+   directly around the table gets it, see also .fc-table-scroll in native-admin.css) */
+.fc-table-wrap.fc-scroll:has(> table .statetoggler.active) {
+	padding-bottom: 220px;
+}
+
 /* Header cells */
 th.fc-col-th {
 	position: relative;

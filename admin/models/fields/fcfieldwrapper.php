@@ -88,7 +88,7 @@ class JFormFieldFCFieldWrapper extends \Joomla\CMS\Form\FormField
 	function renderFieldsForm($item)
 	{
 		$noplugin = '<div class="fc-mssg-inline fc-warning" style="margin:0 2px 6px 2px; max-width: unset;">'.\Joomla\CMS\Language\Text::_( 'FLEXI_PLEASE_PUBLISH_THIS_PLUGIN' ).'</div>';
-		$hide_ifempty_fields = array('fcloadmodule', 'fcpagenav', 'toolbar', 'comments');
+		$hide_ifempty_fields = array('fcloadmodule', 'fcpagenav', 'toolbar', 'comments', 'discussion');
 		$row_k = 0;
 
 		$lbl_class = ' ' . $item->parameters->get(\Joomla\CMS\Factory::getApplication()->isClient('administrator') ? 'form_lbl_class_be' : 'form_lbl_class_fe');

@@ -137,7 +137,7 @@ if(!joomla)throw Error('Set FLEXI_TEST_JOOMLA to a Joomla 6 installation.');
     for(const id of ['delete-form','delete-own','trash-review']){
      let requests=0,release;
      const ready=new Promise(resolve=>release=resolve);
-     await page.route('https://fixture.invalid/index.php?**',async route=>{requests++;await ready;await route.fulfill({contentType:'application/json',body:JSON.stringify({error:true,html:'<div>Retry allowed</div>',msg:'Retry allowed'})});});
+     await page.route('https://fixture.invalid/?**',async route=>{requests++;await ready;await route.fulfill({contentType:'application/json',body:JSON.stringify({error:true,html:'<div>Retry allowed</div>',msg:'Retry allowed'})});});
      const button=page.locator('#'+id);
      await button.click();await button.dispatchEvent('click');assert.equal(await confirm.count(),1);
      await confirm.locator('[data-button-cancel]').click();assert.equal(requests,0);
@@ -147,7 +147,7 @@ if(!joomla)throw Error('Set FLEXI_TEST_JOOMLA to a Joomla 6 installation.');
      release();await page.waitForFunction(id=>!document.getElementById(id).disabled,id);assert.equal(requests,1);
      if(id!=='delete-form')await page.locator('.joomla-dialog-alert [data-button-ok]').click();
      await button.click();await confirm.locator('[data-button-cancel]').click();assert.equal(requests,1);
-     await page.unroute('https://fixture.invalid/index.php?**');
+     await page.unroute('https://fixture.invalid/?**');
     }
    }
    await page.route('https://fixture.invalid/bootstrap/**', route => route.fulfill({contentType:'text/javascript',body:fs.readFileSync(path.join(joomla,'media/vendor/bootstrap/js',path.basename(new URL(route.request().url()).pathname)))}));

@@ -13,6 +13,8 @@
 	// Joomla Root and Base URL (set via addScriptDeclaration in html.php).
 	// Resolved at call time: this file is loaded before that inline declaration runs,
 	// so reading them here would give '' and produce a relative (SEF-path) AJAX URL.
+	// The AJAX addresses are the root of the site with a query, without 'index.php': some sites redirect
+	// 'index.php' to '/', and a redirect turns a POST request into GET, without its data (reviews, votes)
 	function fcvote_base_url() {
 		if (window.jbase_url_fc) return window.jbase_url_fc;
 		var p = (typeof Joomla !== 'undefined' && Joomla.getOptions) ? Joomla.getOptions('system.paths') : null;
@@ -25,6 +27,55 @@
 	}
 
 	var under_vote = false;
+
+
+	/**
+	 * fetch() of the requests that change data (they carry a form token). The page of a guest can come from the page
+	 * cache with the token of another visitor: the server then answers with a JSON having the current token of the
+	 * session (error and token), the token is replaced in the request, in the page, and the request is sent once more.
+	 * It returns the response as fetch() does, so the callers read it as before.
+	 */
+	function fcvote_fetch(url, options, retried) {
+		return fetch(url, options).then(function(response) {
+			if (retried) return response;
+
+			return response.clone().json().then(function(data) {
+				var token = data && data.error && typeof data.token === 'string' && /^[0-9a-f]{32}$/.test(data.token) ? data.token : '';
+				if (!token) return response;
+
+				var old = fcvote_replace_token(options.body, token);
+				if (!old) return response;
+
+				// The next requests of the page use the current token
+				var els = document.querySelectorAll('[data-token="' + old + '"], input[type="hidden"][name="' + old + '"]');
+				for (var i = 0; i < els.length; i++) {
+					if (els[i].hasAttribute('data-token')) els[i].setAttribute('data-token', token);
+					else els[i].name = token;
+				}
+				if (typeof Joomla !== 'undefined' && Joomla.optionsStorage && Joomla.optionsStorage['csrf.token'] === old) {
+					Joomla.optionsStorage['csrf.token'] = token;
+				}
+
+				return fcvote_fetch(url, options, true);
+			}, function() { return response; });
+		});
+	}
+
+	// Replace the form token (a 32 characters name with the value 1) in the body of a request, returns the old token
+	function fcvote_replace_token(body, token) {
+		if (!body || typeof body.keys !== 'function') return '';
+
+		var old = '';
+		var keys = Array.from(body.keys());
+		for (var i = 0; i < keys.length; i++) {
+			if (/^[0-9a-f]{32}$/.test(keys[i]) && body.get(keys[i]) === '1') { old = keys[i]; break; }
+		}
+		if (!old) return '';
+
+		body.delete(old);
+		body.set(token, '1');
+		return old;
+	}
 
 
 	/* ================================================================
@@ -305,7 +356,7 @@
 
 		var fc_csrf_token = (typeof Joomla !== 'undefined' && Joomla.getOptions) ? (Joomla.getOptions('csrf.token') || '') : '';
 		var voteurl = fcvote_base_url()
-			+ 'index.php?option=com_flexicontent&task=reviews.ajaxvote&user_rating=' + rating + '&cid=' + itemID + '&xid=' + xid
+			+ '?option=com_flexicontent&task=reviews.ajaxvote&user_rating=' + rating + '&cid=' + itemID + '&xid=' + xid
 			+ (fc_csrf_token ? '&' + fc_csrf_token + '=1' : '');
 
 		fetch(voteurl, {
@@ -390,7 +441,7 @@
 
 	function fcvote_open_review_form(tagid, content_id, review_type) {
 		var url = fcvote_base_url()
-			+ 'index.php?option=com_flexicontent&task=getreviewform&format=raw&tagid=' + tagid
+			+ '?option=com_flexicontent&task=getreviewform&format=raw&tagid=' + tagid
 			+ '&content_id=' + content_id + '&review_type=' + review_type
 			+ '&lang=' + (typeof window.fc_sef_lang !== 'undefined' ? window.fc_sef_lang : '');
 
@@ -474,7 +525,7 @@
 		}
 
 		var url = fcvote_root_url()
-			+ 'index.php?option=com_flexicontent&format=raw&task=storereviewform'
+			+ '?option=com_flexicontent&format=raw&task=storereviewform'
 			+ '&lang=' + (typeof window.fc_sef_lang !== 'undefined' ? window.fc_sef_lang : '');
 
 		if (box_loading && !in_modal) {
@@ -483,7 +534,7 @@
 			box_loading.style.display = 'inline-block';
 		}
 
-		fetch(url, {
+		fcvote_fetch(url, {
 			method: 'POST',
 			headers: { 'X-Requested-With': 'XMLHttpRequest' },
 			body: new FormData(form)
@@ -647,11 +698,11 @@
 
 		var box = document.getElementById(tagid);
 		var url = fcvote_root_url()
-			+ 'index.php?option=com_flexicontent&format=raw&task=deletereviewform'
+			+ '?option=com_flexicontent&format=raw&task=deletereviewform'
 			+ '&lang=' + (typeof window.fc_sef_lang !== 'undefined' ? window.fc_sef_lang : '');
 
 		if (btn) btn.disabled = true;
-		return fetch(url, {
+		return fcvote_fetch(url, {
 			method: 'POST',
 			headers: { 'X-Requested-With': 'XMLHttpRequest' },
 			body: new FormData(form)
@@ -694,12 +745,12 @@
 		body.set(btn.getAttribute('data-token'), '1');
 
 		var url = fcvote_root_url()
-			+ 'index.php?option=com_flexicontent&format=raw&task=deletereviewform'
+			+ '?option=com_flexicontent&format=raw&task=deletereviewform'
 			+ '&lang=' + (typeof window.fc_sef_lang !== 'undefined' ? window.fc_sef_lang : '');
 
 		btn.disabled = true;
 
-		fetch(url, {
+		fcvote_fetch(url, {
 			method: 'POST',
 			headers: { 'X-Requested-With': 'XMLHttpRequest' },
 			body: body
@@ -751,7 +802,7 @@
 		fcvote_showAsDialog(box, 700, 600, fcvote_reload_if_changed, { title: title || '' });
 
 		var url = fcvote_base_url()
-			+ 'index.php?option=com_flexicontent&task=getreviewedit&format=raw&review_id=' + reviewId
+			+ '?option=com_flexicontent&task=getreviewedit&format=raw&review_id=' + reviewId
 			+ '&lang=' + (typeof window.fc_sef_lang !== 'undefined' ? window.fc_sef_lang : '');
 
 		fetch(url, {
@@ -784,10 +835,10 @@
 		if (btn) btn.disabled = true;
 
 		var url = fcvote_root_url()
-			+ 'index.php?option=com_flexicontent&format=raw&task=savereviewedit'
+			+ '?option=com_flexicontent&format=raw&task=savereviewedit'
 			+ '&lang=' + (typeof window.fc_sef_lang !== 'undefined' ? window.fc_sef_lang : '');
 
-		fetch(url, {
+		fcvote_fetch(url, {
 			method: 'POST',
 			headers: { 'X-Requested-With': 'XMLHttpRequest' },
 			body: new FormData(form)
@@ -895,7 +946,7 @@
 		}
 
 		var url = fcvote_root_url()
-			+ 'index.php?option=com_flexicontent&task=getreviewtext&format=raw&review_id=' + reviewId
+			+ '?option=com_flexicontent&task=getreviewtext&format=raw&review_id=' + reviewId
 			+ '&lang=' + (typeof window.fc_sef_lang !== 'undefined' ? window.fc_sef_lang : '');
 
 		btn.disabled = true;
@@ -939,12 +990,12 @@
 		body.set(btn.getAttribute('data-token'), '1');
 
 		var url = fcvote_root_url()
-			+ 'index.php?option=com_flexicontent&format=raw&task=votereviewuseful'
+			+ '?option=com_flexicontent&format=raw&task=votereviewuseful'
 			+ '&lang=' + (typeof window.fc_sef_lang !== 'undefined' ? window.fc_sef_lang : '');
 
 		for (var i = 0; i < btns.length; i++) btns[i].disabled = true;
 
-		fetch(url, {
+		fcvote_fetch(url, {
 			method: 'POST',
 			headers: { 'X-Requested-With': 'XMLHttpRequest' },
 			body: body
@@ -1010,7 +1061,7 @@
 	// star: only the reviews with this rating (number of stars), inline: the list is displayed in the page (not in the modal window)
 	function fcvote_reviews_list_url(itemId, offset, star, inline) {
 		return fcvote_root_url()
-			+ 'index.php?option=com_flexicontent&task=getreviewslist&format=raw&content_id=' + itemId
+			+ '?option=com_flexicontent&task=getreviewslist&format=raw&content_id=' + itemId
 			+ (offset ? '&offset=' + offset : '')
 			+ (star ? '&star=' + star : '')
 			+ (inline ? '&inline=1' : '')
@@ -1023,6 +1074,19 @@
 		box.innerHTML = '<div class="fc-mssg fc-info fc-nobgimage"><span class="fc-spinner"></span>&nbsp;Loading...</div>';
 
 		fcvote_showAsDialog(box, 800, 600, fcvote_reload_if_changed, { title: title || '' });
+
+		// The list included in the page (for search engines) is moved into the window the first time it is opened,
+		// later the window loads the current list
+		var preload = star ? null : document.querySelector('.fcvote-reviews-preload[data-item="' + itemId + '"]');
+
+		if (preload && preload.firstElementChild) {
+			box.innerHTML = '';
+			while (preload.firstChild) box.appendChild(preload.firstChild);
+			preload.parentNode.removeChild(preload);
+
+			fcvote_reviews_lazy(box, itemId);
+			return false;
+		}
 
 		fetch(fcvote_reviews_list_url(itemId, 0, star), {
 			headers: { 'X-Requested-With': 'XMLHttpRequest' },
@@ -1191,12 +1255,12 @@
 		body.set(btn.getAttribute('data-token'), '1');
 
 		var url = fcvote_root_url()
-			+ 'index.php?option=com_flexicontent&format=raw&task=' + (action === 'approve' ? 'approvereview' : 'trashreview')
+			+ '?option=com_flexicontent&format=raw&task=' + (action === 'approve' ? 'approvereview' : 'trashreview')
 			+ '&lang=' + (typeof window.fc_sef_lang !== 'undefined' ? window.fc_sef_lang : '');
 
 		btn.disabled = true;
 
-		fetch(url, {
+		fcvote_fetch(url, {
 			method: 'POST',
 			headers: { 'X-Requested-With': 'XMLHttpRequest' },
 			body: body
@@ -1588,7 +1652,7 @@
 			var blocks = document.querySelectorAll('.fcvote-field[data-item="' + itemId + '"], #fcvote-reviews-' + itemId);
 			for (var b = 0; b < blocks.length; b++) blocks[b].style.opacity = '0.6';
 
-			fetch(fcvote_root_url() + 'index.php?option=com_flexicontent&task=getreviewsrefresh&format=raw&content_id=' + itemId
+			fetch(fcvote_root_url() + '?option=com_flexicontent&task=getreviewsrefresh&format=raw&content_id=' + itemId
 				+ '&lang=' + (typeof window.fc_sef_lang !== 'undefined' ? window.fc_sef_lang : ''), {
 				headers: { 'X-Requested-With': 'XMLHttpRequest' },
 				cache: 'no-store'

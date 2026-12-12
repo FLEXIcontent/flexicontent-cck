@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="utf-8"?>
+<form>
+
+	<fieldset name="basic" addfieldpath="/administrator/components/com_flexicontent/elements" icon_class="icon-info-circle">
+		<field name="content_id" type="item" default="0" filter="INT" label="FLEXI_ITEM" description="" clear="false" labelclass="fc-prop-lbl" />
+		<field name="field_id" type="sql" default="" filter="INT" label="FLEXI_FIELD" description="FLEXI_DC_FORM_FIELD_DESC" class="use_select2_lib" labelclass="fc-prop-lbl"
+			query="SELECT id AS value, label AS text FROM #__flexicontent_fields WHERE field_type = 'discussion' ORDER BY label" translate="true">
+			<option value="">FLEXI_SELECT</option>
+		</field>
+		<field name="parent_id" type="hidden" default="0" filter="INT" label="FLEXI_DC_FORM_REPLY_TO" description="" labelclass="fc-prop-lbl" />
+		<field name="user_id" type="user" default="0" filter="INT" label="FLEXI_DC_FORM_ACCOUNT" description="FLEXI_DC_FORM_ACCOUNT_DESC" labelclass="fc-prop-lbl" />
+		<field name="name" type="text" filter="STRING" maxlength="100" label="FLEXI_DC_FORM_NAME" description="FLEXI_DC_FORM_NAME_DESC" labelclass="fc-prop-lbl" />
+		<field name="email" type="text" filter="EMAIL" label="FLEXI_DC_FORM_EMAIL" description="FLEXI_DC_FORM_EMAIL_DESC" labelclass="fc-prop-lbl" />
+		<field name="text" type="textarea" filter="STRING" required="true" label="FLEXI_DC_COL_TEXT" description="" class="input-xxlarge" rows="8" cols="80" labelclass="fc-prop-lbl" />
+
+		<field name="links" type="list" default="" filter="CMD" label="FLEXI_DC_FORM_LINKS" description="FLEXI_DC_FORM_LINKS_DESC" class="use_select2_lib" labelclass="fc-prop-lbl">
+			<option value="">FLEXI_DC_FORM_LINKS_FIELD</option>
+			<option value="1">FLEXI_DC_FORM_LINKS_ON</option>
+			<option value="0">FLEXI_DC_FORM_LINKS_OFF</option>
+		</field>
+
+		<field name="language" type="contentlanguage" default="" filter="CMD" label="JFIELD_LANGUAGE_LABEL" description="FLEXI_DC_FORM_LANGUAGE_DESC" class="use_select2_lib" labelclass="fc-prop-lbl">
+			<option value="">FLEXI_REVIEW_LANGUAGE_OF_ITEM</option>
+		</field>
+
+		<field name="state" type="list" default="1" filter="INT" label="FLEXI_STATUS" description="" class="use_select2_lib" labelclass="fc-prop-lbl">
+			<option value="1">JPUBLISHED</option>
+			<option value="0">JUNPUBLISHED</option>
+			<option value="-2">JTRASHED</option>
+		</field>
+		<field name="approved" type="fcradio" default="1" filter="INT" label="FLEXI_DC_COL_APPROVED" description="FLEXI_DC_FORM_APPROVED_DESC" class="btn-group btn-group-yesno" labelclass="fc-prop-lbl">
+			<option value="0">FLEXI_NO</option>
+			<option value="1">FLEXI_YES</option>
+		</field>
+		<field name="is_official" type="fcradio" default="0" filter="INT" label="FLEXI_DC_COL_OFFICIAL" description="FLEXI_DC_FORM_OFFICIAL_DESC" class="btn-group btn-group-yesno" labelclass="fc-prop-lbl">
+			<option value="0">FLEXI_NO</option>
+			<option value="1">FLEXI_YES</option>
+		</field>
+
+		<field name="likes" type="int" default="0" filter="UNSET" label="FLEXI_DC_FORM_LIKES" description="" class="readonly" readonly="true" labelclass="fc-prop-lbl" />
+		<field name="dislikes" type="int" default="0" filter="UNSET" label="FLEXI_DC_FORM_DISLIKES" description="" class="readonly" readonly="true" labelclass="fc-prop-lbl" />
+		<field name="ip" type="text" default="" filter="UNSET" label="FLEXI_DC_FORM_IP" description="" class="readonly" readonly="true" labelclass="fc-prop-lbl" />
+
+		<field name="id" type="hidden" default="0" filter="INT" label="JGLOBAL_FIELD_ID_LABEL" description="JGLOBAL_FIELD_ID_DESC" class="readonly" readonly="true" labelclass="fc-prop-lbl" />
+
+		<field name="submit_date" type="text" default="" filter="UNSET" label="FLEXI_CREATED" description="" class="readonly" readonly="true" labelclass="fc-prop-lbl" />
+		<field name="update_date" type="text" default="" filter="UNSET" label="FLEXI_MODIFIED" description="" class="readonly" readonly="true" labelclass="fc-prop-lbl" />
+	</fieldset>
+
+</form>

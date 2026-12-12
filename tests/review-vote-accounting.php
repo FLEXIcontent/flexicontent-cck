@@ -289,6 +289,8 @@ namespace {
         public static function getReviewItemGroups($item_ids, $field) { $groups = array(); foreach ((array) $item_ids as $id) $groups[(int) $id] = array((int) $id => ""); return $groups; }
         public static function getUserRatingOnlyRecords($content_ids) { return array(); }
         public static function reviewsMultilang($field) { return false; }
+        public static ' . methodSource(file_get_contents(JPATH_ROOT . '/site/classes/helpers/html.php'), 'reviewsNoTitle') . '
+        public static ' . methodSource(file_get_contents(JPATH_ROOT . '/site/classes/helpers/html.php'), 'reviewExcerpt') . '
         public static ' . methodSource(file_get_contents(JPATH_ROOT . '/site/classes/helpers/html.php'), 'getVotingCharacteristics') . ' }');
 
     // Back-end reviews controller: the real methods, on top of doubles for the base controller and the review model
@@ -320,7 +322,7 @@ namespace {
     eval('use Joomla\Database\DatabaseInterface;
         final class SiteReviews { public $input; public function __construct() { $this->input = Joomla\CMS\Factory::$app->input; } '
         . methods('/site/controller.php', array('storereviewform', 'deletereviewform', 'trashreview', 'moderateReview', 'revertReviewVote', 'getReviewResolution',
-            'getReviewStars', 'getReviewMaxLength', 'loadReviewLanguage', 'reviewPrepare', 'forgetReviewSessionVote')) . ' }');
+            'getReviewStars', 'getReviewMaxLength', 'loadReviewLanguage', 'reviewPrepare', 'forgetReviewSessionVote', 'checkReviewToken')) . ' }');
 
     // One visitor: an account (or a guest), an address and a browser session
     final class Visitor {
@@ -765,6 +767,22 @@ namespace {
     $check($star($visitor, 1, 1) && $extra() === '0/4 17/4 17/4' && $main() === '0/6', 'lowering a vote on totals that are too small stops at zero: ' . $extra() . ' ' . $main());
 
     $check($php_errors === array(), 'the requests above raise no PHP warning or notice: ' . implode(' | ', array_unique($php_errors)));
+
+    // Reviews without title (field parameter): a posted title is not stored, a title that is stored already is left as it is
+    $world(array('reviews_no_title' => 1));
+    $user = new Visitor(new FakeUser(31), $ip);
+    $check($review($user, 5) && (string) $ownReview($user)->title === '', 'reviews without title: a new review has no title');
+    $ownReview($user)->title = 'Written before';
+    $check($review($user->newSession(), 4) && $ownReview($user)->title === 'Written before', 'reviews without title: editing a review leaves its stored title');
+    $world();
+    $user = new Visitor(new FakeUser(31), $ip);
+    $check($review($user, 5) && $ownReview($user)->title === 'Title', 'reviews with title: the title is stored');
+
+    // The start of the text that names such a review in the administrator
+    $check(flexicontent_html::reviewExcerpt("  Short\n\ntext  ") === 'Short text', 'excerpt: a short text, in one line');
+    $check(flexicontent_html::reviewExcerpt('The battery lasts two days, the screen is bright.', 30) === 'The battery lasts two days…', 'excerpt: cut between words');
+    $check(flexicontent_html::reviewExcerpt('Отличный телефон, батарея держит два дня', 16) === 'Отличный телефон…', 'excerpt: characters are counted, not bytes, and a word that ends at the limit stays');
+    $check(flexicontent_html::reviewExcerpt(str_repeat('a', 90), 10) === str_repeat('a', 10) . '…', 'excerpt: a text without spaces is cut inside');
 
     // The reviews controller is the only place that changes votes: no other back-end controller keeps its own voting task
     foreach (glob(JPATH_ROOT . '/admin/controllers/*.php') as $controller_file) {

@@ -43,7 +43,7 @@ class FlexicontentDashboard
 	const KEYS = array(
 		'items', 'cats', 'files', 'comments',
 		'types', 'fields', 'tags',
-		'templates', 'index', 'searchlogs', 'stats', 'reviews',
+		'templates', 'index', 'searchlogs', 'stats', 'reviews', 'discussions',
 		'users', 'groups',
 		'import', 'plgfields', 'plgsystem', 'plgflexicontent',
 		'support',
@@ -68,6 +68,18 @@ class FlexicontentDashboard
 	public static function text($key)
 	{
 		return html_entity_decode(Text::_($key), ENT_QUOTES, 'UTF-8');
+	}
+
+
+	/**
+	 * Is the comments / questions manager usable (the 'discussion' field plugin is enabled and the user manages the reviews),
+	 * shown even before the first field or the first comment exists
+	 */
+	public static function discussionsEnabled($perms)
+	{
+		return $perms->CanReviews
+			&& file_exists(JPATH_ADMINISTRATOR . '/components/com_flexicontent/views/discussions')
+			&& \Joomla\CMS\Plugin\PluginHelper::isEnabled('flexicontent_fields', 'discussion');
 	}
 
 
@@ -119,7 +131,7 @@ class FlexicontentDashboard
 	 *
 	 * @return  array  key => [title, icon, link, modal, modal_w, avail, add => null | [link, title, modal, modal_w, allowed]]
 	 */
-	public static function getRegistry($perms, $params, $user, $showReviews)
+	public static function getRegistry($perms, $params, $user, $showReviews, $counts = array())
 	{
 		$o = 'index.php?option=com_flexicontent';
 		$t = function ($key) { return self::text($key); };
@@ -191,7 +203,10 @@ class FlexicontentDashboard
 				'title' => $t('FLEXI_STATISTICS'), 'icon' => 'icon-chart', 'link' => $o . '&view=stats', 'avail' => (bool) $perms->CanStats,
 			),
 			'reviews' => array(
-				'title' => $t('FLEXI_REVIEWS'), 'icon' => 'icon-comments-2', 'link' => $o . '&view=reviews', 'avail' => (bool) $showReviews,
+				'title' => $t('FLEXI_REVIEWS'), 'icon' => 'icon-fc-review', 'link' => $o . '&view=reviews', 'avail' => (bool) $showReviews,
+			),
+			'discussions' => array(
+				'title' => $t('FLEXI_DISCUSSIONS'), 'icon' => 'icon-comments-2', 'link' => $o . '&view=discussions', 'avail' => self::discussionsEnabled($perms),
 			),
 
 			'users' => array(
@@ -225,7 +240,48 @@ class FlexicontentDashboard
 			),
 		);
 
+		// What waits for moderation: a counter on the buttons (only the buttons with something to moderate)
+		foreach ((array) $counts as $key => $count)
+		{
+			if (isset($reg[$key]) && is_array($count) && (int) $count[0] > 0)
+			{
+				$reg[$key]['count']       = (int) $count[0];
+				$reg[$key]['count_title'] = (string) $count[1];
+			}
+		}
+
 		return $reg;
+	}
+
+
+	/**
+	 * The counters of the buttons: what waits for moderation, from the numbers of the "Waiting for action" block
+	 *
+	 * @param   array  $totals       The numbers of the block: pending, revised, reviews, discussions
+	 * @param   bool   $showReviews  Are the reviews shown
+	 * @param   bool   $showDiscussions  Are the comments shown
+	 *
+	 * @return  array  button => array(number, title)
+	 */
+	public static function getCounts(array $totals, $showReviews, $showDiscussions)
+	{
+		$pending = (int) ($totals['pending'] ?? 0);
+		$revised = (int) ($totals['revised'] ?? 0);
+		$counts  = array(
+			'items' => array($pending + $revised, \Joomla\CMS\Language\Text::sprintf('FLEXI_DASH_COUNT_ITEMS', $pending, $revised)),
+		);
+
+		if ($showReviews)
+		{
+			$counts['reviews'] = array((int) ($totals['reviews'] ?? 0), \Joomla\CMS\Language\Text::_('FLEXI_DASH_COUNT_UNAPPROVED'));
+		}
+
+		if ($showDiscussions)
+		{
+			$counts['discussions'] = array((int) ($totals['discussions'] ?? 0), \Joomla\CMS\Language\Text::_('FLEXI_DASH_COUNT_UNAPPROVED'));
+		}
+
+		return $counts;
 	}
 
 
@@ -249,7 +305,7 @@ class FlexicontentDashboard
 			array('editing',  'FLEXI_NAV_SD_CONTENT_EDITING', array('items', 'cats', 'files', 'comments'), ''),
 			array('types',    'FLEXI_NAV_SD_TYPES_N_FIELDS',  array('types', 'fields', 'tags'), ''),
 			array('waiting',  'FLEXI_DASHBOARD_WAITING_ACTION', array(), 'waiting'),
-			array('viewing',  'FLEXI_NAV_SD_CONTENT_VIEWING', array('templates', 'index', 'searchlogs', 'stats', 'reviews'), ''),
+			array('viewing',  'FLEXI_NAV_SD_CONTENT_VIEWING', array('templates', 'index', 'searchlogs', 'stats', 'reviews', 'discussions'), ''),
 			array('users',    'FLEXI_NAV_SD_USERS_N_GROUPS',  array('users', 'groups'), ''),
 			array('sysinfo',  'FLEXI_DASHBOARD_SYSTEM_INFO',  array(), 'sysinfo'),
 			array('expert',   'FLEXI_NAV_SD_EXPERT_USAGE',    array('import', 'plgfields', 'plgsystem', 'plgflexicontent'), ''),
@@ -656,6 +712,18 @@ class FlexicontentDashboard
 		$modal = !empty($b['modal']);
 		$attr  = '';
 
+		// The number of the records that wait for moderation
+		$count = '';
+
+		if (!empty($b['count']) && $link !== '')
+		{
+			$count_title = isset($b['count_title']) ? (string) $b['count_title'] : '';
+			$count = '<span class="fc-board-count badge rounded-pill"' . ($count_title !== '' ? ' title="' . $e($count_title) . '"' : '') . '>'
+				. ((int) $b['count'] > 999 ? '999+' : (int) $b['count'])
+				. ($count_title !== '' ? '<span class="visually-hidden"> ' . $e($count_title) . '</span>' : '')
+				. '</span>';
+		}
+
 		if ($link !== '' && $modal)
 		{
 			$attr = self::modalOnclick($title, isset($b['modal_w']) ? $b['modal_w'] : 0);
@@ -676,6 +744,7 @@ class FlexicontentDashboard
 				. '<li class="quickicon"><a href="' . $e($link) . '"' . $attr . '>'
 				. '<div class="quickicon-info"><div class="quickicon-icon"><div class="' . $e($icon) . '" aria-hidden="true"></div></div></div>'
 				. '<div class="quickicon-name d-flex align-items-end">' . $e($title) . '</div>'
+				. $count
 				. '</a></li>'
 				. '<li class="quickicon-linkadd j-links-link d-flex">'
 				. '<a class="d-flex" href="' . $e($add['link']) . '" title="' . $e($add['title']) . '"' . $add_attr . '><span class="icon-plus" aria-hidden="true"></span></a>'
@@ -686,6 +755,7 @@ class FlexicontentDashboard
 			. ($link !== '' ? '<a href="' . $e($link) . '" class="fc-board-button-link"' . $attr . '>' : '')
 			. '<span class="' . $e($icon) . ' fc-dashboard-icon"></span>'
 			. '<span class="fc-board-btn-text' . ($link !== '' ? '' : ' fcdisabled') . '">' . $e($title) . '</span>'
+			. $count
 			. ($link !== '' ? '</a>' : '')
 			. '</span></span>';
 	}

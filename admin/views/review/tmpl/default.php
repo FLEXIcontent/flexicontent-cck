@@ -25,6 +25,7 @@ $form = $this->form;
 	}
 
 	$has_translations = !empty($this->translation_languages);
+	$no_title         = flexicontent_html::reviewsNoTitle();
 	?>
 
 	<style>
@@ -164,7 +165,13 @@ $form = $this->form;
 		<input type="hidden" name="<?php echo $input_name; ?>[uptodate]" value="" data-machine="uptodate" />
 		<input type="hidden" name="<?php echo $input_name; ?>[loaded]" value="<?php echo $translation->loaded; ?>" />
 
+		<?php /* Reviews without title: the stored title of the translation is kept */ ?>
+		<?php if ($no_title) : ?>
+		<input type="hidden" name="<?php echo $input_name; ?>[title]" value="<?php echo htmlspecialchars($translation->title, ENT_COMPAT, 'UTF-8'); ?>" />
+		<?php endif; ?>
+
 		<table class="fc-form-tbl">
+			<?php if (!$no_title) : ?>
 			<tr>
 				<td class="key"><label class="fc-prop-lbl" for="<?php echo $input_id; ?>_title"><?php echo \Joomla\CMS\Language\Text::_('FLEXI_REVIEW_TITLE'); ?></label></td>
 				<td>
@@ -172,6 +179,7 @@ $form = $this->form;
 						value="<?php echo htmlspecialchars($translation->title, ENT_COMPAT, 'UTF-8'); ?>" />
 				</td>
 			</tr>
+			<?php endif; ?>
 			<tr>
 				<td class="key"><label class="fc-prop-lbl" for="<?php echo $input_id; ?>_text"><?php echo \Joomla\CMS\Language\Text::_('FLEXI_REVIEW_TEXT'); ?></label></td>
 				<td>

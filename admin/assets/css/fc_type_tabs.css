@@ -326,7 +326,8 @@
 	box-shadow: none !important;
 }
 
-/* Separator between the selector and the text input */
+/* Separator between the selector and the text input (also before the script has replaced the SELECT) */
+#flexicontent #fc-managers-header.fc-mh-items .filter-search > .btn-group > select.fc_is_selarrow ~ #search,
 #flexicontent #fc-managers-header.fc-mh-items .filter-search > .btn-group > .choices ~ #search {
 	border-inline-start: 1px solid var(--fc-ctl-border) !important;
 }

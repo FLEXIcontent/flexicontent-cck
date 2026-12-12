@@ -1,0 +1,221 @@
+<?xml version="1.0" encoding="utf-8"?>
+<extension type="plugin" version="1.6" group="flexicontent_fields" method="upgrade">
+	<name>FLEXIcontent - Comments / Questions</name>
+	<author>FLEXIcontent team</author>
+	<creationDate>December 2026</creationDate>
+	<copyright>Copyright (C) 2026 FLEXIcontent team</copyright>
+	<license>GNU/GPL v2</license>
+	<authorEmail></authorEmail>
+	<authorUrl>www.flexicontent.org</authorUrl>
+	<version>1.0</version>
+	<documentation url="http://www.flexicontent.org/documentation/faq.html" title="FLEXI_ABOUT" modal="1" icon="info" />
+	<description>PLG_FLEXICONTENT_FIELDS_DISCUSSION_DESC</description>
+
+	<files>
+		<filename plugin="discussion">discussion.php</filename>
+		<filename>index.html</filename>
+		<folder>css</folder>
+		<folder>images</folder>
+		<folder>js</folder>
+	</files>
+
+	<config>
+	<fields name="attribs">
+
+		<fieldset name="group-discussion-editing" hidden="true" icon_class="icon-comments" label="FLEXI_DC_CFG_DISCUSSION" addfieldpath="/administrator/components/com_flexicontent/elements">
+
+			<field name="" type="separator" default="FLEXI_DC_CFG_DISCUSSION" level="tabset_start" box_type="1" />
+			<field name="" type="separator" default="FLEXI_BASIC" icon_class="icon-comments" level="tab_open" box_type="1" />
+
+			<field name="dc_mode" type="multilist" subtype="radio" toggle_related="1" default="comments" label="FLEXI_DC_CFG_MODE" description="FLEXI_DC_CFG_MODE_DESC" class="btn-group group-fcmethod">
+				<option value="comments" show_list="dc-comments" hide_list="dc-questions">FLEXI_DC_CFG_MODE_COMMENTS</option>
+				<option value="questions" show_list="dc-questions" hide_list="dc-comments">FLEXI_DC_CFG_MODE_QUESTIONS</option>
+			</field>
+			<field name="" type="separator" default="FLEXI_DC_CFG_MODE_QUESTIONS_INFO" level="level3" class="alert alert-info" style="clear: both; margin: 24px 0 8px 0; font-size: 1em; font-weight: normal;" depend_class="dc-questions" />
+
+			<field name="dc_placement" type="multilist" subtype="radio" toggle_related="1" default="0" label="FLEXI_DC_CFG_PLACEMENT" description="FLEXI_DC_CFG_PLACEMENT_DESC" class="btn-group group-fcmethod">
+				<option value="0" show_list="dc-inline" hide_list="dc-template,dc-modal">FLEXI_DC_CFG_PLACEMENT_INLINE</option>
+				<option value="1" show_list="dc-modal" hide_list="dc-inline,dc-template">FLEXI_DC_CFG_PLACEMENT_MODAL</option>
+				<option value="2" show_list="dc-template" hide_list="dc-inline,dc-modal">FLEXI_DC_CFG_PLACEMENT_TEMPLATE</option>
+			</field>
+			<field name="dc_modal_preload" type="radio" default="1" label="FLEXI_DC_CFG_MODAL_PRELOAD" description="FLEXI_DC_CFG_MODAL_PRELOAD_DESC" class="btn-group btn-group-yesno" depend_class="dc-modal">
+				<option value="0">FLEXI_NO</option>
+				<option value="1">FLEXI_YES</option>
+			</field>
+			<field name="dc_page_hidden" type="number" default="20" min="0" max="100" filter="integer" label="FLEXI_DC_CFG_PAGE_HIDDEN" description="FLEXI_DC_CFG_PAGE_HIDDEN_DESC" />
+			<field name="" type="separator" default="FLEXI_DC_CFG_MODAL_PRELOAD_INFO" level="level3" class="alert alert-info" style="clear: both; margin: 24px 0 8px 0; font-size: 1em; font-weight: normal;" depend_class="dc-modal" />
+			<field name="dc_counter_top" type="radio" default="1" label="FLEXI_DC_CFG_COUNTER_TOP" description="FLEXI_DC_CFG_COUNTER_TOP_DESC" class="btn-group btn-group-yesno" depend_class="dc-inline">
+				<option value="0">FLEXI_NO</option>
+				<option value="1">FLEXI_YES</option>
+			</field>
+			<field name="" type="separator" default="FLEXI_DC_CFG_PLACEMENT_INLINE_INFO" level="level3" class="alert alert-info" style="clear: both; margin: 24px 0 8px 0; font-size: 1em; font-weight: normal;" depend_class="dc-inline" />
+			<field name="" type="separator" default="" level="level_br" depend_class="dc-template" />
+			<field name="" type="separator" default="FLEXI_DC_CFG_PLACEMENT_TEMPLATE_INFO" level="level3" class="alert alert-info" style="clear: both; margin: 24px 0 8px 0; font-size: 1em; font-weight: normal;" depend_class="dc-template" />
+
+			<field name="dc_counter_in_lists" type="radio" default="1" label="FLEXI_DC_CFG_COUNTER_IN_LISTS" description="FLEXI_DC_CFG_COUNTER_IN_LISTS_DESC" class="btn-group btn-group-yesno">
+				<option value="0">FLEXI_NO</option>
+				<option value="1">FLEXI_YES</option>
+			</field>
+
+
+			<field name="" type="separator" default="FLEXI_DC_CFG_POSTING" icon_class="icon-pencil" level="tab_open" box_type="1" />
+
+			<field name="dc_submit_by" type="multilist" subtype="radio" toggle_related="1" default="2" label="FLEXI_DC_CFG_SUBMIT_BY" description="FLEXI_DC_CFG_SUBMIT_BY_DESC" class="btn-group group-fcmethod">
+				<option value="0" show_list="" hide_list="dc-submit-acc,dc-guests">FLEXI_DC_CFG_SUBMIT_BY_NOBODY</option>
+				<option value="1" show_list="dc-guests" hide_list="dc-submit-acc">FLEXI_DC_CFG_SUBMIT_BY_ANYONE</option>
+				<option value="2" show_list="" hide_list="dc-submit-acc,dc-guests">FLEXI_DC_CFG_SUBMIT_BY_LOGGED</option>
+				<option value="3" show_list="dc-submit-acc,dc-guests" hide_list="">FLEXI_DC_CFG_SUBMIT_BY_ACCESS</option>
+			</field>
+			<field name="dc_submit_access" type="accesslevel" default="1" label="FLEXI_DC_CFG_SUBMIT_ACCESS" description="FLEXI_DC_CFG_SUBMIT_ACCESS_DESC" depend_class="dc-submit-acc" />
+			<field name="dc_guest_email" type="radio" default="1" label="FLEXI_DC_CFG_GUEST_EMAIL" description="FLEXI_DC_CFG_GUEST_EMAIL_DESC" class="btn-group btn-group-yesno" depend_class="dc-guests">
+				<option value="0">FLEXI_NO</option>
+				<option value="1">FLEXI_YES</option>
+			</field>
+
+			<field name="dc_approval" type="radio" default="1" label="FLEXI_DC_CFG_APPROVAL" description="FLEXI_DC_CFG_APPROVAL_DESC" class="btn-group group-fcmethod">
+				<option value="0">FLEXI_DC_CFG_APPROVAL_NONE</option>
+				<option value="1">FLEXI_DC_CFG_APPROVAL_GUESTS</option>
+				<option value="2">FLEXI_DC_CFG_APPROVAL_ALL</option>
+			</field>
+
+			<field name="dc_links" type="list" default="registered" label="FLEXI_DC_CFG_LINKS" description="FLEXI_DC_CFG_LINKS_DESC">
+				<option value="all">FLEXI_DC_CFG_LINKS_ALL</option>
+				<option value="registered">FLEXI_DC_CFG_LINKS_REGISTERED</option>
+				<option value="trusted">FLEXI_DC_CFG_LINKS_TRUSTED</option>
+				<option value="none">FLEXI_DC_CFG_LINKS_NONE</option>
+			</field>
+
+			<field name="dc_max_length" type="number" default="1000" min="0" max="60000" step="100" label="FLEXI_DC_CFG_MAX_LENGTH" description="FLEXI_DC_CFG_MAX_LENGTH_DESC" />
+
+			<field name="dc_subscribe" type="radio" default="1" label="FLEXI_DC_CFG_SUBSCRIBE" description="FLEXI_DC_CFG_SUBSCRIBE_DESC" class="btn-group group-fcmethod">
+				<option value="0">FLEXI_DC_CFG_SUBSCRIBE_NO</option>
+				<option value="1">FLEXI_DC_CFG_SUBSCRIBE_OFFER</option>
+				<option value="2">FLEXI_DC_CFG_SUBSCRIBE_CHECKED</option>
+			</field>
+
+			<field name="dc_reply_levels" type="list" default="2" label="FLEXI_DC_CFG_REPLY_LEVELS" description="FLEXI_DC_CFG_REPLY_LEVELS_DESC" depend_class="dc-comments">
+				<option value="0">FLEXI_DC_CFG_REPLY_LEVELS_NONE</option>
+				<option value="1">1</option>
+				<option value="2">2</option>
+				<option value="3">3</option>
+				<option value="4">4</option>
+				<option value="5">5</option>
+			</field>
+
+
+			<field name="" type="separator" default="FLEXI_DC_CFG_OFFICIAL" icon_class="icon-checkmark" level="tab_open" box_type="1" />
+
+			<field name="" type="separator" default="FLEXI_DC_CFG_OFFICIAL_INFO" level="level3" class="alert alert-info" style="clear: both; margin: 24px 0 8px 0; font-size: 1em; font-weight: normal;" />
+			<field name="dc_official_groups" type="usergrouplist" multiple="true" layout="joomla.form.field.list-fancy-select" default="" label="FLEXI_DC_CFG_OFFICIAL_GROUPS" description="FLEXI_DC_CFG_OFFICIAL_GROUPS_DESC" />
+			<field name="dc_official_label" type="text" default="" filter="string" hint="FLEXI_DC_BADGE_AUTHOR" label="FLEXI_DC_CFG_OFFICIAL_LABEL" description="FLEXI_DC_CFG_OFFICIAL_LABEL_DESC" />
+
+
+			<field name="" type="separator" default="FLEXI_DC_CFG_LIKES" icon_class="icon-thumbs-up" level="tab_open" box_type="1" />
+
+			<field name="dc_likes" type="multilist" subtype="radio" toggle_related="1" default="1" label="FLEXI_DC_CFG_LIKES_BY" description="FLEXI_DC_CFG_LIKES_BY_DESC" class="btn-group group-fcmethod">
+				<option value="0" show_list="" hide_list="dc-likes">FLEXI_DC_CFG_LIKES_OFF</option>
+				<option value="1" show_list="dc-likes" hide_list="">FLEXI_DC_CFG_LIKES_LOGGED</option>
+				<option value="2" show_list="dc-likes" hide_list="">FLEXI_DC_CFG_LIKES_ANYONE</option>
+			</field>
+			<field name="dc_likes_style" type="radio" default="icons" label="FLEXI_DC_CFG_LIKES_STYLE" description="FLEXI_DC_CFG_LIKES_STYLE_DESC" class="btn-group group-fcmethod" depend_class="dc-likes">
+				<option value="icons">FLEXI_DC_CFG_LIKES_STYLE_ICONS</option>
+				<option value="text">FLEXI_DC_CFG_LIKES_STYLE_TEXT</option>
+			</field>
+			<field name="dc_dislikes" type="radio" default="1" label="FLEXI_DC_CFG_DISLIKES" description="FLEXI_DC_CFG_DISLIKES_DESC" class="btn-group btn-group-yesno" depend_class="dc-likes">
+				<option value="0">FLEXI_NO</option>
+				<option value="1">FLEXI_YES</option>
+			</field>
+
+			<field name="" type="separator" default="FLEXI_DC_CFG_REACTIONS" level="level2" />
+			<field name="dc_reactions" type="multilist" subtype="radio" toggle_related="1" default="1" label="FLEXI_DC_CFG_REACTIONS_BY" description="FLEXI_DC_CFG_REACTIONS_BY_DESC" class="btn-group group-fcmethod">
+				<option value="0" show_list="" hide_list="dc-reactions">FLEXI_DC_CFG_LIKES_OFF</option>
+				<option value="1" show_list="dc-reactions" hide_list="">FLEXI_DC_CFG_LIKES_LOGGED</option>
+				<option value="2" show_list="dc-reactions" hide_list="">FLEXI_DC_CFG_LIKES_ANYONE</option>
+			</field>
+			<field name="dc_reactions_icons" type="list" default="flat" label="FLEXI_DC_CFG_REACTIONS_ICONS" description="FLEXI_DC_CFG_REACTIONS_ICONS_DESC" depend_class="dc-reactions">
+				<option value="flat">FLEXI_DC_CFG_ICONS_FLAT</option>
+				<option value="color">FLEXI_DC_CFG_ICONS_COLOR</option>
+				<option value="3d">FLEXI_DC_CFG_ICONS_3D</option>
+				<option value="noto">FLEXI_DC_CFG_ICONS_NOTO</option>
+				<option value="hc">FLEXI_DC_CFG_ICONS_HC</option>
+				<option value="system">FLEXI_DC_CFG_ICONS_SYSTEM</option>
+			</field>
+			<field name="dc_reactions_set" type="fcdcreactions" default="" depend_class="dc-reactions"
+				checkoptions="FLEXI_DC_CFG_REACTION_LIKE,FLEXI_DC_CFG_REACTION_LOVE,FLEXI_DC_CFG_REACTION_HAHA,FLEXI_DC_CFG_REACTION_WOW,FLEXI_DC_CFG_REACTION_SAD,FLEXI_DC_CFG_REACTION_ANGRY,FLEXI_DC_CFG_REACTION_FIRE,FLEXI_DC_CFG_REACTION_CLAP,FLEXI_DC_CFG_REACTION_THINK"
+				checkvals="like,love,haha,wow,sad,angry,fire,clap,think" defaultvals="love,haha,wow,sad,fire,clap"
+				label="FLEXI_DC_CFG_REACTIONS_SET" description="FLEXI_DC_CFG_REACTIONS_SET_DESC" />
+
+
+			<field name="" type="separator" default="FLEXI_DC_CFG_LIST" icon_class="icon-list" level="tab_open" box_type="1" />
+
+			<field name="dc_sort" type="list" default="newest" label="FLEXI_DC_CFG_SORT" description="FLEXI_DC_CFG_SORT_DESC">
+				<option value="newest">FLEXI_DC_SORT_NEWEST</option>
+				<option value="oldest">FLEXI_DC_SORT_OLDEST</option>
+				<option value="popular">FLEXI_DC_SORT_POPULAR</option>
+			</field>
+			<field name="dc_page_size" type="number" default="10" min="1" max="50" label="FLEXI_DC_CFG_PAGE_SIZE" description="FLEXI_DC_CFG_PAGE_SIZE_DESC" />
+			<field name="dc_replies_shown" type="number" default="3" min="0" max="50" label="FLEXI_DC_CFG_REPLIES_SHOWN" description="FLEXI_DC_CFG_REPLIES_SHOWN_DESC" />
+
+
+			<field name="" type="separator" default="FLEXI_DC_CFG_LANGUAGES" icon_class="icon-flag" level="tab_open" box_type="1" />
+
+			<field name="dc_multilang" type="multilist" subtype="radio" toggle_related="1" default="0" label="FLEXI_DC_CFG_MULTILANG" description="FLEXI_DC_CFG_MULTILANG_DESC" class="btn-group group-fcmethod fcnoyes">
+				<option value="0" show_list="" hide_list="dc-multilang">FLEXI_NO</option>
+				<option value="1" show_list="dc-multilang" hide_list="">FLEXI_YES</option>
+			</field>
+			<field name="dc_show_untranslated" type="radio" default="0" label="FLEXI_DC_CFG_SHOW_UNTRANSLATED" description="FLEXI_DC_CFG_SHOW_UNTRANSLATED_DESC" class="btn-group btn-group-yesno" depend_class="dc-multilang">
+				<option value="0">FLEXI_NO</option>
+				<option value="1">FLEXI_YES</option>
+			</field>
+			<field name="dc_auto_translate" type="radio" default="0" label="FLEXI_DC_CFG_AUTO_TRANSLATE" description="FLEXI_DC_CFG_AUTO_TRANSLATE_DESC" class="btn-group btn-group-yesno" depend_class="dc-multilang">
+				<option value="0">FLEXI_NO</option>
+				<option value="1">FLEXI_YES</option>
+			</field>
+			<field name="dc_translation_note" type="radio" default="1" label="FLEXI_DC_CFG_TRANSLATION_NOTE" description="FLEXI_DC_CFG_TRANSLATION_NOTE_DESC" class="btn-group btn-group-yesno" depend_class="dc-multilang">
+				<option value="0">FLEXI_NO</option>
+				<option value="1">FLEXI_YES</option>
+			</field>
+
+			<field name="" type="separator" default="" level="tabset_close" box_type="1" />
+
+		</fieldset>
+
+		<fieldset name="group-discussion-viewing" hidden="true" icon_class="icon-screen" label="FLEXI_FIELD_VIEWING" addfieldpath="/administrator/components/com_flexicontent/elements">
+
+			<field name="" type="separator" default="FLEXI_FIELD_VIEWING" level="tabset_start" box_type="1" />
+			<field name="" type="separator" default="FLEXI_BASIC" icon_class="icon-vcard" level="tab_open" box_type="1" />
+
+			<field name="frontend_hidden" type="hidden" default="1" />
+			<field name="backend_hidden" type="hidden" default="1" />
+
+			<field name="" type="separator" default="FLEXI_DISPLAY" level="level2" />
+			<field name="show_in_clients" type="fccheckbox" default=""
+				checkoptions="FLEXI_DESKTOP,FLEXI_TABLET,FLEXI_MOBILE" checkvals="desktop,tablet,mobile" defaultvals="desktop,tablet,mobile"
+				label="FLEXI_FIELD_SHOW_IN_CLIENTS" description="FLEXI_FIELD_SHOW_IN_CLIENTS_DESC" />
+			<field name="show_in_views" type="fccheckbox" default=""
+				checkoptions="FLEXI_ITEM,FLEXI_ITEM_LISTS,FLEXI_MODULE" checkvals="item,category,module" defaultvals="item,category,module"
+				label="FLEXI_FIELD_SHOW_IN_VIEWS" description="FLEXI_FIELD_SHOW_IN_VIEWS_DESC" />
+
+			<field name="" type="separator" default="FLEXI_FIELD_LABEL_AND_ACCESS" level="level2" />
+			<field name="display_label" type="radio" default="0" label="FLEXI_FIELD_DISPLAY_LABEL" description="FLEXI_FIELD_DISPLAY_LABEL_DESC" class="btn-group btn-group-yesno">
+				<option value="0">FLEXI_NO</option>
+				<option value="1">FLEXI_YES</option>
+			</field>
+			<field name="show_acc_msg" type="multilist" subtype="radio" toggle_related="1" default="0" label="FLEXI_FIELD_SHOW_NOACCESS" description="FLEXI_FIELD_SHOW_NOACCESS_DESC" class="btn-group group-fcmethod fcnoyes">
+				<option value="0" show_list="" hide_list="field-acc-msg">FLEXI_NO</option>
+				<option value="1" show_list="field-acc-msg" hide_list="">FLEXI_YES</option>
+			</field>
+			<field name="no_acc_msg" type="text" default="" label="FLEXI_FIELD_NOACCESS_MSG" description="FLEXI_FIELD_NOACCESS_MSG_DESC" depend_class="field-acc-msg"/>
+
+			<field name="" type="separator" default="" level="tabset_close" box_type="1" />
+
+		</fieldset>
+
+	</fields>
+	</config>
+
+	<languages>
+		<language tag="en-GB">en-GB.plg_flexicontent_fields_discussion.ini</language>
+	</languages>
+
+</extension>

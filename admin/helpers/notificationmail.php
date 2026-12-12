@@ -118,6 +118,38 @@ class FlexicontentHelperNotificationMail
 
 
 	/**
+	 * Get the tags of the comment / question notification templates (the list is kept by the notifier of the discussions).
+	 *
+	 * @return array
+	 */
+	public static function getDiscussionTags()
+	{
+		if (!class_exists('FlexicontentDiscussionNotifier', false))
+		{
+			require_once __DIR__ . '/discussion/notifier.php';
+		}
+
+		return FlexicontentDiscussionNotifier::getTags();
+	}
+
+
+	/**
+	 * Get the tags of the templates of the emails to the commenters (the list is kept by the notifier of the discussions).
+	 *
+	 * @return array
+	 */
+	public static function getDiscussionSubscriberTags()
+	{
+		if (!class_exists('FlexicontentDiscussionNotifier', false))
+		{
+			require_once __DIR__ . '/discussion/notifier.php';
+		}
+
+		return FlexicontentDiscussionNotifier::getSubscriberTags();
+	}
+
+
+	/**
 	 * Get the template definitions.
 	 *
 	 * @return array
@@ -174,6 +206,32 @@ class FlexicontentHelperNotificationMail
 				'subject'     => 'FLEXI_NF_MAIL_SUBJECT_REVIEW_UPDATED',
 				'body'        => 'FLEXI_NF_MAIL_BODY_REVIEW_UPDATED',
 				'tags'        => static::getReviewTags(),
+			),
+			// Comments and questions of the visitors ('discussion' fields), sent by FlexicontentDiscussionNotifier
+			'discussion_new' => array(
+				'template_id' => self::TEMPLATE_PREFIX . 'discussion_new',
+				'subject'     => 'FLEXI_NF_MAIL_SUBJECT_DISCUSSION_NEW',
+				'body'        => 'FLEXI_NF_MAIL_BODY_DISCUSSION_NEW',
+				'tags'        => static::getDiscussionTags(),
+			),
+			'discussion_reply' => array(
+				'template_id' => self::TEMPLATE_PREFIX . 'discussion_reply',
+				'subject'     => 'FLEXI_NF_MAIL_SUBJECT_DISCUSSION_REPLY',
+				'body'        => 'FLEXI_NF_MAIL_BODY_DISCUSSION_REPLY',
+				'tags'        => static::getDiscussionTags(),
+			),
+			// Emails to the commenters who ticked "Notify me about replies and new comments"
+			'discussion_subscriber_reply' => array(
+				'template_id' => self::TEMPLATE_PREFIX . 'discussion_subscriber_reply',
+				'subject'     => 'FLEXI_NF_MAIL_SUBJECT_DISCUSSION_SUBSCRIBER_REPLY',
+				'body'        => 'FLEXI_NF_MAIL_BODY_DISCUSSION_SUBSCRIBER_REPLY',
+				'tags'        => static::getDiscussionSubscriberTags(),
+			),
+			'discussion_subscriber_new' => array(
+				'template_id' => self::TEMPLATE_PREFIX . 'discussion_subscriber_new',
+				'subject'     => 'FLEXI_NF_MAIL_SUBJECT_DISCUSSION_SUBSCRIBER_NEW',
+				'body'        => 'FLEXI_NF_MAIL_BODY_DISCUSSION_SUBSCRIBER_NEW',
+				'tags'        => static::getDiscussionSubscriberTags(),
 			),
 		);
 
