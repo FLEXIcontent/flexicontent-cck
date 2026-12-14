@@ -49,8 +49,21 @@ namespace {
 
     final class DbDouble implements \Joomla\Database\DatabaseInterface {
         public $queries = array();
-        public function setQuery($query) { $this->queries[] = (string) $query; return $this; }
-        public function loadObjectList() { return array(); }
+        private $categories = false;
+        /**
+         * The article categories are read once by flexicontent_security::viewableCategoryIdList() (not counted in $queries):
+         * 3 holds 4 (both viewable), 6 (unpublished) which holds 7, and 8 (a view level that the visitor lacks)
+         */
+        public function setQuery($query) {
+            $this->categories = strpos((string) $query, 'SELECT c.id, c.lft, c.rgt, c.published, c.access FROM #__categories AS c') === 0;
+            if (!$this->categories) $this->queries[] = (string) $query;
+            return $this;
+        }
+        public function loadObjectList() {
+            if (!$this->categories) return array();
+            return array_map(static function ($c) { return (object) array_combine(array('id', 'lft', 'rgt', 'published', 'access'), $c); },
+                array(array(3, 1, 10, 1, 1), array(4, 2, 3, 1, 1), array(6, 4, 7, 0, 1), array(7, 5, 6, 1, 1), array(8, 8, 9, 1, 9)));
+        }
         public function quote($value) { return "'" . str_replace("'", "''", (string) $value) . "'"; }
         public function getNullDate() { return '0000-00-00 00:00:00'; }
     }
@@ -96,12 +109,14 @@ namespace {
     // 1b. The item query applies the list rules of the component
     $check(strpos($query, " AND (a.publish_up IS NULL OR a.publish_up = '0000-00-00 00:00:00' OR a.publish_up <= '2026-11-27 10:00:00')") !== false, 'list rules: items not yet published are left out');
     $check(strpos($query, " AND (a.publish_down IS NULL OR a.publish_down = '0000-00-00 00:00:00' OR a.publish_down >= '2026-11-27 10:00:00')") !== false, 'list rules: expired items are left out');
-    $check(strpos($query, 'ancestor.published <> 1') !== false, 'list rules: the entire main-category path must be published');
+    $check(strpos($query, ' AND a.catid IN (3,4)') !== false && strpos($query, 'ancestor.') === false,
+        'list rules: the entire main-category path must be published and viewable (as a list of category ids, not as a sub-query per item)');
     $check(strpos($query, ' AND a.access IN (1,5) AND c.access IN (1,5) AND (ty.id IS NULL OR ty.access IN (1,5))') !== false, 'list rules: item, main category and type access levels of the visitor');
     $check(strpos($query, ' LEFT JOIN #__flexicontent_types AS ty ON ty.id = ext.type_id') !== false, 'list rules: the type is joined');
     \Joomla\CMS\Component\ComponentHelper::$show_noauth = 1;
     list($queries) = $run(array('fieldaddressid' => 12, 'catid' => 3));
     $check(isset($queries[0]) && strpos($queries[0], '.access IN') === false && strpos($queries[0], 'a.publish_up <=') !== false, 'list rules: with unauthorised listing enabled only the access levels are dropped');
+    $check(isset($queries[0]) && strpos($queries[0], ' AND a.catid IN (3,4,8)') !== false, 'list rules: with unauthorised listing enabled the main-category path must still be published');
     \Joomla\CMS\Component\ComponentHelper::$show_noauth = 0;
     modFlexigooglemapHelper::$field_access = 3;
     list($queries) = $run(array('fieldaddressid' => 12, 'catid' => 3));

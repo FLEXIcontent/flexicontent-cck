@@ -1345,7 +1345,7 @@ return $html;
 		// *** Filter by publication state, (except for item state which is a special scope, below)
 		// ***
 
-		$where  = ' WHERE c.published = 1 AND i.catid IN (' . flexicontent_security::viewableCategoryQuery($user, true, (bool) $show_noauth) . ')';
+		$where  = ' WHERE c.published = 1 AND i.catid IN (' . flexicontent_security::viewableCategoryIdList($user, true, (bool) $show_noauth) . ')';
 		$where .= FLEXI_J16GE ? '' : ' AND i.sectionid = ' . FLEXI_SECTION;
 
 		$ignore_up_down_dates = $params->get('ignore_up_down_dates', 0);  // 1: ignore publish_up, 2: ignore publish_donw, 3: ignore both

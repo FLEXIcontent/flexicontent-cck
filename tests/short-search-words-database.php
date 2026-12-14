@@ -103,6 +103,17 @@ namespace {
 			return $rows;
 		}
 		public function loadObject() { return $this->link->query($this->query)->fetch_object(); }
+		public function loadObjectList($key = null)
+		{
+			$rows = array();
+
+			for ($result = $this->link->query($this->query); $row = $result->fetch_object();)
+			{
+				$rows[] = $row;
+			}
+
+			return $rows;
+		}
 		public function loadColumn() { return array_column($this->link->query($this->query)->fetch_all(MYSQLI_NUM), 0); }
 		public function loadResult()
 		{
@@ -367,6 +378,8 @@ namespace {
 		$db->setQuery('CREATE TABLE #__categories (id INT PRIMARY KEY, extension VARCHAR(50) NOT NULL, lft INT NOT NULL, rgt INT NOT NULL, published TINYINT NOT NULL, access INT NOT NULL)')->execute();
 		$db->setQuery("INSERT INTO #__categories VALUES (1, 'system', 0, 11, 1, 1), (10, 'com_content', 1, 2, 1, 1), (20, 'com_content', 3, 6, 0, 1), (21, 'com_content', 4, 5, 1, 1),"
 			. " (30, 'com_content', 7, 10, 1, 5), (31, 'com_content', 8, 9, 1, 1)")->execute();
+		// The list of viewable categories is made from the categories that are read once per request
+		flexicontent_security::forgetArticleCategories();
 		$db->setQuery('CREATE TABLE #__flexicontent_types (id INT PRIMARY KEY, published TINYINT NOT NULL, access INT NOT NULL)')->execute();
 		$db->setQuery('INSERT INTO #__flexicontent_types VALUES (1, 1, 1), (2, 0, 1), (3, 1, 5)')->execute();
 

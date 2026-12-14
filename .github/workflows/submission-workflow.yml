@@ -33,6 +33,7 @@ jobs:
             -v "$RUNNER_TEMP/flexicontent.zip:/tmp/flexicontent.zip:ro" \
             -v "$GITHUB_WORKSPACE/tests/submission-menu-category.php:/tmp/submission-menu-category.php:ro" \
             -v "$GITHUB_WORKSPACE/tests/inherited-file-properties.php:/tmp/inherited-file-properties.php:ro" \
+            -v "$GITHUB_WORKSPACE/tests/file-list-indexes.php:/tmp/file-list-indexes.php:ro" \
             --entrypoint sh joomla:6-php8.5-apache -ec '
               cp -a /usr/src/joomla /tmp/joomla
               cd /tmp/joomla
@@ -46,4 +47,8 @@ jobs:
               for acl_case in inherited repair defaults; do
                 php /tmp/inherited-file-properties.php /tmp/joomla "$acl_case"
               done
+              php /tmp/file-list-indexes.php /tmp/joomla check
+              php /tmp/file-list-indexes.php /tmp/joomla drop
+              php cli/joomla.php extension:install --path=/tmp/flexicontent.zip --no-interaction
+              php /tmp/file-list-indexes.php /tmp/joomla check
             '

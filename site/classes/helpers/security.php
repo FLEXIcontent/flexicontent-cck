@@ -680,6 +680,89 @@ class flexicontent_security
             . ' AND ancestor.lft <= c.lft AND ancestor.rgt >= c.rgt AND (' . implode(' OR ', $blocked) . '))' : $query;
     }
 
+    /** The article categories, read once per request for viewableCategoryIdList() */
+    protected static $articleCategories = null;
+
+    /** The lists that viewableCategoryIdList() has made in this request */
+    protected static $viewableCategoryIdLists = array();
+
+    /**
+     * The ids that viewableCategoryQuery() selects, as the text of an SQL list: "0" when there is none.
+     *
+     * For a query that lists items: i.catid IN (<this list>). MySQL evaluates viewableCategoryQuery() as a sub-query
+     * of such a query again for every item that it examines, and each time it compares the category with all the
+     * categories: seconds for some thousands of items. Here the categories are read once per request and the rule
+     * is applied to them in PHP.
+     */
+    public static function viewableCategoryIdList($user, $publishedOnly, $includeRestricted = false)
+    {
+        $levels = $includeRestricted
+            ? null
+            : array_values(array_unique(array_merge(array(0), array_map('intval', $user->getAuthorisedViewLevels()))));
+        $key = ($publishedOnly ? 1 : 0) . '|' . ($levels === null ? '*' : implode(',', $levels));
+
+        if (isset(self::$viewableCategoryIdLists[$key]))
+        {
+            return self::$viewableCategoryIdLists[$key];
+        }
+
+        if (self::$articleCategories === null)
+        {
+            $db = \Joomla\CMS\Factory::getContainer()->get(\Joomla\Database\DatabaseInterface::class);
+            $categories = array();
+
+            foreach ((array) $db->setQuery("SELECT c.id, c.lft, c.rgt, c.published, c.access FROM #__categories AS c WHERE c.extension = 'com_content'")->loadObjectList() as $category)
+            {
+                $categories[] = array((int) $category->lft, (int) $category->rgt, (int) $category->id, (int) $category->published, (int) $category->access);
+            }
+
+            sort($categories);
+            self::$articleCategories = $categories;
+        }
+
+        /**
+         * The rule of the sub-query: a category is left out when a category with lft <= its lft and rgt >= its rgt
+         * (one that contains it, or itself) is not published or not of the user's levels. With the categories in
+         * the order of lft, that is: the largest rgt of such a category met so far reaches the rgt of this one.
+         * Categories of the same lft are looked at together, so the rule holds for any lft / rgt values.
+         */
+        $ids = array();
+        $blocked_rgt = null;
+        $count = count(self::$articleCategories);
+
+        for ($from = 0; $from < $count; $from = $to)
+        {
+            for ($to = $from; $to < $count && self::$articleCategories[$to][0] === self::$articleCategories[$from][0]; $to++)
+            {
+                list(, $rgt, , $published, $access) = self::$articleCategories[$to];
+
+                if (($publishedOnly && $published !== 1) || ($levels !== null && !in_array($access, $levels, true)))
+                {
+                    $blocked_rgt = $blocked_rgt === null ? $rgt : max($blocked_rgt, $rgt);
+                }
+            }
+
+            for ($n = $from; $n < $to; $n++)
+            {
+                if ($blocked_rgt === null || $blocked_rgt < self::$articleCategories[$n][1])
+                {
+                    $ids[] = self::$articleCategories[$n][2];
+                }
+            }
+        }
+
+        sort($ids);
+
+        return self::$viewableCategoryIdLists[$key] = $ids ? implode(',', $ids) : '0';
+    }
+
+    /** Read the article categories again at the next viewableCategoryIdList(): for code that changed a category in this request */
+    public static function forgetArticleCategories()
+    {
+        self::$articleCategories = null;
+        self::$viewableCategoryIdLists = array();
+    }
+
     /**
      * SQL conditions for the items that the item view shows to a user, as far as view levels and categories go: the
      * level of the item, a published content type of the user's levels (an item without type is not limited by it),
@@ -694,7 +777,7 @@ class flexicontent_security
         return [
             $item . '.access IN (' . $levels . ')',
             '(' . $type . '.id IS NULL OR (' . $type . '.published = 1 AND ' . $type . '.access IN (' . $levels . ')))',
-            $item . '.catid IN (' . self::viewableCategoryQuery($user, true) . ')',
+            $item . '.catid IN (' . self::viewableCategoryIdList($user, true) . ')',
         ];
     }
 

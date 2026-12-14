@@ -140,13 +140,23 @@ namespace {
     // Records every statement, the answers come from the callback of each part
     final class DbFixture implements \Joomla\Database\DatabaseInterface {
         public $queries = array(); public $current = ''; public $answer;
+        /**
+         * The article categories, which flexicontent_security::viewableCategoryIdList() reads once (not recorded in $queries).
+         * 3 holds 4 (both viewable), 6 (unpublished) which holds 7, and 8 (a view level that the user lacks):
+         * published and viewable path = 3,4 / published path = 3,4,8
+         */
+        const CATEGORIES_SQL = "SELECT c.id, c.lft, c.rgt, c.published, c.access FROM #__categories AS c WHERE c.extension = 'com_content'";
+        public static $categories = array(array(3, 1, 10, 1, 1), array(4, 2, 3, 1, 1), array(6, 4, 7, 0, 1), array(7, 5, 6, 1, 1), array(8, 8, 9, 1, 9));
         public function getQuery($new = false) { return new QueryFixture; }
-        public function setQuery($query, $offset = 0, $limit = 0) { $this->current = (string) $query; $this->queries[] = $this->current; return $this; }
+        public function setQuery($query, $offset = 0, $limit = 0) { $this->current = (string) $query; if ($this->current !== self::CATEGORIES_SQL) $this->queries[] = $this->current; return $this; }
         public function execute() { return true; }
         public function loadResult() { return ($this->answer)('result', $this->current); }
         public function loadObject() { return ($this->answer)('object', $this->current); }
         public function loadColumn($offset = 0) { return ($this->answer)('column', $this->current); }
-        public function loadObjectList($key = '') { return ($this->answer)('list', $this->current); }
+        public function loadObjectList($key = '') {
+            if ($this->current === self::CATEGORIES_SQL) return array_map(static function ($c) { return (object) array_combine(array('id', 'lft', 'rgt', 'published', 'access'), $c); }, self::$categories);
+            return ($this->answer)('list', $this->current);
+        }
         public function getNullDate() { return '0000-00-00 00:00:00'; }
         public function quote($text, $escape = true) { return "'" . ($escape ? addslashes($text) : $text) . "'"; }
         public function escape($text, $extra = false) { return addslashes($text); }
@@ -391,8 +401,8 @@ namespace {
     $levels_ok = 'txtf.access IN (0,1,5)';
 
     $r = $search(0, null);
-    $check(strpos($r->match, 'ancestor.published <> 1') !== false && strpos($r->match, 'ancestor.access NOT IN (0,1,5)') !== false,
-        'search: the main category and its ancestors must be published and accessible');
+    $check(strpos($r->match, 'i.catid IN (3,4)') !== false && strpos($r->match, 'ancestor.') === false,
+        'search: the main category and its ancestors must be published and accessible (as a list of category ids, not as a sub-query per item)');
     $check(count($r->list) === 1, 'search: the basic index search returns its result');
     $check(count($r->checks) === 1 && strpos($r->checks[0], 'published = 1 AND issearch IN (1,2) AND access NOT IN (0,1,5)') !== false,
         'search: the basic index looks for text-searchable fields that the user may not view');
@@ -456,10 +466,9 @@ namespace {
 
         return (object) array('list' => $fixture->onContentSearch('alpha', 'all'), 'sql' => end($legacy_db->queries));
     };
-    $path_all  = "i.catid IN (SELECT c.id FROM #__categories AS c WHERE c.extension = 'com_content' AND NOT EXISTS (SELECT 1 FROM #__categories AS ancestor"
-        . ' WHERE ancestor.extension = c.extension AND ancestor.lft <= c.lft AND ancestor.rgt >= c.rgt AND (ancestor.published <> 1 OR ancestor.access NOT IN (0,1,5))))';
-    $path_published = "i.catid IN (SELECT c.id FROM #__categories AS c WHERE c.extension = 'com_content' AND NOT EXISTS (SELECT 1 FROM #__categories AS ancestor"
-        . ' WHERE ancestor.extension = c.extension AND ancestor.lft <= c.lft AND ancestor.rgt >= c.rgt AND (ancestor.published <> 1)))';
+    // The categories of DbFixture::$categories whose path is published and viewable, and those whose path is published
+    $path_all  = 'i.catid IN (3,4)';
+    $path_published = 'i.catid IN (3,4,8)';
 
     // Unauthorised items are not listed: the parents of the main category must be published and viewable
     $r = $legacy(0);

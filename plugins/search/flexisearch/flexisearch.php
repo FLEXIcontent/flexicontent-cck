@@ -281,14 +281,14 @@ class plgSearchFlexisearch extends \Joomla\CMS\Plugin\CMSPlugin
 				.' CASE WHEN '
 				.'  ty.access IN ('.$aid_list.') AND '
 				.'   c.access IN ('.$aid_list.') AND '
-				.'   i.catid IN (' . flexicontent_security::viewableCategoryQuery($user, true) . ') AND '
+				.'   i.catid IN (' . flexicontent_security::viewableCategoryIdList($user, true) . ') AND '
 				.'   i.access IN ('.$aid_list.') '
 				.' THEN 1 ELSE 0 END AS has_access';
 		}
 
 		// The main category counts together with its parents, as in the item view and in the other lists: all of them
 		// published, and all of them viewable unless unauthorised items are listed too
-		$andaccess .= ' AND i.catid IN (' . flexicontent_security::viewableCategoryQuery($user, true, (bool) $show_noauth) . ')';
+		$andaccess .= ' AND i.catid IN (' . flexicontent_security::viewableCategoryIdList($user, true, (bool) $show_noauth) . ')';
 
 		
 		

@@ -49,3 +49,9 @@ jobs:
           FC_AUTOCOMPLETE_TEST_USER: autocomplete
           FC_AUTOCOMPLETE_TEST_PASSWORD: autocomplete-test
         run: php -d error_reporting=-1 tests/short-search-words-database.php
+      - name: File usage count, file indexes and the list of viewable categories
+        env:
+          FC_AUTOCOMPLETE_TEST_DATABASE: autocomplete_test
+          FC_AUTOCOMPLETE_TEST_USER: autocomplete
+          FC_AUTOCOMPLETE_TEST_PASSWORD: autocomplete-test
+        run: php -d error_reporting=-1 tests/file-usage-and-category-lists-database.php

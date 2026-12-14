@@ -255,6 +255,12 @@ namespace {
                 foreach ($this->fields as $id => $field) if ($field['field_type'] === 'image' && strpos($field['attribs'], '"image_source":"0"') !== false) $rows[] = array('id' => $id);
                 return $rows;
             }
+            // The names of the files whose usage is asked for
+            if (preg_match('/^SELECT DISTINCT a\.filename FROM #__flexicontent_files AS a WHERE a\.id IN \(([\d,]+)\) AND a\.filename<>""$/', $sql, $m)) {
+                $rows = array();
+                foreach (explode(',', $m[1]) as $file_id) if (isset($this->files[$file_id]) && $this->files[$file_id]['filename'] !== '') $rows[$this->files[$file_id]['filename']] = array('filename' => $this->files[$file_id]['filename']);
+                return array_values($rows);
+            }
             // Usage of files: by file and media file fields, ...
             if (strpos($sql, 'JOIN #__flexicontent_files AS a ON a.id=rel.value') !== false) {
                 preg_match("/AND a\.id IN \('([\d',]+)'\)/", $sql, $ids);
@@ -270,11 +276,29 @@ namespace {
                 return $this->counts($counts);
             }
             // ... by image fields in DB mode (the value holds the file name), ...
-            if (strpos($sql, 'JOIN #__flexicontent_files AS a ON rel.value LIKE CONCAT(') !== false) {
-                preg_match('/CONCAT\("%","\\\\"(\w+)\\\\";s:%:%\\\\"",a\.filename,"\\\\"%"\)/', $sql, $prop);
+            if (strpos($sql, 'JOIN #__flexicontent_files AS a ON rel.value LIKE') !== false) {
+                throw new \LogicException('Image usage query matches every file with every value again: ' . $sql);
+            }
+            // the file name is taken out of every value and compared with the name of the file
+            if (strpos($sql, ') AS v ON v.prop_value = a.filename AND a.filename<>""') !== false) {
+                preg_match('/SUBSTRING_INDEX\(rel\.value, \'\\\\"(\w+)\\\\";s:\', -1\)/', $sql, $prop);
                 preg_match('/AND a\.id IN \(([\d,]+)\)/', $sql, $ids);
-                if (!$prop || !$ids) throw new \LogicException('Image usage query not understood: ' . $sql);
-                $ignored = $this->ignoredItems('/ WHERE\s+i\.id NOT IN \(([\d,]+)\) GROUP BY a\.id$/');
+                if (!$prop || !$ids || strpos($sql, "', 1), ':\\\"', -1) AS prop_value") === false || strpos($sql, 'WHERE rel.value LIKE \'%\\"' . $prop[1] . '\\";s:%\'') === false
+                    || strpos($sql, ' JOIN #__content AS i ON i.id = v.item_id') === false) throw new \LogicException('Image usage query not understood: ' . $sql);
+                // Only the values that name one of the files are looked at
+                $names = array();
+                foreach (explode(',', $ids[1]) as $file_id) if (isset($this->files[$file_id]) && $this->files[$file_id]['filename'] !== '') $names[$this->files[$file_id]['filename']] = "'" . addslashes($this->files[$file_id]['filename']) . "'";
+                if (!$names || strpos($sql, "', -1) IN (" . implode(',', $names) . ') ) AS v ON') === false) throw new \LogicException('Image usage query without the names of the files: ' . $sql);
+                // The SQL expression of the value: after the last "<property>";s: , up to ";  and of that what follows the last :"
+                $prop_value = static function ($value) use ($prop) {
+                    $start = '"' . $prop[1] . '";s:';
+                    if (strpos($value, $start) === false) return null;
+                    $text = explode('";', substr($value, strrpos($value, $start) + strlen($start)), 2)[0];
+                    return strrpos($text, ':"') === false ? $text : substr($text, strrpos($text, ':"') + 2);
+                };
+                // The condition of the items is that of the outer query, after the derived table
+                if (!preg_match('/ JOIN #__content AS i ON i\.id = v\.item_id(?: WHERE\s+i\.id NOT IN \(([\d,]+)\))? GROUP BY a\.id$/', $sql, $outer)) throw new \LogicException('Usage query with an unknown condition: ' . $sql);
+                $ignored = isset($outer[1]) ? array_map('intval', explode(',', $outer[1])) : array();
                 $counts = array();
                 foreach (explode(',', $ids[1]) as $file_id) {
                     $counts[$file_id] = 0;
@@ -282,7 +306,8 @@ namespace {
                     foreach ($this->relations as $rel) {
                         $field = $this->fields[$rel[0]];
                         if ($field['field_type'] === 'image' && strpos($field['attribs'], '"image_source":"0"') !== false && isset($this->content[$rel[1]]) && !in_array($rel[1], $ignored)
-                            && self::like($rel[2], '%"' . $prop[1] . '";s:%:%"' . addcslashes($this->files[$file_id]['filename'], '%_\\') . '"%')) $counts[$file_id]++;
+                            && $this->files[$file_id]['filename'] !== '' && $prop_value($rel[2]) !== null
+                            && mb_strtolower($prop_value($rel[2])) === mb_strtolower($this->files[$file_id]['filename'])) $counts[$file_id]++;
                     }
                 }
                 return $this->counts($counts);
@@ -522,7 +547,8 @@ namespace {
                 public function getState($name) { return null; }
                 public function delete($cid) { foreach ($cid as $id) { self::$deleted[] = (int) $id; unset($this->_db->files[(int) $id]); } return true; }
                 public ' . methodSource($model, 'candelete') . ' ' . methodSource($model, 'getDeletable') . ' ' . methodSource($model, 'getItemsSingleprop') . ' '
-                . methodSource($model, 'getItemsMultiprop') . ' ' . methodSource($model, 'getCustomLinksFileUsage') . ' ' . methodSource($model, 'getFieldsUsingDBmode') . ' }');
+                . methodSource($model, 'getItemsMultiprop') . ' ' . methodSource($model, 'getCustomLinksFileUsage') . ' ' . methodSource($model, 'getFieldsUsingDBmode')
+                . ' protected ' . methodSource($model, '_getSerializedPropSql') . ' }');
         $as($author);
         $deletable = static function ($file_id, $ignored = null) { $fm = new FlexicontentModelFilemanager; return $ignored === null ? $fm->candelete(array($file_id)) : $fm->candelete(array($file_id), $ignored); };
         $db->usage = array();
@@ -530,7 +556,8 @@ namespace {
         $ignored = array(12);
         $check(!$deletable(50), 'usage: a file that an item uses can not be deleted');
         $check($deletable(50, $ignored), 'usage: it can when that item is the only user and is not counted');
-        $log = implode("\n", array_slice($db->log, -6));
+        // The statements of one check: 3 usage queries, and for the image fields the fields in DB mode and the names of the files, per property
+        $log = implode("\n", array_slice($db->log, -8));
         $check(substr_count($log, 'i.id NOT IN (12)') === 3 && strpos($log, "NOT (i.id IN (12) AND i.context = 'com_content.article')") !== false && strpos($log, 'IN (0)') === false,
             'usage: all three queries leave out the given item, not item 0');
         $ignored = array(7 => 12);

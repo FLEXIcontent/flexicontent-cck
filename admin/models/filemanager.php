@@ -768,7 +768,6 @@ class FlexicontentModelFilemanager extends FCModelAdminList
 	function _buildQuery($assigned_fields = array(), $ids_only = false, $u_item_id = 0)
 	{
 		// Get the WHERE, HAVING and ORDER BY clauses for the query
-		$join    = $this->_buildContentJoin();
 		$where   = $this->_pending
 			? $this->_buildContentWherePending()
 			: $this->_buildContentWhere();
@@ -776,6 +775,15 @@ class FlexicontentModelFilemanager extends FCModelAdminList
 		{
 			return 'SELECT 1 FROM #__flexicontent_files WHERE 1=0';
 		}
+
+		/**
+		 * The joined tables give columns to the list, and each has at most one row per file (joined on a unique key).
+		 * The ids alone, which also give the total of the list, are the same without them: only a condition on the
+		 * uploader (text search "author:") needs its table. MySQL does not leave such joins out by itself.
+		 */
+		$join = !$ids_only
+			? $this->_buildContentJoin()
+			: (strpos($where, 'ua.') !== false ? ' LEFT JOIN #__users AS ua ON ua.id = a.uploaded_by' : '');
 
 		if ($ids_only)
 		{
@@ -1302,6 +1310,15 @@ class FlexicontentModelFilemanager extends FCModelAdminList
 		$target_dir = (int) $params->get('target_dir', 1);
 		$securepath = \Joomla\Filesystem\Path::clean(($target_dir ? COM_FLEXICONTENT_FILEPATH : COM_FLEXICONTENT_MEDIAPATH).DS);
 
+		// The list of the files and its total ask for the same field: read the values and look for the files once per request
+		static $used = array();
+		$used_key = (int) $field->id . '|' . (int) $field->item_id . '|' . $target_dir;
+
+		if (isset($used[$used_key]))
+		{
+			return $used[$used_key];
+		}
+
 		// Retrieve usage of images for the given field from the DB
 		$query = 'SELECT value'
 			. ' FROM #__flexicontent_fields_item_relations'
@@ -1347,7 +1364,7 @@ class FlexicontentModelFilemanager extends FCModelAdminList
 		}
 		$filenames = $existing_files;
 
-		if (!$filenames) return '';  // No files found
+		if (!$filenames) return $used[$used_key] = '';  // No files found
 
 		$query = 'SELECT id'
 			. ' FROM #__flexicontent_files'
@@ -1370,7 +1387,7 @@ class FlexicontentModelFilemanager extends FCModelAdminList
 			$file_ids = array_merge($file_ids, $new_file_ids);
 		}
 
-		return $file_ids
+		return $used[$used_key] = $file_ids
 			? ' a.id IN (' . implode(', ', ArrayHelper::toInteger($file_ids)) . ')'
 			: '';
 	}
@@ -1651,8 +1668,6 @@ class FlexicontentModelFilemanager extends FCModelAdminList
 		$groupby = !$count_items ? ' GROUP BY i.id'  :  ' GROUP BY a.id';
 		$orderby = !$count_items ? ' ORDER BY i.title ASC'  :  '';
 
-		// Serialized values are like : "__field_propname__";s:33:"__value__"
-		$format_str = 'CONCAT("%%","\"%s\";s:%%:%%\"",%s,"\"%%")';
 		$items = array();
 		$files = array();
 
@@ -1674,17 +1689,27 @@ class FlexicontentModelFilemanager extends FCModelAdminList
 				$field_ids = $this->getFieldsUsingDBmode($field_type);
 				$field_ids_list = !$field_ids  ?  ""  :  " AND fi.id IN ('". implode("','", $field_ids) ."')";
 
-				// Create a matching condition for the value depending on given configuration (property name of the field, and value property of file: either id or filename or ...)
+				// Match the value of the property (taken out of every stored value) with the value property of file: either id or filename or ...
+				// by equality, see countFieldRelationsMultiProp()
 				$value_prop = $value_props[$field_type][$i];
-				$like_str = $this->_db->escape( 'a.'.$value_prop, false );
-				$like_str = sprintf( $format_str, $field_prop, $like_str );
+				list($prop_value, $has_prop) = $this->_getSerializedPropSql($field_prop, $file_ids, $value_prop);
+
+				// None of the given files has a value that a field can hold
+				if ($has_prop === false)
+				{
+					continue;
+				}
 
 				// File field relation sub query
 				$query = 'SELECT '. ($count_items  ?  'a.id as file_id, COUNT(i.id) as item_count'  :  'i.id as id, i.title')
-					. ' FROM #__content AS i'
-					. ' JOIN #__flexicontent_fields_item_relations AS rel ON rel.item_id = i.id'
-					. ' JOIN #__flexicontent_fields AS fi ON fi.id = rel.field_id AND fi.field_type IN ('. $this->_db->Quote( $field_type ) .')' . $field_ids_list
-					. ' JOIN #__flexicontent_files AS a ON rel.value LIKE ' . $like_str . ' AND a.'.$value_prop.'<>""' . $file_ids_list
+					. ' FROM #__flexicontent_files AS a'
+					. ' JOIN ('
+					. '  SELECT rel.item_id, ' . $prop_value . ' AS prop_value'
+					. '  FROM #__flexicontent_fields_item_relations AS rel'
+					. '  JOIN #__flexicontent_fields AS fi ON fi.id = rel.field_id AND fi.field_type IN ('. $this->_db->Quote( $field_type ) .')' . $field_ids_list
+					. '  WHERE ' . $has_prop
+					. ' ) AS v ON v.prop_value = a.' . $value_prop . ' AND a.'.$value_prop.'<>""' . $file_ids_list
+					. ' JOIN #__content AS i ON i.id = v.item_id'
 					//. ' JOIN #__users AS ua ON ua.id = a.uploaded_by'
 					. $where
 					. $groupby
@@ -2262,6 +2287,47 @@ class FlexicontentModelFilemanager extends FCModelAdminList
 
 
 	/**
+	 * SQL for a property of the serialized values of a field, e.g. the file name inside the values of an image field
+	 *
+	 * Serialized values are like : "__field_propname__";s:33:"__value__";
+	 *
+	 * @param   string  $field_prop  The name of the property
+	 * @param   array   $file_ids    The files to look for, to pass over the values that name none of them
+	 * @param   string  $value_prop  The property of the files that the values hold (file name, id, ...)
+	 *
+	 * @return  array   The expression that gives the value of the property of rel.value,
+	 *                  and the condition that rel.value has the property (FALSE: no value can name one of the files)
+	 */
+	protected function _getSerializedPropSql($field_prop, $file_ids = array(), $value_prop = 'filename')
+	{
+		$prop_start = '"' . $field_prop . '";s:';
+
+		// What follows the property name, up to the end of its value:  33:"__value__   and of that, what follows  :"
+		$prop_text  = 'SUBSTRING_INDEX(SUBSTRING_INDEX(rel.value, ' . $this->_db->Quote($prop_start) . ', -1), ' . $this->_db->Quote('";') . ', 1)';
+		$prop_value = 'SUBSTRING_INDEX(' . $prop_text . ', ' . $this->_db->Quote(':"') . ', -1)';
+		$has_prop   = 'rel.value LIKE ' . $this->_db->Quote('%' . $this->_db->escape($prop_start, true) . '%', false);
+
+		// Without this, the join looks for a file with the name of every value: 100.000 index lookups for the 20 files of a page
+		if ($file_ids)
+		{
+			$query = 'SELECT DISTINCT a.' . $value_prop
+				. ' FROM #__flexicontent_files AS a'
+				. ' WHERE a.id IN (' . implode(',', ArrayHelper::toInteger($file_ids)) . ') AND a.' . $value_prop . '<>""';
+			$values = $this->_db->setQuery($query)->loadColumn();
+
+			if (!$values)
+			{
+				return array($prop_value, false);
+			}
+
+			$has_prop .= ' AND ' . $prop_value . ' IN (' . implode(',', array_map(array($this->_db, 'Quote'), $values)) . ')';
+		}
+
+		return array($prop_value, $has_prop);
+	}
+
+
+	/**
 	 * Method to count the field relations (assignments) of a file in a multi-property field
 	 *
 	 * @access	public
@@ -2276,14 +2342,10 @@ class FlexicontentModelFilemanager extends FCModelAdminList
 		$field_ids = $this->getFieldsUsingDBmode($field_type);
 		$field_ids_list = !$field_ids  ?  ""  :  " AND fi.id IN ('". implode("','", $field_ids) ."')";
 
-		$format_str = 'CONCAT("%%","\"%s\";s:%%:%%\"",%s,"\"%%")';
 		$items = array();
 
 		foreach ($rows as $row) $row_ids[] = $row->id;
 		$file_ids_list = "'". implode("','", $row_ids) . "'";
-
-		// Serialized values are like : "__field_propname__";s:33:"__value__"
-		$format_str = 'CONCAT("%%","\"%s\";s:%%:%%\"",%s,"\"%%")';
 
 		if (!is_array($field_prop_arr)) $field_prop_arr = array($field_prop_arr);
 		if (!is_array($value_prop_arr)) $value_prop_arr = array($value_prop_arr);
@@ -2292,19 +2354,29 @@ class FlexicontentModelFilemanager extends FCModelAdminList
 		{
 			$value_prop = $value_prop_arr[$i];
 
-			// Create a matching condition for the value depending on given configuration (property name of the field, and value property of file: either id or filename or ...)
-			$like_str = $this->_db->escape( 'a.'.$value_prop, false );
-			$like_str = sprintf( $format_str, $field_prop, $like_str );
-			
-			$query	= 'SELECT a.id as id, COUNT(rel.item_id) as count, GROUP_CONCAT(DISTINCT rel.item_id SEPARATOR  ",") AS item_list'
-					. ' FROM #__flexicontent_fields_item_relations AS rel'
-					. ' JOIN #__flexicontent_fields AS fi ON fi.id = rel.field_id AND fi.field_type = ' . $this->_db->Quote($field_type) . $field_ids_list
-					. ' JOIN #__flexicontent_files AS a ON rel.value LIKE ' . $like_str . ' AND a.'.$value_prop.'<>""'
-					. ' WHERE a.id IN(' . $file_ids_list . ')'
+			/**
+			 * The value of the property is taken out of every stored value, and the files are joined to it by equality
+			 * (value property of file: either id or filename or ...)
+			 *
+			 * Not rel.value LIKE '%"__field_propname__";s:%:%"<file name>"%' for every file: that compares every file
+			 * of the page with every value of the fields, 2 million times for 20 files and 100.000 values
+			 */
+			list($prop_value, $has_prop) = $this->_getSerializedPropSql($field_prop, $row_ids, $value_prop);
+
+			$query	= 'SELECT a.id as id, COUNT(v.item_id) as count, GROUP_CONCAT(DISTINCT v.item_id SEPARATOR  ",") AS item_list'
+					. ' FROM #__flexicontent_files AS a'
+					. ' JOIN ('
+					. '  SELECT rel.item_id, ' . $prop_value . ' AS prop_value'
+					. '  FROM #__flexicontent_fields_item_relations AS rel'
+					. '  JOIN #__flexicontent_fields AS fi ON fi.id = rel.field_id AND fi.field_type = ' . $this->_db->Quote($field_type) . $field_ids_list
+					. '  WHERE ' . $has_prop
+					. ' ) AS v ON v.prop_value = a.' . $value_prop
+					. ' WHERE a.id IN(' . $file_ids_list . ') AND a.'.$value_prop.'<>""'
 					. ' GROUP BY a.id'
 					;
-			$this->_db->setQuery($query);
-			$assigned_data = $this->_db->loadObjectList('id');
+			$assigned_data = $has_prop !== false
+				? $this->_db->setQuery($query)->loadObjectList('id')
+				: array();
 
 			foreach($rows as $row)
 			{

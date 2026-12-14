@@ -129,6 +129,9 @@ namespace {
             if ($levels !== null && !in_array($item->access, $levels, true)) return false;
             $typeLevels = self::levels($sql, '/ty\.published = 1 AND ty\.access IN \(([\d,]+)\)/');
             if ($typeLevels !== null && isset($item->type) && ($item->type->published !== 1 || !in_array($item->type->access, $typeLevels, true))) return false;
+            // The list of flexicontent_security::viewableCategoryIdList(): the main category has to be one of its ids
+            if (preg_match('/i\.catid IN \(([\d,]+)\)/', $sql, $list)
+                && !in_array(isset($item->maincat) ? $item->maincat : $item->catid, array_map('intval', explode(',', $list[1])), true)) return false;
             if (strpos($sql, "i.catid IN (SELECT c.id FROM #__categories AS c WHERE c.extension = 'com_content'") !== false) {
                 $pathLevels = self::levels($sql, '/ancestor\.access NOT IN \(([\d,]+)\)/');
                 $published  = strpos($sql, 'ancestor.published <> 1') !== false;
@@ -142,8 +145,24 @@ namespace {
             return true;
         }
 
+        // The article categories with the lft / rgt of their tree (the root category has the id 1)
+        private function categoryRows($parent, &$counter) {
+            $rows = array();
+            foreach ($this->categories as $category) {
+                if ($category->parent_id !== $parent) continue;
+                $row = (object) array('id' => $category->id, 'lft' => $counter++, 'rgt' => 0, 'published' => $category->published, 'access' => $category->access);
+                $rows = array_merge($rows, array($row), $this->categoryRows($category->id, $counter));
+                $row->rgt = $counter++;
+            }
+            return $rows;
+        }
+
         public function loadObjectList() {
             $sql = $this->sql; $rows = array();
+            if (strpos($sql, 'SELECT c.id, c.lft, c.rgt, c.published, c.access FROM #__categories AS c') === 0) {
+                $counter = 1;
+                return $this->categoryRows(1, $counter);
+            }
             if (strpos($sql, 'FROM #__users') !== false) {
                 preg_match('/SELECT (.*?) FROM/', $sql, $m);
                 $columns = array_map(static function ($column) { return preg_replace('/^u\./', '', trim($column)); }, explode(',', $m[1]));
@@ -386,6 +405,7 @@ namespace {
         40 => $category(40, 1, 1, 3),
         41 => $category(41, 40, 1, 1),
     );
+    flexicontent_security::forgetArticleCategories();
     $content = static function ($id, $catid, $state, $access, $up = null, $down = null) {
         return (object) array('id' => $id, 'ititle' => 'Item ' . $id, 'catid' => $catid, 'access' => $access, 'language' => '*', 'state' => $state,
             'publish_up' => $up, 'publish_down' => $down, 'created_by' => 41, 'slug' => (string) $id, 'catslug' => (string) $catid);
@@ -430,7 +450,7 @@ namespace {
     $check(array_intersect(array('Item 111(id=111)', 'Item 112(id=112)', 'Item 113(id=113)', 'Item 114(id=114)', 'Item 115(id=115)'), $names($links, 'flexiitem')) === array(),
         'items: an item whose main category or content type the user may not view is not listed through another category');
     $sql = implode(' ', $db->log);
-    $check(strpos($sql, '#__flexicontent_types AS ty') !== false && strpos($sql, 'i.catid IN (SELECT c.id FROM #__categories AS c') !== false, 'items: the query has the content type and the main category of the item');
+    $check(strpos($sql, '#__flexicontent_types AS ty') !== false && strpos($sql, 'i.catid IN (20,21)') !== false, 'items: the query has the content type and the main category of the item');
     $check($names($authors->getLinks((object) array('option' => 'com_flexicontent_authored_items', 'layout' => 'author'))) === array('Dummy Author'),
         'authors: an account whose content the user may not view is not named');
     $as(new TestUser(40, array(1, 2, 3), array('core.manage@com_users')));
