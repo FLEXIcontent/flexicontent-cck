@@ -46,7 +46,7 @@ div.fcvote {
 }
 
 /* the star list */
-div.fcvote > ul.fcvote_list {
+div.fcvote ul.fcvote_list {
   list-style: none !important;
   list-style-image: none !important;
   margin: 4px 0 !important;
@@ -58,7 +58,7 @@ div.fcvote > ul.fcvote_list {
   line-height: 0 !important;
   background: none !important;
 }
-div.fcvote > ul.fcvote_list > li {
+div.fcvote ul.fcvote_list > li {
   list-style: none !important;
   background: none !important;
   margin: 0 !important;
@@ -66,27 +66,27 @@ div.fcvote > ul.fcvote_list > li {
 }
 
 /* star layers: empty stars (base, in-flow) and filled stars (clipped overlays) */
-div.fcvote > ul.fcvote_list > li.fcvote-stars,
-div.fcvote > ul.fcvote_list .fcvote-stars-fill {
+div.fcvote ul.fcvote_list > li.fcvote-stars,
+div.fcvote ul.fcvote_list .fcvote-stars-fill {
   display: block;
   white-space: nowrap;
   font-size: 0;
   line-height: 0;
 }
-div.fcvote > ul.fcvote_list svg.fcvote-star {
+div.fcvote ul.fcvote_list svg.fcvote-star {
   display: inline-block;
   vertical-align: top;
   width: 24px;   /* overridable via field configuration */
   height: 24px;  /* overridable via field configuration */
 }
-div.fcvote > ul.fcvote_list svg.fcvote-star-empty {
+div.fcvote ul.fcvote_list svg.fcvote-star-empty {
   color: #cccccc; /* overridable via field configuration */
 }
-div.fcvote > ul.fcvote_list svg.fcvote-star-full {
+div.fcvote ul.fcvote_list svg.fcvote-star-full {
   color: #ffb400; /* overridable via field configuration */
 }
-div.fcvote > ul.fcvote_list > li.current-rating,
-div.fcvote > ul.fcvote_list > li.hover-rating {
+div.fcvote ul.fcvote_list > li.current-rating,
+div.fcvote ul.fcvote_list > li.hover-rating {
   position: absolute !important;
   left: 0 !important;
   top: 0 !important;
@@ -95,16 +95,16 @@ div.fcvote > ul.fcvote_list > li.hover-rating {
   z-index: 1 !important;
   cursor: pointer;
 }
-div.fcvote > ul.fcvote_list > li.hover-rating {
+div.fcvote ul.fcvote_list > li.hover-rating {
   width: 0;
 }
 /* while previewing a vote on mouse over, hide the current rating layer */
-div.fcvote > ul.fcvote_list.fcvote-hovering > li.current-rating {
+div.fcvote ul.fcvote_list.fcvote-hovering > li.current-rating {
   visibility: hidden;
 }
 
 /* transparent click / hover areas, 1 per rating value, stacked via z-index */
-div.fcvote > ul.fcvote_list > li.voting-links a {
+div.fcvote ul.fcvote_list > li.voting-links a {
   display: block !important;
   position: absolute !important;
   left: 0 !important;
@@ -119,6 +119,65 @@ div.fcvote > ul.fcvote_list > li.voting-links a {
   text-indent: -1000em !important;
   cursor: pointer !important;
   transition: none !important;
+}
+
+/*
+ * Compact display: a star and the rating number (size and colors are set by the field configuration)
+ */
+div.fcvote .fcvote-compact {
+  display: inline-flex;
+  align-items: center;
+  float: left;
+  clear: both;
+  margin: 4px 0;
+  line-height: 1;
+  white-space: nowrap;
+}
+div.fcvote .fcvote-compact svg.fcvote-star {
+  flex: 0 0 auto;
+  margin-right: 0.3em;
+}
+/*
+ * item view: the row of stars (to vote) replaces the compact display on mouse over, keyboard focus, or a tap
+ * (touch: via the 'fcvote-compact-open' class of fcvote.js, so that the tap that opens the stars does not vote)
+ */
+div.fcvote .fcvote-compact-wrap {
+  position: relative;
+  float: left;
+  clear: both;
+}
+div.fcvote .fcvote-compact-wrap > .fcvote-compact {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 2;
+  cursor: pointer;
+}
+div.fcvote .fcvote-compact-wrap > ul.fcvote_list {
+  visibility: hidden;
+}
+div.fcvote .fcvote-compact-wrap.fcvote-compact-open > ul.fcvote_list,
+div.fcvote .fcvote-compact-wrap:focus-visible > ul.fcvote_list {
+  visibility: visible;
+}
+div.fcvote .fcvote-compact-wrap.fcvote-compact-open > .fcvote-compact,
+div.fcvote .fcvote-compact-wrap:focus-visible > .fcvote-compact {
+  visibility: hidden;
+}
+/* separate rules: browsers without ':has' drop the whole rule */
+div.fcvote .fcvote-compact-wrap:has(:focus-visible) > ul.fcvote_list {
+  visibility: visible;
+}
+div.fcvote .fcvote-compact-wrap:has(:focus-visible) > .fcvote-compact {
+  visibility: hidden;
+}
+@media (hover: hover) {
+  div.fcvote .fcvote-compact-wrap:hover > ul.fcvote_list {
+    visibility: visible;
+  }
+  div.fcvote .fcvote-compact-wrap:hover > .fcvote-compact {
+    visibility: hidden;
+  }
 }
 
 /*

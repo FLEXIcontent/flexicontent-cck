@@ -249,7 +249,8 @@
 .news.mod_flexicontent_wrapper .voting_value .voting {
 	display: block;
 }
-.news.mod_flexicontent_wrapper div.fcvote > ul.fcvote_list {
+.news.mod_flexicontent_wrapper div.fcvote > ul.fcvote_list,
+.news.mod_flexicontent_wrapper div.fcvote .fcvote-compact {
 	clear: none !important;
 }
 .news.mod_flexicontent_wrapper div.fcvote-label-outer {

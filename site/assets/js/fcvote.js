@@ -305,6 +305,49 @@
 	});
 
 
+	// Compact display (a star and the rating number): update the number of the voting box of the given stars
+	function fcvote_update_compact(rating_el, percentage) {
+		var box = rating_el.closest('.fcvote');
+		var compact = box ? box.querySelector('.fcvote-compact') : null;
+		if (!compact) return;
+
+		var resolution = parseInt(compact.getAttribute('data-resolution'), 10) || 5;
+		compact.querySelector('.fcvote-compact-value').textContent = (percentage * resolution / 100).toFixed(1);
+		compact.classList.remove('fcvote-compact-unrated');
+	}
+
+
+	/* ================================================================
+	 *  COMPACT DISPLAY on touch devices: the first tap only opens the row of stars, the next tap votes.
+	 *  A tap emulates a mouse over, so without this the stars could appear under the finger and get the same tap
+	 * ================================================================ */
+
+	var fcvote_pointer = '';
+
+	document.addEventListener('pointerdown', function(e) { fcvote_pointer = e.pointerType; }, true);
+	document.addEventListener('keydown', function() { fcvote_pointer = ''; }, true);
+
+	function fcvote_close_compact(except) {
+		var open = document.querySelectorAll('.fcvote-compact-open');
+		for (var i = 0; i < open.length; i++) {
+			if (open[i] !== except) open[i].classList.remove('fcvote-compact-open');
+		}
+	}
+
+	// Capture phase: runs before the vote handler and can stop it
+	window.addEventListener('click', function(e) {
+		var wrap = e.target.closest ? e.target.closest('.fcvote-compact-wrap') : null;
+		fcvote_close_compact(wrap);
+
+		if (!wrap || !fcvote_pointer || fcvote_pointer === 'mouse' || wrap.classList.contains('fcvote-compact-open')) return;
+
+		e.preventDefault();
+		e.stopImmediatePropagation();
+		wrap.classList.add('fcvote-compact-open');
+		fcvote_hide_tooltip();
+	}, true);
+
+
 	/* ================================================================
 	 *  VOTE SUBMISSION (event delegation on .fc_dovote clicks)
 	 * ================================================================ */
@@ -368,7 +411,10 @@
 		.then(function(data) {
 			// Update rating bar widths
 			if (data.percentage && xid_rating) xid_rating.style.width = data.percentage + '%';
-			if (data.percentage_main && main_rating) main_rating.style.width = data.percentage_main + '%';
+			if (data.percentage_main && main_rating) {
+				main_rating.style.width = data.percentage_main + '%';
+				fcvote_update_compact(main_rating, data.percentage_main);
+			}
 
 			// Update counter HTML
 			if (data.htmlrating) _htmlrating = data.htmlrating;
@@ -424,6 +470,7 @@
 			}
 
 			fcvote_hide_tooltip(link);
+			fcvote_close_compact();
 			under_vote = false;
 			if (voting_group) voting_group.style.opacity = '';
 		})
