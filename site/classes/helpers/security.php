@@ -687,7 +687,7 @@ class flexicontent_security
     protected static $viewableCategoryIdLists = array();
 
     /**
-     * The ids that viewableCategoryQuery() selects, as the text of an SQL list: "0" when there is none.
+     * The ids that viewableCategoryQuery() selects, as an SQL list for IN(). NULL never matches, even for catid 0.
      *
      * For a query that lists items: i.catid IN (<this list>). MySQL evaluates viewableCategoryQuery() as a sub-query
      * of such a query again for every item that it examines, and each time it compares the category with all the
@@ -753,7 +753,7 @@ class flexicontent_security
 
         sort($ids);
 
-        return self::$viewableCategoryIdLists[$key] = $ids ? implode(',', $ids) : '0';
+        return self::$viewableCategoryIdLists[$key] = $ids ? implode(',', $ids) : 'NULL';
     }
 
     /** Read the article categories again at the next viewableCategoryIdList(): for code that changed a category in this request */
