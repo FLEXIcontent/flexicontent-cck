@@ -84,8 +84,21 @@ namespace {
 
     final class DbDouble implements \Joomla\Database\DatabaseInterface {
         public $queries = array();
-        public function setQuery($query, $offset = 0, $limit = 0) { $this->queries[] = (string) $query; return $this; }
-        public function loadObjectList($key = null) { return array(); }
+        private $categories = false;
+        /**
+         * The article categories are read once by flexicontent_security::viewableCategoryIdList() (not counted in $queries):
+         * 3 holds 4 (both viewable), 6 (unpublished) which holds 7, and 8 (a view level that the visitor lacks)
+         */
+        public function setQuery($query, $offset = 0, $limit = 0) {
+            $this->categories = strpos((string) $query, 'SELECT c.id, c.lft, c.rgt, c.published, c.access FROM #__categories AS c') === 0;
+            if (!$this->categories) $this->queries[] = (string) $query;
+            return $this;
+        }
+        public function loadObjectList($key = null) {
+            if (!$this->categories) return array();
+            return array_map(static function ($c) { return (object) array_combine(array('id', 'lft', 'rgt', 'published', 'access'), $c); },
+                array(array(3, 1, 10, 1, 1), array(4, 2, 3, 1, 1), array(6, 4, 7, 0, 1), array(7, 5, 6, 1, 1), array(8, 8, 9, 1, 9)));
+        }
         public function loadResult() { return null; }
         public function Quote($value) { return "'" . str_replace("'", "''", (string) $value) . "'"; }
         public function getNullDate() { return '0000-00-00 00:00:00'; }
@@ -133,7 +146,8 @@ namespace {
     $check(strpos($query, ' AND (ty.id IS NULL OR ty.access IN (0,1,5))') !== false, 'tag cloud: the access level of the type is checked');
     $join = strpos($query, ' LEFT JOIN #__flexicontent_types AS ty ON ty.id = i.type_id');
     $check($join !== false && $join < strpos($query, ' WHERE '), 'tag cloud: the type is joined before the conditions');
-    $check(strpos($query, ' JOIN #__categories AS c ON c.id = i.catid') !== false && strpos($query, ' AND c.id IN (4,9)') !== false && strpos($query, 'ancestor.published <> 1') !== false, 'tag cloud: selected categories and published ancestors are required');
+    $check(strpos($query, ' JOIN #__categories AS c ON c.id = i.catid') !== false && strpos($query, ' AND c.id IN (4,9)') !== false && strpos($query, ' AND i.catid IN (3,4)') !== false && strpos($query, 'ancestor.') === false,
+        'tag cloud: selected categories and published, viewable ancestors are required (as a list of category ids, not as a sub-query per item)');
 
     \Joomla\CMS\Access\Access::$levels = array('1', '2) OR (1=1', 6);
     $query = $tag_query(array());

@@ -95,7 +95,21 @@ namespace {
         public function getNullDate() { return '0000-00-00 00:00:00'; }
         public function escape($text, $extra = false) { return $extra ? addcslashes(addslashes($text), '%_') : addslashes($text); }
         public function quote($text, $escape = true) { return "'" . ($escape ? addslashes($text) : $text) . "'"; }
-        public function setQuery($query, $offset = 0, $limit = 0) { $this->query = (string) $query; $this->queries[] = $this->query; return $this; }
+        public function setQuery($query, $offset = 0, $limit = 0) {
+            $this->query = (string) $query;
+            if (strpos($this->query, self::CATEGORIES_SQL) !== 0) $this->queries[] = $this->query;
+            return $this;
+        }
+        /**
+         * The article categories, which flexicontent_security::viewableCategoryIdList() reads once (not recorded in $queries):
+         * 3 holds 4 (both viewable), 6 (unpublished) which holds 7, and 8 (a view level that the visitor lacks)
+         */
+        const CATEGORIES_SQL = 'SELECT c.id, c.lft, c.rgt, c.published, c.access FROM #__categories AS c';
+        public function loadObjectList($key = null) {
+            if (strpos($this->query, self::CATEGORIES_SQL) !== 0) return ($this->answer)($this->query, 'objects');
+            return array_map(static function ($c) { return (object) array_combine(array('id', 'lft', 'rgt', 'published', 'access'), $c); },
+                array(array(3, 1, 10, 1, 1), array(4, 2, 3, 1, 1), array(6, 4, 7, 0, 1), array(7, 5, 6, 1, 1), array(8, 8, 9, 1, 9)));
+        }
         public function loadObject() { return ($this->answer)($this->query, 'object'); }
         public function loadResult() { return ($this->answer)($this->query, 'result'); }
         public function loadAssocList($key = null, $column = null) { return ($this->answer)($this->query, 'list'); }
@@ -211,8 +225,8 @@ namespace {
         "(vi.publish_down IS NULL OR vi.publish_down < '1000-01-01 00:00:00' OR vi.publish_down >= '2026-12-01 10:00:00')" => 'not ended',
         'vi.access IN (0,1,5)' => 'the level of the item',
         '(vty.id IS NULL OR (vty.published = 1 AND vty.access IN (0,1,5)))' => 'the content type',
-        'vi.catid IN (SELECT c.id FROM #__categories AS c' => 'the main category',
-        'ancestor.published <> 1 OR ancestor.access NOT IN (0,1,5)' => 'with its parents',
+        // The categories of the fixture whose whole path is published and viewable: as ids, not as a sub-query per index row
+        'vi.catid IN (3,4)' => 'the main category with its parents',
     ) as $part => $what) {
         $check(strpos($condition, $part) !== false, 'visible rows: ' . $what);
     }
@@ -370,7 +384,7 @@ namespace {
         'rel.catid IN (4,5)' => 'a category of the scope of the field',
         'i.access IN (0,1,5)' => 'the level of the item',
         '(ty.id IS NULL OR (ty.published = 1 AND ty.access IN (0,1,5)))' => 'the content type',
-        'i.catid IN (SELECT c.id FROM #__categories AS c' => 'the main category with its parents',
+        'i.catid IN (3,4)' => 'the main category with its parents',
         'i.state IN (1, -5)' => 'published items, by default',
     ) as $part => $what) {
         $check(strpos($queries[1], $part) !== false, 'relation, selector rule: ' . $what);

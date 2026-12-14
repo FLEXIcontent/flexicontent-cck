@@ -146,7 +146,7 @@ class modFlexigooglemapHelper
 		$nullDate = $db->quote($db->getNullDate());
 		$queryLoc .= ' AND (a.publish_up IS NULL OR a.publish_up = ' . $nullDate . ' OR a.publish_up <= ' . $nowDate . ')'
 			. ' AND (a.publish_down IS NULL OR a.publish_down = ' . $nullDate . ' OR a.publish_down >= ' . $nowDate . ')'
-			. ' AND a.catid IN (' . flexicontent_security::viewableCategoryQuery($user, true, (bool) $show_noauth) . ')';
+			. ' AND a.catid IN (' . flexicontent_security::viewableCategoryIdList($user, true, (bool) $show_noauth) . ')';
 
 		if (!$show_noauth)
 		{

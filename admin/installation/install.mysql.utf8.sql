@@ -279,7 +279,10 @@ CREATE TABLE IF NOT EXISTS `#__flexicontent_files` (
   `access` int(11) unsigned NOT NULL default '1',
   `attribs` mediumtext NOT NULL,
   PRIMARY KEY  (`id`),
-  KEY `estorage_fieldid` (`estorage_fieldid`)
+  KEY `estorage_fieldid` (`estorage_fieldid`),
+  KEY `uploaded_by` (`uploaded_by`, `size`),
+  KEY `ext` (`ext`),
+  KEY `filename` (`filename`(191))
 ) ENGINE=MyISAM CHARACTER SET `utf8mb4` COLLATE `utf8mb4_unicode_ci`;
 
 CREATE TABLE IF NOT EXISTS `#__flexicontent_items_ext` (

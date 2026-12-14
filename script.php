@@ -968,6 +968,27 @@ class com_flexicontentInstallerScript
 							. implode(' , ', $changes);
 					}
 
+					// Files TABLE: lookups that had no index. The uploader of a file and the size of its uploads (uploader filter,
+					// authors list), the list of file extensions, and finding a file record by the name of the file
+					if ($files_tbl_exists)
+					{
+						$file_index_columns = array();
+						foreach ($db->setQuery("SHOW INDEX FROM `#__flexicontent_files`")->loadObjectList() as $file_index)
+						{
+							if ((int) $file_index->Seq_in_index === 1) $file_index_columns[$file_index->Column_name] = true;
+						}
+
+						$file_indexes = array();
+						if (empty($file_index_columns['uploaded_by'])) $file_indexes[] = "ADD KEY `uploaded_by` (`uploaded_by`, `size`)";
+						if (empty($file_index_columns['ext']))         $file_indexes[] = "ADD KEY `ext` (`ext`)";
+						if (empty($file_index_columns['filename']))    $file_indexes[] = "ADD KEY `filename` (`filename`(191))";
+
+						if ($file_indexes)
+						{
+							$queries[] = "ALTER TABLE `#__".$tbl_name."` " . implode(' , ', $file_indexes);
+						}
+					}
+
 					// Fields TABLE
 					$tbl_name = 'flexicontent_fields';
 					$changes = array();
