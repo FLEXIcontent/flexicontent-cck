@@ -606,10 +606,8 @@ div#tags #input-tags {
   margin-right: -6px;
 }
 /** fix fields view **/
-#flexicontent [class^="fc-xpended"] .input-group-text.fc-lbl-inverted,
-#flexicontent [class^="fc-xpended"] .add-on.fc-lbl-inverted,
-#flexicontent [class*="fc-xpended"] .input-group-text.fc-lbl-inverted,
-#flexicontent [class*="fc-xpended"] .add-on.fc-lbl-inverted {
+#flexicontent :is(.fc-xpended, .fc-xpended-row, .fc-xpended-btns) .input-group-text.fc-lbl-inverted,
+#flexicontent :is(.fc-xpended, .fc-xpended-row, .fc-xpended-btns) .add-on.fc-lbl-inverted {
   font-size: inherit;
 }
 #flexicontent .btn[class^="btn-outline-"],
@@ -1356,7 +1354,7 @@ div table.fc-table-list tr:nth-child(odd) td {
   width: inherit !important;
   display: contents;
 }
-#flexicontent [class*="fc-xpended"] > .btn-group {
+#flexicontent :is(.fc-xpended, .fc-xpended-row, .fc-xpended-btns) > .btn-group {
   margin: 0 -8px;
 }
 .fc-form-tbl.fcinner.fccompact > div {

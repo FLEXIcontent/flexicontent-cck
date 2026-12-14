@@ -586,7 +586,7 @@ fieldset.fc_filter_set legend .fc_legend_text.hasTooltip {
   width: inherit !important;
   display: contents;
 }
-#flexicontent [class*="fc-xpended"] > .btn-group {
+#flexicontent :is(.fc-xpended, .fc-xpended-row, .fc-xpended-btns) > .btn-group {
   margin: 0 -8px;
 }
 .fc-form-tbl.fcinner.fccompact > div {
