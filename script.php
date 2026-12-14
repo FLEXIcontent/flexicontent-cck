@@ -780,6 +780,33 @@ class com_flexicontentInstallerScript
 				</tr>
 
 		<?php
+		// Disable FLEXIcontent pro system plugin by default (optional)
+		?>
+				<tr class="row0">
+					<td class="key" style="font-size:11px;">Disable FLEXIcontent pro system plugin (flexisyspro) by default</td>
+					<td>
+					<?php
+					$queries = array();
+					$queries[] = "UPDATE #__extensions SET enabled=0 WHERE type='plugin' AND element=".$db->Quote('flexisyspro')." AND folder=".$db->Quote('system');
+
+					foreach ($queries as $query) {
+						$db->setQuery($query);
+						try {
+							$db->execute();
+							echo ($count_rows = $db->getAffectedRows()) ?
+								'<span class="badge bg-success badge-success">'.$count_rows.' effected rows </span>' :
+								'<span class="badge bg-info badge-info">no changes</span>' ;
+						}
+						catch (Exception $e) {
+							echo '<span class="badge badge-error">SQL Error</span> '. $e->getMessage() . '<br/>';
+							continue;
+						}
+					}
+					?>
+					</td>
+				</tr>
+
+		<?php
 		// Update DB table flexicontent_fields: Convert deprecated fields types to 'text' field type
 		?>
 				<tr class="row0">
