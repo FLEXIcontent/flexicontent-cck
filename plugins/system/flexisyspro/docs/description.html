@@ -1,0 +1,49 @@
+<p>
+This plugin contains the Pro features of flexicontent: expiration notifications, content replacements, etc.
+</p>
+
+<br/>About <b>expiration notifications</b>: You can use them to notify the owners of the items, and/or notify specific usergroups.<br/>
+
+<br/>About <b>content replacements</b>:<br/>
+
+<pre>
+  Implements FIELD and ITEM and LINK replacements, allowing:
+   - &apos;rendered display&apos; of any field(s)
+   - &apos;rendered display&apos; of any item(s)
+   - item or category links
+  to be placed anywhere inside the joomla response HTML, formats are:
+
+  {flexi_field:%fieldname%  item:%item_id%  method:%method_name%}
+      e.g. {flexi_field:field29  item:117}
+      e.g. {flexi_field:field29  item:117  method:display}
+
+  {flexi_field:%fieldid%   item:[%item_id% | current]   method:%method_name%}
+      e.g. {flexi_field:29  item:117      method:display}
+      e.g. {flexi_field:29  item:current  method:display}
+
+  {flexi_item:%itemid%  ilayout:%template_name%}
+      e.g. {flexi_item:4444  ilayout:mydefault}
+
+  {flexi_item:profile  user:%user_id%  ilayout:%template_name%}
+      e.g. {flexi_item:profile  user:137  ilayout:mydefault}    // this is user profile item of user no 137
+
+  {flexi_item:profile  author_of:[%item_id% | current]  ilayout:%template_name%}
+      e.g. {flexi_item:profile  author_of:441  ilayout:mydefault}    // this is user profile item of user that has authored item no 441
+      e.g. {flexi_item:profile  author_of:current}           // this is user profile item of user that has authored currently viewed item (current view should be item view)
+
+  {flexi_link:[item | cat]  [id | title]:id_or_title  linktext:[_title_|_noclose_]}
+
+   EXAMPLE of links using title as linktext
+      e.g.{flexi_link:cat   id:38   linktext:_title_}   // &lt;a href=&quot;cat_38_url&quot;&gt;Category title&lt;/a&gt;
+      e.g.{flexi_link:item  id:577  linktext:_title_}   // &lt;a href=&quot;item_577_url&quot;&gt;Item title&lt;/a&gt;
+
+   EXAMPLE of links using custom HTML as linktext
+      e.g.{flexi_link:item  id:577  linktext:_noclose_} Some HTML {/flexi_link}  // &lt;a href=&quot;item_577_url&quot;&gt; Some HTML &lt;/a&gt;
+
+   EXAMPLE of links using custom text as linktext
+      e.g.{flexi_link:item  id:577  linktext:&quot;Some custom text&quot;}   // &lt;a href=&quot;item_577_url&quot;&gt;Some custom text&lt;/a&gt;
+
+   EXAMPLE of links created by title
+      e.g.{flexi_link:item  title:&quot;Title of item 577&quot;}   // &lt;a href=&quot;item_577_url&quot;&gt;Item title&lt;/a&gt;
+      e.g.{flexi_link:cat  title:&quot;Title of category 38&quot;}   // &lt;a href=&quot;cat_38_url&quot;&gt;Category title&lt;/a&gt;
+</pre>
