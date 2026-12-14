@@ -121,6 +121,7 @@ jobs:
           php -d error_reporting=-1 tests/layout-output-encoding.php
           php -d error_reporting=-1 tests/module-lists-and-builder-css.php
           php -d error_reporting=-1 tests/file-reference-rules.php
+          php -d error_reporting=-1 tests/file-picker-existing-files.php
           php -d error_reporting=-1 tests/counters-and-coupons.php
           php -d error_reporting=-1 tests/thumbnail-remote-hosts.php
           php -d error_reporting=-1 tests/external-script-pins.php
