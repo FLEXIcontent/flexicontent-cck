@@ -13,6 +13,7 @@ namespace FcExistingFilesTest {
 		public static $asked = 0;
 		public static $opened = 0;
 		public static $read = 0;
+		public static $entry = null;
 		public static $ignore_case = false;
 
 		// file_exists(), on request as a file system that ignores the case of the last part of a path answers
@@ -43,7 +44,11 @@ namespace FcExistingFilesTest {
 	// What the method asks from the file system, counted
 	function file_exists($path) { Disk::$asked++; return Disk::exists($path); }
 	function opendir($path) { Disk::$opened++; return \opendir($path); }
-	function readdir($handle) { Disk::$read++; return \readdir($handle); }
+	function readdir($handle)
+	{
+		$offset = Disk::$read++;
+		return Disk::$entry ? (Disk::$entry)($offset) : \readdir($handle);
+	}
 }
 
 namespace {
@@ -100,7 +105,7 @@ namespace {
 
 	eval('namespace FcExistingFilesTest; final class Model {'
 		. ' public function existing($path, $filenames) { return $this->_getExistingFiles($path, $filenames); }'
-		. ' public function listing($path, $max) { return $this->_listFolder($path, $max); }'
+		. ' public function listing($path, &$matches) { return $this->_listFolder($path, $matches); }'
 		. ' protected ' . $method_source($model_source, '_getExistingFiles')
 		. ' protected ' . $method_source($model_source, '_listFolder')
 		. '}');
@@ -125,6 +130,7 @@ namespace {
 
 	$reset = function () {
 		Disk::$asked = Disk::$opened = Disk::$read = 0;
+		Disk::$entry = null;
 	};
 
 	$folder = sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'fc-existing-files-' . bin2hex(random_bytes(6));
@@ -226,14 +232,18 @@ namespace {
 		/**
 		 * 2. The listing of a folder
 		 */
-		$listed = $model->listing($path, 100000);
-		$same(true, is_array($listed) && isset($listed['Photo.JPG'], $listed['123'], $listed['sub'], $listed['.'], $listed['..']), 'the entries of the folder are the keys of the listing');
-		$same(count(scandir($folder)), count($listed), 'the listing has every entry of the folder');
+		$reset();
+		$matches = array('photo.jpg' => false, '123' => false, 'sub' => false, 'missing.jpg' => false);
+		Disk::$entry = static fn($i) => array('unrelated.jpg', 'Photo.JPG', '123', 'sub')[$i] ?? false;
+		$same(true, $model->listing($path, $matches), 'end of the listing reached');
+		$same(array('photo.jpg' => 'Photo.JPG', '123' => '123', 'sub' => 'sub', 'missing.jpg' => false), $matches, 'only requested names kept with their on-disk spelling');
 
 		$reset();
-		$same(false, $model->listing($path, 50), 'a folder with more entries than the limit is not listed');
-		$same(51, Disk::$read, 'reading the folder stops at the limit');
-		$same(false, $model->listing($path . 'no-such-folder' . DIRECTORY_SEPARATOR, 1000), 'a folder that is not there is not listed');
+		$matches = array('photo.jpg' => false, 'other.jpg' => false);
+		Disk::$entry = static fn($i) => array('Photo.JPG', 'photo.jpg')[$i] ?? false;
+		$same(true, $model->listing($path, $matches), 'two spellings of the same name');
+		$same(false, isset($matches['photo.jpg']), 'ambiguous case must go to the file system');
+		$same(false, $model->listing($path . 'no-such-folder' . DIRECTORY_SEPARATOR, $matches), 'a folder that is not there is not listed');
 
 		// A folder that can not be listed: every name is asked, and none exists
 		$reset();
@@ -253,13 +263,42 @@ namespace {
 		$few[] = 'bulk-7.jpg';
 		$reset();
 		$same($one_by_one($path, $few), $model->existing($path, $few), 'a folder with over 20 times more entries than names');
-		$same(array(1, 20 * count($few) + 1, count($few)), array(Disk::$opened, Disk::$read, Disk::$asked), 'the listing is given up at 20 entries per name, then one question per name');
+		$same(array(1, 2 * count($few)), array(Disk::$opened, Disk::$read), 'small fields have a short scan budget');
+
+		// A partial scan must reuse exact matches, without treating the unvisited names as missing.
+		$small = array_map(static fn($i) => 'bulk-' . $i . '.jpg', range(0, 999));
+		$reset();
+		Disk::$entry = static fn($i) => $i < 500 ? $small[$i] : 'unrelated-' . $i;
+		$same($small, $model->existing($path, $small), 'the rest of the files are found directly');
+		$same(array(2000, 500), array(Disk::$read, Disk::$asked), 'a partial scan avoids rechecking the first 500 hits');
+
+		// Keep the small-field cutoff separate from the 200-name direct lookup.
+		foreach (array(200 => 0, 2000 => 4000, 2001 => 40020) as $count => $reads)
+		{
+			$requested = array_map(static fn($i) => 'bulk-' . $i . '.jpg', range(0, $count - 1));
+			$reset();
+			Disk::$entry = static fn($i) => $i < $count - 1 ? $requested[$i] : 'other-' . $i;
+			$same($requested, $model->existing($path, $requested), 'all names at the cutoff: ' . $count);
+			$same($reads, Disk::$read, 'scan budget for ' . $count . ' names');
+		}
 
 		// With more names the same folder is listed
 		$many = array_merge($few, array_map(function ($n) { return 'bulk-' . $n . '.jpg'; }, range(0, 4500)));
 		$reset();
 		$same($one_by_one($path, $many), $model->existing($path, $many), 'a folder of 4500 files and as many names');
-		$same(array(1, 1), array(Disk::$opened, Disk::$asked), '4700 names, 300 of them not in the folder: one listing, and one question about case');
+		$same(array(1, 0), array(Disk::$opened, Disk::$asked), 'no case probe needed for missing names');
+
+		// A large shared folder, generated one entry at a time. Keep the first 54,999 matches
+		// while scanning a million unrelated entries for the last (missing) name.
+		$large = array_map(static fn($i) => 'photo-2026-image-' . $i . '.jpg', range(0, 54999));
+		$reset();
+		Disk::$entry = static fn($i) => $i < 54999 ? $large[$i] : ($i < 1080000 ? 'unrelated-' . $i . '.jpg' : false);
+		$before = memory_get_peak_usage();
+		$found = $model->existing($path, $large);
+		$growth = memory_get_peak_usage() - $before;
+		$same(array_slice($large, 0, -1), $found, 'all requested files except the missing one');
+		$same(array(1080001, 0), array(Disk::$read, Disk::$asked), 'large field keeps its scan budget');
+		$same(true, $growth < 32 * 1024 * 1024, 'listing memory stays below 32 MiB above the prior peak: ' . $growth);
 
 		echo $checks . " existing file checks passed\n";
 	}
