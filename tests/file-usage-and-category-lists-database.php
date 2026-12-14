@@ -155,7 +155,7 @@ namespace {
 		return $method . "\n";
 	};
 
-	// The two methods of the file manager model, as they are in the model
+	// The usage methods of the file manager model, as they are in the model
 	$model_source = str_replace("\r\n", "\n", file_get_contents($root . '/admin/models/filemanager.php'));
 	final class ArrayHelper
 	{
@@ -164,14 +164,18 @@ namespace {
 
 	eval('final class FileUsageModel { public $_db; public function getState($name) { return null; } '
 		. $method_source($model_source, 'getFieldsUsingDBmode')
-		. $method_source($model_source, '_getSerializedPropSql')
+		. $method_source($model_source, '_getFilePropertyRows')
 		. $method_source($model_source, 'countFieldRelationsMultiProp')
 		. $method_source($model_source, 'getItemsMultiprop')
+		. $method_source($model_source, 'getItemsSingleprop')
+		. $method_source($model_source, 'getCustomLinksFileUsage')
+		. $method_source($model_source, 'getDeletable')
+		. $method_source($model_source, 'getFilesUsageItems')
 		. '}');
 	$model = new FileUsageModel;
 	$model->_db = $db;
 
-	$tables = array('flexicontent_files', 'flexicontent_fields', 'flexicontent_fields_item_relations', 'content', 'categories');
+	$tables = array('flexicontent_files', 'flexicontent_fields', 'flexicontent_fields_item_relations', 'flexicontent_file_usage', 'content', 'categories');
 
 	try
 	{
@@ -180,7 +184,7 @@ namespace {
 		 */
 		$install_sql = str_replace("\r\n", "\n", file_get_contents($root . '/admin/installation/install.mysql.utf8.sql'));
 
-		foreach (array('flexicontent_files', 'flexicontent_fields', 'flexicontent_fields_item_relations') as $table)
+		foreach (array('flexicontent_files', 'flexicontent_fields', 'flexicontent_fields_item_relations', 'flexicontent_file_usage') as $table)
 		{
 			if (!preg_match('/CREATE TABLE IF NOT EXISTS `#__' . $table . '` \(.*?\n\) ENGINE=[^;]*;/s', $install_sql, $m))
 			{
@@ -383,6 +387,45 @@ namespace {
 		// Only the fields that keep their files in the DB, when there are such fields
 		$same(array('1', '2'), array_map('strval', $model->getFieldsUsingDBmode('image')), 'image fields in DB mode');
 
+		// A value can equal a property name. If a string key follows it, the value has the same
+		// serialized suffix as the property marker. The real reference must still protect the file.
+		$shared = $image('unused.jpg', array('alt' => 'originalname', 'title' => 'A photo'));
+		$legacy = serialize(array('existingname' => 'caption.jpg', 'originalname' => '', 'alt' => 'existingname', 'title' => 'A photo'));
+		$db->setQuery('INSERT INTO #__flexicontent_fields_item_relations (field_id, item_id, valueorder, suborder, value) VALUES'
+			. ' (1, 118, 2, 1, ' . $db->quote($shared) . '), (1, 119, 2, 1, ' . $db->quote($legacy) . ')')->execute();
+
+		$protected = $usage(array('filename', 'filename'), array('originalname', 'existingname'));
+		$same(array(), $model->getDeletable(array(6, 7)), 'metadata equal to a property name must not allow deletion of referenced images');
+		$same('118', $protected[7][1] ?? null, 'the originalname key remains visible when alt contains originalname');
+		$same('119', $protected[6][1] ?? null, 'the existingname key remains visible when alt contains existingname');
+
+		$same(array(7), $model->getDeletable(array(6, 7), array(118)), 'only the ignored item stops protecting its image');
+		$same(array(118, 119), array_keys($model->getFilesUsageItems(array(6, 7), $image_ids)), 'the warning lists the real uses, excluding caption text');
+		sort($image_ids);
+		$same(array(6, 7), $image_ids, 'image IDs in the warning');
+
+		// File 2 is a_b.jpg. The deletion warning should list item 104 only, not item 105 (aXb.jpg).
+		$same(array(104), array_keys($model->getFilesUsageItems(array(2))), 'warning and count must agree on a literal underscore');
+
+		// Metadata before the key and after the key, with the same item in more than one batch.
+		$reordered = serialize(array('alt' => 'originalname', 'originalname' => 'twice.jpg', 'title' => 'originalname', 'desc' => 'A photo'));
+		$values = array();
+
+		for ($n = 3; $n <= 103; $n++)
+		{
+			$values[] = '(1, 112, ' . $n . ', 1, ' . $db->quote($reordered) . ')';
+		}
+
+		$db->setQuery('INSERT INTO #__flexicontent_fields_item_relations (field_id, item_id, valueorder, suborder, value) VALUES ' . implode(', ', $values))->execute();
+		$same(array(103, '112', 1), $usage('filename', 'originalname')[9], 'all uses count, without duplicating an item across batches');
+		$same(array(9 => 103), $model->getItemsMultiprop($props[0], $props[1], array(9), true), 'in-use check includes the ordinary and decoded rows');
+		$same(array(112), array_keys($model->getFilesUsageItems(array(9))), 'warning shows one item across batches');
+
+		// A damaged caption length makes the row undecodable, but the filename is still present.
+		$damaged = str_replace('s:7:"A photo"', 's:5:"A photo"', $shared);
+		$db->setQuery('UPDATE #__flexicontent_fields_item_relations SET value = ' . $db->quote($damaged) . ' WHERE item_id = 118 AND valueorder = 2')->execute();
+		$same(array(), $model->getDeletable(array(7)), 'preserve a possible reference if a repeated marker cannot be decoded');
+
 		/**
 		 * 3. Ids of viewable categories: the list equals the sub-query
 		 */
@@ -414,7 +457,7 @@ namespace {
 						$ids  = array_map('intval', $db->setQuery(flexicontent_security::viewableCategoryQuery($user, $published_only, $include_restricted))->loadColumn());
 						sort($ids);
 						$list = flexicontent_security::viewableCategoryIdList($user, $published_only, $include_restricted);
-						$same($ids ? implode(',', $ids) : '0', $list,
+						$same($ids ? implode(',', $ids) : 'NULL', $list,
 							$what . ', levels ' . json_encode($levels) . ($published_only ? ', published only' : '') . ($include_restricted ? ', any level' : ''));
 
 						// As a condition of a list of items
@@ -447,8 +490,11 @@ namespace {
 
 		// No article category at all
 		$fill(array(array(1, 'system', 0, 1, 1, 1)));
-		$same(1, $compare('no categories'), 'no categories: every list is "0"');
-		$same('0', flexicontent_security::viewableCategoryIdList($visitor(array(1)), true), 'no categories: the list matches nothing');
+		$same(1, $compare('no categories'), 'no categories: every list is the same');
+
+		// With no visible categories, even a legacy item whose catid is zero must be excluded.
+		$empty = flexicontent_security::viewableCategoryIdList($visitor(array(1)), true);
+		$same(array(), $db->setQuery('SELECT 0 AS catid WHERE 0 IN (' . $empty . ')')->loadColumn(), 'an empty set must not select catid 0');
 
 		// Trees of Joomla: [id, extension, lft, rgt, published, access], with the root and the categories of another extension
 		mt_srand(20261214);
