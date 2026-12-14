@@ -284,7 +284,7 @@ class FlexicontentModelFilemanager extends FCModelAdminList
 				return $this->_data;
 			}
 
-			$this->_data = $this->_getList($query, $this->getState('limitstart'), $this->getState('limit'));
+			$this->_data = $this->_getListPage($s_assigned_via_main ? $s_assigned_fields : array());
 			$this->_total = $this->_getTotalOfQuery();
 
 			$filter_order = $this->getState('filter_order');
@@ -357,6 +357,35 @@ class FlexicontentModelFilemanager extends FCModelAdminList
 		}
 
 		return $this->_data;
+	}
+
+
+	/**
+	 * The rows of one page of the list
+	 *
+	 * First the ids of the page, in the order of the list, then the columns of these files with the tables that give them.
+	 * One query for both makes the database sort all the files, with all their columns and joined tables, to keep 20 of them
+	 *
+	 * @param   array  $assigned_fields  The field types to count the usage for inside the list query
+	 *
+	 * @return  array
+	 */
+	protected function _getListPage($assigned_fields = array())
+	{
+		$limitstart = (int) $this->getState('limitstart');
+		$limit      = (int) $this->getState('limit');
+
+		// All the files in one page, or the files of an item (a file is listed once per value that holds it): the list query as it is
+		if ($limit <= 0 || (int) $this->getState('filter_item'))
+		{
+			return $this->_getList($this->_buildQuery($assigned_fields), $limitstart, $limit);
+		}
+
+		$page_ids = $this->_db->setQuery($this->_buildQuery(array(), $ids_only = true, 0, $ordered = true), $limitstart, $limit)->loadColumn();
+
+		return $page_ids
+			? $this->_getList($this->_buildQuery($assigned_fields, false, 0, false, $page_ids))
+			: array();
 	}
 
 
@@ -765,7 +794,7 @@ class FlexicontentModelFilemanager extends FCModelAdminList
 	 * @return integer
 	 * @since 1.0
 	 */
-	function _buildQuery($assigned_fields = array(), $ids_only = false, $u_item_id = 0)
+	function _buildQuery($assigned_fields = array(), $ids_only = false, $u_item_id = 0, $ordered = false, $page_ids = null)
 	{
 		// Get the WHERE, HAVING and ORDER BY clauses for the query
 		$where   = $this->_pending
@@ -776,16 +805,8 @@ class FlexicontentModelFilemanager extends FCModelAdminList
 			return 'SELECT 1 FROM #__flexicontent_files WHERE 1=0';
 		}
 
-		/**
-		 * The joined tables give columns to the list, and each has at most one row per file (joined on a unique key).
-		 * The ids alone, which also give the total of the list, are the same without them: only a condition on the
-		 * uploader (text search "author:") needs its table. MySQL does not leave such joins out by itself.
-		 */
-		$join = !$ids_only
-			? $this->_buildContentJoin()
-			: (strpos($where, 'ua.') !== false ? ' LEFT JOIN #__users AS ua ON ua.id = a.uploaded_by' : '');
-
-		if ($ids_only)
+		// The ids alone are for the total of the list or the files of an item (no order), or for the files of a page ($ordered)
+		if ($ids_only && !$ordered)
 		{
 			$orderby = '';
 		}
@@ -794,6 +815,26 @@ class FlexicontentModelFilemanager extends FCModelAdminList
 			$orderby = $this->_pending
 				? $this->_buildContentOrderByPending()
 				: $this->_buildContentOrderBy();
+		}
+
+		/**
+		 * The joined tables give columns to the list, and each has at most one row per file (joined on a unique key).
+		 * The ids alone are the same without them: only a condition on the uploader (text search "author:") and the
+		 * order by uploader, the one sort key that is not a column of the file, need the table of the users.
+		 * MySQL does not leave such joins out by itself.
+		 */
+		$by_uploader = $ids_only && preg_match('/\buploader\b/', $orderby);
+
+		$join = !$ids_only
+			? $this->_buildContentJoin()
+			: (strpos($where, 'ua.') !== false || $by_uploader ? ' LEFT JOIN #__users AS ua ON ua.id = a.uploaded_by' : '');
+
+		// The given files, in the given order: the files of a page, their ids were taken with the conditions and the order of the list
+		if ($page_ids !== null && !$ids_only)
+		{
+			$page_ids = implode(',', ArrayHelper::toInteger($page_ids));
+			$where    = ' WHERE a.id IN (' . $page_ids . ')';
+			$orderby  = ' ORDER BY FIELD(a.id, ' . $page_ids . ')';
 		}
 		$having  = ''; //$this->_buildContentHaving();
 
@@ -817,7 +858,7 @@ class FlexicontentModelFilemanager extends FCModelAdminList
 
 		if ($ids_only)
 		{
-			$columns[] = 'a.id';
+			$columns[] = 'a.id' . ($by_uploader ? ', ua.name AS uploader' : '');
 		}
 		else
 		{
@@ -848,7 +889,7 @@ class FlexicontentModelFilemanager extends FCModelAdminList
 			. $where
 			//. ' GROUP BY a.id'
 			//. $having
-			. (!$ids_only ? $orderby : '')
+			. $orderby
 			;
 
 		return $query;
@@ -892,7 +933,8 @@ class FlexicontentModelFilemanager extends FCModelAdminList
 		$filter_order_Dir = $this->getState('filter_order_Dir');
 
 		if ($filter_order=='a.filename_displayed') $filter_order = ' CASE WHEN a.filename_original<>"" THEN a.filename_original ELSE a.filename END ';
-		$orderby 	= ' ORDER BY '.$filter_order.' '.$filter_order_Dir.', a.filename';
+		// The id last: files of the same sort value and name keep their place from one page to the next
+		$orderby 	= ' ORDER BY '.$filter_order.' '.$filter_order_Dir.', a.filename, a.id';
 
 		return $orderby;
 	}
@@ -1354,13 +1396,9 @@ class FlexicontentModelFilemanager extends FCModelAdminList
 
 		// Eliminate records that have no original files
 		$existing_files = array();
-		foreach($filenames as $filename)
+		foreach($this->_getExistingFiles($securepath, $filenames) as $filename)
 		{
-			if (!$filename) continue;  // Skip empty values
-			if (file_exists($securepath . $filename))
-			{
-				$existing_files[$this->_db->Quote($filename)] = 1;
-			}
+			$existing_files[$this->_db->Quote($filename)] = 1;
 		}
 		$filenames = $existing_files;
 
@@ -1390,6 +1428,130 @@ class FlexicontentModelFilemanager extends FCModelAdminList
 		return $used[$used_key] = $file_ids
 			? ' a.id IN (' . implode(', ', ArrayHelper::toInteger($file_ids)) . ')'
 			: '';
+	}
+
+
+	/**
+	 * Method to find which of the given file names exist in a folder
+	 *
+	 * For many names the folder is listed once, instead of asking the file system about every name: asking took
+	 * 4 to 8 seconds for the 90.000 images of a field. Reading one name of a listing costs about 1/50 of asking
+	 * about one name, so the listing is given up when the folder holds over 20 times as many entries as there are names
+	 *
+	 * A name is looked up in the listing only when the listing answers as file_exists() does: a name of the
+	 * characters that uploaded files get (A-Z a-z 0-9 . _ -), that does not end with a dot and is not a device name
+	 * of Windows. Any other name (a path, other characters) is still asked from the file system. One difference
+	 * is left: a symbolic link to a file that is gone is in the listing
+	 *
+	 * @param   string  $path       The folder, with a trailing directory separator
+	 * @param   array   $filenames  The file names
+	 *
+	 * @return  array   The file names that exist
+	 */
+	protected function _getExistingFiles($path, $filenames)
+	{
+		$existing = array();
+		$names    = count($filenames) > 200 ? $this->_listFolder($path, 20 * count($filenames)) : false;
+
+		// A few names, a folder that can not be listed, or one with far more entries than there are names
+		if ($names === false)
+		{
+			foreach ($filenames as $filename)
+			{
+				if ($filename && file_exists($path . $filename))
+				{
+					$existing[] = $filename;
+				}
+			}
+
+			return $existing;
+		}
+
+		$names_lower  = null;
+		$ignores_case = null;
+
+		foreach ($filenames as $filename)
+		{
+			if (!$filename) continue;  // Skip empty values
+
+			if (!preg_match('/^[A-Za-z0-9._-]+$/D', $filename) || substr($filename, -1) === '.'
+				|| preg_match('/^(?:con|prn|aux|nul|com[0-9]|lpt[0-9])(?:\.|$)/i', $filename))
+			{
+				$exists = file_exists($path . $filename);
+			}
+			elseif (isset($names[$filename]))
+			{
+				$exists = true;
+			}
+			else
+			{
+				// A file system that ignores case (Windows, macOS) has "Photo.JPG" for "photo.jpg": does this folder ?
+				if ($ignores_case === null)
+				{
+					$ignores_case = false;
+
+					foreach ($names as $name => $one)
+					{
+						$name       = (string) $name;
+						$other_case = strtolower($name) === $name ? strtoupper($name) : strtolower($name);
+
+						if ($other_case !== $name && !isset($names[$other_case]))
+						{
+							$ignores_case = file_exists($path . $other_case);
+							break;
+						}
+					}
+
+					$names_lower = $ignores_case ? array_change_key_case($names, CASE_LOWER) : array();
+				}
+
+				$exists = isset($names_lower[strtolower($filename)]);
+			}
+
+			if ($exists)
+			{
+				$existing[] = $filename;
+			}
+		}
+
+		return $existing;
+	}
+
+
+	/**
+	 * Method to list the entries of a folder
+	 *
+	 * @param   string  $path  The folder
+	 * @param   int     $max   Give up when the folder has more entries than this
+	 *
+	 * @return  array|false   The names of the entries as the keys of an array, false if the folder can not be read or has more entries
+	 */
+	protected function _listFolder($path, $max)
+	{
+		$handle = @ opendir($path);
+
+		if (!$handle)
+		{
+			return false;
+		}
+
+		$names = array();
+		$count = 0;
+
+		while (($name = readdir($handle)) !== false)
+		{
+			if (++$count > $max)
+			{
+				$names = false;
+				break;
+			}
+
+			$names[$name] = 1;
+		}
+
+		closedir($handle);
+
+		return $names;
 	}
 
 

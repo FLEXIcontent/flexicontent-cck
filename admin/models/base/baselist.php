@@ -306,9 +306,7 @@ abstract class FCModelAdminList extends \Joomla\CMS\MVC\Model\ListModel
 		// Lets load the records if it doesn't already exist
 		if ($this->_data === null)
 		{
-			// A copy of the list query without a LIMIT, for counting: Joomla stores the LIMIT of a page on the query object itself
-			$count_query = clone $this->_getListQuery();
-			$count_query->clear('limit');
+			$count_query = $this->_getCountQuery();
 
 			$this->_data  = $this->_getList($this->_getListQuery(), $this->getState('limitstart'), $this->getState('limit'));
 
@@ -340,10 +338,27 @@ abstract class FCModelAdminList extends \Joomla\CMS\MVC\Model\ListModel
 		// Lets load the records if it was not calculated already via using SQL_CALC_FOUND_ROWS + 'SELECT FOUND_ROWS()'
 		if ($this->_total === null)
 		{
-			$this->_total = (int) $this->_getListCount($this->_getListQuery());
+			$this->_total = (int) $this->_getListCount($this->_getCountQuery());
 		}
 
 		return $this->_total;
+	}
+
+
+	/**
+	 * The query whose rows are counted for the total of the list
+	 *
+	 * A copy of the list query without a LIMIT: Joomla stores the LIMIT of a page on the query object itself.
+	 * A list whose columns are costly to work out, and decide nothing about the rows, can leave them out here
+	 *
+	 * @return  \Joomla\Database\DatabaseQuery
+	 */
+	protected function _getCountQuery()
+	{
+		$count_query = clone $this->_getListQuery();
+		$count_query->clear('limit');
+
+		return $count_query;
 	}
 
 

@@ -64,6 +64,11 @@ class FlexicontentModelUsers extends FCModelAdminList
 	var $order_cols        = array('a.name', 'a.username', 'loggedin', 'a.block', 'a.activation', 'itemscount', 'uploadssize', 'a.email', 'a.registerDate', 'a.lastvisitDate', 'a.id');
 
 	/**
+	 * The number of items of a user: a column of the list, and what the filter "has items / has no items" looks at
+	 */
+	protected $itemscount_col = '(SELECT COUNT(*) FROM #__content AS i WHERE i.created_by = a.id) AS itemscount';
+
+	/**
 	 * List filters that are always applied
 	 */
 	var $hard_filters = array();
@@ -176,7 +181,7 @@ class FlexicontentModelUsers extends FCModelAdminList
 			->select('a.*')
 			->select($editor_col_quoted . ' AS editor')
 			->select('s.userid IS NOT NULL AS loggedin')
-			->select('(SELECT COUNT(*) FROM #__content AS i WHERE i.created_by = a.id) AS itemscount')
+			->select($this->itemscount_col)
 			->select('(SELECT SUM(size) FROM #__flexicontent_files AS f WHERE f.uploaded_by = a.id) AS uploadssize')
 			->from('#__' . $this->records_dbtbl . ' AS a')
 			->leftJoin('#__flexicontent_authors_ext AS ue ON a.id = ue.user_id')
@@ -205,6 +210,29 @@ class FlexicontentModelUsers extends FCModelAdminList
 		$this->_buildContentOrderBy($query);
 
 		return $query;
+	}
+
+
+	/**
+	 * The query whose rows are counted for the total of the list: the users, without the columns of the list
+	 *
+	 * The list query works out the number of items and the size of the uploads of a user with a sub-query each.
+	 * Counted as it is, the database runs both for every user of the site, not only for the 20 of the page.
+	 * Only the filter "has items / has no items" needs the number of items to decide which users are listed
+	 *
+	 * @return  \Joomla\Database\DatabaseQuery
+	 */
+	protected function _getCountQuery()
+	{
+		$count_query = parent::_getCountQuery();
+		$count_query->clear('select')->clear('order')->select('a.id');
+
+		if ($this->getState('filter_itemscount'))
+		{
+			$count_query->select($this->itemscount_col);
+		}
+
+		return $count_query;
 	}
 
 
