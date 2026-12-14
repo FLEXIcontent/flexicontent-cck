@@ -12,6 +12,10 @@
  * And then set them using the following commands
  * - HTML DOCUMENT TITLE <title>     --    $document->setTitle(...);
  * - PAGE TITLE <h1>                 --    $item->title =  ' ... ' . $item->title . ' ... ';
+ * - CUSTOM <h1>                     --    $item->custom_h1 = ' ... ';
+ *   It is HTML and is printed as it is: escape any data that you add to it
+ *   Already built from the "Custom H1" of the item or the "H1 template" of its type, empty if neither was entered.
+ *   If not empty, it is printed as the <h1> of the page in place of the title
  *
  * Example of useful field data (following code is testing code to prints them)
  *
@@ -78,3 +82,4 @@ $document->setTitle($doc_title);
  * Optional modify the item title too (This is typically used inside <H1> tags as page's title)
  */
 //$item->title = ' ... ' . $item->title . ' ... ';
+//$item->custom_h1 = $item->custom_h1 !== '' ? $item->custom_h1 . ' ... ' : '';

@@ -386,6 +386,7 @@
 			<field name="" type="separator" default="FLEXI_MICRODATA_SUPPORT" description="FLEXI_MICRODATA_SUPPORT_DESC" level="level1" />
 			<field name="microdata_itemtype" type="microdatatype" first_option="FLEXI_DISABLE" label="FLEXI_MICRODATA_ITEMTYPE" description="FLEXI_MICRODATA_ITEMTYPE_DESC" />
 
+			<field name="h1_template" type="text" filter="raw" default="" class="input-xxlarge" label="FLEXI_H1_TEMPLATE" description="FLEXI_H1_TEMPLATE_DESC" />
 			<field name="" type="separator" default="FLEXI_TYPE_SEO_HTML_TITLE" level="level1" />
 			<field name="override_title" type="radio" default="0" label="FLEXI_OVERRIDE_PAGETTITLE" description="FLEXI_OVERRIDE_PAGETTITLE_DESC" class="btn-group btn-group-yesno">
 				<option value="0">FLEXI_NO</option>

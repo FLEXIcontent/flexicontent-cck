@@ -67,12 +67,17 @@ if ($menu) $page_classes .= ' menuitem'.$menu->id;
 <?php endif; ?>
 <!-- EOF buttons -->
 
+<?php
+// Custom <h1> replaces the category title, a page heading then steps down to <h2>
+$custom_h1 = (string) ($this->category->custom_h1 ?? '');
+$page_heading_tag = $custom_h1 !== '' ? 'h2' : 'h1';
+?>
 <!-- BOF page title -->
 <?php if ($this->params->get('show_page_heading', 1)) : ?>
 	<header class="">
-		<h1 class="componentheading">
+		<<?php echo $page_heading_tag; ?> class="componentheading">
 			<?php echo $this->params->get( 'page_heading' ) ?>
-		</h1>
+		</<?php echo $page_heading_tag; ?>>
 <?php endif; ?>
 <!-- EOF page title -->
 
@@ -89,7 +94,7 @@ if ($menu) $page_classes .= ' menuitem'.$menu->id;
 		<?php
 		// Only show this part if some category info is to be printed
 		if (
-			$this->params->get('show_cat_title', 1) ||
+			$this->params->get('show_cat_title', 1) || $custom_h1 !== '' ||
 			($this->params->get('show_description_image', 1) && $this->category->image) ||
 			($this->params->get('show_description', 1) && $this->category->description)
 		) :

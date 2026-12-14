@@ -49,7 +49,8 @@ $mdata = $item->metadata->toArray();
 
 foreach ($mdata as $k => $v)
 {
-	if ($v) $document->setMetadata($k, $v);
+	// custom_h1 is the text of the <h1> heading, not a META tag
+	if ($v && $k !== 'custom_h1') $document->setMetadata($k, $v);
 }
 
 

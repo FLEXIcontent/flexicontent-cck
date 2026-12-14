@@ -54,13 +54,16 @@ $page_heading_shown =
 	$this->params->get('page_heading') != $item->title &&
 	$this->params->get('show_title', 1);
 
+// Custom <h1> replaces the title (also a hidden one), a page heading then steps down to <h2>
+$custom_h1 = (string) ($item->custom_h1 ?? '');
+
 // Main container
 $mainAreaTag = $page_heading_shown
 	? 'section'
 	: 'article';
 
 // SEO, header level of title tag
-$itemTitleHeaderLevel = $page_heading_shown ? '2' : '1';
+$itemTitleHeaderLevel = ($page_heading_shown && $custom_h1 === '') ? '2' : '1';
 
 // SEO, header level of tab title tag
 $tabsHeaderLevel = $itemTitleHeaderLevel == '2'  ?  '3' : '2';
@@ -148,9 +151,9 @@ $microdata_itemtype_code = 'itemscope itemtype="http://schema.org/'.$microdata_i
 
 	<?php if ( $page_heading_shown ) : ?>
 		<!-- BOF page heading -->
-		<h1 class="componentheading">
+		<<?php echo $custom_h1 !== '' ? 'h2' : 'h1'; ?> class="componentheading">
 			<?php echo $this->params->get('page_heading'); ?>
-		</h1>
+		</<?php echo $custom_h1 !== '' ? 'h2' : 'h1'; ?>>
 		<!-- EOF page heading -->
 	<?php endif; ?>
 
@@ -160,7 +163,7 @@ $microdata_itemtype_code = 'itemscope itemtype="http://schema.org/'.$microdata_i
 
 	<?php
 		$header_shown =
-			$this->params->get('show_title', 1) || $item->event->afterDisplayTitle ||
+			$this->params->get('show_title', 1) || $custom_h1 !== '' || $item->event->afterDisplayTitle ||
 			isset($item->positions['subtitle1']) || isset($item->positions['subtitle2']) || isset($item->positions['subtitle3']);
 	?>
 
@@ -168,14 +171,15 @@ $microdata_itemtype_code = 'itemscope itemtype="http://schema.org/'.$microdata_i
 	<header class=" ">
 	<?php endif; ?>
 
-	<?php if ($this->params->get('show_title', 1)) : ?>
+	<?php if ($this->params->get('show_title', 1) || $custom_h1 !== '') : ?>
 		<!-- BOF item title -->
 		<?php echo '<h'.$itemTitleHeaderLevel; ?> class="contentheading">
 			<span class="fc_item_title" itemprop="name">
 			<?php
 				$heading = ( StringHelper::strlen($item->title) > (int) $this->params->get('title_cut_text',200) ) ?
 					StringHelper::substr($item->title, 0, (int) $this->params->get('title_cut_text',200)) . ' ...'  :  $item->title;
-				echo htmlspecialchars((string) $heading, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+				// The custom heading is already safe HTML
+				echo $custom_h1 !== '' ? $custom_h1 : htmlspecialchars((string) $heading, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
 			?>
 			</span>
 		<?php echo '</h'.$itemTitleHeaderLevel; ?>>

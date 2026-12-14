@@ -4,14 +4,6 @@ use Joomla\CMS\Factory;
 
 $wa = Factory::getApplication()->getDocument()->getWebAssetManager();
 
-// Choices.js mode (select_lib_type=1) keeps the front entirely jQuery-free (site only).
-// select2 legacy keeps jQuery + mousewheel; admin keeps jQuery.
-$cparams = \Joomla\CMS\Component\ComponentHelper::getParams('com_flexicontent');
-$useChoicesJs = ((int) $cparams->get('select_lib_type', 0) === 1);
-$isSite = Factory::getApplication()->isClient('site');
-if (!$isSite || !$useChoicesJs) {
-	$wa->useScript('jquery');
-}
 $wa->useScript('bootstrap.collapse'); // pour accordion Joomla
 
 // use css class fc_nnnnn_clear to override wrapping
@@ -99,63 +91,34 @@ if ($ff_placement)
 	echo \Joomla\CMS\HTML\HTMLHelper::_('bootstrap.endSlide');
 	echo \Joomla\CMS\HTML\HTMLHelper::_('bootstrap.endAccordion');
 	
+	// Remember the open / closed state of the slider (Bootstrap collapse events)
 	$wa->addInlineScript("
-	if (typeof jQuery !== 'undefined') {
-	(function($) {
-		$(document).ready(function ()
-		{
-			$('#" . $ff_slider_tagid ."').on('shown', function ()
-			{
-				var active_slides = fclib_getCookie('" . $cookie_name ."');
-				try { active_slides = JSON.parse(active_slides); } catch(e) { active_slides = {}; }
+	document.addEventListener('DOMContentLoaded', function () {
+		var container = document.getElementById('" . $ff_slider_tagid . "');
+		if (!container) return;
 
-				active_slides['" . $ff_slider_tagid ."'] = $('#" . $ff_slider_tagid ." .in').attr('id');
-				fclib_setCookie('" . $cookie_name ."', JSON.stringify(active_slides), 7);
-				//window.console.log(JSON.stringify(active_slides));
+		var read = function () {
+			try { return JSON.parse(fclib_getCookie('" . $cookie_name . "')) || {}; } catch (e) { return {}; }
+		};
+
+		['shown.bs.collapse', 'hidden.bs.collapse'].forEach(function (name) {
+			container.addEventListener(name, function (event) {
+				var state = read();
+				state[container.id] = name === 'shown.bs.collapse' ? event.target.id : null;
+				fclib_setCookie('" . $cookie_name . "', JSON.stringify(state), 7);
 			});
-
-			$('#" . $ff_slider_tagid ."').on('hidden', function ()
-			{
-				var active_slides = fclib_getCookie('" . $cookie_name ."');
-				try { active_slides = JSON.parse(active_slides); } catch(e) { active_slides = {}; }
-
-				active_slides['" . $ff_slider_tagid ."'] = null;
-				fclib_setCookie('" . $cookie_name ."', JSON.stringify(active_slides), 7);
-				//window.console.log(JSON.stringify(active_slides));
-			});
-
-			var active_slides = fclib_getCookie('" . $cookie_name ."');
-			try { active_slides = JSON.parse(active_slides); } catch(e) { active_slides = {}; }
-
-			if (!!active_slides['" . $ff_slider_tagid ."'])
-			{
-				// Hide default active slide
-				$('#" . $ff_slider_tagid ." .collapse').removeClass('in');
-
-				// Show the last active slide
-				$('#' + active_slides['" . $ff_slider_tagid ."']).addClass('in');
-			}
 		});
-	})(jQuery);
-	}
+	});
 	");
 }
 
 if ($scroll_to_anchor_tag)
 {
 	$wa->addInlineScript("
-	if (typeof jQuery !== 'undefined') {
-	(function($) {
-		$(document).ready(function ()
-		{
-			function scrollToAnchor(aid){
-					var aTag = $(\"a[name='\"+ aid +\"']\");
-					$('html,body').animate({scrollTop: aTag.offset().top},'slow');
-			}
-			scrollToAnchor('mod_flexifilter_anchor" . $module->id . "');
-		});
-	})(jQuery);
-	}
+	document.addEventListener('DOMContentLoaded', function () {
+		var anchor = document.querySelector('a[name=mod_flexifilter_anchor" . $module->id . "]');
+		if (anchor) anchor.scrollIntoView({behavior: 'smooth'});
+	});
 	");
 }
 

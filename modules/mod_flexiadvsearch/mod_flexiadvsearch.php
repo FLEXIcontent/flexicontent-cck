@@ -155,7 +155,6 @@ $link_to_advsearch_txt = Text::_($params->get('link_to_advsearch_txt', 'FLEXI_AD
 
 
 // Load needed JS libs & CSS styles
-flexicontent_html::loadFramework('jQuery');
 flexicontent_html::loadFramework('flexi_tmpl_common');
 
 // Add tooltips
