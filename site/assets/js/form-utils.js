@@ -7,7 +7,8 @@ window.FlexiForm = (() => {
   const ready = callback => document.readyState === 'loading'
     ? document.addEventListener('DOMContentLoaded', callback, {once: true}) : callback();
   const visible = el => !!el && !!(el.offsetWidth || el.offsetHeight || el.getClientRects().length);
-  const value = el => !el ? '' : el.multiple
+  // File and email inputs can be "multiple" too, and only a select has selectedOptions.
+  const value = el => !el ? '' : el.tagName === 'SELECT' && el.multiple
     ? Array.from(el.selectedOptions, option => option.value) : el.value;
   function data(el, key, value) {
     el = element(el);

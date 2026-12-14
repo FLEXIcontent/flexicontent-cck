@@ -76,7 +76,7 @@ class FlexicontentTasksCore
 			exit('Access Denied: Direct browser requests to this endpoint are strictly forbidden.');
 		}
 
-		$is_admin    = preg_match('/\/administrator\//', isset($_SERVER['HTTP_REFERER']) ? $_SERVER['HTTP_REFERER'] : '');
+		$is_admin    = self::isAdministratorRequest($_SERVER);
 		$client_name = $is_admin ? 'administrator' : 'site';
 
 		if (!defined('FLEXI_J40GE'))
@@ -129,6 +129,18 @@ class FlexicontentTasksCore
 	 */
 	protected static function hasSameOrigin($server, $behind_loadbalancer = false)
 	{
+		// A browser states the relation of the calling page itself, and page scripts can not set or change this header.
+		// It does not depend on the Referer, which a referrer policy or a proxy can remove, nor on what a proxy does to
+		// the scheme, host or port. Browsers send it on HTTPS pages (and localhost); the Referer check below covers the rest
+		$fetch_site = isset($server['HTTP_SEC_FETCH_SITE']) && is_string($server['HTTP_SEC_FETCH_SITE'])
+			? strtolower(trim($server['HTTP_SEC_FETCH_SITE']))
+			: '';
+
+		if ($fetch_site !== '')
+		{
+			return $fetch_site === 'same-origin';
+		}
+
 		$host = isset($server['HTTP_HOST']) ? $server['HTTP_HOST'] : '';
 		$referer = isset($server['HTTP_REFERER']) ? $server['HTTP_REFERER'] : '';
 
@@ -171,6 +183,23 @@ class FlexicontentTasksCore
 		return strtolower($origin['scheme']) === $scheme
 			&& strtolower($origin['host']) === strtolower($request['host'])
 			&& $request_port > 0 && $request_port === $origin_port;
+	}
+
+
+	/**
+	 * Tell if the request comes from the administrator, to load its application and session.
+	 * The calling page tells it. Without a Referer the called file does: the administrator has its own copy of this entry point
+	 */
+	protected static function isAdministratorRequest($server)
+	{
+		$caller = isset($server['HTTP_REFERER']) && is_string($server['HTTP_REFERER']) ? $server['HTTP_REFERER'] : '';
+
+		if ($caller === '')
+		{
+			$caller = isset($server['SCRIPT_NAME']) && is_string($server['SCRIPT_NAME']) ? $server['SCRIPT_NAME'] : '';
+		}
+
+		return (bool) preg_match('/\/administrator\//', $caller);
 	}
 
 
