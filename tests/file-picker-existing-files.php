@@ -263,17 +263,23 @@ namespace {
 		$few[] = 'bulk-7.jpg';
 		$reset();
 		$same($one_by_one($path, $few), $model->existing($path, $few), 'a folder with over 20 times more entries than names');
-		$same(array(1, 2 * count($few)), array(Disk::$opened, Disk::$read), 'small fields have a short scan budget');
+		$same(array(1, 8 * count($few)), array(Disk::$opened, Disk::$read), 'small fields have a short scan budget');
 
 		// A partial scan must reuse exact matches, without treating the unvisited names as missing.
 		$small = array_map(static fn($i) => 'bulk-' . $i . '.jpg', range(0, 999));
 		$reset();
 		Disk::$entry = static fn($i) => $i < 500 ? $small[$i] : 'unrelated-' . $i;
 		$same($small, $model->existing($path, $small), 'the rest of the files are found directly');
-		$same(array(2000, 500), array(Disk::$read, Disk::$asked), 'a partial scan avoids rechecking the first 500 hits');
+		$same(array(8000, 500), array(Disk::$read, Disk::$asked), 'a partial scan avoids rechecking the first 500 hits');
+
+		// A scan that is too short misses the benefit of listing medium-sized folders.
+		$reset();
+		Disk::$entry = static fn($i) => $i < 4000 ? 'other-' . $i : ($small[$i - 4000] ?? false);
+		$same($small, $model->existing($path, $small), 'matches at the end of a 5000-entry folder');
+		$same(0, Disk::$asked, 'no extra lookups for late matches in a medium-sized folder');
 
 		// Keep the small-field cutoff separate from the 200-name direct lookup.
-		foreach (array(200 => 0, 2000 => 4000, 2001 => 40020) as $count => $reads)
+		foreach (array(200 => 0, 2000 => 16000, 2001 => 40020) as $count => $reads)
 		{
 			$requested = array_map(static fn($i) => 'bulk-' . $i . '.jpg', range(0, $count - 1));
 			$reset();
