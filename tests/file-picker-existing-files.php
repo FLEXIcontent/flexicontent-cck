@@ -263,23 +263,26 @@ namespace {
 		$few[] = 'bulk-7.jpg';
 		$reset();
 		$same($one_by_one($path, $few), $model->existing($path, $few), 'a folder with over 20 times more entries than names');
-		$same(array(1, 8 * count($few)), array(Disk::$opened, Disk::$read), 'small fields have a short scan budget');
+		$same(array(1, 20 * count($few)), array(Disk::$opened, Disk::$read), 'reading stops at 20 entries per name');
 
 		// A partial scan must reuse exact matches, without treating the unvisited names as missing.
 		$small = array_map(static fn($i) => 'bulk-' . $i . '.jpg', range(0, 999));
 		$reset();
 		Disk::$entry = static fn($i) => $i < 500 ? $small[$i] : 'unrelated-' . $i;
 		$same($small, $model->existing($path, $small), 'the rest of the files are found directly');
-		$same(array(8000, 500), array(Disk::$read, Disk::$asked), 'a partial scan avoids rechecking the first 500 hits');
+		$same(array(20000, 500), array(Disk::$read, Disk::$asked), 'a partial scan avoids rechecking the first 500 hits');
 
-		// A scan that is too short misses the benefit of listing medium-sized folders.
-		$reset();
-		Disk::$entry = static fn($i) => $i < 4000 ? 'other-' . $i : ($small[$i - 4000] ?? false);
-		$same($small, $model->existing($path, $small), 'matches at the end of a 5000-entry folder');
-		$same(0, Disk::$asked, 'no extra lookups for late matches in a medium-sized folder');
+		// A scan that is too short misses the benefit of listing a folder up to 20 times the size of the field.
+		foreach (array(4000, 11000, 18999) as $others)
+		{
+			$reset();
+			Disk::$entry = static fn($i) => $i < $others ? 'other-' . $i : ($small[$i - $others] ?? false);
+			$same($small, $model->existing($path, $small), 'matches at the end of a folder of ' . ($others + 1000) . ' entries');
+			$same(0, Disk::$asked, 'no extra lookups for late matches after ' . $others . ' other entries');
+		}
 
-		// Keep the small-field cutoff separate from the 200-name direct lookup.
-		foreach (array(200 => 0, 2000 => 16000, 2001 => 40020) as $count => $reads)
+		// One limit for every field size above the 200-name direct lookup.
+		foreach (array(200 => 0, 201 => 4020, 2000 => 40000, 2001 => 40020) as $count => $reads)
 		{
 			$requested = array_map(static fn($i) => 'bulk-' . $i . '.jpg', range(0, $count - 1));
 			$reset();

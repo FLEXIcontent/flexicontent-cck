@@ -1499,10 +1499,10 @@ class FlexicontentModelFilemanager extends FCModelAdminList
 
 
 	/**
-	 * Keep only requested names while reading a shared folder. For small fields
-	 * a long scan followed by file_exists() can cost more than the lookups alone.
-	 * For up to 2,000 names, eight entries per name still covers moderately
-	 * larger folders. Keep 20 for large fields where a fallback is costly.
+	 * Keep only requested names while reading a shared folder. Stop after 20
+	 * entries per requested name: the names found by then are kept and only the
+	 * rest are checked directly. A shorter limit for small fields was slower
+	 * whenever the folder held 8 to 20 times as many entries as the field has names.
 	 *
 	 * @param   string  $path     The folder
 	 * @param   array   $matches  Lowercase names mapped to false until an entry is found
@@ -1518,8 +1518,7 @@ class FlexicontentModelFilemanager extends FCModelAdminList
 			return false;
 		}
 
-		$count = count($matches);
-		$budget = $count <= 2000 ? 8 * $count : 20 * $count;
+		$budget = 20 * count($matches);
 
 		try
 		{
