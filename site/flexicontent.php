@@ -343,9 +343,8 @@ if ($format === 'html')
 	if ( $cparams->get('loadfw_bootstrap_css', 2)==1 )
 		\Joomla\CMS\HTML\HTMLHelper::_('bootstrap.loadCss', true);
 
-	// Load icomoon CSS
-	if ( $cparams->get('loadfw_icomoon_css', 2)==1 )
-		\Joomla\CMS\Factory::getApplication()->getDocument()->addStyleSheet(\Joomla\CMS\Uri\Uri::root(true).'/media/jui/css/icomoon.css');
+	// Load icon font (frontend only), see loadfw_icons
+	flexicontent_html::loadFramework('icons');
 }
 
 

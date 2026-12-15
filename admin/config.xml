@@ -257,9 +257,10 @@
 				<option value="1">FLEXI_FRONTEND</option>
 				<option value="2">FLEXI_MANUALLY_IN_FRONTEND</option>
 			</field>
-			<field name="loadfw_icomoon_css" type="fcradio" default="2" label="icomoon.css" description="FLEXI_USE_BROWSER_FRAMEWORKS_DESC" class="btn-group btn-group-yesno">
-				<option value="1">FLEXI_FRONTEND</option>
-				<option value="2">FLEXI_MANUALLY_IN_FRONTEND</option>
+			<field name="loadfw_icons" type="fcradio" default="1" label="FLEXI_ICONS_LOADING" description="FLEXI_ICONS_LOADING_DESC">
+				<option value="1">FLEXI_ICONS_LOAD_FA</option>
+				<option value="2">FLEXI_ICONS_LOAD_NONE</option>
+				<option value="3">FLEXI_ICONS_LOAD_SVG</option>
 			</field>
 
 				<field name="" type="separator" default="FLEXI_SELECT_LIB_DESC" label="" level="level3" class="alert alert-info fcpadded" />

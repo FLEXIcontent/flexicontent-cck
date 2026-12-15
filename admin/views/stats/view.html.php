@@ -85,7 +85,6 @@ class FlexicontentViewStats extends FlexicontentViewBaseRecords
 
 
 		//*****************************************************************Adicionar as biblitecas*******************************************************************************************//
-		$document->addStyleSheet('https://netdna.bootstrapcdn.com/font-awesome/3.2.1/css/font-awesome.css', array(), array('integrity' => 'sha384-AffZlgbG7cpfFC8c+2YXeerKP7qKEeiLt9gnzEj9V6OSxGFRkjur9nroezRkdhLk', 'crossorigin' => 'anonymous'));
 		// ESL exposes AMD globals: load it only after Joomla's scripts have initialized.
 		$chart_base = \Joomla\CMS\Uri\Uri::root(true) . '/components/com_flexicontent/';
 		$local_charts = is_dir(JPATH_SITE . '/components/com_flexicontent/librairies/echarts')
@@ -136,7 +135,7 @@ class FlexicontentViewStats extends FlexicontentViewBaseRecords
 		// Create document/toolbar titles
 		$doc_title = \Joomla\CMS\Language\Text::_( 'FLEXI_STATISTICS' );
 		$site_title = $document->getTitle();
-		\Joomla\CMS\Toolbar\ToolbarHelper::title( $doc_title, 'icon-signal' );
+		\Joomla\CMS\Toolbar\ToolbarHelper::title( $doc_title, 'icon-chart' );
 		$document->setTitle($doc_title .' - '. $site_title);
 		
 		// Create the toolbar

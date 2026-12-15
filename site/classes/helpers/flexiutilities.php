@@ -968,7 +968,7 @@ $fc_plgs[$fieldtype] = new $className($dispatcher, array('type'=>'flexicontent_f
 			}
 
 			$perms->CanAuthors
-				? call_user_func($addEntry, '<span class="fcsb-icon-users icon-user"></span>'.\Joomla\CMS\Language\Text::_( 'FLEXI_USERS' ), 'index.php?option=com_flexicontent&view=users', $view=='users') : null;
+				? call_user_func($addEntry, flexicontent_html::icon('users', 'fcsb-icon-users') . \Joomla\CMS\Language\Text::_( 'FLEXI_USERS' ), 'index.php?option=com_flexicontent&view=users', $view=='users') : null;
 			$perms->CanGroups
 				? call_user_func($addEntry, '<span class="fcsb-icon-groups icon-users"></span>'.\Joomla\CMS\Language\Text::_( 'FLEXI_GROUPS' ), 'index.php?option=com_flexicontent&view=groups', $view=='groups') : null;
 
@@ -985,13 +985,13 @@ $fc_plgs[$fieldtype] = new $className($dispatcher, array('type'=>'flexicontent_f
 			}
 
 			$perms->CanImport
-				? call_user_func($addEntry, '<span class="fcsb-icon-import icon-upload"></span>'.\Joomla\CMS\Language\Text::_( 'FLEXI_CONTENT_IMPORT' ), 'index.php?option=com_flexicontent&view=import', $view=='import') : null;
+				? call_user_func($addEntry, flexicontent_html::icon('import', 'fcsb-icon-import') . \Joomla\CMS\Language\Text::_( 'FLEXI_CONTENT_IMPORT' ), 'index.php?option=com_flexicontent&view=import', $view=='import') : null;
 
 			if ($perms->CanPlugins)
 			{
 				call_user_func($addEntry,
 				'<a href="index.php?option=com_plugins" onclick="var url = this.getAttribute(\'href\'); fc_showDialog(url, \'fc_modal_popup_container\'); return false;" >'.
-					'<span class="fcsb-icon-plugins icon-power-cord"></span>'.\Joomla\CMS\Language\Text::_( 'FLEXI_PLUGINS' ).
+					flexicontent_html::icon('plugins', 'fcsb-icon-plugins') . \Joomla\CMS\Language\Text::_( 'FLEXI_PLUGINS' ) .
 				'</a>', '', false);
 			}
 			
@@ -999,14 +999,14 @@ $fc_plgs[$fieldtype] = new $className($dispatcher, array('type'=>'flexicontent_f
 			{
 				call_user_func($addEntry,
 				'<a href="https://flexicontent.org/downloads/translations.html?tmpl=component" onclick="var url = this.getAttribute(\'href\'); fc_showDialog(url, \'fc_modal_popup_container\', 0, 650, 0); return false;" >'.
-					'<span class="fcsb-icon-translations icon-flag"></span>'.\Joomla\CMS\Language\Text::_( 'FLEXI_TRANSLATION_PACKAGES' ).
+					flexicontent_html::icon('translations', 'fcsb-icon-translations') . \Joomla\CMS\Language\Text::_( 'FLEXI_TRANSLATION_PACKAGES' ) .
 				'</a>', '', false);
 			}
 			elseif ($perms->CanConfig)
 			{
 				call_user_func($addEntry,
 				'<a href="http://www.flexicontent.org/downloads/download-translation-flexicontent.html?tmpl=component" target="_blank">'.
-					'<span class="fcsb-icon-translations icon-flag"></span>'.\Joomla\CMS\Language\Text::_( 'FLEXI_TRANSLATION_PACKAGES' ).
+					flexicontent_html::icon('translations', 'fcsb-icon-translations') . \Joomla\CMS\Language\Text::_( 'FLEXI_TRANSLATION_PACKAGES' ) .
 				'</a>', '', false);
 			}
 		}

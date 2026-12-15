@@ -1,0 +1,18 @@
+/* FLEXIcontent SVG icon sprite helpers (frontend, used by SVG-only icon mode) */
+.fc-icon {
+	display: inline-block;
+	width: 1em;
+	height: 1em;
+	vertical-align: -0.125em;
+	fill: currentColor;
+	flex-shrink: 0;
+}
+.fc-icon-inline {
+	display: inline-flex;
+	align-items: center;
+}
+.fcsbnav-content-editing ~ li .fc-icon,
+#fc-dash-boardbtns .fc-icon {
+	margin-right: 0.45em;
+	font-size: 1.05em;
+}

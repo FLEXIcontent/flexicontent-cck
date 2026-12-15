@@ -365,7 +365,8 @@ ul.fcrecords {
 .records_container > ul > li.fcrecord .addfield_handle,
 .records_container > ul > li.fcrecord .delfield_handle {
   display: inline-block;
-  box-sizing: content-box; /* buttons: keep the span sizing */
+  box-sizing: content-box;
+  /* buttons: keep the span sizing */
   width: 18px;
   height: 16px;
   line-height: 16px;
@@ -2607,27 +2608,22 @@ div#permissions .tab-content {
 .fcfile_actions {
   margin: 4px;
   clear: both;
-  display: inline-flex;
-  flex-wrap: wrap;
-  gap: 4px;
+  display: block;
   width: 100% !important;
   box-sizing: border-box !important;
 }
 .fcfile_actions > a,
-.fcfile_actions > button,
 .fcfile_actions > input,
 .fcfile_actions > form > input {
-  margin: 0;
-  width: fit-content !important;
-  max-width: 100%;
+  margin: 4px 0;
+  width: 100% !important;
   box-sizing: border-box !important;
 }
 .fcfile_actions > form {
-  width: fit-content !important;
-  max-width: 100%;
+  width: 100% !important;
   box-sizing: border-box !important;
-  margin: 0 !important;
-  padding: 0 !important;
+  margin: 0px !important;
+  padding: 0px !important;
 }
 /* File field viewing: totals */
 .fcfile_total {
@@ -2646,10 +2642,9 @@ div#permissions .tab-content {
   margin-bottom: 2px;
 }
 .fcfile_actions.fcfile_compact > a,
-.fcfile_actions.fcfile_compact > button,
 .fcfile_actions.fcfile_compact > input,
 .fcfile_actions.fcfile_compact > form > input {
-  width: fit-content !important;
+  width: unset !important;
 }
 /* Image field viewing: thumbnails */
 img.fc_field_image {

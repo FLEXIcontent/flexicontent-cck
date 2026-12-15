@@ -739,10 +739,12 @@ class FlexicontentDashboard
 			$add      = $b['add'];
 			$add_attr = !empty($add['modal']) ? self::modalOnclick($add['title'], isset($add['modal_w']) ? $add['modal_w'] : 0) : '';
 
+			$iconHtml = strpos($icon, 'icon-') === 0 ? flexicontent_html::icon($icon) : '<span class="' . $e($icon) . '" aria-hidden="true"></span>';
+
 			return '<div class="fc-board-button fc-board-button-combo quick-icons">'
 				. '<ul class="quickicon-group list-unstyled d-flex w-100 mb-0">'
 				. '<li class="quickicon"><a href="' . $e($link) . '"' . $attr . '>'
-				. '<div class="quickicon-info"><div class="quickicon-icon"><div class="' . $e($icon) . '" aria-hidden="true"></div></div></div>'
+				. '<div class="quickicon-info"><div class="quickicon-icon"><div class="fc-dashboard-icon-wrap">' . $iconHtml . '</div></div></div>'
 				. '<div class="quickicon-name d-flex align-items-end">' . $e($title) . '</div>'
 				. $count
 				. '</a></li>'
@@ -751,9 +753,11 @@ class FlexicontentDashboard
 				. '</li></ul></div>';
 		}
 
+		$iconHtml = strpos($icon, 'icon-') === 0 ? flexicontent_html::icon($icon, 'fc-dashboard-icon') : '<span class="' . $e($icon) . ' fc-dashboard-icon" aria-hidden="true"></span>';
+
 		return '<span class="fc-board-button"><span class="fc-board-button-inner">'
 			. ($link !== '' ? '<a href="' . $e($link) . '" class="fc-board-button-link"' . $attr . '>' : '')
-			. '<span class="' . $e($icon) . ' fc-dashboard-icon"></span>'
+			. $iconHtml
 			. '<span class="fc-board-btn-text' . ($link !== '' ? '' : ' fcdisabled') . '">' . $e($title) . '</span>'
 			. $count
 			. ($link !== '' ? '</a>' : '')

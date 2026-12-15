@@ -1661,6 +1661,55 @@ class flexicontent_html
 
 
 	/** Load a JavaScript framework once per request. */
+	/**
+	 * Render a FLEXIcontent custom icon. In SVG-only mode (loadfw_icons=3, frontend)
+	 * this returns an inline SVG referencing the FC sprite; otherwise it returns a
+	 * classic <span class="icon-*"> (rendered by the loaded icon font / Joomla compat).
+	 *
+	 * @param  string $name   Sprite/name key (e.g. 'list', 'folder') or a full icon class
+	 * @param  string $class  Extra CSS classes
+	 * @param  string $attrs  Extra HTML attributes
+	 */
+	public static function icon($name, $class = '', $attrs = '')
+	{
+		static $map = array(
+			'items' => 'list', 'item' => 'list', 'stack' => 'list',
+			'types' => 'briefcase', 'type' => 'briefcase', 'briefcase' => 'briefcase',
+			'categories' => 'folder', 'fc_categories' => 'folder', 'folder' => 'folder', 'category' => 'folder',
+			'fields' => 'sliders', 'field' => 'sliders', 'signup' => 'sliders', 'sliders' => 'sliders',
+			'tags' => 'tags', 'tag' => 'tags',
+			'reviews' => 'comments', 'review' => 'comments', 'comments' => 'comments', 'comments-2' => 'comments', 'fc-review' => 'comments',
+			'templates' => 'eye', 'template' => 'eye', 'eye' => 'eye', 'paint-brush' => 'eye',
+			'stats' => 'chart-bar', 'chart' => 'chart-bar', 'chart-bar' => 'chart-bar',
+			'groups' => 'users', 'group' => 'users', 'users' => 'users', 'users-cog' => 'users',
+			'filemanager' => 'images', 'files' => 'images', 'images' => 'images', 'image' => 'images',
+			'import' => 'upload', 'upload' => 'upload',
+			'plugins' => 'plug', 'power-cord' => 'plug', 'plug' => 'plug',
+			'translations' => 'flag', 'flag' => 'flag',
+			'home' => 'home', 'flexicontent' => 'home',
+			'mediadata' => 'sliders', 'equalizer' => 'sliders',
+			'authors' => 'users', 'user' => 'users',
+			'search' => 'magnifying-glass', 'searchtext' => 'magnifying-glass',
+		);
+
+		$app     = Factory::getApplication();
+		$cparams = \Joomla\CMS\Component\ComponentHelper::getParams('com_flexicontent');
+		$mode    = (int) $cparams->get('loadfw_icons', 1);
+		$key     = preg_replace('/^(icon-|fcsb-icon-|fc-)/', '', trim($name));
+
+		$extraClass = $class ? ' ' . trim($class) : '';
+		$extraAttrs = $attrs ? ' ' . $attrs : '';
+
+		if ($app->isClient('site') && $mode === 3 && isset($map[$key]))
+		{
+			$sprite = \Joomla\CMS\Uri\Uri::root(true) . '/components/com_flexicontent/assets/images/icons.svg#fc-' . $map[$key];
+			return '<svg class="fc-icon fc-icon-' . htmlspecialchars($map[$key], ENT_QUOTES, 'UTF-8') . $extraClass . '" aria-hidden="true" focusable="false"' . $extraAttrs . '><use href="' . $sprite . '" xlink:href="' . $sprite . '"></use></svg>';
+		}
+
+		$iconClass = strpos($name, 'icon-') === 0 ? $name : 'icon-' . $key;
+		return '<span class="' . htmlspecialchars($iconClass . $extraClass, ENT_QUOTES, 'UTF-8') . '" aria-hidden="true"' . $extraAttrs . '></span>';
+	}
+
 	static function loadFramework( $framework, $mode='', $params=null )
 	{
 		// Detect already loaded framework
@@ -1699,7 +1748,8 @@ class flexicontent_html
 			$loadfw_param   = 'loadfw_' . strtolower(str_replace('-', '_', $framework));
 			$load_framework = (int) $cparams->get($loadfw_param, 1);
 
-			$load_frameworks[$framework] = $load_framework === 1 || ($load_framework === 2 && !$app->isClient('site'));
+			// mode 3 = SVG-only (frontend): still needs to load (sprite helper CSS), not the font
+			$load_frameworks[$framework] = $load_framework === 1 || $load_framework === 3 || ($load_framework === 2 && !$app->isClient('site'));
 		}
 
 		// Set loaded flag
@@ -2299,6 +2349,34 @@ class flexicontent_html
 				\Joomla\CMS\Language\Text::script('FLEXI_FIELD_SELECT_AT_LEAST_PROMPT',true);
 				\Joomla\CMS\Language\Text::script('FLEXI_FIELD_SELECT_UP_TO_PROMPT',true);
 				\Joomla\CMS\Language\Text::script('FLEXI_FIELD_SELECT_EXACTLY_PROMPT',true);
+				break;
+
+			case 'icons':
+				// Icon font is a frontend concern only: the administrator template (Atum) always loads Font Awesome
+				if (!$app->isClient('site')) break;
+
+				$wa   = $document->getWebAssetManager();
+				$mode = (int) $cparams->get('loadfw_icons', 1);
+
+				// SVG-only mode: no icon font, only the small sprite helper CSS
+				if ($mode === 3)
+				{
+					$wa->registerAndUseStyle('com_flexicontent.icons', 'components/com_flexicontent/assets/images/fc-icons.css', array('version' => FLEXI_VHASH));
+					break;
+				}
+
+				// Avoid a duplicate <link> when the template already loads Joomla's Font Awesome compatibility build
+				$already_loaded = false;
+
+				if ($wa->assetExists('style', 'fontawesome') && $wa->isAssetActive('style', 'fontawesome'))
+				{
+					$already_loaded = str_contains((string) $wa->getAsset('style', 'fontawesome')->getUri(), 'joomla-fontawesome');
+				}
+
+				if (!$already_loaded)
+				{
+					$wa->registerAndUseStyle('com_flexicontent.icons', 'system/joomla-fontawesome.min.css');
+				}
 				break;
 
 			default:
