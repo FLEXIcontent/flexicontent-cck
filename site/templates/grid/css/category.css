@@ -618,7 +618,8 @@ div.comments {
 .news.fc-items-block .voting_value .voting {
   display: block;
 }
-.news.fc-items-block div.fcvote > ul.fcvote_list {
+.news.fc-items-block div.fcvote > ul.fcvote_list,
+.news.fc-items-block div.fcvote .fcvote-compact {
   clear: none !important;
 }
 .news.fc-items-block div.fcvote-label-outer {

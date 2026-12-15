@@ -5276,7 +5276,7 @@ class flexicontent_html
 	 * @param int or string 	$xid
 	 * @since 1.0
 	 */
-	static function ItemVoteDisplay($field, $id, $rating_sum, $rating_count, $xid, $xiddata='', $stars_override=0, $allow_vote=true, $vote_counter='default', $counter_show_label=true, $add_review_form=0, $xids=array(), $review_type='item')
+	static function ItemVoteDisplay($field, $id, $rating_sum, $rating_count, $xid, $xiddata='', $stars_override=0, $allow_vote=true, $vote_counter='default', $counter_show_label=true, $add_review_form=0, $xids=array(), $review_type='item', $display_context='')
 	{
 		static $acclvl_names  = null;
 		static $star_tooltips = null;
@@ -5481,21 +5481,21 @@ class flexicontent_html
 
 			$css = '
 			/* This is via voting field parameter, please edit field configuration to override them */
-			.'.$class.' div.fcvote > ul.fcvote_list {
+			.'.$class.' div.fcvote ul.fcvote_list {
 				height:'.$star_size.'px!important;
 				width:'.$element_width.'px!important;
 			}
-			.'.$class.' div.fcvote > ul.fcvote_list svg.fcvote-star {
+			.'.$class.' div.fcvote ul.fcvote_list svg.fcvote-star {
 				width:'.$star_size.'px!important;
 				height:'.$star_size.'px!important;
 			}
-			.'.$class.' div.fcvote > ul.fcvote_list .fcvote-stars-fill {
+			.'.$class.' div.fcvote ul.fcvote_list .fcvote-stars-fill {
 				width:'.$element_width.'px!important;
 			}
-			.'.$class.' div.fcvote > ul.fcvote_list svg.fcvote-star-empty {
+			.'.$class.' div.fcvote ul.fcvote_list svg.fcvote-star-empty {
 				color:'.$star_color_empty.'!important;
 			}
-			.'.$class.' div.fcvote > ul.fcvote_list svg.fcvote-star-full {
+			.'.$class.' div.fcvote ul.fcvote_list svg.fcvote-star-full {
 				color:'.$star_color.'!important;
 			}
 			';
@@ -5539,6 +5539,47 @@ class flexicontent_html
 						break;
 				}
 				$star_tooltips[$i] .= ' ' . $i . '/' . $rating_resolution;
+			}
+
+			// Own star size of the lists (category views and modules)
+			$list_size = (int) $field->parameters->get('stars_size_list', 0);
+
+			if ($list_size && $list_size !== $star_size)
+			{
+				$list_row = '.'.$class.'.fcvote-view-list';
+				$css .= '
+				'.$list_row.' div.fcvote ul.fcvote_list {
+					height:'.$list_size.'px!important;
+					width:'.($stars_shown * $list_size).'px!important;
+				}
+				'.$list_row.' div.fcvote ul.fcvote_list svg.fcvote-star {
+					width:'.$list_size.'px!important;
+					height:'.$list_size.'px!important;
+				}
+				'.$list_row.' div.fcvote ul.fcvote_list .fcvote-stars-fill {
+					width:'.($stars_shown * $list_size).'px!important;
+				}
+				';
+			}
+
+			// Compact display (a star and the rating number), both have the color of the stars
+			foreach (array('item' => $star_size, 'list' => $list_size ?: $star_size) as $_view_type => $_size)
+			{
+				$_row = '.'.$class.'.fcvote-view-'.$_view_type;
+				$css .= '
+				'.$_row.' .fcvote-compact {
+					height:'.$_size.'px;
+					font-size:'.(int) round($_size * 0.85).'px;
+					color:'.$star_color.';
+				}
+				'.$_row.' .fcvote-compact svg.fcvote-star {
+					width:'.$_size.'px;
+					height:'.$_size.'px;
+				}
+				'.$_row.' .fcvote-compact.fcvote-compact-unrated {
+					color:'.$star_color_empty.';
+				}
+				';
 			}
 
 			$document->addStyleDeclaration($css);
@@ -5649,8 +5690,47 @@ class flexicontent_html
 			&& isset($field->item_microdata_itemtype)
 			&& in_array($field->item_microdata_itemtype, $rating_itemtypes, true);
 
+		// Lists (category views, modules) and the item view have their own display type and star size
+		$callview  = $display_context ?: ($view ?: $app->input->getCmd('view', ''));
+		$view_type = $app->isClient('administrator') || $callview === 'item' ? 'item' : 'list';
+
+		// Compact display: only of the main rating (the characteristics of composite voting are always rows of stars)
+		$compact = !$int_xid && !$app->isClient('administrator')
+			&& (int) $field->parameters->get($view_type === 'item' ? 'stars_display' : 'stars_display_list', 0);
+
+		// In the item view the row of stars replaces the compact display on mouse over, to allow voting
+		// (not with 1 - 2 stars, they are narrower than the compact display)
+		$expandable = $compact && $view_type === 'item' && $allow_vote && $stars_shown >= 3;
+
+		if ($compact && $view_type === 'item' && $allow_vote && !$expandable)
+		{
+			$compact = 0;
+		}
+
+		$html_stars = $compact && !$expandable ? '' : '
+				<ul class="fcvote_list">
+					<li class="fcvote-stars">'.$stars_html_empty.'</li>
+					<li class="current-rating" style="width:'.(float)$percent.'%;'.$nocursor.'"><span class="fcvote-stars-fill">'.$stars_html_full.'</span></li>
+					<li class="hover-rating"><span class="fcvote-stars-fill">'.$stars_html_full.'</span></li>
+					'.$html_vote_links.'
+				</ul>';
+
+		if ($compact)
+		{
+			$average = (int) $rating_count ? number_format((int) $rating_sum / (int) $rating_count, 1, '.', '') : '';
+
+			$html_compact = '
+				<span class="fcvote-compact'.($average === '' ? ' fcvote-compact-unrated' : '').'" data-resolution="'.$rating_resolution.'">
+					'.$star_svg_full.'<span class="fcvote-compact-value">'.$average.'</span>
+				</span>';
+
+			$html_stars = !$expandable ? $html_compact : '
+				<div class="fcvote-compact-wrap" tabindex="0">'.$html_compact.$html_stars.'
+				</div>';
+		}
+
 		return '
-		<div class="'.$class.' '.$class.'_'.$xid.'">
+		<div class="'.$class.' '.$class.'_'.$xid.' fcvote-view-'.$view_type.'">
 			<div class="fcvote fcvote-box-'.$xid.'">
 				<div class="nowrap_box fcvote-label-outer">
 					'.($label ? '<div class="fcvote-label xid-'.$xid.'">'.$label.'</div>' : '').'
@@ -5669,12 +5749,7 @@ class flexicontent_html
 						<meta itemprop="ratingCount" content="'.$rating_count.'" />
 					</span>').'
 				</div>
-				<ul class="fcvote_list">
-					<li class="fcvote-stars">'.$stars_html_empty.'</li>
-					<li class="current-rating" style="width:'.(float)$percent.'%;'.$nocursor.'"><span class="fcvote-stars-fill">'.$stars_html_full.'</span></li>
-					<li class="hover-rating"><span class="fcvote-stars-fill">'.$stars_html_full.'</span></li>
-					'.$html_vote_links.'
-				</ul>
+				'.$html_stars.'
 
 				'.(!$has_acclvl && $xid === 'main' && $view === 'item'
 					? '<p class="fcvote-access-note">'.htmlspecialchars($no_acc_msg, ENT_QUOTES, 'UTF-8').'</p>'

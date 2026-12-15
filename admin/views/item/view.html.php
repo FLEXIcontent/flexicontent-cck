@@ -2295,6 +2295,17 @@ class FlexicontentViewItem extends FlexicontentViewBaseRecord
 
 
 		/**
+		 * Custom <h1> heading (empty: the title is used), the SEO layout title.php may modify it.
+		 * The text of the item wins over the H1 template of its content type
+		 */
+		require_once(JPATH_SITE.DS.'components'.DS.'com_flexicontent'.DS.'classes'.DS.'flexicontent.h1.php');
+
+		$metadata = new \Joomla\Registry\Registry($item->metadata ?? null);
+		$h1_text  = trim((string) $metadata->get('custom_h1', ''));
+		$h1_text  = $h1_text !== '' ? $h1_text : trim((string) $params->get('h1_template', ''));
+		$item->custom_h1 = $h1_text !== '' ? FlexicontentCustomH1::build($h1_text, $item) : '';  // Safe HTML
+
+		/**
 		 * Create the document title, using page title and other data
 		 */
 		if (file_exists(JPATH_SITE.DS.'components'.DS.'com_flexicontent'.DS.'templates'.DS.$ilayout.DS.'seo'.DS.'item'.DS.'layouts'.DS.'title.php'))

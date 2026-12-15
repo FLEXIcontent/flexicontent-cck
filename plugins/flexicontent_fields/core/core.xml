@@ -1091,7 +1091,16 @@
 				label="FLEXI_FIELD_SHOW_IN_VIEWS" description="FLEXI_FIELD_SHOW_IN_VIEWS_DESC" />
 
 			<field name="" type="separator" default="FLEXI_FIELD_VOTE_STARS_APPEARANCE" level="level2" />
+			<field name="stars_display" type="radio" default="0" label="FLEXI_FIELD_VOTE_STARS_DISPLAY_ITEM" description="FLEXI_FIELD_VOTE_STARS_DISPLAY_ITEM_DESC" class="btn-group btn-group-yesno">
+				<option value="0">FLEXI_FIELD_VOTE_STARS_DISPLAY_NORMAL</option>
+				<option value="1">FLEXI_FIELD_VOTE_STARS_DISPLAY_COMPACT</option>
+			</field>
 			<field name="stars_size" type="number" default="24" min="12" max="96" step="1" label="FLEXI_FIELD_VOTE_STARS_SIZE" description="FLEXI_FIELD_VOTE_STARS_SIZE_DESC" />
+			<field name="stars_display_list" type="radio" default="0" label="FLEXI_FIELD_VOTE_STARS_DISPLAY_LIST" description="FLEXI_FIELD_VOTE_STARS_DISPLAY_LIST_DESC" class="btn-group btn-group-yesno">
+				<option value="0">FLEXI_FIELD_VOTE_STARS_DISPLAY_NORMAL</option>
+				<option value="1">FLEXI_FIELD_VOTE_STARS_DISPLAY_COMPACT</option>
+			</field>
+			<field name="stars_size_list" type="number" default="" min="12" max="96" step="1" label="FLEXI_FIELD_VOTE_STARS_SIZE_LIST" description="FLEXI_FIELD_VOTE_STARS_SIZE_LIST_DESC" />
 			<field name="stars_tooltips" type="radio" default="1" label="FLEXI_FIELD_VOTE_STARS_TOOLTIPS" description="FLEXI_FIELD_VOTE_STARS_TOOLTIPS_DESC" class="btn-group btn-group-yesno">
 				<option value="0">FLEXI_NO</option>
 				<option value="1">FLEXI_YES</option>

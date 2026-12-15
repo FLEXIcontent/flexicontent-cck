@@ -354,6 +354,22 @@ class FlexicontentViewCategory extends \Joomla\CMS\MVC\View\HtmlView
 
 
 		/**
+		 * Custom <h1> heading (empty: the category title is used), the SEO layout title.php may modify it
+		 */
+		require_once(JPATH_SITE.DS.'components'.DS.'com_flexicontent'.DS.'classes'.DS.'flexicontent.h1.php');
+
+		$metadata = new \Joomla\Registry\Registry($category->metadata ?? null);
+		$category->custom_h1 = $layout === '' && $category->id
+			? FlexicontentCustomH1::build($metadata->get('custom_h1', ''))
+			: '';
+
+		// Language string keys in the "Alternative Page Title", to have it translated
+		if ($meta_params && $meta_params->get('page_title'))
+		{
+			$meta_params->set('page_title', FlexicontentCustomH1::translate($meta_params->get('page_title')));
+		}
+
+		/**
 		 * Create the document title, by from page title and other data
 		 */
 		if (file_exists(JPATH_SITE.DS.'components'.DS.'com_flexicontent'.DS.'templates'.DS.$clayout.DS.'seo'.DS.'category'.DS.'layouts'.DS.'title.php'))

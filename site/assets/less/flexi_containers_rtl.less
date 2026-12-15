@@ -624,8 +624,7 @@ body .fc-nowrap-box,
 	min-width: unset;
 }
 
-#flexicontent [class^="fc-xpended"],
-#flexicontent [class*="fc-xpended"] {
+#flexicontent :is(.fc-xpended, .fc-xpended-row, .fc-xpended-btns) {
 	.input-group-text {
 		padding: 0px;
 	}

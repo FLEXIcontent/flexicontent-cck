@@ -31,14 +31,7 @@ if ($filter_vals_display)
 $scroll_min = 10;  // Minimum number of filter values, after which a content scrollbar is added, TODO: add parameter for this
 $add_scrollbar = count($results) >= $scroll_min;
 
-// mCustomScrollbar (mCSB) is a jQuery plugin: only load it in legacy (select2js) mode.
-// In choices.js mode the scrollbar is provided by native CSS (overflow) — see flexi_choices.css.
-$useChoicesJs = $cparams->get('select_lib_type', 0) == 1;
-
-if ($add_scrollbar && !$useChoicesJs)
-{
-	flexicontent_html::loadFramework('mCSB');
-}
+// The scrollbar of a long value list is native CSS (.fc_add_scroller in flexi_choices.css)
 
 $clear_values = 0;
 $value_style = $clear_values ? 'float:left; clear:both;' : '';

@@ -1106,6 +1106,7 @@
 
 		<fieldset name="jmetadata" label="JGLOBAL_FIELDSET_METADATA_OPTIONS">
 			<field name="page_title" type="text" class="input-xxlarge" label="JFIELD_ALT_PAGE_TITLE_LABEL" description="JFIELD_ALT_PAGE_TITLE_DESC" size="30"/>
+			<field name="custom_h1" type="text" filter="raw" default="" size="30" maxlength="255" label="FLEXI_CUSTOM_H1" description="FLEXI_CUSTOM_H1_DESC" class="input-xxlarge" />
 			<field name="author" type="text" class="input-xxlarge" label="JAUTHOR" description="JFIELD_METADATA_AUTHOR_DESC" size="30"/>
 			<field name="robots" type="fcradio" label="FLEXI_METADATA_ROBOTS_LABEL" description="FLEXI_METADATA_ROBOTS_DESC" class="group-fcset fc-cleared">
 				<option value="">FLEXI_USE_GLOBAL</option>

@@ -1363,8 +1363,7 @@ td.col_edit_layout {
 .flexicontent #fc-filters-box .fc-filter > *:not(.fc-xpended):not(.fc-xpended-row) {
   margin: 0 6px 0 2px !important;
 }
-.flexicontent #fc-filters-box .fc-filter [class^="fc-xpended"] div.select2-container .select2-choice > .select2-chosen,
-.flexicontent #fc-filters-box .fc-filter [class*="fc-xpended"] div.select2-container .select2-choice > .select2-chosen {
+.flexicontent #fc-filters-box .fc-filter :is(.fc-xpended, .fc-xpended-row, .fc-xpended-btns) div.select2-container .select2-choice > .select2-chosen {
   white-space: nowrap !important;
 }
 .flexicontent #fc-filters-box .fc-filter .label {
@@ -2111,37 +2110,29 @@ body .fc-nowrap-box .nowrap_box .label,
 #flexicontent .fc-xpended-row .add-on.fc-lbl-short {
   min-width: unset;
 }
-#flexicontent [class^="fc-xpended"],
-#flexicontent [class*="fc-xpended"] {
+#flexicontent :is(.fc-xpended, .fc-xpended-row, .fc-xpended-btns) {
   /* FIX select2 choosen value not showing when used inside an append/prepend group */
   /* Force proper styling of selects inside an append/prepend group */
 }
-#flexicontent [class^="fc-xpended"] .input-group-text,
-#flexicontent [class*="fc-xpended"] .input-group-text {
+#flexicontent :is(.fc-xpended, .fc-xpended-row, .fc-xpended-btns) .input-group-text {
   padding: 0px;
 }
-#flexicontent [class^="fc-xpended"] div.select2-container,
-#flexicontent [class*="fc-xpended"] div.select2-container {
+#flexicontent :is(.fc-xpended, .fc-xpended-row, .fc-xpended-btns) div.select2-container {
   vertical-align: top;
   margin: 0;
 }
-#flexicontent [class^="fc-xpended"] div.select2-container:first-child .select2-choice .select2-arrow,
-#flexicontent [class*="fc-xpended"] div.select2-container:first-child .select2-choice .select2-arrow {
+#flexicontent :is(.fc-xpended, .fc-xpended-row, .fc-xpended-btns) div.select2-container:first-child .select2-choice .select2-arrow {
   border-radius: 0;
 }
-#flexicontent [class^="fc-xpended"] div.select2-container .select2-choice > .select2-chosen,
-#flexicontent [class*="fc-xpended"] div.select2-container .select2-choice > .select2-chosen {
+#flexicontent :is(.fc-xpended, .fc-xpended-row, .fc-xpended-btns) div.select2-container .select2-choice > .select2-chosen {
   font-size: 12px;
   line-height: 100%;
   min-height: 100%;
   font-weight: normal !important;
 }
-#flexicontent [class^="fc-xpended"] select,
-#flexicontent [class*="fc-xpended"] select,
-#flexicontent [class^="fc-xpended"] div.select2-container > ul.select2-choices,
-#flexicontent [class*="fc-xpended"] div.select2-container > ul.select2-choices,
-#flexicontent [class^="fc-xpended"] div.select2-container > a.select2-choice,
-#flexicontent [class*="fc-xpended"] div.select2-container > a.select2-choice {
+#flexicontent :is(.fc-xpended, .fc-xpended-row, .fc-xpended-btns) select,
+#flexicontent :is(.fc-xpended, .fc-xpended-row, .fc-xpended-btns) div.select2-container > ul.select2-choices,
+#flexicontent :is(.fc-xpended, .fc-xpended-row, .fc-xpended-btns) div.select2-container > a.select2-choice {
   border-top-right-radius: 6px;
   border-bottom-right-radius: 6px;
   border-top-left-radius: 0px;
@@ -2150,54 +2141,38 @@ body .fc-nowrap-box .nowrap_box .label,
   vertical-align: top;
   font-size: 1rem;
 }
-#flexicontent [class^="fc-xpended"] fieldset > label.btn:first-of-type,
-#flexicontent [class*="fc-xpended"] fieldset > label.btn:first-of-type,
-#flexicontent [class^="fc-xpended"] select:not(:first-child),
-#flexicontent [class*="fc-xpended"] select:not(:first-child),
-#flexicontent [class^="fc-xpended"] div.select2-container:not(:first-child) > ul.select2-choices,
-#flexicontent [class*="fc-xpended"] div.select2-container:not(:first-child) > ul.select2-choices,
-#flexicontent [class^="fc-xpended"] div.select2-container:not(:first-child) > a.select2-choice,
-#flexicontent [class*="fc-xpended"] div.select2-container:not(:first-child) > a.select2-choice {
+#flexicontent :is(.fc-xpended, .fc-xpended-row, .fc-xpended-btns) fieldset > label.btn:first-of-type,
+#flexicontent :is(.fc-xpended, .fc-xpended-row, .fc-xpended-btns) select:not(:first-child),
+#flexicontent :is(.fc-xpended, .fc-xpended-row, .fc-xpended-btns) div.select2-container:not(:first-child) > ul.select2-choices,
+#flexicontent :is(.fc-xpended, .fc-xpended-row, .fc-xpended-btns) div.select2-container:not(:first-child) > a.select2-choice {
   border-top-right-radius: 0;
   border-bottom-right-radius: 0;
   margin-right: 0 !important;
   margin-left: 0 !important;
 }
-#flexicontent [class^="fc-xpended"] select:not(:last-child),
-#flexicontent [class*="fc-xpended"] select:not(:last-child),
-#flexicontent [class^="fc-xpended"] div.select2-container:nth-last-child(n+3) > ul.select2-choices,
-#flexicontent [class*="fc-xpended"] div.select2-container:nth-last-child(n+3) > ul.select2-choices,
-#flexicontent [class^="fc-xpended"] div.select2-container:nth-last-child(n+3) > a.select2-choice,
-#flexicontent [class*="fc-xpended"] div.select2-container:nth-last-child(n+3) > a.select2-choice {
+#flexicontent :is(.fc-xpended, .fc-xpended-row, .fc-xpended-btns) select:not(:last-child),
+#flexicontent :is(.fc-xpended, .fc-xpended-row, .fc-xpended-btns) div.select2-container:nth-last-child(n+3) > ul.select2-choices,
+#flexicontent :is(.fc-xpended, .fc-xpended-row, .fc-xpended-btns) div.select2-container:nth-last-child(n+3) > a.select2-choice {
   border-top-left-radius: 0;
   border-bottom-left-radius: 0;
 }
-#flexicontent [class^="fc-xpended"] select:first-child,
-#flexicontent [class*="fc-xpended"] select:first-child,
-#flexicontent [class^="fc-xpended"] div.select2-container:nth-last-child(2),
-#flexicontent [class*="fc-xpended"] div.select2-container:nth-last-child(2) {
+#flexicontent :is(.fc-xpended, .fc-xpended-row, .fc-xpended-btns) select:first-child,
+#flexicontent :is(.fc-xpended, .fc-xpended-row, .fc-xpended-btns) div.select2-container:nth-last-child(2) {
   border-top-left-radius: 6px !important;
   border-bottom-left-radius: 6px !important;
 }
-#flexicontent [class^="fc-xpended"] select:first-child > ul.select2-choices,
-#flexicontent [class*="fc-xpended"] select:first-child > ul.select2-choices,
-#flexicontent [class^="fc-xpended"] div.select2-container:nth-last-child(2) > ul.select2-choices,
-#flexicontent [class*="fc-xpended"] div.select2-container:nth-last-child(2) > ul.select2-choices,
-#flexicontent [class^="fc-xpended"] select:first-child > a.select2-choice,
-#flexicontent [class*="fc-xpended"] select:first-child > a.select2-choice,
-#flexicontent [class^="fc-xpended"] div.select2-container:nth-last-child(2) > a.select2-choice,
-#flexicontent [class*="fc-xpended"] div.select2-container:nth-last-child(2) > a.select2-choice {
+#flexicontent :is(.fc-xpended, .fc-xpended-row, .fc-xpended-btns) select:first-child > ul.select2-choices,
+#flexicontent :is(.fc-xpended, .fc-xpended-row, .fc-xpended-btns) div.select2-container:nth-last-child(2) > ul.select2-choices,
+#flexicontent :is(.fc-xpended, .fc-xpended-row, .fc-xpended-btns) select:first-child > a.select2-choice,
+#flexicontent :is(.fc-xpended, .fc-xpended-row, .fc-xpended-btns) div.select2-container:nth-last-child(2) > a.select2-choice {
   border-top-left-radius: 4px !important;
   border-bottom-left-radius: 4px !important;
 }
-#flexicontent [class^="fc-xpended"] div.select2-container .select2-input,
-#flexicontent [class*="fc-xpended"] div.select2-container .select2-input {
+#flexicontent :is(.fc-xpended, .fc-xpended-row, .fc-xpended-btns) div.select2-container .select2-input {
   border-radius: 4px;
 }
-#flexicontent [class^="fc-xpended"] .input-group-text.fc-lbl-inverted,
-#flexicontent [class*="fc-xpended"] .input-group-text.fc-lbl-inverted,
-#flexicontent [class^="fc-xpended"] .add-on.fc-lbl-inverted,
-#flexicontent [class*="fc-xpended"] .add-on.fc-lbl-inverted {
+#flexicontent :is(.fc-xpended, .fc-xpended-row, .fc-xpended-btns) .input-group-text.fc-lbl-inverted,
+#flexicontent :is(.fc-xpended, .fc-xpended-row, .fc-xpended-btns) .add-on.fc-lbl-inverted {
   background: #555 none repeat scroll 0 0;
   color: white;
   /*font-family: monospace;*/
@@ -2205,27 +2180,19 @@ body .fc-nowrap-box .nowrap_box .label,
   border: 1px solid gray;
   font-size: 12px;
 }
-#flexicontent [class^="fc-xpended"] .input-group-text.fc-lbl-inverted.fc-lbl-padded,
-#flexicontent [class*="fc-xpended"] .input-group-text.fc-lbl-inverted.fc-lbl-padded,
-#flexicontent [class^="fc-xpended"] .add-on.fc-lbl-inverted.fc-lbl-padded,
-#flexicontent [class*="fc-xpended"] .add-on.fc-lbl-inverted.fc-lbl-padded {
+#flexicontent :is(.fc-xpended, .fc-xpended-row, .fc-xpended-btns) .input-group-text.fc-lbl-inverted.fc-lbl-padded,
+#flexicontent :is(.fc-xpended, .fc-xpended-row, .fc-xpended-btns) .add-on.fc-lbl-inverted.fc-lbl-padded {
   padding-right: 12px;
   padding-left: 12px;
 }
-#flexicontent [class^="fc-xpended"] > .input-group-append > *,
-#flexicontent [class*="fc-xpended"] > .input-group-append > *,
-#flexicontent [class^="fc-xpended"] > .input-group-prepend > *,
-#flexicontent [class*="fc-xpended"] > .input-group-prepend > *,
-#flexicontent [class^="fc-xpended"] > .btn-group,
-#flexicontent [class*="fc-xpended"] > .btn-group,
-#flexicontent [class^="fc-xpended"] > *:not(.btn-group):not(:first-child),
-#flexicontent [class*="fc-xpended"] > *:not(.btn-group):not(:first-child) {
+#flexicontent :is(.fc-xpended, .fc-xpended-row, .fc-xpended-btns) > .input-group-append > *,
+#flexicontent :is(.fc-xpended, .fc-xpended-row, .fc-xpended-btns) > .input-group-prepend > *,
+#flexicontent :is(.fc-xpended, .fc-xpended-row, .fc-xpended-btns) > .btn-group,
+#flexicontent :is(.fc-xpended, .fc-xpended-row, .fc-xpended-btns) > *:not(.btn-group):not(:first-child) {
   margin: 0;
 }
-#flexicontent [class^="fc-xpended"] [class^="icon-"]::before,
-#flexicontent [class*="fc-xpended"] [class^="icon-"]::before,
-#flexicontent [class^="fc-xpended"] [class*=" icon-"]::before,
-#flexicontent [class*="fc-xpended"] [class*=" icon-"]::before {
+#flexicontent :is(.fc-xpended, .fc-xpended-row, .fc-xpended-btns) [class^="icon-"]::before,
+#flexicontent :is(.fc-xpended, .fc-xpended-row, .fc-xpended-btns) [class*=" icon-"]::before {
   margin: 0 8px 0 0;
 }
 /* ICONs */

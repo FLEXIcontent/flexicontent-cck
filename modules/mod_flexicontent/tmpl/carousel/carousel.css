@@ -396,7 +396,8 @@
 .carousel.mod_flexicontent_wrapper .voting_value .voting {
 	display: block;
 }
-.carousel.mod_flexicontent_wrapper div.fcvote > ul.fcvote_list {
+.carousel.mod_flexicontent_wrapper div.fcvote > ul.fcvote_list,
+.carousel.mod_flexicontent_wrapper div.fcvote .fcvote-compact {
 	clear: none /*!important*/;
 }
 .carousel.mod_flexicontent_wrapper div.fcvote-label-outer {
