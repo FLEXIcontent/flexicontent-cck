@@ -1432,16 +1432,11 @@ class FlexicontentModelFilemanager extends FCModelAdminList
 
 
 	/**
-	 * Method to find which of the given file names exist in a folder
+	 * Find the original files of an image field, in the order requested.
 	 *
-	 * For many names the folder is listed once, instead of asking the file system about every name: asking took
-	 * 4 to 8 seconds for the 90.000 images of a field. Reading one name of a listing costs about 1/50 of asking
-	 * about one name, so the listing is given up when the folder holds over 20 times as many entries as there are names
-	 *
-	 * A name is looked up in the listing only when the listing answers as file_exists() does: a name of the
-	 * characters that uploaded files get (A-Z a-z 0-9 . _ -), that does not end with a dot and is not a device name
-	 * of Windows. Any other name (a path, other characters) is still asked from the file system. One difference
-	 * is left: a symbolic link to a file that is gone is in the listing
+	 * Only plain upload names can be checked against a directory listing. Ask the
+	 * file system about paths, Windows device names, trailing dots and other special names.
+	 * As before, a dangling symbolic link can appear in the listing.
 	 *
 	 * @param   string  $path       The folder, with a trailing directory separator
 	 * @param   array   $filenames  The file names
@@ -1450,62 +1445,47 @@ class FlexicontentModelFilemanager extends FCModelAdminList
 	 */
 	protected function _getExistingFiles($path, $filenames)
 	{
-		$existing = array();
-		$names    = count($filenames) > 200 ? $this->_listFolder($path, 20 * count($filenames)) : false;
+		$matches = array();
 
-		// A few names, a folder that can not be listed, or one with far more entries than there are names
-		if ($names === false)
+		if (count($filenames) > 200)
 		{
 			foreach ($filenames as $filename)
 			{
-				if ($filename && file_exists($path . $filename))
+				if ($filename && preg_match('/^[A-Za-z0-9._-]+$/D', $filename) && substr($filename, -1) !== '.'
+					&& !preg_match('/^(?:con|prn|aux|nul|com[0-9]|lpt[0-9])(?:\.|$)/i', $filename))
 				{
-					$existing[] = $filename;
+					$matches[strtolower($filename)] = false;
 				}
 			}
-
-			return $existing;
 		}
 
-		$names_lower  = null;
+		$complete = count($matches) > 200 && $this->_listFolder($path, $matches);
 		$ignores_case = null;
+		$existing = array();
 
 		foreach ($filenames as $filename)
 		{
-			if (!$filename) continue;  // Skip empty values
+			if (!$filename) continue;
 
-			if (!preg_match('/^[A-Za-z0-9._-]+$/D', $filename) || substr($filename, -1) === '.'
-				|| preg_match('/^(?:con|prn|aux|nul|com[0-9]|lpt[0-9])(?:\.|$)/i', $filename))
-			{
-				$exists = file_exists($path . $filename);
-			}
-			elseif (isset($names[$filename]))
+			$match = $matches[strtolower($filename)] ?? null;
+
+			if ($match === (string) $filename)
 			{
 				$exists = true;
 			}
+			elseif (!$complete || $match === null)
+			{
+				// The scan stopped early, or the listing cannot decide this name.
+				$exists = file_exists($path . $filename);
+			}
+			elseif ($match === false)
+			{
+				$exists = false;
+			}
 			else
 			{
-				// A file system that ignores case (Windows, macOS) has "Photo.JPG" for "photo.jpg": does this folder ?
-				if ($ignores_case === null)
-				{
-					$ignores_case = false;
-
-					foreach ($names as $name => $one)
-					{
-						$name       = (string) $name;
-						$other_case = strtolower($name) === $name ? strtoupper($name) : strtolower($name);
-
-						if ($other_case !== $name && !isset($names[$other_case]))
-						{
-							$ignores_case = file_exists($path . $other_case);
-							break;
-						}
-					}
-
-					$names_lower = $ignores_case ? array_change_key_case($names, CASE_LOWER) : array();
-				}
-
-				$exists = isset($names_lower[strtolower($filename)]);
+				// Only one spelling was listed. Ask once whether this folder accepts another case.
+				$exists = $ignores_case ??= file_exists($path . $filename);
 			}
 
 			if ($exists)
@@ -1519,14 +1499,17 @@ class FlexicontentModelFilemanager extends FCModelAdminList
 
 
 	/**
-	 * Method to list the entries of a folder
+	 * Keep only requested names while reading a shared folder. Stop after 20
+	 * entries per requested name: the names found by then are kept and only the
+	 * rest are checked directly. A shorter limit for small fields was slower
+	 * whenever the folder held 8 to 20 times as many entries as the field has names.
 	 *
-	 * @param   string  $path  The folder
-	 * @param   int     $max   Give up when the folder has more entries than this
+	 * @param   string  $path     The folder
+	 * @param   array   $matches  Lowercase names mapped to false until an entry is found
 	 *
-	 * @return  array|false   The names of the entries as the keys of an array, false if the folder can not be read or has more entries
+	 * @return  bool    Whether the entire folder was read
 	 */
-	protected function _listFolder($path, $max)
+	protected function _listFolder($path, &$matches)
 	{
 		$handle = @ opendir($path);
 
@@ -1535,23 +1518,42 @@ class FlexicontentModelFilemanager extends FCModelAdminList
 			return false;
 		}
 
-		$names = array();
-		$count = 0;
+		$budget = 20 * count($matches);
 
-		while (($name = readdir($handle)) !== false)
+		try
 		{
-			if (++$count > $max)
+			while ($budget-- > 0)
 			{
-				$names = false;
-				break;
+				$name = readdir($handle);
+
+				if ($name === false)
+				{
+					return true;
+				}
+
+				$key = strtolower($name);
+
+				if (!isset($matches[$key]))
+				{
+					continue;
+				}
+
+				if ($matches[$key] !== false)
+				{
+					// Multiple spellings in one folder: check each requested spelling directly.
+					unset($matches[$key]);
+					continue;
+				}
+
+				$matches[$key] = $name;
 			}
 
-			$names[$name] = 1;
+			return false;
 		}
-
-		closedir($handle);
-
-		return $names;
+		finally
+		{
+			closedir($handle);
+		}
 	}
 
 
