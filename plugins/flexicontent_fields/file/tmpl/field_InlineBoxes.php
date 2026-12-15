@@ -208,7 +208,7 @@ HTML;
 			// SEE top of file: layouts/joomla/form/field/media.php
 			$jMedia_file_displayData = [
 				'disabled' => false,
-				'preview' => 'true',   // 'false', 'none', 'true', 'show', 'tooltip'
+				'preview' => (!empty($file_data->filename) ? 'true' : 'none'),   // 'false', 'none', 'true', 'show', 'tooltip'
 				'readonly' => false,
 				'class' => '',
 				'link' => $modal_url,
@@ -312,7 +312,7 @@ HTML;
 		<div class="fc_uploader_n_props_box">
 
 			<div class="inlinefile-prv-box" style="'. ($use_myfiles == 4 && $inputmode == 1 && !$use_quantum ? 'width: 100%' : 'flex-basis: auto;') . '">
-				'.($form_file_preview && $use_myfiles != 4 ? '<div class="fcfield_preview_box' . ($form_file_preview === 2 ? ' auto' : '') . '" style="'.$preview_css.'">
+				'.($form_file_preview && $use_myfiles != 4 ? '<div class="fcfield_preview_box' . ($form_file_preview === 2 ? ' auto' : '') . '" style="'.$preview_css . ((!empty($file_data->filename) || (int) $file_id > 0) ? '' : 'display:none;') . '">
 					<div class="fc_preview_text">' . $preview_text . '</div>
 					<img id="'.$elementid_n.'_image_preview" src="'.$preview_src.'" class="fc_preview_thumb" alt="' . htmlspecialchars(\Joomla\CMS\Language\Text::_('FLEXI_MEDIA_PREVIEW_IMAGE'), ENT_QUOTES, 'UTF-8') . '"/></div>' : '').'
 				'.(!$media_field_html && !empty($uploader_html) ? $uploader_html->container : $media_field_html).'

@@ -22,7 +22,7 @@ window.FlexiMediaField = (() => {
     const preview = box.querySelector('.fcfield_preview_box');
     const media = box.querySelector('.fc_media_file_box');
     if (media && kind !== 'image') {
-      FlexiForm.show(preview, !FlexiForm.visible(preview));
+      FlexiForm.show(preview, !FlexiForm.visible(preview) && hasFile(box));
       FlexiForm.show(media, !FlexiForm.visible(media));
       return false;
     }
@@ -35,7 +35,7 @@ window.FlexiMediaField = (() => {
     const opening = !FlexiForm.visible(uploader);
     button.classList.toggle('active', opening);
     button.setAttribute('aria-expanded', String(opening));
-    FlexiForm.show(preview, !opening);
+    FlexiForm.show(preview, !opening && hasFile(box));
     if (kind !== 'image') box.querySelector('.inlinefile-prv-box')?.classList.toggle('empty', !opening);
     return true;
   }
@@ -168,6 +168,7 @@ window.FlexiMediaField = (() => {
     setValue(box, '.fc-file-id', '0');
     if (input) delete input.dataset.filename;
     setText(box, '.fc_filedata_storage_name, .fc_filedata_txt_nowrap, .fc_preview_text, .fc_preview_msg', '');
+    FlexiForm.show(box.querySelector('.fcfield_preview_box'), false);
     box.querySelectorAll('.inline-preview-img, .inline-preview-obj').forEach(preview => {
       preview.setAttribute(preview.matches('img') ? 'src' : 'data', emptyPreview || placeholder);
       FlexiForm.show(preview, false);
@@ -230,6 +231,7 @@ window.FlexiMediaField = (() => {
       clearUploader(box);
     }
     if (!showImage && previewBox?.classList.contains('auto')) FlexiForm.show(previewBox, false);
+    else if (previewBox) FlexiForm.show(previewBox);
 
     setValue(box, '.fc_filetitle', fromFolder ? file.filename : file.altname, 'blur');
     setValue(box, '.fc_filelang', file.language, 'change');
@@ -247,6 +249,9 @@ window.FlexiMediaField = (() => {
   function showUploader(id) {
     const box = row(document.getElementById(id));
     syncFileCard(box);
+    if (box && !hasFile(box)) {
+      FlexiForm.show(box.querySelector('.fcfield_preview_box'), false);
+    }
     const uploader = box?.querySelector('.fc_file_uploader');
     if (!uploader || pendingUploaders.has(uploader)) return;
     pendingUploaders.add(uploader);
