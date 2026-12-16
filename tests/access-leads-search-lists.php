@@ -367,7 +367,7 @@ namespace {
     $has_hidden_field = null;
     $search_db->answer = static function ($kind, $sql) use (&$has_hidden_field) {
         if ($kind === 'result') return $has_hidden_field;
-        if ($kind === 'list') return array((object) array('id' => 5, 'text' => 'dummy text', 'type_id' => 7, 'slug' => '5:dummy', 'categoryslug' => '3:dummy', 'language' => '*'));
+        if ($kind === 'list') return array((object) array('id' => 5, 'text' => 'dummy text', 'type_id' => 7, 'state' => 1, 'slug' => '5:dummy', 'categoryslug' => '3:dummy', 'language' => '*'));
         return null;
     };
 
@@ -459,7 +459,7 @@ namespace {
     $legacy_rows = array();
     $legacy_db->answer = static function ($kind, $sql) use (&$legacy_rows) { return $kind === 'list' ? $legacy_rows : null; };
     $legacy_row = static function ($id, $has_access) {
-        return (object) array('id' => $id, 'title' => 'alpha', 'type_id' => 7, 'slug' => $id . ':alpha', 'catslug' => '3:cat', 'language' => '*', 'tagname' => 'tag',
+        return (object) array('id' => $id, 'title' => 'alpha', 'type_id' => 7, 'state' => 1, 'slug' => $id . ':alpha', 'catslug' => '3:cat', 'language' => '*', 'tagname' => 'tag',
             'text' => 'intro text and full text', 'metakey' => 'keys', 'metadesc' => 'description', 'field' => 'field value', 'has_access' => $has_access);
     };
     $legacy = static function ($show_noauth) use ($legacy_db, &$legacy_rows, $legacy_row) {
