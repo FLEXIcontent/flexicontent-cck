@@ -1121,15 +1121,11 @@ if ($std_builder_layout_num)
 		$js = "
 		document.addEventListener('DOMContentLoaded', function(){
 			var container_feat = document.querySelector('div#mod_fcitems_box_featured_".$uniq_ord_id."');
-			var msnry;
-			// initialize Masonry after all images have loaded
 			if (container_feat) {
-				imagesLoaded( container_feat, function() {
-					msnry = new Masonry( container_feat, {
+				fcCreateMasonry(container_feat, {
 					columnWidth: '#mod_fcitems_box_featured_$uniq_ord_id .mod_flexicontent_featured_wrapper.masonry',
 					horizontalOrder: true,
 					percentPosition: true
-					});
 				});
 			}
 		});
@@ -1142,15 +1138,11 @@ if ($std_builder_layout_num)
 		$js = "
 		document.addEventListener('DOMContentLoaded', function(){
 			var container = document.querySelector('div#mod_fcitems_box_standard_".$uniq_ord_id."');
-			var msnry;
-			// initialize Masonry after all images have loaded
 			if (container) {
-				imagesLoaded( container, function() {
-					msnry = new Masonry( container, {
+				fcCreateMasonry(container, {
 	 				columnWidth: '#mod_fcitems_box_standard_$uniq_ord_id .mod_flexicontent_standard_wrapper.masonry',
 					horizontalOrder: true,
 					percentPosition: true
-					});
 				});
 			}
 		});

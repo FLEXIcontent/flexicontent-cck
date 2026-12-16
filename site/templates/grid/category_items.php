@@ -429,14 +429,10 @@ if (!empty($this->items) && ($load_masonry_feat || $load_masonry_std))
 	if ($load_masonry_feat) {
 		$js .= "
 			var container_lead = document.querySelector('div.featured-block.fc-items-block');
-			var msnry_lead;
-			// initialize Masonry after all images have loaded
 			if (container_lead) {
-				imagesLoaded( container_lead, function() {
-					msnry_lead = new Masonry( container_lead , {
-	 				gutter: $ibox_margin_left_right_feat,
+				fcCreateMasonry(container_lead, {
+					gutter: $ibox_margin_left_right_feat,
 					percentPosition: true
-					});
 				});
 			}
 		";
@@ -444,14 +440,10 @@ if (!empty($this->items) && ($load_masonry_feat || $load_masonry_std))
 	if ($load_masonry_std) {
 		$js .= "
 			var container_intro = document.querySelector('div.standard-block.fc-items-block');
-			var msnry_intro;
-			// initialize Masonry after all images have loaded
 			if (container_intro) {
-				imagesLoaded( container_intro, function() {
-					msnry_intro = new Masonry( container_intro , {
-	 				gutter: $ibox_margin_left_right,
+				fcCreateMasonry(container_intro, {
+					gutter: $ibox_margin_left_right,
 					percentPosition: true
-					});
 				});
 			}
 		";
