@@ -51,7 +51,6 @@ jobs:
           php -d error_reporting=-1 tests/merge-params-list-values.php
           php -d error_reporting=-1 tests/group-by-columns.php
           php -d error_reporting=-1 tests/search-index-order.php
-          php -d error_reporting=-1 tests/search-type-scope.php
           php -d error_reporting=-1 tests/field-search-flags.php
           php -d error_reporting=-1 tests/category-module-items-layout.php
           php -d error_reporting=-1 tests/layout-select-keeps-stored-value.php
@@ -91,6 +90,7 @@ jobs:
           php -d error_reporting=-1 tests/list-totals.php
           php -d error_reporting=-1 tests/like-search.php
           php -d error_reporting=-1 tests/short-search-words.php
+          php -d error_reporting=-1 tests/search-type-scope.php
           php -d error_reporting=-1 tests/category-ignored-words-notice.php
           php -d error_reporting=-1 tests/thumbnail-widths.php
           php -d error_reporting=-1 tests/webp-generation.php
