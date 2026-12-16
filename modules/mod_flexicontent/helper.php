@@ -2688,21 +2688,34 @@ return $html;
 		 * Create query to get item data
 		 */
 
-		// if using CATEGORY SCOPE INCLUDE ... then link though them ... otherwise via main category
-		$_cl = !$behaviour_cat && $method_cat == 3 && !$link_via_main ? 'c' : 'mc';
+		// Keep all assignments in itemcats, but choose links from the expanded module scope.
+		$linkCats = array();
+		$menuCat = 0;
+		if (!$behaviour_cat && $method_cat === 3 && !$link_via_main && !empty($catids_arr))
+		{
+			$levels = $user->getAuthorisedViewLevels();
+			foreach ($catids_arr as $id)
+			{
+				$cat = $globalcats[$id] ?? null;
+				if ($cat && (int) $cat->published === 1 && in_array($cat->access, $levels))
+				{
+					$linkCats[$id] = $cat->slug;
+				}
+			}
+			ksort($linkCats, SORT_NUMERIC);
+			if ($forced = (int) $params->get('forced_itemid'))
+			{
+				$menu = $app->getMenu()->getItem($forced);
+				$menuCat = (int) ($menu->query['cid'] ?? 0);
+			}
+		}
 		$items_query_data 	= 'SELECT '
 			. ' i.*, ie.*, ty.name AS typename'
 			. $select_comments
 			. $select_rated
 			. ', mc.title AS maincat_title, mc.alias AS maincat_alias'   // Main category data
 			. ', CASE WHEN CHAR_LENGTH(i.alias) THEN CONCAT_WS(\':\', i.id, i.alias) ELSE i.id END as slug'
-			// The category of the item link: the main category, or (category scope, when the option says not to link via the
-			// main category) one of the item's categories. The query has one row per item, so "one of" needs a definite
-			// choice: the category with the lowest id
-			. ($_cl === 'mc'
-				? ', CASE WHEN CHAR_LENGTH(mc.alias) THEN CONCAT_WS(\':\', mc.id, mc.alias) ELSE mc.id END as categoryslug'
-				: ', SUBSTRING(MIN(CONCAT(LPAD(c.id, 10, \'0\'), CASE WHEN CHAR_LENGTH(c.alias) THEN CONCAT_WS(\':\', c.id, c.alias) ELSE c.id END)), 11) as categoryslug'
-			)
+			. ', CASE WHEN CHAR_LENGTH(mc.alias) THEN CONCAT_WS(\':\', mc.id, mc.alias) ELSE mc.id END as categoryslug'
 			. ', GROUP_CONCAT(rel.catid SEPARATOR ",") as itemcats'
 			. ' FROM #__content AS i'
 			. ' JOIN #__flexicontent_items_ext AS ie on ie.item_id = i.id'
@@ -2778,7 +2791,18 @@ return $html;
 
 			foreach ($content as $_id)
 			{
-				$rows[] = $_rows[$_id];
+				$row = $_rows[$_id];
+				if ($linkCats)
+				{
+					// Prefer the current block, an in-scope main category, the forced menu
+					// category and finally the lowest eligible id, in that order.
+					$choices = array_intersect_key($linkCats, array_flip(explode(',', $row->itemcats)));
+					if ($choices)
+					{
+						$row->categoryslug = $choices[$catid] ?? $choices[$row->catid] ?? $choices[$menuCat] ?? reset($choices);
+					}
+				}
+				$rows[] = $row;
 			}
 
 			$cat_items_arr[$catid] = $rows;
