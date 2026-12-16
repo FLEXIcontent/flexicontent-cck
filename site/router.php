@@ -1569,7 +1569,7 @@ class _FlexicontentSiteRouter
 		if ( isset($globalcats[$mcid]) && !in_array($cid, $globalcats[$mcid]->descendantsarray) && (int) $cid !== (int) $mcid )
 		{
 			require_once __DIR__ . '/helpers/route.php';
-			$menuId = FlexicontentHelperRoute::getItemRoute($query['id'], $query['cid'] ?? $cid, -1);
+			$menuId = FlexicontentHelperRoute::getItemRoute($query['id'], $query['cid'] ?? null, -1);
 			$menu = Factory::getApplication()->getMenu('site', array())->getItem($menuId);
 			if ($menu) $query['Itemid'] = $menu->id;
 			else unset($query['Itemid']);

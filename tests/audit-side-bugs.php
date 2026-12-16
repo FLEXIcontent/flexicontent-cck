@@ -107,6 +107,18 @@ checkCase('4 guest favourites keep IDs and types, skipping existing records', fu
         === [[23,0],[41,0],[56,0],[41,1]];
 });
 
+checkCase('5 menu fallback keeps a missing category distinct from a selected one', function () {
+    $lookup = section('site/router.php', '$menuId = FlexicontentHelperRoute::getItemRoute', '$menu = Factory::getApplication()');
+    $lookup = str_replace('FlexicontentHelperRoute::getItemRoute', '$route', $lookup);
+    $route = static function ($item, $category, $mode) { return $category; };
+    $cid = 9;
+    $query = ['id' => 1];
+    eval($lookup);
+    if ($menuId !== null) return false;
+    $query['cid'] = '12:child';
+    eval($lookup);
+    return $menuId === '12:child';
+});
 checkCase('5 router and embeds load their helpers before use', function () {
     $router = section('site/router.php', 'function _verifyItemQuery(', 'FlexicontentHelperRoute::getItemRoute');
     $embed = section('site/classes/helpers/html.php', 'function renderItem(', 'new FlexicontentModelItem');
