@@ -482,13 +482,19 @@ class FLEXIcontentModelSearch extends FCModelAdminList
 		 * Empty Common text-search index
 		 */
 
-		if (empty($del_fieldids))
+		// Null is a full rebuild. An empty quick selection must not erase any fields.
+		if ($del_fieldids === array())
+		{
+			return;
+		}
+		$purge = $del_fieldids === null ? null : array_fill_keys(array_map('intval', $del_fieldids), true);
+		if ($purge === null)
 		{
 			$query = "TRUNCATE TABLE `#__flexicontent_advsearch_index`;";
 		}
 		else
 		{
-			$del_fieldids_list = implode( ',' , $del_fieldids);
+			$del_fieldids_list = implode(',', array_keys($purge));
 			$query = "DELETE FROM #__flexicontent_advsearch_index WHERE field_id IN (". $del_fieldids_list. ")";
 		}
 
@@ -521,9 +527,13 @@ class FLEXIcontentModelSearch extends FCModelAdminList
 			}
 
 			// Truncate (or drop/recreate) tables of fields that are still filterable. Any dropped but needed tables will be recreated below
-			elseif (empty($del_fieldids) || isset($del_fieldids[$_field_id]))
+			elseif ($purge === null || isset($purge[$_field_id]))
 			{
 				$this->_db->setQuery('TRUNCATE TABLE ' . $tbl_name);
+			}
+			else
+			{
+				continue;
 			}
 
 			$this->_db->execute();
