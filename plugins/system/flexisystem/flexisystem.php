@@ -1180,6 +1180,22 @@ if ($document !== null && method_exists($document, 'getWebAssetManager')) {
 		$app = Factory::getApplication();
 		$format = $app->input->get('format', 'html', 'cmd');
 
+		if ($format === 'html' && ($app->isClient('site') || $app->isClient('administrator'))
+			&& $this->cparams->get('expiration_notifications', 0))
+		{
+			require_once JPATH_ADMINISTRATOR . '/components/com_flexicontent/helpers/expirymail.php';
+			try
+			{
+				$cache = Factory::getContainer()->get(CacheControllerFactoryInterface::class)
+					->createCacheController('callback', ['defaultgroup' => 'com_flexicontent_expiry', 'lifetime' => 15, 'caching' => true]);
+				$cache->get([FlexicontentExpiryMail::class, 'dispatch'], [$this->cparams], 'expiry');
+			}
+			catch (\Throwable $e)
+			{
+				Log::add($e->getMessage(), Log::WARNING, 'com_flexicontent.expiry');
+			}
+		}
+
 		// Apply saved sizes after the shipped stylesheet, including on module-only pages.
 		// Updating these variables must not consume a pending core LESS rebuild.
 		if ($format === 'html' && ($app->isClient('site') || $app->isClient('administrator')))

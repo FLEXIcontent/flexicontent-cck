@@ -14,20 +14,9 @@ declare(strict_types=1);
 
 defined('_JEXEC') or die('Restricted access');
 
-use Joomla\CMS\Access\Access;
-use Joomla\CMS\Cache\Cache;
 use Joomla\CMS\Factory;
-use Joomla\CMS\HTML\HTMLHelper;
-use Joomla\CMS\Language\Text;
-use Joomla\CMS\Mail\MailHelper;
 use Joomla\CMS\Plugin\CMSPlugin;
-use Joomla\CMS\Plugin\PluginHelper;
-use Joomla\CMS\Router\Route;
-use Joomla\CMS\Session\Session;
-use Joomla\CMS\Uri\Uri;
 use Joomla\Registry\Registry;
-use Joomla\String\StringHelper;
-use Joomla\Utilities\ArrayHelper;
 
 if (is_file(JPATH_ADMINISTRATOR . '/components/com_flexicontent/defineconstants.php'))
 {
@@ -35,7 +24,7 @@ if (is_file(JPATH_ADMINISTRATOR . '/components/com_flexicontent/defineconstants.
 }
 
 /**
- * System plugin: FLEXIcontent pro tasks
+ * System plugin: FLEXIcontent shortcodes
  */
 class PlgSystemFlexisyspro extends CMSPlugin
 {
@@ -84,7 +73,6 @@ class PlgSystemFlexisyspro extends CMSPlugin
 		$component = $this->db->loadObject();
 
 		$this->cparams = $component && $component->enabled ? new Registry($component->params) : new Registry();
-		$this->initialize();
 	}
 
 
@@ -300,7 +288,7 @@ class PlgSystemFlexisyspro extends CMSPlugin
 					}
 					else
 					{
-						$html = $this->params->get('debug_replacements', 1)
+						$html = $this->params->get('debug_replacements', 0)
 							? str_replace($full_text, 'REPLACEMENT NOT FOUND: <pre>' . $full_text . '</pre>', $html)
 							: str_replace($full_text, '', $html);
 					}
@@ -336,7 +324,7 @@ class PlgSystemFlexisyspro extends CMSPlugin
 					}
 					else
 					{
-						$html = $this->params->get('debug_replacements', 1)
+						$html = $this->params->get('debug_replacements', 0)
 							? str_replace($full_text, 'REPLACEMENT NOT FOUND: <pre>' . $full_text . '</pre>', $html)
 							: str_replace($full_text, '', $html);
 					}
@@ -369,7 +357,7 @@ class PlgSystemFlexisyspro extends CMSPlugin
 					}
 					else
 					{
-						$html = $this->params->get('debug_replacements', 1)
+						$html = $this->params->get('debug_replacements', 0)
 							? str_replace($full_text, 'REPLACEMENT NOT FOUND: <pre>' . $full_text . '</pre>', $html)
 							: str_replace($full_text, '', $html);
 					}
@@ -1017,325 +1005,6 @@ class PlgSystemFlexisyspro extends CMSPlugin
 		if ($this->params->get('replace_fields', 1) || $this->params->get('replace_items', 1) || $this->params->get('replace_links', 1))
 		{
 			$this->doReplacementsInResponse(0);
-		}
-
-		$this->sendExpireNotifications();
-	}
-
-
-
-	private function sendExpireNotifications()
-	{
-		$expiration_notifications = $this->params->get('expiration_notifications', 0);
-		if (!$expiration_notifications) return true;
-
-		// Get last execution time from cache
-		$cache = Cache::getInstance('callback', array(
-			'defaultgroup' => 'plg_' . $this->_name . '_' . __FUNCTION__,
-			'lifetime'     => 3600,
-			'caching'      => true,
-		));
-
-		try
-		{
-			$last_check_time = $cache->call(array($this, '_getLastCheckTime'), __FUNCTION__);
-		}
-		catch (\Throwable $e)
-		{
-			$last_check_time = time();
-		}
-
-		$elapsed_time = time() - (int) $last_check_time;
-
-		if ($elapsed_time < 15 * 60)
-		{
-			return;
-		}
-
-		try
-		{
-			$cache->clean('plg_' . $this->_name . '_' . __FUNCTION__);
-		}
-		catch (\Throwable $e)
-		{
-			// ignore
-		}
-
-		try
-		{
-			$last_check_time = $cache->call(array($this, '_getLastCheckTime'), __FUNCTION__);
-		}
-		catch (\Throwable $e)
-		{
-			$last_check_time = time();
-		}
-
-		$notify_owner = $this->params->get('expiration_notify_owner', '1');
-		$notify_groups = $this->params->get('expiration_notify_groups', array());
-		$notify_emails = $this->_getUsersInGroups($notify_groups);
-
-		$notify_days = $this->params->get('expiration_notify_days', "30,15,7,2,0,-1 ");
-		$notify_days = preg_split("/[\s]*,[\s]*/", $notify_days);
-
-		$db = $this->db ?: Factory::getDbo();
-
-		$notify_days = ArrayHelper::toInteger($notify_days);
-		$notify_days = array_values(array_unique($notify_days));
-
-		foreach($notify_days as $day)
-		{
-			// Get expired items, continue with next day if none found for given day
-			$notify_items_list = $this->_getExpiredItems($day);   // e.g.  ...  array( 0=> (object)array('id'=>1, 'publish_down'=>'2016-10-10', 'title'=>'Title 1') );
-			if (!count($notify_items_list)) continue;
-
-			$subject = $day > 0
-				? 'Expiration notice: Some item(s) are expiring in next ' . $day . ' days'
-				: 'Expiration notice: Some item(s) have expired ' . (-$day) . ' days ago';
-
-			$expiring_msgs = array();
-			foreach($notify_items_list as $i => $item)
-			{
-				$expiring_msgs[$item->id] = ' Item #'.$item->id .' : '. $item->title . ' expiring at: ' . $item->publish_down;
-				if ( $notify_owner )
-				{
-					$owner_email = $this->_getOwnerEmail($item->id);
-					if ($owner_email && reset($owner_email) != '')  // catch case owner email is empty e.g. no user
-					{
-						$this->sendExpirationEmails($subject, $expiring_msgs[$item->id], $owner_email);
-					}
-				}
-			}
-
-			$body = implode(' <br/> ', $expiring_msgs);
-			if ($notify_emails && reset($notify_emails) != '')
-			{
-				$this->sendExpirationEmails($subject, $body, $notify_emails);
-			}
-
-			// NOTE 1: last AND clause detects different published_down date for a re-published_item !! so next time it re-expires e.g. after a year we will re-send a new notification
-			// NOTE 2: if you use CRON, LOAD joomla framework (google to find how to this)  or DO NOT load it  and use PHP mysqli commands
-
-			foreach ($notify_items_list as $item)
-			{
-				// 1. Update notifications DB table, so that next run will not re-send notification
-				// we will replace the record based on the existence of KEY (item_id, notify_days), also setting new value of 'publish_down', but ignoring its current value
-				$query = 'REPLACE INTO #__content_expired_notifications'
-				.' (item_id, publish_down, notify_days)'
-				.' VALUES(' . $item->id . ', ' . $db->Quote($item->publish_down).', ' . $day . ')';
-				$db->setQuery($query)->execute();
-
-				// 2. code to send notification email
-				// ...
-
-				// 3. (optional) create a log file or append to a log file
-				// ...
-			} // end of foreach days
-		}
-	}
-
-
-	public function _getLastCheckTime($workname = '')
-	{
-		return time();
-	}
-
-
-	private function _getExpiredItems($day)
-	{
-		$db = $this->db ?: Factory::getDbo();
-		try
-		{
-			$nullDate = $db->getNullDate();
-		}
-		catch (\Throwable $e)
-		{
-			$nullDate = $db->getNullDate();
-		}
-
-		$query = 'SELECT i.id, i.publish_down, i.title'
-		//.', DATE_ADD(NOW(), INTERVAL '.$day.' DAY) as interval_end, DATE_ADD(NOW(), INTERVAL '.($day-1).' DAY) as interval_start'
-		.' FROM #__content AS i'
-
-		// Find previous notification records (if any such records):  Match all 3 columns
-		.' LEFT JOIN #__content_expired_notifications AS n'
-		.'  ON n.item_id=i.id AND n.notify_days='.$db->Quote($day) .' AND n.publish_down = i.publish_down'
-
-		.' WHERE 1'
-		.'  AND  i.publish_down <> '.$db->Quote($nullDate)   // Send notifications only for items that have an expiring date
-		.'  AND  i.state IN (1,-5)'  // Send notifications only for published content
-		.'  AND  i.publish_down < DATE_ADD(NOW(), INTERVAL '.$day.' DAY)'  // that are expiring at date interval: [now-days, now-(days+1)]
-		.'  AND  i.publish_down > DATE_ADD(NOW(), INTERVAL '.($day-1).' DAY)'
-		.'  AND  ISNULL(n.item_id)'  // no previous notification record was found, at joined table "n"
-		;
-
-		$db->setQuery($query);
-		$notify_items_list = $db->loadObjectList();
-
-		return $notify_items_list;
-	}
-
-
-	private function _getUsersInGroups($notify_groups)
-	{
-		if ( !count( $notify_groups ) ) return array();
-
-		//foreach($notify_groups as $grp)	$notify_emails = array_merge($notify_emails, JAccess::getUsersByGroup($grp));
-		$notify_groups_list = implode(',', $notify_groups);
-
-		$db = $this->db ?: Factory::getDbo();
-		$query = $db->getQuery(true);
-		$query->select('DISTINCT ' . $db->quoteName('email'))
-			->from($db->quoteName('#__users', 'u'))
-			->join('INNER', $db->quoteName('#__user_usergroup_map', 'ugm') . ' ON ' . $db->quoteName('ugm.user_id') . ' = ' . $db->quoteName('u.id'))
-			->where($db->quoteName('ugm.group_id') . ' IN (' . $notify_groups_list . ')');
-
-		$db->setQuery($query);
-		$notify_emails = (array) $db->loadColumn();
-
-		return $notify_emails;
-	}
-
-
-	private function _getOwnerEmail($content_id)
-	{
-		$db = $this->db ?: Factory::getDbo();
-		$query = $db->getQuery(true);
-		$query->select('DISTINCT ' . $db->quoteName('email'))
-			->from($db->quoteName('#__users', 'u'))
-			->join('INNER', $db->quoteName('#__content', 'i') . ' ON ' . $db->quoteName('i.created_by') . ' = ' . $db->quoteName('u.id'))
-			->where($db->quoteName('i.id') . ' = ' . (int) $content_id);
-
-		$db->setQuery($query);
-		$owner_email = (array) $db->loadColumn();
-
-		return $owner_email;
-	}
-
-
-	// **********************
-	// Send expiration emails
-	// **********************
-	public function sendExpirationEmails($subject, $body, $emails)
-	{
-		$app = $this->app ?: Factory::getApplication();
-
-		if (!is_array($emails))
-		{
-			$emails = array_filter((array) $emails);
-		}
-
-		if (!count($emails))
-		{
-			return;
-		}
-
-		$config   = $app->getConfig();
-		$from     = $config->get('mailfrom');
-		$fromname = $config->get('fromname');
-
-		$send_as_bcc = (int) $this->params->get('expiration_send_as_bcc', 0);
-		$send_as_bcc = count($emails) === 1 ? 0 : $send_as_bcc;
-
-		$recipient = $this->params->get('expiration_main_recipient', '');
-		$recipient = !$send_as_bcc ? $emails : ($recipient ? $recipient : $from);
-
-		$bcc = $send_as_bcc ? $emails : null;
-		$cc  = null;
-
-		$html_mode   = true;
-		$attachment  = null;
-		$replyto     = null;
-		$replytoname = null;
-
-		if ($bcc && is_array($bcc))
-		{
-			$_bcc_ = array_flip($bcc);
-
-			if (isset($_bcc_[$recipient]))
-			{
-				unset($bcc[$_bcc_[$recipient]]);
-			}
-		}
-
-		try
-		{
-			$mailer = Factory::getMailer();
-			$send_result = $mailer->sendMail($from, $fromname, $recipient, $subject, $body, $html_mode, $cc, $bcc, $attachment, $replyto, $replytoname);
-		}
-		catch (\Throwable $e)
-		{
-			$send_result = $e->getMessage();
-		}
-		// var_dump($send_result); exit;
-	}
-
-
-	private function initialize()
-	{
-		if ((int) $this->params->get('initialized', 0) === 1)
-		{
-			return;
-		}
-
-		if (empty($this->_type) || empty($this->_name))
-		{
-			return;
-		}
-
-		$sql_file = __DIR__ . '/installation/install.mysql.utf8.sql';
-
-		if (is_file($sql_file))
-		{
-			$this->execute_sql_file($sql_file);
-		}
-
-		$this->params->set('initialized', '1');
-		$_params = json_encode($this->params->toArray(), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
-
-		$db    = $this->db ?: Factory::getDbo();
-		$query = $db->getQuery(true)
-			->update($db->quoteName('#__extensions'))
-			->set($db->quoteName('params') . ' = ' . $db->quote($_params))
-			->where($db->quoteName('type') . ' = ' . $db->quote('plugin'))
-			->where($db->quoteName('folder') . ' = ' . $db->quote($this->_type))
-			->where($db->quoteName('element') . ' = ' . $db->quote($this->_name));
-		$db->setQuery($query)->execute();
-	}
-
-	/**
-	 * Helper method to execute an SQL file containing multiple queries
-	 *
-	 * @return void
-	 */
-	private function execute_sql_file($sql_file)
-	{
-		$queries = file_get_contents($sql_file);
-
-		if ($queries === false)
-		{
-			return;
-		}
-
-		$queries = preg_split("/;+(?=([^'|^\\\']*['|\\\'][^'|^\\\']*['|\\\'])*[^'|^\\\']*[^'|^\\\']$)/", $queries);
-		$db      = $this->db ?: Factory::getDbo();
-
-		foreach ($queries as $query)
-		{
-			$query = trim($query);
-
-			if ($query === '')
-			{
-				continue;
-			}
-
-			try
-			{
-				$db->setQuery($query)->execute();
-			}
-			catch (\Throwable $e)
-			{
-				// ignore individual statement errors for legacy install script
-			}
 		}
 	}
 }

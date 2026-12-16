@@ -1,5 +1,6 @@
 DROP TABLE IF EXISTS 
 `#__flexicontent_cats_item_relations`,
+`#__flexicontent_expiry_mail`,
 `#__flexicontent_favourites`,
 `#__flexicontent_fields`,
 `#__flexicontent_fields_item_relations`,
