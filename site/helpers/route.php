@@ -133,19 +133,17 @@ class FlexicontentHelperRoute
 	/**
 	 * function to discover a default item id only once
 	 */
-	protected static function _setDefaultMenuitemId()
+	protected static function _setDefaultMenuitemId($language = null)
 	{
-		// Cache the result on multiple calls
-		static $_component_default_menuitem_id = null;
-		if ( $_component_default_menuitem_id!==null ) return $_component_default_menuitem_id;
-
-		// Default item not found (yet) ... set it to false to indicate that we tried
-		$_component_default_menuitem_id = false;
-
 		// Get 'current' language. This SITE Default language if we are in Backend, and Current UI language if we are in Frontend
 		$current_language = \Joomla\CMS\Factory::getApplication()->isClient('administrator')
 			? \Joomla\CMS\Component\ComponentHelper::getParams('com_languages')->get('site', 'en-GB')
 			: \Joomla\CMS\Factory::getApplication()->getLanguage()->getTag();
+
+		if ($language && $language !== '*') $current_language = $language;
+		static $defaults = array();
+		if (isset($defaults[$current_language])) return $defaults[$current_language];
+		$defaults[$current_language] = false;
 
 		// Get preference for default menu item
 		$params = \Joomla\CMS\Component\ComponentHelper::getParams('com_flexicontent');
@@ -164,7 +162,7 @@ class FlexicontentHelperRoute
 					$item_matches = $current_language === '*' || in_array($menu->language, array('*', $current_language)) || !\Joomla\CMS\Language\Multilanguage::isEnabled();
 
 					// If item matched then set it as default and return it
-					if ($item_matches)  return  $_component_default_menuitem_id = $menu->id;
+					if ($item_matches)  return  $defaults[$current_language] = $menu->id;
 				}
 			// DO NOT BREAK HERE !! FALLBACK to 2
 
@@ -173,10 +171,10 @@ class FlexicontentHelperRoute
 				$menuitem_id = $params->get('default_menu_itemid', false);
 
 				// Verify the menu item, clearing it if invalid, or setting to its language associated menu item if needed
-				FlexicontentHelperRoute::verifyMenuItem($menuitem_id);
-				$_component_default_menuitem_id = $menuitem_id;
+				FlexicontentHelperRoute::verifyMenuItem($menuitem_id, $current_language);
+				$defaults[$current_language] = $menuitem_id;
 
-				return $_component_default_menuitem_id;
+				return $defaults[$current_language];
 		}
 
 		return NULL;
@@ -406,8 +404,6 @@ class FlexicontentHelperRoute
 	{
 		$Itemid = $_Itemid == -1  ?  0  :  $_Itemid;  // -1 indicates to return the found menu Itemid instead of the produced link
 
-		static $component_default_menuitem_id = null;  // Calculate later only if needed
-
 		static $current_language = null;
 		static $use_language     = null;
 
@@ -576,10 +572,7 @@ class FlexicontentHelperRoute
 		// Try to use component's default menu item, this is according to COMPONENT CONFIGURATION and includes ACTIVE menu item if appropriate
 		else
 		{
-			if ($component_default_menuitem_id === null)
-			{
-				$component_default_menuitem_id = FlexicontentHelperRoute::_setDefaultMenuitemId();
-			}
+			$component_default_menuitem_id = self::_setDefaultMenuitemId($language);
 			if ($component_default_menuitem_id)
 			{
 				$Itemid = $component_default_menuitem_id;
@@ -599,7 +592,6 @@ class FlexicontentHelperRoute
 		$Itemid = $_Itemid == -1  ?  0  :  $_Itemid;  // -1 indicates to return the found menu Itemid instead of the produced link
 
 		// Calculate later only if needed
-		static $component_default_menuitem_id = null;
 		static $layout_default_menuitem_ids   = null;
 
 		static $current_language = null;
@@ -753,10 +745,7 @@ class FlexicontentHelperRoute
 			}
 			else
 			{
-				if ($component_default_menuitem_id === null)
-				{
-					$component_default_menuitem_id = FlexicontentHelperRoute::_setDefaultMenuitemId();
-				}
+				$component_default_menuitem_id = self::_setDefaultMenuitemId($language);
 
 				$Itemid = (int) $component_default_menuitem_id;  // if false (aka not set) then it will be typecasted to ZERO
 			}
@@ -777,7 +766,6 @@ class FlexicontentHelperRoute
 	{
 		$Itemid = $_Itemid == -1  ?  0  :  $_Itemid;  // -1 indicates to return the found menu Itemid instead of the produced link
 
-		static $component_default_menuitem_id = null;  // Calculate later only if needed
 
 		// Get default menu item for 'search' view
 		static $_search_default_menuitem_id = null;
@@ -810,10 +798,7 @@ class FlexicontentHelperRoute
 		// Try to use component's default menu item, this is according to COMPONENT CONFIGURATION and includes ACTIVE menu item if appropriate
 		else
 		{
-			if ($component_default_menuitem_id === null)
-			{
-				$component_default_menuitem_id = FlexicontentHelperRoute::_setDefaultMenuitemId();
-			}
+			$component_default_menuitem_id = self::_setDefaultMenuitemId();
 
 			$Itemid = (int) $component_default_menuitem_id;  // if false (aka not set) then it will be typecasted to ZERO
 			if ($Itemid) $link .= '&Itemid='.$Itemid;
@@ -832,7 +817,6 @@ class FlexicontentHelperRoute
 	{
 		$Itemid = $_Itemid == -1  ?  0  :  $_Itemid;  // -1 indicates to return the found menu Itemid instead of the produced link
 
-		static $component_default_menuitem_id = null;  // Calculate later only if needed
 
 		// Get default menu item for 'favourites' view
 		static $_favs_default_menuitem_id = null;
@@ -865,10 +849,7 @@ class FlexicontentHelperRoute
 		// Try to use component's default menu item, this is according to COMPONENT CONFIGURATION and includes ACTIVE menu item if appropriate
 		else
 		{
-			if ($component_default_menuitem_id === null)
-			{
-				$component_default_menuitem_id = FlexicontentHelperRoute::_setDefaultMenuitemId();
-			}
+			$component_default_menuitem_id = self::_setDefaultMenuitemId();
 
 			$Itemid = (int) $component_default_menuitem_id;  // if false (aka not set) then it will be typecasted to ZERO
 			if ($Itemid) $link .= '&Itemid='.$Itemid;
@@ -886,7 +867,6 @@ class FlexicontentHelperRoute
 		$Itemid = $_Itemid == -1  ?  0  :  $_Itemid;  // -1 indicates to return the found menu Itemid instead of the produced link
 
 		// Calculate later only if needed
-		static $component_default_menuitem_id = null;
 		static $task_default_menuitem_ids   = null;
 
 		static $current_language = null;
@@ -1003,10 +983,7 @@ class FlexicontentHelperRoute
 			}
 			else
 			{
-				if ($component_default_menuitem_id === null)
-				{
-					$component_default_menuitem_id = FlexicontentHelperRoute::_setDefaultMenuitemId();
-				}
+				$component_default_menuitem_id = self::_setDefaultMenuitemId($language);
 
 				$Itemid = (int) $component_default_menuitem_id;  // if false (aka not set) then it will be typecasted to ZERO
 			}
@@ -1036,7 +1013,6 @@ class FlexicontentHelperRoute
 	{
 		$Itemid = $_Itemid == -1  ?  0  :  $_Itemid;  // -1 indicates to return the found menu Itemid instead of the produced link
 
-		static $component_default_menuitem_id = null;  // Calculate later only if needed
 
 		static $current_language = null;
 		static $use_language     = null;
@@ -1130,10 +1106,7 @@ class FlexicontentHelperRoute
 		// Try to use component's default menu item, this is according to COMPONENT CONFIGURATION and includes ACTIVE menu item if appropriate
 		else
 		{
-			if ($component_default_menuitem_id === null)
-			{
-				$component_default_menuitem_id = FlexicontentHelperRoute::_setDefaultMenuitemId();
-			}
+			$component_default_menuitem_id = self::_setDefaultMenuitemId($language);
 
 			$Itemid = (int) $component_default_menuitem_id;  // if false (aka not set) then it will be typecasted to ZERO
 			if ($Itemid) $link .= '&Itemid='.$Itemid;
@@ -1873,14 +1846,15 @@ class FlexicontentHelperRoute
 
 
 
-	static function verifyMenuItem(& $menuitem_id)
+	static function verifyMenuItem(& $menuitem_id, $language = null)
 	{
 		// Get 'current' language. This SITE Default language if we are in Backend, and Current UI language if we are in Frontend
 		$current_language = \Joomla\CMS\Factory::getApplication()->isClient('administrator')
 			? \Joomla\CMS\Component\ComponentHelper::getParams('com_languages')->get('site', 'en-GB')
 			: \Joomla\CMS\Factory::getApplication()->getLanguage()->getTag();
 
-		$menus = self::getSiteMenu();   // this will work in J1.5 backend too !!!
+		if ($language && $language !== '*') $current_language = $language;
+		$menus = self::getSiteMenu();
 		$menu = $menus->getItem($menuitem_id);  // Try to load the menu item
 
 		// Check that (a) it exists and is active (b) points to com_flexicontent
@@ -1895,21 +1869,19 @@ class FlexicontentHelperRoute
 			// We also need to try menu item associations and select the current language item
 			else if ( $menu->language!='*' && $menu->language!='' && $menu->language!=$current_language )
 			{
-				// Clear menu item and and menu item id
+				// Look up associations before discarding the original menu id.
+				$associated = \Joomla\CMS\Language\Associations::getAssociations('com_menus', '#__menu', 'com_menus.item', $menuitem_id, 'id', '', '');
 				$menuitem_id = 0;
 				$menu = false;
-
-				require_once (JPATH_ADMINISTRATOR.DS.'components'.DS.'com_menus'.DS.'helpers'.DS.'menus.php');
-				$helper = new MenusHelper();
-				$associated = $helper->getAssociations($menuitem_id);
 
 				// Use the associated menu item for current language
 				if ( isset($associated[$current_language]) )
 				{
 					// Check the associated menu item too
-					$menuitem_id = $associated[$current_language];
+					$menuitem_id = (int) $associated[$current_language]->id;
 					$menu = $menus->getItem($menuitem_id);
-					if (!$menu || !isset($menu->query['option']) || $menu->query['option'] !== 'com_flexicontent')
+					if (!$menu || !isset($menu->query['option']) || $menu->query['option'] !== 'com_flexicontent'
+						|| !in_array($menu->language, array('*', $current_language), true))
 					{
 						// Clear menu item and and menu item id
 						$menuitem_id = 0;
