@@ -194,6 +194,14 @@ class flexicontent_cats
 	/* STATIC FUNCTION CALLS */
 	/*************************/
 
+	private static $treeCache = array();
+
+	public static function resetTreeCache()
+	{
+		self::$treeCache = array();
+	}
+
+
 	/**
     * Get the category tree (a sorted and padded array) but without any filtering or disabling data
     *
@@ -240,6 +248,12 @@ class flexicontent_cats
 			. (count($where) ? ' WHERE ' . implode( ' AND ', $where ) : '')
 			. ' ORDER BY parent_id, lft';
 
+		$key = serialize(array($query, $parent_id, $depth_limit));
+		if (isset(self::$treeCache[$key]))
+		{
+			return array_map(static function ($row) { return clone $row; }, self::$treeCache[$key]);
+		}
+
 		$db->setQuery($query);
 
 		$rows = $db->loadObjectList();
@@ -264,6 +278,7 @@ class flexicontent_cats
 		$root_catid = $parent_id ? $globalcats[$parent_id]->parent_id : 1;
 		$list = flexicontent_cats::treerecurse($root_catid, '', array(), $children, true, max(0, $level_limit-1));
 
+		self::$treeCache[$key] = array_map(static function ($row) { return clone $row; }, $list);
 		return $list;
 	}
 

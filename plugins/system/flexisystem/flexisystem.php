@@ -2937,6 +2937,10 @@ if ($document !== null && method_exists($document, 'getWebAssetManager')) {
 	public function onTableAfterStore(\Joomla\Event\EventInterface $event)
 	{
 		$table = $event->getArgument('subject');
+		if ($table->getTableName() === '#__categories' && is_callable(array('flexicontent_cats', 'resetTreeCache')))
+		{
+			flexicontent_cats::resetTreeCache();
+		}
 		if ($table->getTableName() === '#__categories' && isset($this->categoryBeforeStore[$table->id]))
 		{
 			$previous = $this->categoryBeforeStore[$table->id];
@@ -2969,6 +2973,10 @@ if ($document !== null && method_exists($document, 'getWebAssetManager')) {
 	public function onTableAfterReorder(\Joomla\Event\EventInterface $event)
 	{
 		$table = $event->getArgument('subject');
+		if ($table->getTableName() === '#__categories' && is_callable(array('flexicontent_cats', 'resetTreeCache')))
+		{
+			flexicontent_cats::resetTreeCache();
+		}
 		if ($table->getTableName() !== '#__content' || empty($table->catid) || $this->_isInternalEvent())
 		{
 			return;
