@@ -161,6 +161,8 @@ class plgFlexicontent_fieldsWeblink extends FCField
 				$image_options[$image->sub_path] = $image->sub_path;
 			}
 		}
+		// Only template overrides of the form layout copied from older versions read this flag: it keeps them on the Joomla media field
+		$use_jformfields    = true;
 		$thumb_size_default = 150;
 
 		// URL title (optional)

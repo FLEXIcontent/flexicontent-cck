@@ -2592,7 +2592,6 @@ $jMedia_file_displayData['mediaTypeNames'] = array_values(array_intersect_key(
 		input.value = value;
 		const preview = input.parentElement.parentElement.querySelector("img.inline-preview-img");
 		if (preview) preview.src = preview.dataset.juriRoot + "/" + value;
-		if (typeof SqueezeBox !== "undefined") SqueezeBox.close();
 		fc_closeDialog("fc_modal_popup_container");
 	}
 
