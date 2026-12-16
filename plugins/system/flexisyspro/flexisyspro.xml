@@ -13,7 +13,6 @@
 		<filename plugin="flexisyspro">flexisyspro.php</filename>
 		<filename>index.html</filename>
 		<folder>installation</folder>
-		<folder>tmpl</folder>
 		<folder>docs</folder>
 	</files>
 	<languages>

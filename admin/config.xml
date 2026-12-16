@@ -2041,6 +2041,11 @@
 
 		<field name="" type="separator" default="FLEXI_NOTIFICATIONS_CONF" icon_class="icon-envelope" level="tab_open" box_type="1" remove_boxes="2" />
 
+			<field name="enable_collaboration_email" type="fcradio" default="0" label="FLEXI_COLLABORATE_EMAIL_ABOUT_THIS_ITEM" description="FLEXI_COLLABORATE_EMAIL_OPTION_DESC" class="btn-group btn-group-yesno">
+				<option value="0">FLEXI_NO</option>
+				<option value="1">FLEXI_YES</option>
+			</field>
+
 			<field name="" type="separator" default="FLEXI_CONTENT_NOTIFICATIONS_CONF" label="" level="level3" class="alert alert-info fcpadded " />
 
 			<field name="" type="separator" default="FLEXI_NF_MAIL_TEMPLATES_INFO" label="" level="level3" class="alert alert-info fcpadded " />

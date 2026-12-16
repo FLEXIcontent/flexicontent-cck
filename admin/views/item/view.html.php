@@ -2015,22 +2015,16 @@ class FlexicontentViewItem extends FlexicontentViewBaseRecord
 		 * Add collaboration button
 		 */
 
-		$has_pro = \Joomla\CMS\Plugin\PluginHelper::isEnabled($extfolder = 'system', $extname = 'flexisyspro');
-
-		if ($has_pro && $item->id)
+		if (!$isSite && $item->id && $perms['canedit']
+			&& \Joomla\CMS\Component\ComponentHelper::getParams('com_flexicontent')->get('enable_collaboration_email', 0))
 		{
-			$status = 'width=700,height=360,menubar=yes,resizable=yes';
 			$btn_title = \Joomla\CMS\Language\Text::_('FLEXI_COLLABORATE_EMAIL_ABOUT_THIS_ITEM');
 			$btn_info  = flexicontent_html::encodeHTML(\Joomla\CMS\Language\Text::_('FLEXI_COLLABORATE_EMAIL_ABOUT_THIS_ITEM_INFO'), 2);
-			$task_url = 'index.php?option=com_flexicontent&tmpl=component'
-				.'&task=call_extfunc&exttype=plugins&extfolder=system&extname=flexisyspro&extfunc=collaborate_form'
-				.'&content_id='.$item->id;
-			$full_js = $has_pro
-				? "var url = this.dataset.href; fc_showDialog(url, 'fc_modal_popup_container', 0, 800, 800, 0, {title:'" . \Joomla\CMS\Language\Text::_($btn_title) . "'}); return false;"
-				: "var box = document.getElementById('fc_available_in_pro'); fc_file_props_handle = fc_showAsDialog(box, 480, 320, null, {title:'" . \Joomla\CMS\Language\Text::_($btn_title) . "'}); return false;";
+			$task_url = 'index.php?option=com_flexicontent&tmpl=component&task=items.collaborate&id=' . (int) $item->id;
+			$full_js = "fc_showDialog(this.dataset.href, 'fc_modal_popup_container', 0, 800, 800, 0, {title:this.title}); return false;";
 
-			$btn_name='collaborate';
-			$btn_arr[$btn_name] = '<div id="fc_available_in_pro" style="display: none;">' . \Joomla\CMS\Language\Text::_('FLEXI_AVAILABLE_IN_PRO_VERSION') . '</div>' . flexicontent_html::addToolBarButton(
+			$btn_name = 'collaborate';
+			$btn_arr[$btn_name] = flexicontent_html::addToolBarButton(
 					$btn_title, $btn_name, $full_js ,
 					$msg_alert='', $msg_confirm='',
 					$btn_task='', $extra_js='', $btn_list=false, $btn_menu=true, $btn_confirm=false,
