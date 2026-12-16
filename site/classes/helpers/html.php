@@ -3045,7 +3045,7 @@ class flexicontent_html
 			}
 		}
 		$export_limit = ($memory_limit - (15 * 1024 * 1024)) / (1024 * 50);
-		$export_limit = $export_limit > 20000 ? 20000 : $export_limit;
+		$export_limit = (int) $memory_limit === -1 ? 20000 : max(1, min(20000, (int) $export_limit));
 
 
 		//TODO: clean this static stuff (Probs when determining the url directly with subdomains)
@@ -3054,26 +3054,22 @@ class flexicontent_html
 			$has_export_all_btn = true;
 
 			$filters = flexicontent_html::getCatViewFilterVars();
-			$start =Factory::getApplication()->input->get('start', '', 'int');
+			$input = Factory::getApplication()->input;
+			$start = $input->getInt('limitstart', $input->getInt('start'));
+			$limit = $input->getInt('limit');
 
 			$non_sef_link = null;
 			flexicontent_html::createCatLink($slug, $non_sef_link);
 
-			// Current page
-			$link = $base . \Joomla\CMS\Router\Route::_(
-				$non_sef_link
-				. '&format=csv'
-				. $filters
-				. ($start ? "&start=".$start : '')
-			);
-
-			// All pages
-			$link_all_pages = $base . \Joomla\CMS\Router\Route::_(
-				$non_sef_link
-				. '&format=csv'
-				. $filters
-				. '&start=0&limit=' . $export_limit
-			);
+			// Route the category before adding the query. SEF routing can decode
+			// reserved characters inside filter values into URL delimiters.
+			$route = $base . \Joomla\CMS\Router\Route::_($non_sef_link . '&format=csv', false);
+			$separator = strpos($route, '?') === false ? '?' : '&';
+			$query = ltrim($filters, '&');
+			$page = $query . ($start ? '&start=' . $start : '') . ($limit > 0 ? '&limit=' . $limit : '');
+			$link = htmlspecialchars($route . ($page !== '' ? $separator . ltrim($page, '&') : ''), ENT_QUOTES, 'UTF-8');
+			$all = ltrim($query . '&start=0&limit=' . (int) $export_limit, '&');
+			$link_all_pages = htmlspecialchars($route . $separator . $all, ENT_QUOTES, 'UTF-8');
 
 			//$link = $base.\Joomla\CMS\Router\Route::_( 'index.php?view='.$view.'&cid='.$slug.'&format=csv', false );
 		} elseif ($view == FLEXI_ITEMVIEW) {
@@ -7497,41 +7493,19 @@ class flexicontent_html
 		$app =Factory::getApplication();
 		$jinput = $app->input;
 
-		$filters_count = 0;
-		$filters_string = '';
-
-		foreach($jinput->get->get->getArray() as $i => $v)
+		// Keep only listing parameters, including array filters submitted by the form.
+		// The two CSV links set their own pagination.
+		$filters = array();
+		$keys = array('letter', 'p', 'searchphrase', 'q', 'listall', 'orderby', 'orderby_2nd');
+		foreach ($jinput->getArray() as $key => $value)
 		{
-			if (substr($i, 0, 6) !== "filter")
+			if (strpos($key, 'filter') === 0 || in_array($key, $keys, true))
 			{
-				continue;
+				$filters[$key] = $value;
 			}
-
-			if (is_array($v))
-			{
-				foreach($v as $ii => &$vv)
-				{
-					if (is_array($vv))
-					{
-						foreach($vv as $iii => &$vvv)
-						{
-							$filters_string .= '&' . $i . '[' . $ii . '][' . $iii . ']=' . $vvv;
-						}
-					}
-					else
-					{
-						$filters_string .= '&' . $i . '[' . $ii . ']=' . $vv;
-					}
-				}
-			}
-			else
-			{
-				$filters_string .= '&' . $i . '=' . $v;
-			}
-
-			$filters_count++;
 		}
-		return $filters_string;
+		$query = http_build_query($filters, '', '&', PHP_QUERY_RFC3986);
+		return $query !== '' ? '&' . $query : '';
 	}
 
 	// Get Prefix - Suffix - Separator parameters and other common parameters

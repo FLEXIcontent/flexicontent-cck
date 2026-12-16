@@ -69,6 +69,7 @@ namespace {
             $fields = ['title' => $field(1, 'title', 'Title' . $separator . 'label', true),
                 'options' => $field(2, 'options', 'Options'), 'private' => $field(3, 'private', 'Private', false, false)];
             $csvModel = new class ($csvParams, $fields, $title, $values) {
+                public $mergeMenuParams = false;
                 public function __construct(private $params, private $fields, private $title, private $values) {}
                 public function getCategory() { return (object) ['parameters' => $this->params]; }
                 public function getState($name) { return $name === 'limit' ? 100 : null; }
@@ -80,6 +81,7 @@ namespace {
             try { (new \FlexicontentViewCategory())->display(); }
             catch (ExportFinished $e) {}
             $body = ob_get_clean();
+            $assert($csvModel->mergeMenuParams, true, 'Use the menu parameters of the HTML listing');
             $assert(substr($body, 0, 3), "\xEF\xBB\xBF", 'UTF-8 BOM');
             $stream = fopen('php://temp', 'r+'); fwrite($stream, substr($body, 3)); rewind($stream);
             $header = fgetcsv($stream, 0, $separator, '"', '');

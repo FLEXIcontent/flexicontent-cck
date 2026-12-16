@@ -48,6 +48,11 @@ class FlexicontentViewCategory extends \Joomla\CMS\MVC\View\HtmlView
 
 		// Get model
 		$model  = $this->getModel();
+		if ($app->isClient('site'))
+		{
+			// Use the same matching menu settings and locked filters as the HTML view.
+			$model->mergeMenuParams = true;
+		}
 
 		// Get the category, loading category data and doing parameters merging
 		$category = $this->get('Category');
@@ -191,7 +196,7 @@ class FlexicontentViewCategory extends \Joomla\CMS\MVC\View\HtmlView
 		$total_fields = 0;
 		$item0        = reset($items);
 		
-		foreach($item0->fields as $field)
+		foreach ($item0->fields ?? array() as $field)
 		{
 			FlexicontentFields::loadFieldConfig($field, $item0);
 
@@ -210,7 +215,8 @@ class FlexicontentViewCategory extends \Joomla\CMS\MVC\View\HtmlView
 		}
 
 		// Abort if no fields were configured for CSV export
-		if ($total_fields === 0)
+		// An empty listing has no first item from which to derive the header.
+		if ($item0 && $total_fields === 0)
 		{
 			$app->enqueueMessage(\Joomla\CMS\Language\Text::_('FLEXI_CSV_EXPORT_ZERO_FIELDS_CONFIGURED_FOR_CSV_EXPORT'), 'warning');
 			$app->redirect($this->_getSafeReferer());
@@ -239,7 +245,7 @@ class FlexicontentViewCategory extends \Joomla\CMS\MVC\View\HtmlView
 		 
 		$delim = '';
 
-		foreach($item0->fields as $field)
+		foreach ($item0->fields ?? array() as $field)
 		{
 			$is_coreprops_form_field = $field->field_type === 'coreprops' && substr($field->name, 0 , 5) === 'form_';
 			$include_in_csv_export = (int) $field->parameters->get('include_in_csv_export', 0);
