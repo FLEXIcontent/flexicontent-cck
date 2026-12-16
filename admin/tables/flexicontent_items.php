@@ -88,6 +88,9 @@ else
 
 class flexicontent_items extends _flexicontent_items
 {
+	/** Match Joomla's Content table for both checkout columns. */
+	protected $_supportNullValue = true;
+
 	/** @var int Primary key */
 	var $id					= null;
 	/** @var string */

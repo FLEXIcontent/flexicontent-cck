@@ -26,6 +26,7 @@ jobs:
         run: |
           php -d error_reporting=-1 tests/item-comments-selector.php
           php -d error_reporting=-1 tests/manager-checkin-controls.php
+          php -d error_reporting=-1 tests/item-checkin.php
           php -d error_reporting=-1 tests/favourites-controller.php
           php -d error_reporting=-1 tests/favourites-toggle-label.php
           php -d error_reporting=-1 tests/gallery-options.php
