@@ -3915,6 +3915,13 @@ class FlexicontentController extends \Joomla\CMS\MVC\Controller\BaseController
 		$chunksize = 1 * (1024 * 1024); // 1MB, highest possible for fread should be 8MB
 		$filesize  = $dlfile->size_tmp ?: $dlfile->size;
 
+		// The component output buffer would otherwise accumulate every chunk.
+		// This is a terminal response, after access, quotas, events and any PDF stamping.
+		if ($remote_download || $filesize > $chunksize)
+		{
+			$this->releaseDownloadBuffers();
+		}
+
 		// Remote (URL) file: stream it through the validated, pinned remote client (the HTTP headers were already sent)
 		if ($remote_download)
 		{
@@ -3939,9 +3946,11 @@ class FlexicontentController extends \Joomla\CMS\MVC\Controller\BaseController
 
 		else
 		{
-			// This is good for small files, it will read an output the file into
-			// memory and output it, it will cause a memory exhausted error on large files
-			ob_clean();
+			// A small local response fits within one chunk.
+			if (ob_get_level() && (ob_get_status()['flags'] & PHP_OUTPUT_HANDLER_CLEANABLE))
+			{
+				ob_clean();
+			}
 			flush();
 			readfile($dlfile->abspath_tmp ?: $dlfile->abspath);
 		}
@@ -3954,6 +3963,19 @@ class FlexicontentController extends \Joomla\CMS\MVC\Controller\BaseController
 
 		// Done ... terminate execution
 		$app->close();
+	}
+
+
+	/** Discard component buffers before sending a terminal file response. */
+	protected function releaseDownloadBuffers()
+	{
+		while (ob_get_level() && (ob_get_status()['flags'] & PHP_OUTPUT_HANDLER_REMOVABLE))
+		{
+			if (!ob_end_clean())
+			{
+				break;
+			}
+		}
 	}
 
 
