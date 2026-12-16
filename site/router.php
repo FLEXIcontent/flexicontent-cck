@@ -10,6 +10,7 @@
  */
 
 use Joomla\CMS\Component\ComponentHelper;
+use Joomla\CMS\Component\Router\RouterInterface;
 use Joomla\CMS\Factory;
 use Joomla\CMS\Language\Text;
 use Joomla\CMS\Version;
@@ -25,9 +26,10 @@ function FLEXIcontentBuildRoute(&$query)
 
 	if ($router === null)
 	{
-		$router = new _FlexicontentSiteRouter();
+		$router = new FlexicontentRouter();
 	}
 
+	$query = $router->preprocess($query);
 	return $router->FLEXIcontentBuildRoute($query);
 }
 
@@ -38,7 +40,7 @@ function FLEXIcontentParseRoute(& $segments)
 
 	if ($router === null)
 	{
-		$router = new _FlexicontentSiteRouter();
+		$router = new FlexicontentRouter();
 	}
 
 	return $router->FLEXIcontentParseRoute($segments);
@@ -46,8 +48,43 @@ function FLEXIcontentParseRoute(& $segments)
 
 
 
-class _FlexicontentSiteRouter
+class FlexicontentRouter implements RouterInterface
 {
+	/**
+	 * Joomla selects the menu path between preprocess() and build(). Changing
+	 * Itemid in build() leaves the original path (often Home) on the URL.
+	 */
+	public function preprocess($query)
+	{
+		if (($query['view'] ?? '') !== 'item' || isset($query['task']) || empty($query['id']) || !is_scalar($query['id'])
+			|| !ComponentHelper::getParams('com_flexicontent')->get('sef_ids', 0)
+			|| !Factory::getApplication()->get('sef', 1))
+		{
+			return $query;
+		}
+
+		$menu = empty($query['Itemid']) ? null : Factory::getApplication()->getMenu('site', array())->getItem($query['Itemid']);
+		$mview = $menu->query['view'] ?? null;
+		if ($mview !== 'item' || (int) ($menu->query['id'] ?? 0) !== (int) $query['id'])
+		{
+			$this->_verifyItemQuery($query, $menu, $mview);
+		}
+
+		return $query;
+	}
+
+	// Preserve Joomla's legacy conversion between id:alias and id-alias.
+	public function build(&$query)
+	{
+		return str_replace(':', '-', $this->FLEXIcontentBuildRoute($query));
+	}
+
+	public function parse(&$segments)
+	{
+		$segments = preg_replace('/-/', ':', $segments, 1);
+		return $this->FLEXIcontentParseRoute($segments);
+	}
+
 	/**
 	 * Create the segments of the SEF URL (segments are SEF URL parts seperated by '/')
 	 * $query variables that will not be unset will be automatically inserted into the URL
@@ -236,12 +273,6 @@ class _FlexicontentSiteRouter
 							return $itemId === $landingId ? [] : [$item->alias];
 						}
 					}
-				}
-
-				if ($remove_ids)
-				{
-					$menu = $this->_verifyItemQuery($query, ($menu ?? null), $mview);
-					$mview = !empty($menu->query['view']) ? $menu->query['view'] : null;
 				}
 
 				// Menu item is of view 'flexicontent' (directory) then use 'rootcatid' as category id
@@ -1404,7 +1435,7 @@ class _FlexicontentSiteRouter
 		global $globalcats;
 
 		// If current category id not given then use item's main category
-		if (!isset($globalcats[$cid]))
+		if (!$cid || !isset($globalcats[$cid]))
 		{
 			$db = Factory::getContainer()->get(\Joomla\Database\DatabaseInterface::class);
 
@@ -1546,24 +1577,25 @@ class _FlexicontentSiteRouter
 		$item = !empty($fc_list_items) ? ($fc_list_items[$id] ?? null) : null;
 		$item = $item ? $item : (!empty($fc_view_item) && $fc_view_item->id == $id ? $fc_view_item : null);
 
-		if ($item) {
-			$cid = $item->catid;
+		// A strict SEF redirect may supply only the numeric id. Fetch its alias
+		// with the category, keeping the usual list and item cache fast paths.
+		$numeric = ctype_digit((string) $query['id']);
+		if (!isset($item->catid) || ($numeric && !isset($item->alias)))
+		{
+			$db = Factory::getContainer()->get(\Joomla\Database\DatabaseInterface::class);
+			$item = $db->setQuery('SELECT catid, alias, language FROM #__content WHERE id = ' . $id)->loadObject();
+			if (!$item) return $menu;
 		}
-		else {
-			$db = version_compare(JVERSION, '4', 'lt') ? Factory::getContainer()->get(\Joomla\Database\DatabaseInterface::class) : Factory::getContainer()->get('DatabaseDriver');
-			$sql_query = $db->getQuery(true)
-				->select('i.catid')
-				->from($db->QuoteName('#__content') . ' AS i')
-				->where('i.id = ' . (int) $id);
-
-			$cid = $db->setQuery($sql_query)->loadResult();
+		$cid = $item->catid;
+		if ($numeric && $item->alias !== '')
+		{
+			$query['id'] = $id . ':' . $item->alias;
 		}
 
-		// Joomla has already built the menu path. When the menu points to a
-		// secondary category of this item, its alias must be resolved there.
-		$outside = isset($globalcats[$mcid]) && (int) $cid !== (int) $mcid
+		// Preserve a menu pointing to a secondary category of this item.
+		$outside = $mcid && isset($globalcats[$mcid]) && (int) $cid !== (int) $mcid
 			&& !in_array($cid, $globalcats[$mcid]->descendantsarray);
-		if ($outside && ($mview === 'category' || (int) ComponentHelper::getParams('com_flexicontent')->get('add_item_sef_segment', 1) === 1))
+		if ($outside && $mview !== 'item' && ($mview === 'category' || (int) ComponentHelper::getParams('com_flexicontent')->get('add_item_sef_segment', 1) === 1))
 		{
 			$tree = array_map('intval', array_merge(array($mcid), $globalcats[$mcid]->descendantsarray));
 			$db = Factory::getContainer()->get(\Joomla\Database\DatabaseInterface::class);
@@ -1578,15 +1610,19 @@ class _FlexicontentSiteRouter
 			}
 		}
 
-		if (isset($globalcats[$cid]) && !empty($query['cid']) && (int) $cid !== (int) $query['cid'])
+		if (isset($globalcats[$cid]) && (!$menu || !empty($query['cid'])) && (int) $cid !== (int) ($query['cid'] ?? 0))
 		{
 			$query['cid'] = $globalcats[$cid]->slug;
 		}
 
-		if ($outside)
+		// Joomla can inherit an unrelated single-item Home menu on raw links.
+		if (!$menu || $mview === 'item' || $outside)
 		{
-			require_once __DIR__ . '/helpers/route.php';
-			$menuId = FlexicontentHelperRoute::getItemRoute($query['id'], $query['cid'] ?? null, -1);
+			if (!class_exists('FlexicontentHelperRoute', false))
+			{
+				require_once __DIR__ . '/helpers/route.php';
+			}
+			$menuId = FlexicontentHelperRoute::getItemRoute($query['id'], $query['cid'] ?? null, -1, $item);
 			$menu = Factory::getApplication()->getMenu('site', array())->getItem($menuId);
 			if ($menu) $query['Itemid'] = $menu->id;
 			else unset($query['Itemid']);

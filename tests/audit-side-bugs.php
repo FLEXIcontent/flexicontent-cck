@@ -112,6 +112,7 @@ checkCase('5 menu fallback keeps a missing category distinct from a selected one
     $lookup = str_replace('FlexicontentHelperRoute::getItemRoute', '$route', $lookup);
     $route = static function ($item, $category, $mode) { return $category; };
     $cid = 9;
+    $item = (object) ['catid' => $cid];
     $query = ['id' => 1];
     eval($lookup);
     if ($menuId !== null) return false;
@@ -207,6 +208,23 @@ checkCase('14 embedded view properties exist before rendering', function () {
     $view = new flexicontent_html;
     foreach (['item','params_saved','params','tmpl','print_link','pageclass_sfx','fields'] as $name) $view->$name = null;
     return true;
+});
+class FlexicontentHelperRoute {
+    public static function getItemRoute($slug, $category, $menu, $item) {
+        if ($slug !== $item->slug || $category !== $item->categoryslug || $menu !== 0) {
+            throw new RuntimeException('Embedded item lost its own category or inherited the host menu');
+        }
+        return 'index.php?option=com_flexicontent&view=item&id=' . $slug . '&cid=' . $category;
+    }
+}
+class PrintRouteFixture { public static function _($url) { return $url; } }
+class_alias(PrintRouteFixture::class, 'Joomla\CMS\Router\Route');
+checkCase('embedded print targets the item independently of the surrounding search', function () {
+    $view = new class extends Context { public $print_link; };
+    $item = (object) ['slug'=>'201:story', 'categoryslug'=>'20:news'];
+    $code = section('site/classes/helpers/html.php', '$itemRoute = FlexicontentHelperRoute::getItemRoute', '$this->pageclass_sfx');
+    $view->run($code, ['item'=>$item]);
+    return $view->print_link === 'index.php?option=com_flexicontent&view=item&id=201:story&cid=20:news&pop=1&tmpl=component&print=1';
 });
 checkCase('15 relation filters distinguish zero from no value', function () {
     $code = section('plugins/flexicontent_fields/relation/relation.php', '// Force value to be array', "\n\t\t}");

@@ -893,7 +893,8 @@ class flexicontent_html
 		$this->params_saved = $this->params;
 		$this->params = $item->parameters;
 		$this->tmpl = '.item.'.$ilayout;
-		$this->print_link = \Joomla\CMS\Router\Route::_('index.php?view='.FLEXI_ITEMVIEW.'&id='.$item->slug.'&pop=1&tmpl=component&print=1');
+		$itemRoute = FlexicontentHelperRoute::getItemRoute($item->slug, $item->categoryslug, 0, $item);
+		$this->print_link = \Joomla\CMS\Router\Route::_($itemRoute . '&pop=1&tmpl=component&print=1');
 		$this->pageclass_sfx = '';
 
 		if (!isset($this->item->event))

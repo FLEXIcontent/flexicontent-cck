@@ -8,12 +8,21 @@ namespace Joomla\CMS {
 		public static function getDate() { return new class { public function toSql() { return '2020-06-01 00:00:00'; } }; }
 	}
 }
+namespace Joomla\CMS\Component\Router {
+	interface RouterInterface {
+		public function preprocess($query);
+		public function build(&$query);
+		public function parse(&$segments);
+	}
+}
 namespace Joomla\CMS\Component {
 	class ComponentHelper {
 		public static $itemSegment = 1;
+		public static $removeIds = 0;
 		public static function getParams($name) {
 			return new class {
 				public function get($key, $default) {
+					if ($key === 'sef_ids') return ComponentHelper::$removeIds;
 					return $key === 'add_item_sef_segment' ? ComponentHelper::$itemSegment : $default;
 				}
 			};
@@ -95,11 +104,13 @@ namespace {
 	// Exercise the real route builder and parser with both global item-segment settings.
 	$menu = new class {
 		public $active;
+		public $items = [];
 		public function getActive() { return $this->active; }
-		public function getItem($id) { return $this->active; }
+		public function getItem($id) { return $this->items[$id] ?? $this->active; }
 	};
 	\Joomla\CMS\Factory::$app = new class($menu) {
 		public function __construct(private $menu) {}
+		public function get($key, $default) { return $default; }
 		public function getMenu($name, $options) { return $this->menu; }
 		public function getLanguage() { return new class { public function getTag() { return 'en-GB'; } }; }
 	};
@@ -136,5 +147,43 @@ namespace {
 	// Even with the override off, the associated landing article links to the category menu.
 	$menu->active = (object) ['query' => ['view' => 'category', 'cid' => 12]];
 	expect($build(12, '4:overview-zh'), [], 'translated landing address with global routing');
+
+	// Joomla snapshots the menu before building the segments of a strict SEF redirect.
+	class FlexicontentHelperRoute {
+		public static function getItemRoute($id, $cid, $mode, $item) {
+			expect([(int) $id, (int) $cid, $mode, $item->language], [201, 20, -1, 'en-GB'], 'item menu lookup');
+			return 230;
+		}
+	}
+	$menu->items = [
+		101 => (object) ['id' => 101, 'route' => '', 'query' => ['view' => 'item', 'id' => 3, 'cid' => 12]],
+		230 => (object) ['id' => 230, 'route' => 'news', 'query' => ['view' => 'category', 'cid' => 20]],
+	];
+	$globalcats = [20 => (object) ['slug' => '20:news', 'descendantsarray' => []]];
+	$router = new FlexicontentRouter;
+	$raw = ['option' => 'com_flexicontent', 'view' => 'item', 'id' => 201, 'cid' => 20];
+	expect($router->preprocess($raw), $raw, 'IDs enabled');
+	\Joomla\CMS\Component\ComponentHelper::$removeIds = 1;
+	\Joomla\CMS\Component\ComponentHelper::$itemSegment = 2;
+	foreach ([
+		$raw + ['Itemid' => 230],
+		$raw,
+		['view' => 'item', 'option' => 'com_flexicontent', 'id' => '201'],
+		['id' => '201:school-reopens', 'Itemid' => 101] + $raw,
+		['id' => '201', 'cid' => 12, 'Itemid' => 101] + $raw,
+	] as $query) {
+		$query = $router->preprocess($query);
+		expect($query['Itemid'], 230, 'category menu selected before build');
+		$path = $menu->items[$query['Itemid']]->route;
+		$segments = $router->build($query);
+		expect($path . '/' . implode('/', $segments), 'news/school-reopens', 'clean item URL');
+		ksort($query);
+		expect($query, ['Itemid' => 230, 'option' => 'com_flexicontent'], 'no leftover item parameters');
+	}
+	$home = ['id' => 3, 'cid' => 12, 'Itemid' => 101] + $raw;
+	expect($router->preprocess($home), $home, 'matching item menu retained');
+	expect($router->build($home), [], 'home keeps its own address');
+	$task = ['task' => 'download'] + $raw;
+	expect($router->preprocess($task), $task, 'download ID left alone');
 	echo "Category landing item checks passed\n";
 }
