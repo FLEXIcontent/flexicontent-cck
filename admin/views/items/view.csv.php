@@ -41,7 +41,6 @@ class FlexicontentViewItems extends \Joomla\CMS\MVC\View\HtmlView
 		}
 
 		$max_execution_time = ini_get("max_execution_time");
-		$_total_runtime     = 0;
 		$start_microtime    = microtime(true);
 		$item_count         = 0;
 
@@ -162,8 +161,7 @@ class FlexicontentViewItems extends \Joomla\CMS\MVC\View\HtmlView
 			
 		);
 
-		$has_pro    = \Joomla\CMS\Plugin\PluginHelper::isEnabled($extfolder = 'system', $extname = 'flexisyspro');
-		$export_all = $has_pro && $app->isClient('administrator') && $jinput->getCmd('items_set', '') === 'all';
+		$export_all = $app->isClient('administrator') && $jinput->getCmd('items_set', '') === 'all';
 
 		// Export only the items selected via the checkboxes of the items manager
 		$export_selected = $app->isClient('administrator') && $jinput->getCmd('items_set', '') === 'selected';
@@ -177,33 +175,12 @@ class FlexicontentViewItems extends \Joomla\CMS\MVC\View\HtmlView
 			$app->redirect($this->_getSafeReferer());
 		}
 
-		if ($export_all)
-		{
-			// Create plugin instance
-			$className   = 'plg' . ucfirst($extfolder) . $extname;
-			$dispatcher  = JEventDispatcher::getInstance();
-			$plg_db_data = \Joomla\CMS\Plugin\PluginHelper::getPlugin($extfolder, $extname);
-
-			$plg = new $className($dispatcher, array(
-				'type'   => $extfolder,
-				'name'   => $extname,
-				'params' => $plg_db_data->params,
-			));
-
-			if (!method_exists($plg, 'getItemsSet'))
-			{
-				$app->enqueueMessage(\Joomla\CMS\Language\Text::_('FLEXI_PRO_VERSION_OUTDATED'), 'warning');
-				$app->redirect($this->_getSafeReferer());
-			}
-		}
-		
-		
 		/**
 		 * Get first set of items
 		 */
 		if ($export_all)
 		{
-			$items = $plg->getItemsSet($model, $_init = true);
+			$items = $model->getExportBatch(0);
 		}
 		elseif ($export_selected)
 		{
@@ -226,6 +203,13 @@ class FlexicontentViewItems extends \Joomla\CMS\MVC\View\HtmlView
 			$jinput->set('limit', $limit);
 			$model->setState('limit', $limit);
 			$items = $model->getData();
+		}
+
+		if (!$items)
+		{
+			$app->enqueueMessage(\Joomla\CMS\Language\Text::_('FLEXI_NO_RESULTS'), 'warning');
+			$app->redirect($this->_getSafeReferer());
+			return;
 		}
 
 		// Get custom fields and load their values
@@ -457,11 +441,8 @@ class FlexicontentViewItems extends \Joomla\CMS\MVC\View\HtmlView
 			/**
 			 * Get time spent so far and break if near max_executime time
 			 */
-			$elapsed_microseconds = round(1000000 * 10 * (microtime(true) - $start_microtime)) / 10;
-			$_total_runtime      += $elapsed_microseconds;
-			$start_microtime      = microtime(true);
-
-			if ($max_execution_time && $_total_runtime > 3 * $max_execution_time / 4)
+			$elapsed_seconds = microtime(true) - $start_microtime;
+			if ($max_execution_time && $elapsed_seconds > 3 * $max_execution_time / 4)
 			{
 				// Message cannot be set when using jexit() ...
 				//$app->enqueueMessage('Exported ' . $item_count . ' items. <br> 3/4 of max execution time ' . $max_execution_time . ' reached before exporting all items.', 'warning');
@@ -472,7 +453,7 @@ class FlexicontentViewItems extends \Joomla\CMS\MVC\View\HtmlView
 			 * Get next set of items from the model
 			 */
 			$items = $export_all
-				? $plg->getItemsSet($model)
+				? $model->getExportBatch($item_count)
 				: array();
 
 			// Get custom fields and load their values

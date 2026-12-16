@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <extension type="plugin" group="system" method="upgrade">
-	<name>System - Flexisyspro, pro tasks</name>
+	<name>System - FLEXIcontent shortcodes (Flexisyspro)</name>
 	<author>Emmanuel Danan</author>
 	<creationDate>June 2009</creationDate>
 	<copyright>Copyright (C) 2009 Emmanuel Danan</copyright>
@@ -12,8 +12,6 @@
 	<files>
 		<filename plugin="flexisyspro">flexisyspro.php</filename>
 		<filename>index.html</filename>
-		<folder>installation</folder>
-		<folder>tmpl</folder>
 		<folder>docs</folder>
 	</files>
 	<languages>
@@ -22,7 +20,6 @@
 	<config>
 	<fields name="params" addfieldpath="/administrator/components/com_flexicontent/elements">
 		<fieldset name="basic" addfieldpath="/administrator/components/com_flexicontent/elements">
-			<field name="initialized" type="hidden" default="0" />
 			<field name="replace_fields" type="radio" default="1" label="Replace FIELDs anywhere" description="Enable to replace fields anywhere" class="btn-group btn-group-yesno">
 				<option value="0">FLEXI_NO</option>
 				<option value="1">FLEXI_YES</option>
@@ -35,29 +32,10 @@
 				<option value="0">FLEXI_NO</option>
 				<option value="1">FLEXI_YES</option>
 			</field>
-			<field name="debug_replacements" type="radio" default="1" label="Debug replacements" description="Show not found messages for wrong field names/ids or wrong item ids" class="btn-group btn-group-yesno">
+			<field name="debug_replacements" type="radio" default="0" label="Debug replacements" description="Show not found messages for wrong field names/ids or wrong item ids" class="btn-group btn-group-yesno">
 				<option value="0">FLEXI_NO</option>
 				<option value="1">FLEXI_YES</option>
 			</field>
-			<field name="" type="separator" default="Pending item expirations" level="level1" />
-			<field name="expiration_notifications" type="radio" default="0" label="Notify of pending expirations" description="Send email notifications about items expiring in the near future" class="btn-group btn-group-yesno">
-				<option value="0">FLEXI_NO</option>
-				<option value="1">FLEXI_YES</option>
-			</field>
-			<field name="" type="separator" default="Select days prior to expiration to notify: e.g. 30,15,7,2,0,-1 &lt;br/&gt; &lt;b&gt;Negative days&lt;/b&gt; means to send notifications &lt;b&gt;after&lt;/b&gt; expiring too" level="level3" class="alert alert-info" />
-			<field name="expiration_notify_days" type="text" default="30,15,7,2,0,-1 " size="40" label="Notifications on days" description="On these days an notification email will be send about every expiring item" />
-			<field name="" type="separator" default="Recipients" level="level2" />
-			<field name="expiration_notify_owner" type="radio" default="1" label="Notify item owner" description="Send email notification to the user owning (author of) the item" class="btn-group btn-group-yesno">
-				<option value="0">FLEXI_NO</option>
-				<option value="1">FLEXI_YES</option>
-			</field>
-			<field name="expiration_notify_groups" type="flexiusergroup" default="" multiple="true" size="6" label="Notify Usergoup(s)" description="All selected usergroups will be notified" />
-			<field name="" type="separator" default="Hide recipients emails (Send as BCC)" level="level3" />
-			<field name="expiration_send_as_bcc" type="radio" default="0" label="Send as BCC" description="Send email as BCC, thus email recipients will not know each other emails" class="btn-group btn-group-yesno">
-				<option value="0">FLEXI_NO</option>
-				<option value="1">FLEXI_YES</option>
-			</field>
-			<field name="expiration_main_recipient" type="text" default="" multiple="true" size="6" label="Main recipient" description="Mails are send as BCC, thus email recipients will not know each other emails. By default the main recipient is this website main admin email. Please enter an email address to used instead of it." hint="noreply@some_domname.com" />
 		</fieldset>
 	</fields>
 	</config>

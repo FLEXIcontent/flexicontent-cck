@@ -2041,6 +2041,27 @@
 
 		<field name="" type="separator" default="FLEXI_NOTIFICATIONS_CONF" icon_class="icon-envelope" level="tab_open" box_type="1" remove_boxes="2" />
 
+			<field name="enable_collaboration_email" type="fcradio" default="0" label="FLEXI_COLLABORATE_EMAIL_ABOUT_THIS_ITEM" description="FLEXI_COLLABORATE_EMAIL_OPTION_DESC" class="btn-group btn-group-yesno">
+				<option value="0">FLEXI_NO</option>
+				<option value="1">FLEXI_YES</option>
+			</field>
+
+			<field name="expiration_notifications" type="multilist" subtype="radio" toggle_related="1" default="0" label="FLEXI_EXPIRY_NOTIFICATIONS" description="FLEXI_EXPIRY_NOTIFICATIONS_DESC" class="btn-group btn-group-yesno">
+				<option value="0" hide_list="expiry-options">FLEXI_NO</option>
+				<option value="1" show_list="expiry-options">FLEXI_YES</option>
+			</field>
+			<field name="expiration_notify_days" type="text" default="30,15,7,2,0,-1" label="FLEXI_EXPIRY_DAYS" description="FLEXI_EXPIRY_DAYS_DESC" class="expiry-options" />
+			<field name="expiration_notify_owner" type="fcradio" default="1" label="FLEXI_EXPIRY_NOTIFY_OWNER" class="btn-group btn-group-yesno expiry-options">
+				<option value="0">FLEXI_NO</option>
+				<option value="1">FLEXI_YES</option>
+			</field>
+			<field name="expiration_notify_groups" type="flexiusergroup" multiple="true" default="" label="FLEXI_EXPIRY_NOTIFY_GROUPS" class="expiry-options" />
+			<field name="expiration_send_as_bcc" type="fcradio" default="1" label="FLEXI_EXPIRY_SEND_BCC" class="btn-group btn-group-yesno expiry-options">
+				<option value="0">FLEXI_NO</option>
+				<option value="1">FLEXI_YES</option>
+			</field>
+			<field name="expiration_main_recipient" type="email" default="" label="FLEXI_EXPIRY_RECIPIENT" description="FLEXI_EXPIRY_RECIPIENT_DESC" class="expiry-options" />
+
 			<field name="" type="separator" default="FLEXI_CONTENT_NOTIFICATIONS_CONF" label="" level="level3" class="alert alert-info fcpadded " />
 
 			<field name="" type="separator" default="FLEXI_NF_MAIL_TEMPLATES_INFO" label="" level="level3" class="alert alert-info fcpadded " />

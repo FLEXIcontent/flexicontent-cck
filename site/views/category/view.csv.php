@@ -149,36 +149,14 @@ class FlexicontentViewCategory extends \Joomla\CMS\MVC\View\HtmlView
 			'publish_down' =>'publish_down',
 		);
 
-		$has_pro       = \Joomla\CMS\Plugin\PluginHelper::isEnabled($extfolder = 'system', $extname = 'flexisyspro');
-		$export_all_be = $has_pro && $app->isClient('administrator') && $jinput->getCmd('items_set', '') === 'all';
-
-		if ($export_all_be)
-		{
-			// Create plugin instance
-			$className   = 'plg' . ucfirst($extfolder) . $extname;
-			$dispatcher  = JEventDispatcher::getInstance();
-			$plg_db_data = \Joomla\CMS\Plugin\PluginHelper::getPlugin($extfolder, $extname);
-
-			$plg = new $className($dispatcher, array(
-				'type'   => $extfolder,
-				'name'   => $extname,
-				'params' => $plg_db_data->params,
-			));
-
-			if (!method_exists($plg, 'getItemsSet'))
-			{
-				$app->enqueueMessage(\Joomla\CMS\Language\Text::_('FLEXI_PRO_VERSION_OUTDATED'), 'warning');
-				$app->redirect($this->_getSafeReferer());
-			}
-		}
-
+		$export_all_be = $app->isClient('administrator') && method_exists($model, 'getExportBatch') && $jinput->getCmd('items_set', '') === 'all';
 
 		/**
 		 * Get first set of items
 		 */
 		if ($export_all_be)
 		{
-			$items = $plg->getItemsSet($model, $_init = true);
+			$items = $model->getExportBatch(0);
 		}
 		else
 		{
@@ -402,7 +380,7 @@ class FlexicontentViewCategory extends \Joomla\CMS\MVC\View\HtmlView
 			 * Get next set of items from the model
 			 */
 			$items = $export_all_be
-				? $plg->getItemsSet($model)
+				? $model->getExportBatch((int) $model->getState('limitstart') + count($items))
 				: array();
 
 			// Get custom fields and load their values

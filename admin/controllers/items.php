@@ -11,6 +11,13 @@
 
 defined('_JEXEC') or die;
 
+use Joomla\CMS\Component\ComponentHelper;
+use Joomla\CMS\Factory;
+use Joomla\CMS\Language\Text;
+use Joomla\CMS\Mail\MailHelper;
+use Joomla\CMS\Mail\MailerFactoryInterface;
+use Joomla\CMS\Session\Session;
+use Joomla\CMS\Uri\Uri;
 use Joomla\String\StringHelper;
 use Joomla\Utilities\ArrayHelper;
 
@@ -121,6 +128,81 @@ class FlexicontentControllerItems extends FlexicontentControllerBaseAdmin
 		// Note: canManage, is not applicable for items manager, more specific ACL should be used
 		$this->canManage = false;
 	}
+
+	/** Offer an edit link. The recipient must still sign in and have permission to edit. */
+	public function collaborate()
+	{
+		$app = Factory::getApplication();
+		$user = $app->getIdentity();
+		if (!$app->isClient('administrator') || !$user->id
+			|| !ComponentHelper::getParams('com_flexicontent')->get('enable_collaboration_email', 0))
+		{
+			throw new \RuntimeException(Text::_('FLEXI_ALERTNOTAUTH_TASK'), 403);
+		}
+
+		$id = $this->input->getInt('id');
+		$model = $this->getModel($this->record_name);
+		$item = $id ? $model->getRecord($id) : null;
+		if (!$item || (int) $item->id !== $id || !$model->canEdit($item))
+		{
+			throw new \RuntimeException(Text::_('FLEXI_ALERTNOTAUTH_TASK'), 403);
+		}
+
+		$session = $app->getSession();
+		$key = 'com_flexicontent.collaborate.' . $id;
+		$email = $notes = '';
+		$subject = Text::sprintf('FLEXI_COLLABORATE_SUBJECT', $item->title);
+		if ($this->input->getMethod() === 'POST')
+		{
+			if (!Session::checkToken('post'))
+			{
+				throw new \RuntimeException(Text::_('JINVALID_TOKEN'), 403);
+			}
+
+			$post = $this->input->post;
+			$email = trim($post->getString('mailto'));
+			$subject = trim($post->getString('subject'));
+			$notes = $post->getString('desc');
+			$opened = (int) $session->get($key, 0);
+			$session->remove($key);
+
+			if (!$opened || time() - $opened < 2 || !MailHelper::isEmailAddress($email)
+				|| $subject === '' || preg_match('/[\r\n]/', $email . $subject))
+			{
+				$app->enqueueMessage(Text::_('FLEXI_COLLABORATE_CHECK_INPUT'), 'warning');
+			}
+			else
+			{
+				$link = Uri::base() . 'index.php?option=com_flexicontent&view=item&task=items.edit&id=' . $id;
+				$body = Text::sprintf('FLEXI_COLLABORATE_EMAIL_MSG', $user->name, $app->get('sitename'), $link) . "\n\n" . $notes;
+				try
+				{
+					$mail = Factory::getContainer()->get(MailerFactoryInterface::class)->createMailer();
+					$mail->addRecipient($email);
+					$mail->addReplyTo($user->email, $user->name);
+					$mail->setSubject($subject);
+					$mail->setBody($body);
+					$sent = $mail->send();
+				}
+				catch (\Throwable $e)
+				{
+					$sent = false;
+				}
+
+				if ($sent === true)
+				{
+					echo '<p class="alert alert-success">' . Text::_('FLEXI_COLLABORATE_EMAIL_SENT') . '</p>';
+					return;
+				}
+
+				$app->enqueueMessage(Text::_('FLEXI_COLLABORATE_EMAIL_NOT_SENT'), 'warning');
+			}
+		}
+
+		$session->set($key, time());
+		require dirname(__DIR__) . '/views/item/tmpl/common/collaborate.php';
+	}
+
 
 
 	/**

@@ -269,6 +269,12 @@ class com_flexicontentInstallerScript
 
 		// Both installation and upgrade need a field-attributed basic autocomplete index.
 		// Never copy the legacy merged text: it cannot be checked against field permissions.
+		// Keep successful owner and group deliveries across updates, independent of the shortcode plugin.
+		$db->setQuery('CREATE TABLE IF NOT EXISTS #__flexicontent_expiry_mail ('
+			. 'item_id INT UNSIGNED NOT NULL, publish_down DATETIME NOT NULL, notify_days INT NOT NULL, '
+			. 'audience TINYINT UNSIGNED NOT NULL, PRIMARY KEY (item_id, notify_days, audience)'
+			. ') ENGINE=InnoDB')->execute();
+
 		$basic_index_exists = in_array($db->getPrefix() . 'flexicontent_basicsearch_index', $db->getTableList(), true);
 		$db->setQuery('CREATE TABLE IF NOT EXISTS #__flexicontent_basicsearch_index ('
 			. 'item_id INT UNSIGNED NOT NULL, field_id INT UNSIGNED NOT NULL, search_index LONGTEXT NOT NULL,'
@@ -775,33 +781,6 @@ class com_flexicontentInstallerScript
 						}
 					}
 					else echo '<span class="badge bg-info badge-info">nothing to do</span>';
-					?>
-					</td>
-				</tr>
-
-		<?php
-		// Disable FLEXIcontent pro system plugin by default (optional)
-		?>
-				<tr class="row0">
-					<td class="key" style="font-size:11px;">Disable FLEXIcontent pro system plugin (flexisyspro) by default</td>
-					<td>
-					<?php
-					$queries = array();
-					$queries[] = "UPDATE #__extensions SET enabled=0 WHERE type='plugin' AND element=".$db->Quote('flexisyspro')." AND folder=".$db->Quote('system');
-
-					foreach ($queries as $query) {
-						$db->setQuery($query);
-						try {
-							$db->execute();
-							echo ($count_rows = $db->getAffectedRows()) ?
-								'<span class="badge bg-success badge-success">'.$count_rows.' effected rows </span>' :
-								'<span class="badge bg-info badge-info">no changes</span>' ;
-						}
-						catch (Exception $e) {
-							echo '<span class="badge badge-error">SQL Error</span> '. $e->getMessage() . '<br/>';
-							continue;
-						}
-					}
 					?>
 					</td>
 				</tr>

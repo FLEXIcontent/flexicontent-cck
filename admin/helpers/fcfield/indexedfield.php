@@ -1402,43 +1402,6 @@ class FCIndexedField extends FCField
 	}
 
 
-	/**
-	 * Method to do extra handling of field's values after all fields have validated their posted data, and are ready to be saved
-	 *
-	 * $item->fields['fieldname']->postdata contains values of other fields
-	 * $item->fields['fieldname']->filedata contains files of other fields (normally this is empty due to using AJAX for file uploading)
-	 */
-	public function onAllFieldsPostDataValidated(&$field, &$item)
-	{
-		if ( !in_array($field->field_type, static::$field_types) ) return;
-
-		/**
-		 * Check if using 'auto_value_code', clear 'auto_value', if function not set
-		 */
-		$auto_value = (int) $field->parameters->get('auto_value', 0);
-		if ($auto_value === 2)
-		{
-			$auto_value_code = $field->parameters->get('auto_value_code', '');
-			$auto_value_code = preg_replace('/^<\?php(.*)(\?>)?$/s', '$1', $auto_value_code);
-		}
-		$auto_value = $auto_value === 2 && !$auto_value_code ? 0 : $auto_value;
-
-		if (!$auto_value)
-		{
-			return;
-		}
-
-		if (!self::$fcProPlg)
-		{
-			\Joomla\CMS\Factory::getApplication()->enqueueMessage('Automatic field value for field  \'' . $field->label . '\' is only supported by FLEXIcontent PRO version, please disable this feature in field configuration', 'notice');
-			return;
-		}
-
-		// Create automatic value
-		return self::$fcProPlg->onAllFieldsPostDataValidated($field, $item);
-	}
-
-
 	// Method to take any actions/cleanups needed after field's values are saved into the DB
 	public function onAfterSaveField( &$field, &$post, &$file, &$item )
 	{

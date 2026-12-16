@@ -362,6 +362,18 @@ class FlexicontentModelItems extends FCModelAdminList
 	}
 
 
+	/** Read the next page of the current filtered, ordered list without changing session pagination. */
+	public function getExportBatch($offset)
+	{
+		$this->_data = null;
+		$this->_extra_cols = null;
+		$this->setState('limitstart', (int) $offset);
+		$this->setState('limit', 20);
+
+		return $this->getItems();
+	}
+
+
 	/**
 	 * Method to get records data
 	 *
@@ -4125,8 +4137,8 @@ class FlexicontentModelItems extends FCModelAdminList
 	 */
 	protected function _getTextSearch()
 	{
-		// Text search and search scope
-		$scope  = $this->getState('scope');
+		// The Items selector shows Title before a search scope is saved in the session.
+		$scope  = $this->getState('scope') ?: 'a.' . $this->name_col;
 		$search = $this->getState('search');
 		$search = StringHelper::trim(StringHelper::strtolower($search));
 
