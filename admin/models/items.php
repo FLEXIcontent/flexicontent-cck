@@ -4137,8 +4137,8 @@ class FlexicontentModelItems extends FCModelAdminList
 	 */
 	protected function _getTextSearch()
 	{
-		// Text search and search scope
-		$scope  = $this->getState('scope');
+		// The Items selector shows Title before a search scope is saved in the session.
+		$scope  = $this->getState('scope') ?: 'a.' . $this->name_col;
 		$search = $this->getState('search');
 		$search = StringHelper::trim(StringHelper::strtolower($search));
 

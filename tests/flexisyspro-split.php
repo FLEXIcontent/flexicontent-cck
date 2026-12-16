@@ -7,6 +7,13 @@ namespace Joomla\Registry {
 		public function get($key, $default = null) { return $this->data[$key] ?? $default; }
 	}
 }
+namespace Joomla\String {
+	class StringHelper
+	{
+		public static function trim($text) { return trim($text); }
+		public static function strtolower($text) { return strtolower($text); }
+	}
+}
 namespace Joomla\CMS\Plugin { class CMSPlugin {} }
 namespace Joomla\CMS\MVC\Model { class ListModel {} }
 namespace Joomla\CMS\Component {
@@ -78,6 +85,48 @@ namespace {
 	}
 	$check($ids === range(45, 1) && !$batch, 'Three batches and an empty page, without duplicates');
 	$check($list->options['filter_type'] === 3 && $list->options['filter_order_Dir'] === 'DESC', 'Keep list state');
+
+	// A fresh Items session can have search text but no scope. Exercise the model's
+	// SQL predicate, including the second batch where the excluded rows used to leak in.
+	ComponentHelper::$options = new Registry();
+	$searchList = new class extends FlexicontentModelItems {
+		protected $_db;
+		public $options = ['search' => 'Export A', 'limitstart' => 5, 'limit' => 5];
+		public function __construct()
+		{
+			$this->_db = new class extends PDO {
+				public function __construct() { parent::__construct('sqlite::memory:'); }
+				public function escape($text, $extra) { return str_replace("'", "''", $text); }
+			};
+			$this->_db->exec('CREATE TABLE items (id INTEGER, title TEXT, introtext TEXT, fulltext TEXT)');
+			$insert = $this->_db->prepare('INSERT INTO items VALUES (?, ?, ?, ?)');
+			for ($id = 1; $id <= 23; $id++)
+			{
+				$insert->execute([$id, ($id <= 21 ? 'Export A ' : 'Other ') . $id, $id > 21 ? 'Export A' : '', '']);
+			}
+		}
+		public function getState($key) { return $this->options[$key] ?? null; }
+		public function setState($key, $value = null) { $this->options[$key] = $value; }
+		public function getItems()
+		{
+			$where = $this->_getTextSearch();
+			$sql = 'SELECT a.id FROM items AS a' . ($where ? ' WHERE ' . implode(' OR ', $where) : '')
+				. ' ORDER BY a.id LIMIT ' . $this->getState('limit') . ' OFFSET ' . $this->getState('limitstart');
+			return $this->_data ??= $this->_db->query($sql)->fetchAll(PDO::FETCH_COLUMN);
+		}
+	};
+	$check($searchList->getItems() === range(6, 10), 'The second page alone does not expose a missing search predicate');
+	foreach ([null, '', 'a.title'] as $scope)
+	{
+		$searchList->setState('scope', $scope);
+		$first = $searchList->getExportBatch(0);
+		$second = $searchList->getExportBatch(count($first));
+		$check($first === range(1, 20) && $second === [21], 'Export all must keep the title search for scope ' . var_export($scope, true));
+	}
+	$searchList->setState('scope', '_desc_');
+	$check($searchList->getExportBatch(0) === [22, 23], 'An explicit description search must not use the title');
+	$searchList->setState('search', '');
+	$check($searchList->getExportBatch(20) === [21, 22, 23], 'Clearing the search restores the full list');
 
 	$params = ['import_fv_remap_mode' => 1, 'import_fv_remap' => 'red::r%% 0::zero%% blue::b%%',
 		'import_fv_ccode_mode' => 2, 'import_fv_ccode' => '<?php return array_map("strtoupper", $values); ?>'];
