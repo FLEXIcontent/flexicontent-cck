@@ -200,55 +200,21 @@ class plgSearchFlexiadvsearch extends \Joomla\CMS\Plugin\CMSPlugin
 		$params->set('canseltypes', $canseltypes);  // SET "type selection FLAG" back into parameters
 
 		// Type data and configuration (parameters), if no content types specified then all will be retrieved
-		$typeData = flexicontent_db::getTypeData($contenttypes, 1);
-		$contenttypes = array();
-
-		foreach($typeData as $tdata)
+		$scope = $jinput->get('searchtypes', array(), 'array');
+		list($typeData, $contenttypes, $form_contenttypes) = flexicontent_db::searchTypes(
+			flexicontent_db::getTypeData($contenttypes, 1),
+			$scope,
+			$canseltypes ? $jinput->get('contenttypes', array(), 'array') : array()
+		);
+		if (!$contenttypes)
 		{
-			$contenttypes[] = $tdata->id;
+			return array();
 		}
 
-		// Get Content Types to use either those currently selected in the Search Form, or those hard-configured in the search menu item
-		if ($canseltypes)
-		{
-			// Get them from user request data
-			$form_contenttypes = $jinput->get('contenttypes', array(), 'array');
-
-			// Sanitize them as integers and as an array
-			$form_contenttypes = ArrayHelper::toInteger($form_contenttypes);
-
-			// Make sure these are unique too
-			$form_contenttypes = array_unique($form_contenttypes);
-
-			// Check for zero content type (can occur during sanitizing content ids to integers)
-			foreach($form_contenttypes as $i => $v)
-			{
-				if (!$form_contenttypes[$i])
-				{
-					unset($form_contenttypes[$i]);
-				}
-			}
-
-			// Limit to allowed item types (configuration) if this is empty
-			$form_contenttypes = array_intersect($contenttypes, $form_contenttypes);
-
-			// If we found some allowed content types then use them otherwise keep the configuration defaults
-			if (!empty($form_contenttypes))
-			{
-				$contenttypes = $form_contenttypes;
-			}
-		}
-
-		// Type based seach, get a single content type (first one, if more than 1 were given ...)
-		if ($type_based_search && $canseltypes && !empty($form_contenttypes))
-		{
-			$single_contenttype = reset($form_contenttypes);
-			$contenttypes = $form_contenttypes = array($single_contenttype);
-		}
-		else
-		{
-			$single_contenttype = false;
-		}
+		// A single selection or single-type module activates type-specific fields.
+		$single_contenttype = $type_based_search && count($form_contenttypes) === 1
+			? reset($form_contenttypes)
+			: false;
 
 
 
@@ -386,7 +352,7 @@ class plgSearchFlexiadvsearch extends \Joomla\CMS\Plugin\CMSPlugin
 		if (empty($filters))
 		{
 			// If filters are type based and a type was not selected yet, then do not set any filters
-			if ($type_based_search && $canseltypes && empty($form_contenttypes))
+			if ($type_based_search && $canseltypes && !$single_contenttype)
 			{
 				$filters = array();
 			}

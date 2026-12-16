@@ -191,6 +191,11 @@ namespace {
             return $words;
         }
         public static function buildItemOrderBy($params, &$order, ...$more) { $order = array(1 => 'title', 2 => ''); return ' ORDER BY i.title ASC'; }
+        // This fixture has one available type and no form or module restrictions.
+        public static function searchTypes(array $types, array $scope, array $requested) {
+            if ($scope || $requested) throw new \RuntimeException('Unexpected type restriction');
+            return array($types, array_keys($types), array(), array());
+        }
         public static function getTypeData($ids = null, $load_params = true) { return array(7 => (object) array('id' => 7, 'params' => new ParamsFixture)); }
         public static function directQuery($query) { self::$direct[] = $query; return array((object) array('id' => 5, 'fc_list_total' => 1)); }
     }

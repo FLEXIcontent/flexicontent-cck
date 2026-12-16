@@ -11,6 +11,29 @@ use Joomla\CMS\Table\Table;
  */
 class flexicontent_db
 {
+	/** A module can narrow the menu's types. A visitor selection can narrow them further. */
+	public static function searchTypes(array $types, array $scope, array $requested)
+	{
+		$ids = static function ($values) {
+			return array_filter(array_map('intval', array_filter($values, 'is_scalar')));
+		};
+		$scope = $ids($scope);
+		if ($scope)
+		{
+			$types = array_intersect_key($types, array_flip($scope));
+		}
+		$allowed = array_keys($types);
+		$selected = array_values(array_intersect($allowed, $ids($requested)));
+
+		if ($scope && count($allowed) === 1)
+		{
+			// A single module type must expose its own filters even without a visible selector.
+			$selected = $allowed;
+		}
+
+		return array($types, $selected ?: $allowed, $selected, array_unique($scope));
+	}
+
 	/** Replace field-attributed basic-index text for approved item saves / indexer batches. */
 	static function replaceBasicSearchIndex($item_ids, array $rows)
 	{
