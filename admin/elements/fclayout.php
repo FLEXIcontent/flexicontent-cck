@@ -11,6 +11,7 @@
 
 // J4+ : _JEXEC remplace JPATH_PLATFORM (supprimé en J6)
 defined('_JEXEC') or die;
+require_once __DIR__ . '/fieldlayoutfiles.php';
 
 use Joomla\CMS\Application\ApplicationHelper;
 use Joomla\CMS\Factory;
@@ -127,6 +128,10 @@ class JFormFieldFclayout extends GroupedlistField
 
 		// For using directory in url
 		$directory = str_replace('\\', '/', $directory);
+		if (trim($directory, '/') === 'plugins/flexicontent_fields/toolbar/tmpl' && $value === 'default')
+		{
+			$value = 'sharing_button';
+		}
 
 		// ---------------------------------------------------------------
 		// Prepare the grouped list
@@ -227,7 +232,8 @@ class JFormFieldFclayout extends GroupedlistField
 		// ---------------------------------------------------------------
 		// Get a list of files in the search path with the given filter
 		// ---------------------------------------------------------------
-		$files = Folder::files($path, $filter);
+		$override = FlexicontentFieldLayoutFiles::overrideDirectory($directory);
+		$files = FlexicontentFieldLayoutFiles::files($path, $filter, $override);
 		$files = is_array($files) ? array_flip($files) : [];
 
 		$groups['custom']          = [];
@@ -262,7 +268,13 @@ class JFormFieldFclayout extends GroupedlistField
 			$layout_files[]              = $file;
 		}
 
-		if (empty($layout_files))
+		if ($override && is_string($value) && !isset($V2L[$value])
+			&& ($this->value !== (string) $this->element['default'] || ($this->form && $this->form->getValue($this->fieldname, $this->group) !== null)))
+		{
+			FlexicontentFieldLayoutFiles::keepStored($groups['custom']['items'], $value);
+		}
+
+		if (empty($groups['custom']['items']))
 		{
 			unset($groups['custom']);
 		}
@@ -313,7 +325,7 @@ class JFormFieldFclayout extends GroupedlistField
 		}
 
 		// Compute the current selected values
-		$selected = [$this->value];
+		$selected = [$value];
 
 		// Create form element
 		return HTMLHelper::_(
