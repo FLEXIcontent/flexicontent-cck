@@ -88,6 +88,7 @@ jobs:
           php -d error_reporting=-1 tests/items-stable-order.php
           php -d error_reporting=-1 tests/list-order-columns.php
           php -d error_reporting=-1 tests/list-totals.php
+          php -d error_reporting=-1 tests/csv-list.php
           php -d error_reporting=-1 tests/like-search.php
           php -d error_reporting=-1 tests/short-search-words.php
           php -d error_reporting=-1 tests/category-ignored-words-notice.php

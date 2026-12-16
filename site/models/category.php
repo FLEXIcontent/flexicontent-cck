@@ -31,6 +31,7 @@ use Joomla\Utilities\ArrayHelper;
  * @since		1.0
  */
 class FlexicontentModelCategory extends \Joomla\CMS\MVC\Model\BaseDatabaseModel {
+	public $mergeMenuParams = false;
 	/**
 	 * Category id
 	 *
