@@ -761,7 +761,7 @@ class _FlexicontentSiteRouter
 			// No cid provided
 			if ($count === 2)
 			{
-				if (@$menu->query['view'] === 'category' && @$menu->query['cid'])
+				if (($menu->query['view'] ?? '') === 'category' && !empty($menu->query['cid']))
 				{
 					$vars['cid'] = (int) $menu->query['cid'];
 				}
@@ -1559,20 +1559,37 @@ class _FlexicontentSiteRouter
 			$cid = $db->setQuery($sql_query)->loadResult();
 		}
 
-		// Validate that category in given URL is really the category of the item
-		if ( isset($globalcats[$cid]) && !empty($query['cid']) && (int) $cid !== (int) $query['cid'] )
+		// Joomla has already built the menu path. When the menu points to a
+		// secondary category of this item, its alias must be resolved there.
+		$outside = isset($globalcats[$mcid]) && (int) $cid !== (int) $mcid
+			&& !in_array($cid, $globalcats[$mcid]->descendantsarray);
+		if ($outside && ($mview === 'category' || (int) ComponentHelper::getParams('com_flexicontent')->get('add_item_sef_segment', 1) === 1))
+		{
+			$tree = array_map('intval', array_merge(array($mcid), $globalcats[$mcid]->descendantsarray));
+			$db = Factory::getContainer()->get(\Joomla\Database\DatabaseInterface::class);
+			$assigned = array_map('intval', (array) $db->setQuery('SELECT catid FROM #__flexicontent_cats_item_relations'
+				. ' WHERE itemid = ' . $id . ' AND catid IN (' . implode(',', $tree) . ')')->loadColumn());
+			if ($assigned)
+			{
+				$want = (int) ($query['cid'] ?? 0);
+				$pick = in_array($want, $assigned, true) ? $want : (in_array($mcid, $assigned, true) ? $mcid : min($assigned));
+				$query['cid'] = $globalcats[$pick]->slug;
+				return $menu;
+			}
+		}
+
+		if (isset($globalcats[$cid]) && !empty($query['cid']) && (int) $cid !== (int) $query['cid'])
 		{
 			$query['cid'] = $globalcats[$cid]->slug;
 		}
 
-		// Validate that menu category is really an ancestor of the item's category
-		if ( isset($globalcats[$mcid]) && !in_array($cid, $globalcats[$mcid]->descendantsarray) && (int) $cid !== (int) $mcid )
+		if ($outside)
 		{
-			$menu_item_id = FlexicontentHelperRoute::getItemRoute($query['id'], $query['cid'], -1);
-
-			// Load the menu item having the given menu item ID
-			$menu = Factory::getApplication()->getMenu('site', array())->getItem($menu_item_id);
-			$query['Itemid'] = $menu->id;
+			require_once __DIR__ . '/helpers/route.php';
+			$menuId = FlexicontentHelperRoute::getItemRoute($query['id'], $query['cid'] ?? null, -1);
+			$menu = Factory::getApplication()->getMenu('site', array())->getItem($menuId);
+			if ($menu) $query['Itemid'] = $menu->id;
+			else unset($query['Itemid']);
 		}
 
 		return $menu;
