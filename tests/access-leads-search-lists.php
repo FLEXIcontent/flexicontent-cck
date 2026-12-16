@@ -3,6 +3,9 @@
  * Access level of the Smart Search links, field access in the basic-index search, category path in the item lists.
  * Runs the real methods with stubs and dummy values; no Joomla bootstrap, no database (the SQL is built, not executed).
  */
+namespace Joomla\String {
+    final class StringHelper { public static function stristr($text, $term) { return stristr($text, $term); } }
+}
 namespace Joomla\Database {
     interface DatabaseInterface {}
 }
@@ -440,7 +443,10 @@ namespace {
      * result that is listed although the user may not view the item gives no text
      */
 
-    final class searchHelper { public static function checkNoHTML($item, $text, $fields) { return true; } }
+    eval('use Joomla\String\StringHelper; final class FLEXIadvsearchHelper { public static '
+        . methodSource(file_get_contents(JPATH_ROOT . '/site/helpers/search.php'), 'checkNoHtml') . ' }');
+    $check(!FLEXIadvsearchHelper::checkNoHtml((object) ['title' => '<script>alpha</script>'], 'alpha', ['title']),
+        'legacy search ignores terms inside scripts');
 
     eval('final class LegacySearchFixture {
             public $params;

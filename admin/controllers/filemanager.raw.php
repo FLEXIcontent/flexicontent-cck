@@ -235,12 +235,18 @@ class FlexicontentControllerFilemanager extends FlexicontentControllerBaseAdmin
 		$records_per_call = $this->input->getInt('records_per_call', 100);  // Number of item to index per HTTP request
 		$records_cnt      = $this->input->getInt('records_cnt', 0);        // Counter of items indexed so far, this is given via HTTP request
 
-		$log_filename  = $session->get($indexer . '_log_filename', null, 'flexicontent');
+		// Both values are initialised by countrows(). A stale step must restart the indexer.
+		$log_filename = $session->get($indexer . '_log_filename', null, 'flexicontent');
+		$record_ids = $session->get($indexer . '_records_to_index', null, 'flexicontent');
+		if (!$log_filename || !is_string($record_ids) || $record_ids === '')
+		{
+			jexit('fail | ' . \Joomla\CMS\Language\Text::_('JLIB_ENVIRONMENT_SESSION_EXPIRED'));
+		}
+
 		$log_namespace = 'com_flexicontent.filemanager.stats_indexer';
 		$loggers       = $this->_setUpLoggers($log_filename, $log_namespace);
 
 		// Get record ids to process, but use session to avoid recalculation
-		$record_ids = $session->get($indexer . '_records_to_index', array(), 'flexicontent');
 		$record_ids = unserialize($has_zlib ? zlib_decode(base64_decode($record_ids)) : base64_decode($record_ids));
 
 		// Get total and current limit-start

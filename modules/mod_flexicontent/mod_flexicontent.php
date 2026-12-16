@@ -203,8 +203,8 @@ $text_after_label_feat 	= $params->get('text_after_label_feat');
 $fields_feat 						= $params->get('fields_feat');
 
 // module display params
-$show_more		= (int)$params->get('show_more', 1);
-$more_link		= $params->get('more_link');
+$more_link		= trim((string) $params->get('more_link', ''));
+$show_more		= $more_link !== '' && (int) $params->get('show_more', 0) === 1 ? 1 : 0;
 $more_title		= $params->get('more_title', 'FLEXI_MODULE_READ_MORE');
 $more_css			= $params->get('more_css');
 

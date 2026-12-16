@@ -26,7 +26,7 @@ FLEXI_J40GE
 	? require_once (JPATH_SITE.DS.'components'.DS.'com_content'.DS.'src'.DS.'Helper'.DS.'RouteHelper.php')
 	: require_once (JPATH_SITE.DS.'components'.DS.'com_content'.DS.'helpers'.DS.'route.php');
 require_once(JPATH_SITE.DS.'components'.DS.'com_flexicontent'.DS.'helpers'.DS.'route.php');
-if (!FLEXI_J40GE) require_once(JPATH_ADMINISTRATOR.DS.'components'.DS.'com_search'.DS.'helpers'.DS.'search.php');
+require_once JPATH_SITE . '/components/com_flexicontent/helpers/search.php';
 
 require_once(JPATH_SITE.DS.'components'.DS.'com_flexicontent'.DS.'classes'.DS.'flexicontent.fields.php');
 require_once(JPATH_SITE.DS.'components'.DS.'com_flexicontent'.DS.'classes'.DS.'flexicontent.helper.php');
@@ -379,7 +379,7 @@ class plgSearchFlexisearch extends \Joomla\CMS\Plugin\CMSPlugin
 						$item->href = \Joomla\CMS\Router\Route::_(FlexicontentHelperRoute::getItemRoute($item->slug, $item->catslug, 0, $item));
 					}
 					
-					if (searchHelper::checkNoHTML($item, $searchText, array('title', 'metadesc', 'metakey', 'tagname', 'field', 'text' ))) {
+					if (FLEXIadvsearchHelper::checkNoHtml($item, $searchText, array('title', 'metadesc', 'metakey', 'tagname', 'field', 'text' ))) {
 						// Listed although the user may not view the item ("Unauthorised items: Show"): title and link only,
 						// no excerpt of its text, meta data or field value
 						if (empty($item->has_access))

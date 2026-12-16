@@ -118,6 +118,8 @@ jobs:
           php -d error_reporting=-1 tests/types-list-access.php
           php -d error_reporting=-1 tests/view-cache-author-routes.php
           php -d error_reporting=-1 tests/notification-import-rules.php
+          php -d error_reporting=-1 tests/audit-side-bugs.php
+          php -d error_reporting=-1 tests/thumbnail-replacement.php
           php -d error_reporting=-1 tests/layout-output-encoding.php
           php -d error_reporting=-1 tests/module-lists-and-builder-css.php
           php -d error_reporting=-1 tests/file-reference-rules.php

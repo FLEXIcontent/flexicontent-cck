@@ -1501,7 +1501,8 @@ class FlexicontentDiscussion
 	{
 		require_once JPATH_ADMINISTRATOR . '/components/com_flexicontent/tables/flexicontent_comments.php';
 
-		return new flexicontent_comments(static::db());
+		$db = static::db();
+		return new flexicontent_comments($db);
 	}
 
 

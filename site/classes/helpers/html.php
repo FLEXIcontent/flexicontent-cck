@@ -13,6 +13,9 @@ use Joomla\CMS\Toolbar\ToolbarFactoryInterface;
 
 class flexicontent_html
 {
+	// View properties used by embedded item layouts.
+	public $item, $params, $params_saved, $tmpl, $print_link, $pageclass_sfx, $fields;
+
 	/** Visible, translated caption and decorative icon used by the media field footers. */
 	public static function mediaActionLabel($action)
 	{
@@ -785,6 +788,9 @@ class flexicontent_html
 	 */
 	function renderItem($item_id, $view=FLEXI_ITEMVIEW, $ilayout = '')
 	{
+		// Embedded items can be rendered outside the component.
+		require_once JPATH_SITE . '/components/com_flexicontent/helpers/route.php';
+		require_once JPATH_SITE . '/components/com_flexicontent/classes/flexicontent.categories.php';
 		require_once (JPATH_SITE.DS.'components'.DS.'com_flexicontent'.DS.'classes'.DS.'flexicontent.fields.php');
 		//require_once (JPATH_SITE.DS.'components'.DS.'com_flexicontent'.DS.'classes'.DS.'flexicontent.helper.php');
 		require_once (JPATH_SITE.DS.'components'.DS.'com_flexicontent'.DS.'helpers'.DS.'permission.php');
