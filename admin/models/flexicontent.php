@@ -1881,15 +1881,27 @@ class FlexicontentModelFlexicontent extends \Joomla\CMS\MVC\Model\BaseDatabaseMo
 	}
 
 
+	/** Copy one language file. A missing source or an unwritable folder is reported, not thrown. */
+	private static function copyLanguageFile($src, $dest)
+	{
+		try
+		{
+			return (bool) \Joomla\Filesystem\File::copy($src, $dest);
+		}
+		catch (\Exception $e)
+		{
+			return false;
+		}
+	}
+
+
 	function createLanguagePack($code = 'en-GB', $method = '', $params = array())
 	{
 		self::assertInstalledLanguageTag($code);
 
-		$prefix 	= $code . '.';
-		$suffix 	= '.ini';
-		$missing 	= array();
-		$namea		= '';
-		$names		= '';
+		$missing = array();
+		$files = array();
+		$names = array('admin' => '', 'site' => '');
 
 		$adminpath 		= JPATH_ADMINISTRATOR.DS.'language'.DS.$code.DS;
 		$refadminpath 	= JPATH_ADMINISTRATOR.DS.'language'.DS.'en-GB'.DS;
@@ -1952,122 +1964,129 @@ class FlexicontentModelFlexicontent extends \Joomla\CMS\MVC\Model\BaseDatabaseMo
 			'mod_flexitagcloud',
 			'mod_flexifilter'
 		);
+
 		if ($method === 'create' && !is_dir($sitepath) && !\Joomla\Filesystem\Folder::create($sitepath))
 		{
 			throw new \RuntimeException('Could not create site language directory', 500);
 		}
 
-		if ($method == 'zip') {
-			$targetfolder = JPATH_SITE.DS.'tmp'.DS.$code.'_'.time().'_'.bin2hex(random_bytes(8));
-			if (count($adminfiles))
-				mkdir($targetfolder.DS.'admin', 0755, true);
-			if (count($sitefiles))
-				mkdir($targetfolder.DS.'site', 0755, true);
-		}
-
-		foreach ($adminfiles as $file) {
-			if (!$file) continue;
-			if (!file_exists($adminpath.$prefix.$file.$suffix)) {
-				$missing['admin'][] = $file;
-				if ($method == 'create')
-					\Joomla\Filesystem\File::copy($refadminpath.'en-GB.'.$file.$suffix, $adminpath.$prefix.$file.$suffix);
-			} else {
-				if ($method == 'zip') {
-					\Joomla\Filesystem\File::copy($adminpath.$prefix.$file.$suffix, $targetfolder.DS.'admin'.DS.$prefix.$file.$suffix);
-					$namea .= "\n".'			            <filename>'.$prefix.$file.$suffix.'</filename>';
-				}
-			}
-		}
-		foreach ($sitefiles as $file) {
-			if (!$file) continue;
-			if (!file_exists($sitepath.$prefix.$file.$suffix)) {
-				$missing['site'][] = $file;
-				if ($method == 'create')
-					\Joomla\Filesystem\File::copy($refsitepath.'en-GB.'.$file.$suffix, $sitepath.$prefix.$file.$suffix);
-			} else {
-				if ($method == 'zip') {
-					\Joomla\Filesystem\File::copy($sitepath.$prefix.$file.$suffix, $targetfolder.DS.'site'.DS.$prefix.$file.$suffix);
-					$names .= "\n".'			            <filename>'.$prefix.$file.$suffix.'</filename>';
-				}
-			}
-		}
-
-		if ($method == 'zip')
+		// Match Joomla's lookup order, independently for the English source and the translation.
+		$areas = array(
+			'admin' => array($adminfiles, $refadminpath, $adminpath),
+			'site'  => array($sitefiles, $refsitepath, $sitepath),
+		);
+		foreach ($areas as $area => list($extensions, $reference, $destination))
 		{
-			// An empty translation would produce a manifest-only archive.
-			if ($namea === '' && $names === '')
+			foreach ($extensions as $extension)
 			{
-				\Joomla\Filesystem\Folder::delete($targetfolder);
+				if (!$extension) continue;
+
+				$plain = $extension . '.ini';
+				$source = is_file($reference . $plain) ? $plain : 'en-GB.' . $plain;
+				if (!is_file($reference . $source)) continue;
+
+				$name = is_file($destination . $plain) ? $plain : $code . '.' . $plain;
+				if (!is_file($destination . $name))
+				{
+					// A new translation follows the naming convention of its English source.
+					$name = $source === $plain ? $plain : $code . '.' . $plain;
+					$missing[$area][] = $name;
+					if ($method === 'create' && (is_link($destination . $name) || !self::copyLanguageFile($reference . $source, $destination . $name)))
+					{
+						$missing['failed'][$area][] = $name;
+					}
+					continue;
+				}
+
+				if ($method === 'zip')
+				{
+					// Zip accepts the contents directly. No temporary directory is needed.
+					$data = file_get_contents($destination . $name);
+					if ($data === false)
+					{
+						return \Joomla\CMS\Language\Text::_('FLEXI_OPERATION_FAILED');
+					}
+					$files[] = array('name' => $area . '/' . $name, 'data' => $data, 'time' => time());
+					$names[$area] .= "\n\t\t\t<filename>" . $name . '</filename>';
+				}
+			}
+		}
+
+		if ($method === 'zip')
+		{
+			if (!$files)
+			{
 				return $missing;
 			}
 
-			$mailfrom 	= @$params['email']	? $params['email']	: 'emmanuel.danan@gmail.com';
-			$fromname 	= @$params['name'] 	? $params['name'] 	: 'Emmanuel Danan';
-			$website 	= @$params['web'] 	? $params['web'] 	: 'http://www.flexicontent.org';
+			$mailfrom 	= !empty($params['email'])	? $params['email']	: 'emmanuel.danan@gmail.com';
+			$fromname 	= !empty($params['name']) 	? $params['name'] 	: 'Emmanuel Danan';
+			$website 	= !empty($params['web']) 	? $params['web'] 	: 'http://www.flexicontent.org';
 
-			// These form values are text nodes in the archive manifest.
-			$fromname = htmlspecialchars($fromname, ENT_XML1 | ENT_SUBSTITUTE, 'UTF-8');
-			$mailfrom = htmlspecialchars($mailfrom, ENT_XML1 | ENT_SUBSTITUTE, 'UTF-8');
-			$website  = htmlspecialchars($website, ENT_XML1 | ENT_SUBSTITUTE, 'UTF-8');
+			// XML 1.0 permits tabs and line breaks, but not the other C0 controls.
+			$xmlText = static function ($value) {
+				$value = preg_replace('/[\x00-\x08\x0B\x0C\x0E-\x1F]/', '', $value);
+				return htmlspecialchars($value, ENT_XML1 | ENT_SUBSTITUTE | ENT_DISALLOWED, 'UTF-8');
+			};
+			$fromname = $xmlText($fromname);
+			$mailfrom = $xmlText($mailfrom);
+			$website  = $xmlText($website);
 
 			// prepare the manifest of the language archive
 			$date = Factory::getDate();
 
-			$xmlfile = $targetfolder.DS.'install.xml';
+			// A Joomla "file" extension: it installs the translation into the language folders without replacing
+			// the site's own language pack, and uninstalls cleanly. Joomla names it after the manifest's file name.
+			$xmlfile = 'flexicontent_language_'.strtolower($code).'.xml';
 
-			$xml = '<?xml version="1.0" encoding="utf-8" standalone="yes"?>
-			<install type="language" version="1.5" client="both" method="upgrade">
-			    <name>FLEXIcontent '.$code.'</name>
-			    <tag>'.$code.'</tag>
-			    <creationDate>'.(FLEXI_J16GE ? $date->format('Y-M-d', $local = true) : $date->toFormat("%Y-%m-%d")).'</creationDate>
-			    <author>'.$fromname.'</author>
-			    <authorEmail>'.$mailfrom.'</authorEmail>
-			    <authorUrl>'.$website.'</authorUrl>
-			    <copyright>(C) '.(FLEXI_J16GE ? $date->format('Y', $local = true) : $date->toFormat("%Y")).' '.$fromname.'</copyright>
-			    <license>http://www.gnu.org/licenses/gpl-2.0.html GNU/GPL</license>
-			    <description>'.$code.' language pack for FLEXIcontent</description>
-			    <administration>
-			        <files folder="admin">'.$namea.'
-			        </files>
-			    </administration>
-			    <site>
-			        <files folder="site">'.$names.'
-			        </files>
-			    </site>
-			</install>'
-			   ;
-			// save xml manifest
-			\Joomla\Filesystem\File::write($xmlfile, $xml);
-
-
-			$fileslist  = \Joomla\Filesystem\Folder::files($targetfolder, '.', true, true, array('.svn', 'CVS', '.DS_Store'));
-			$archivename = $targetfolder.'.com_flexicontent'. (FLEXI_J16GE ? '.zip' : '.tar.gz');
-
-			// Create the archive
-			echo \Joomla\CMS\Language\Text::_('FLEXI_SEND_LANGUAGE_CREATING_ARCHIVE')."<br>";
-
-			$files = array();
-			foreach ($fileslist as $i => $filename) {
-				$files[$i]=array();
-				$files[$i]['name'] = preg_replace("%^(\\\|/)%", "", str_replace($targetfolder, "", $filename) );  // STRIP PATH for filename inside zip
-				$files[$i]['data'] = implode('', file($filename));   // READ contents into string, here we use full path
-				$files[$i]['time'] = time();
+			// A folder that the archive does not contain would stop the installation
+			$filesets = '';
+			if ($names['admin'] !== '')
+			{
+				$filesets .= "\n\t\t<files folder=\"admin\" target=\"administrator/language/".$code."\">".$names['admin']."\n\t\t</files>";
+			}
+			if ($names['site'] !== '')
+			{
+				$filesets .= "\n\t\t<files folder=\"site\" target=\"language/".$code."\">".$names['site']."\n\t\t</files>";
 			}
 
-			$packager = new \Joomla\Archive\Zip();
-			if (!$packager->create($archivename, $files)) {
-				echo \Joomla\CMS\Language\Text::_('FLEXI_OPERATION_FAILED');
-				return false;
+			$xml = '<?xml version="1.0" encoding="utf-8"?>
+<extension type="file" method="upgrade">
+	<name>FLEXIcontent '.$code.'</name>
+	<author>'.$fromname.'</author>
+	<authorEmail>'.$mailfrom.'</authorEmail>
+	<authorUrl>'.$website.'</authorUrl>
+	<creationDate>'.$date->format('Y-m-d', true).'</creationDate>
+	<copyright>(C) '.$date->format('Y', true).' '.$fromname.'</copyright>
+	<license>GNU General Public License version 2 or later</license>
+	<version>'.FLEXI_VERSION.'</version>
+	<description>'.$code.' language pack for FLEXIcontent</description>
+	<fileset>'.$filesets.'
+	</fileset>
+</extension>
+';
+			$files[] = array('name' => $xmlfile, 'data' => $xml, 'time' => time());
+			$archivename = JPATH_SITE . DS . 'tmp' . DS . $code . '_' . time() . '_' . bin2hex(random_bytes(8)) . '.com_flexicontent.zip';
+
+			echo \Joomla\CMS\Language\Text::_('FLEXI_SEND_LANGUAGE_CREATING_ARCHIVE') . '<br>';
+			try
+			{
+				$created = (new \Joomla\Archive\Zip())->create($archivename, $files);
+			}
+			catch (\Exception $e)
+			{
+				$created = false;
 			}
 
-			// Remove temporary folder structure
-			if (!\Joomla\Filesystem\Folder::delete(($targetfolder)) ) {
-				echo \Joomla\CMS\Language\Text::_('FLEXI_SEND_DELETE_TMP_FOLDER_FAILED');
+			if (!$created)
+			{
+				if (is_file($archivename))
+				{
+					\Joomla\Filesystem\File::delete($archivename);
+				}
+				return \Joomla\CMS\Language\Text::_('FLEXI_OPERATION_FAILED');
 			}
-		}
 
-		// messages
-		if ($method == 'zip') {
 			return '<h3 class="lang-success">' . \Joomla\CMS\Language\Text::_( 'FLEXI_SEND_LANGUAGE_ARCHIVE_SUCCESS' ) . '</h3>';
 		}
 		return (count($missing) > 0) ? $missing : '<span class="fc-mssg fc-success">'. \Joomla\CMS\Language\Text::sprintf( 'FLEXI_SEND_LANGUAGE_NO_MISSING', $code ) .'</span>';
