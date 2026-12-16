@@ -1441,6 +1441,10 @@ class FlexicontentRouter implements RouterInterface
 		global $globalcats;
 
 		// If current category id not given then use item's main category
+		if ((!$cid || !isset($globalcats[$cid])) && is_callable(array('FlexicontentHelperRoute', 'getKnownItem')))
+		{
+			$cid = FlexicontentHelperRoute::getKnownItem($id)->catid ?? $cid;
+		}
 		if (!$cid || !isset($globalcats[$cid]))
 		{
 			$db = Factory::getContainer()->get(\Joomla\Database\DatabaseInterface::class);
@@ -1585,6 +1589,10 @@ class FlexicontentRouter implements RouterInterface
 
 		// A strict SEF redirect may supply only the numeric id. Fetch its alias
 		// with the category, keeping the usual list and item cache fast paths.
+		if (!$item && is_callable(array('FlexicontentHelperRoute', 'getKnownItem')))
+		{
+			$item = FlexicontentHelperRoute::getKnownItem($id);
+		}
 		$numeric = ctype_digit((string) $query['id']);
 		if (!isset($item->catid) || ($numeric && !isset($item->alias)))
 		{

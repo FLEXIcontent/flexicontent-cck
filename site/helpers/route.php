@@ -32,6 +32,13 @@ require_once (JPATH_ADMINISTRATOR.DS.'components'.DS.'com_flexicontent'.DS.'defi
 class FlexicontentHelperRoute
 {
 	protected static $lookup = null;
+	private static $knownItems = array();
+
+	/** Keep only routing data. Never hold the full fields of every row on a long listing. */
+	public static function getKnownItem($id)
+	{
+		return self::$knownItems[(int) $id] ?? null;
+	}
 	protected static $lang_lookup = null;
 	protected static $add_url_lang  = null;
 	protected static $interface_langs = null;
@@ -379,7 +386,7 @@ class FlexicontentHelperRoute
 		//echo "<pre>"; debug_print_backtrace(DEBUG_BACKTRACE_IGNORE_ARGS); echo "</pre>";
 
 		if ( isset($fc_list_items[$_id]) )  return $fc_list_items[$_id];
-		if ( isset($items[$_id]) )  return $fc_list_items[$_id];
+		if ( isset($items[$_id]) )  return $items[$_id];
 		if (!$doQuery) return false;
 
 		// Finally last fallback, make a DB query to load the item
@@ -446,6 +453,13 @@ class FlexicontentHelperRoute
 
 		// Compatibility with calls not passing item data, check for item data in global object, avoiding an extra SQL call
 		if ( !$item ) $item = FlexicontentHelperRoute::_loadItem($_id, $doQuery = false);
+		if ($_id > 0 && isset($item->id, $item->catid) && (int) $item->id === $_id && (int) $item->catid > 0)
+		{
+			$routeRow = (object) array('id' => $_id, 'catid' => (int) $item->catid);
+			if (isset($item->alias)) $routeRow->alias = $item->alias;
+			if (isset($item->language)) $routeRow->language = $item->language;
+			self::$knownItems[$_id] = $routeRow;
+		}
 
 		// Get language
 		$language = (!$item || @!$item->language) ? $current_language : $item->language;
