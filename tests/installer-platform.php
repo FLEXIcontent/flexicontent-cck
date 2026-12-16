@@ -27,6 +27,10 @@ namespace {
     define('FLEXI_J30GE', true);
     define('FLEXI_J40GE', true);
     require __DIR__ . '/../script.php';
+    if (\com_flexicontentInstallerScript::NEW_INSTALL_ENGINE !== 'InnoDB') {
+        throw new \RuntimeException('A new installation must default to InnoDB');
+    }
+
 
     class FixtureInstaller extends \com_flexicontentInstallerScript {
         public function getExistingManifest($name = 'com_flexicontent', $type = 'component') {

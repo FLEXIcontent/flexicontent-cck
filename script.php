@@ -31,10 +31,10 @@ if (!defined('FLEXI_J40GE'))   define('FLEXI_J40GE', version_compare( $jversion-
 class com_flexicontentInstallerScript
 {
 	/**
-	 * The storage engine of the DB tables of a NEW installation: 'MyISAM' (as until now) or 'InnoDB'.
+	 * The storage engine of the DB tables of a NEW installation: 'InnoDB' or 'MyISAM'.
 	 * Existing sites are never changed by an upgrade, they have an optional dashboard task for it
 	 */
-	const NEW_INSTALL_ENGINE = 'MyISAM';
+	const NEW_INSTALL_ENGINE = 'InnoDB';
 
 	public $release;
 	public $release_existing;
