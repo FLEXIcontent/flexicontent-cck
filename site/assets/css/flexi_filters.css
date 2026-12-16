@@ -566,7 +566,8 @@ div#fc_fieldfilters_tbl,
   flex-wrap: nowrap;
   gap: 15px;
 }
-div#fc_textsearch_tbl {
+div#fc_textsearch_tbl,
+div#fc_contenttypes_tbl {
   margin-bottom: 20px;
   width: 100%;
 }
