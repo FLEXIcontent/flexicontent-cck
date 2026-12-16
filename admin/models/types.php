@@ -163,6 +163,16 @@ class FlexicontentModelTypes extends FCModelAdminList
 	}
 
 
+	/** Count the filtered IDs without display columns, assignment counts or sorting. */
+	protected function _getCountQuery()
+	{
+		$query = parent::_getCountQuery();
+		$query->clear('select')->clear('order')->clear('join')->clear('group')->select('a.id');
+
+		return $query;
+	}
+
+
 	/**
 	 * Method to build the where clause of the query for the records
 	 *

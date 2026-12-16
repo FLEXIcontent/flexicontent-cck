@@ -311,16 +311,17 @@ class FlexicontentModelStats extends \Joomla\CMS\MVC\Model\BaseDatabaseModel
 	function getStatestats()
 	{
 		//get states
-		$query = 'SELECT state'
+		$query = 'SELECT i.state, COUNT(*) AS amount'
 			. ' FROM #__content AS i'
 			. ' JOIN #__categories as c ON i.catid=c.id'
 			. ' WHERE c.extension="'.FLEXI_CAT_EXTENSION.'" AND c.lft >= ' . $this->_db->Quote(FLEXI_LFT_CATEGORY) . ' AND c.rgt<=' . $this->_db->Quote(FLEXI_RGT_CATEGORY)
+			. ' GROUP BY i.state'
 			;
 
 		$this->_db->SetQuery($query);
 		$states = $this->_db->loadObjectList();
 
-		$total = count($states);
+		$total = 0;
 
 		//initialize vars
 		$collect = array();
@@ -334,25 +335,26 @@ class FlexicontentModelStats extends \Joomla\CMS\MVC\Model\BaseDatabaseModel
 		//count each states
 		foreach ($states AS $state)
 		{
+			$total += (int) $state->amount;
 			switch ($state->state)
 			{
 				case 1:
-					$collect['published']++;
+					$collect['published'] += (int) $state->amount;
 					break;
 				case 0:
-					$collect['unpublished']++;
+					$collect['unpublished'] += (int) $state->amount;
 					break;
 				case -1:
-					$collect['archived']++;
+					$collect['archived'] += (int) $state->amount;
 					break;
 				case -3:
-					$collect['pending']++;
+					$collect['pending'] += (int) $state->amount;
 					break;
 				case -4:
-					$collect['open']++;
+					$collect['open'] += (int) $state->amount;
 					break;
 				case -5:
-					$collect['progress']++;
+					$collect['progress'] += (int) $state->amount;
 					break;
 			}
 		}
@@ -409,18 +411,26 @@ class FlexicontentModelStats extends \Joomla\CMS\MVC\Model\BaseDatabaseModel
 	 */
 	function getVotesstats()
 	{
-		// Get all votes
-		$query = 'SELECT cr.rating_sum, cr.rating_count, i.id'
+		// Round once, after scaling. Preserve unrated and out-of-range rows in the denominator.
+		$resolution = (int) $this->_rating_resolution;
+		$query = "SELECT CASE"
+			. " WHEN pct IS NULL THEN 'novotes'"
+			. " WHEN pct <= 0 OR pct > 100 THEN 'ignored'"
+			. " WHEN pct < 20 THEN '020' WHEN pct < 40 THEN '040'"
+			. " WHEN pct < 60 THEN '060' WHEN pct < 80 THEN '080' ELSE '100' END AS bucket,"
+			. ' COUNT(*) AS amount FROM ('
+			. ' SELECT ROUND(CAST(NULLIF(cr.rating_sum, 0) AS DECIMAL(40,15)) * 100'
+			. ' / NULLIF(cr.rating_count * ' . $resolution . ', 0), 2) AS pct'
 			. ' FROM #__content AS i'
 			. ' JOIN #__categories as c ON i.catid=c.id'
 			. ' LEFT JOIN #__content_rating AS cr ON cr.content_id = i.id'
 			. ' WHERE c.extension="'.FLEXI_CAT_EXTENSION.'" AND c.lft >= ' . $this->_db->Quote(FLEXI_LFT_CATEGORY) . ' AND c.rgt<=' . $this->_db->Quote(FLEXI_RGT_CATEGORY)
+			. ') AS votes GROUP BY bucket'
 			;
 
 		$this->_db->SetQuery($query);
 		$votes = $this->_db->loadObjectList();
-
-		$total = count($votes);
+		$total = 0;
 
 		//initialize vars
 		$collect = array();
@@ -432,27 +442,13 @@ class FlexicontentModelStats extends \Joomla\CMS\MVC\Model\BaseDatabaseModel
 		$collect['novotes'] = 0;
 		$collect['negative'] = 0;
 
-		//count
-		foreach ($votes as $vote) {
+		foreach ($votes as $vote)
+		{
+			$total += (int) $vote->amount;
 
-			if(!$vote->rating_sum || !(int) $vote->rating_count) {
-				$collect['novotes']++;
-				continue;
-			}
-
-			//$percentage = round(($vote->rating_sum / $vote->rating_count) * 20);
-			$percentage	= round((($vote->rating_sum / $vote->rating_count) * (100 / $this->_rating_resolution)), 2);
-
-			if ($percentage > 0 && $percentage < 20) {
-				$collect['020']++;
-			} elseif($percentage >= 20 && $percentage < 40) {
-				$collect['040']++;
-			} elseif($percentage >= 40 && $percentage < 60) {
-				$collect['060']++;
-			} elseif($percentage >= 60 && $percentage < 80) {
-				$collect['080']++;
-			} elseif($percentage >= 80 && $percentage <= 100) {
-				$collect['100']++;
+			if (isset($collect[$vote->bucket]))
+			{
+				$collect[$vote->bucket] = (int) $vote->amount;
 			}
 		}
 

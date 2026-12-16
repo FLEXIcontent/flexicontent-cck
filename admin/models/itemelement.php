@@ -224,9 +224,6 @@ class FlexicontentModelItemelement extends FCModelAdminList
 				// 1, get filtered, limited, ordered items
 				$query = $this->_buildQuery();
 
-				// The SQL of the list query, read before the LIMIT of this page is stored on the query object
-				$count_sql = 'SELECT COUNT(*) FROM (' . $query . ') AS fc_list';
-
 				if ( $print_logging_info )  $start_microtime = microtime(true);
 				$this->_db->setQuery($query, $this->getState('limitstart'), $this->getState('limit'));
 				$rows = $this->_db->loadObjectList();
@@ -234,7 +231,7 @@ class FlexicontentModelItemelement extends FCModelAdminList
 
 				// 2, get current items total for pagination: the number of rows of the same query without its LIMIT
 				// Not SQL_CALC_FOUND_ROWS + FOUND_ROWS(): MySQL 8.0.17+ deprecates them
-				$this->_total = $this->_db->setQuery($count_sql)->loadResult();
+				$this->_total = $this->_db->setQuery($this->_buildQuery(false, true))->loadResult();
 
 				// 3, get item ids
 				$query_ids = array();
@@ -290,7 +287,7 @@ class FlexicontentModelItemelement extends FCModelAdminList
 		// Lets load the records if it was not calculated already via using SQL_CALC_FOUND_ROWS + 'SELECT FOUND_ROWS()'
 		if ($this->_total === null)
 		{
-			$this->_total = (int) $this->_getListCount($this->_buildQuery());
+			$this->_total = (int) $this->_db->setQuery($this->_buildQuery(false, true))->loadResult();
 		}
 
 		return $this->_total;
@@ -304,7 +301,7 @@ class FlexicontentModelItemelement extends FCModelAdminList
 	 *
 	 * @since   3.3.0
 	 */
-	protected function _buildQuery($query_ids = false)
+	protected function _buildQuery($query_ids = false, $for_count = false)
 	{
 		$filter_assockey = $this->getState('filter_assockey');
 
@@ -316,18 +313,24 @@ class FlexicontentModelItemelement extends FCModelAdminList
 
 		if (!$query_ids)
 		{
+			// The permanent extension filter requires c, even when counting. All joins are one-to-one.
 			$query = $this->_db->getQuery(true)
-				->select('a.id')
-				->select('ua.name AS author')
-				->select('t.name AS type_name')
+				->select($for_count ? 'COUNT(*)' : 'a.id')
 				->from($tbl . ' AS a')
-				->join('LEFT', '#__users as ua ON ua.id = a.' . $this->created_by_col)
-				->join('LEFT', '#__flexicontent_items_ext AS ie ON ie.item_id = a.id')
-				->join('LEFT', '#__flexicontent_types AS t ON t.id = ie.type_id')
-				->join('LEFT', '#__flexicontent_cats_item_relations AS rel ON rel.itemid = a.id')
-				->join('LEFT', '#__categories AS c ON a.catid = c.id')
-				->group('a.id');
-			;
+				->join('INNER', '#__categories AS c ON a.catid = c.id');
+
+			if (!$for_count || $this->getState('filter_type') || ($search && $scope === 'ie.search_index'))
+			{
+				$query->join('LEFT', '#__flexicontent_items_ext AS ie ON ie.item_id = a.id');
+			}
+
+			if (!$for_count)
+			{
+				$query->select('ua.name AS author')
+					->select('t.name AS type_name')
+					->join('LEFT', '#__users as ua ON ua.id = a.' . $this->created_by_col)
+					->join('LEFT', '#__flexicontent_types AS t ON t.id = ie.type_id');
+			}
 
 			/**
 			 * Listing associated items
@@ -341,7 +344,10 @@ class FlexicontentModelItemelement extends FCModelAdminList
 			// Get the WHERE, HAVING and ORDER BY clauses for the query
 			$this->_buildContentWhere($query);
 			$this->_buildContentHaving($query);
-			$this->_buildContentOrderBy($query);
+			if (!$for_count)
+			{
+				$this->_buildContentOrderBy($query);
+			}
 
 			// Add always-active ("hard") filters
 			$this->_buildHardFiltersWhere($query);
@@ -358,10 +364,7 @@ class FlexicontentModelItemelement extends FCModelAdminList
 				->join('LEFT', '#__users as ua ON ua.id = a.' . $this->created_by_col)
 				->join('LEFT', '#__flexicontent_items_ext AS ie ON ie.item_id = a.id')
 				->join('LEFT', '#__flexicontent_types AS t ON t.id = ie.type_id')
-				->join('LEFT', '#__flexicontent_cats_item_relations AS rel ON rel.itemid = a.id')
-				->join('LEFT', '#__categories AS c ON a.catid = c.id')
-				->where('a.id IN (' . implode(',', $query_ids) . ')')
-				->group('a.id');
+				->where('a.id IN (' . implode(',', $query_ids) . ')');
 		}
 
 		//echo nl2br(str_replace('#__', 'jos_', $query));
@@ -397,7 +400,7 @@ class FlexicontentModelItemelement extends FCModelAdminList
 		// Filter by assigned category
 		if ($filter_cats)
 		{
-			$where[] = 'rel.catid = ' . $filter_cats;
+			$where[] = 'a.id IN (SELECT itemid FROM #__flexicontent_cats_item_relations WHERE catid = ' . (int) $filter_cats . ')';
 		}
 
 		// Filter by type

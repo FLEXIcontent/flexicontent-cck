@@ -1328,11 +1328,13 @@ class FlexicontentModelFilemanager extends FCModelAdminList
 			return 'SELECT 1 FROM #__users WHERE 1=0';
 		}
 
-		$query = 'SELECT ua.id, ua.name'
-			. ' FROM #__flexicontent_files AS a'
-			. ' LEFT JOIN #__users AS ua ON ua.id = a.uploaded_by'
-			. $where
-			. ' GROUP BY ua.id'
+		// Uploader-name searches still need the user join before filtering.
+		$by_user = strpos($where, 'ua.') !== false;
+		$query = 'SELECT DISTINCT ua.id, ua.name'
+			. ' FROM (SELECT DISTINCT a.uploaded_by FROM #__flexicontent_files AS a'
+			. ($by_user ? ' LEFT JOIN #__users AS ua ON ua.id = a.uploaded_by' : '')
+			. $where . ') AS uploaders'
+			. ' LEFT JOIN #__users AS ua ON ua.id = uploaders.uploaded_by'
 			. ' ORDER BY ua.name'
 			;
 		return $query;
