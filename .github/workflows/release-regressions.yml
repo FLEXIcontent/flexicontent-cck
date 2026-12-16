@@ -127,6 +127,7 @@ jobs:
           php -d error_reporting=-1 tests/admin-without-jquery.php
           php -d error_reporting=-1 tests/admin-jquery-free.php
           php -d error_reporting=-1 tests/admin-tool-warnings.php
+          php -d error_reporting=-1 tests/language-pack-files.php
           php -d error_reporting=-1 tests/system-plugin-leads.php
           php -d error_reporting=-1 tests/controller-download-leads.php
           php -d error_reporting=-1 tests/access-leads-fields-items.php

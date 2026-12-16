@@ -1509,13 +1509,26 @@ class FlexicontentControllerFlexicontent extends FlexicontentControllerBaseAdmin
 
 		if (is_array($missing))
 		{
+			$failed = isset($missing['failed']) ? $missing['failed'] : array();
+			$status = function ($area, $file) use ($method, $failed)
+			{
+				if ($method != 'create')
+				{
+					return ' <span class="lang-fail">is missing</span>';
+				}
+
+				return in_array($file, isset($failed[$area]) ? $failed[$area] : array(), true)
+					? ' <span class="lang-fail">could not be created</span>'
+					: ' <span class="lang-success">created</span>';
+			};
+
 			if (@$missing['admin'])
 			{
 				echo '<h3>' . \Joomla\CMS\Language\Text::_('Folder: administrator/language/') . $code . '/</h3>';
 
 				foreach ($missing['admin'] as $a)
 				{
-					echo '<p>' . $code . '.' . $a . '.ini' . (($method == 'create') ? ' <span class="lang-success">created</span>' : ' <span class="lang-fail">is missing</span>') . '</p>';
+					echo '<p>' . $code . '.' . $a . '.ini' . $status('admin', $a) . '</p>';
 				}
 			}
 
@@ -1525,7 +1538,7 @@ class FlexicontentControllerFlexicontent extends FlexicontentControllerBaseAdmin
 
 				foreach ($missing['site'] as $s)
 				{
-					echo '<p>' . $code . '.' . $s . '.ini' . (($method == 'create') ? ' <span class="lang-success">created</span>' : ' <span class="lang-fail">is missing</span>') . '</p>';
+					echo '<p>' . $code . '.' . $s . '.ini' . $status('site', $s) . '</p>';
 				}
 			}
 

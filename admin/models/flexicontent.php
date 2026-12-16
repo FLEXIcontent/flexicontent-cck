@@ -1881,6 +1881,20 @@ class FlexicontentModelFlexicontent extends \Joomla\CMS\MVC\Model\BaseDatabaseMo
 	}
 
 
+	/** Copy one language file. A missing source or an unwritable folder is reported, not thrown. */
+	private static function copyLanguageFile($src, $dest)
+	{
+		try
+		{
+			return (bool) \Joomla\Filesystem\File::copy($src, $dest);
+		}
+		catch (\Exception $e)
+		{
+			return false;
+		}
+	}
+
+
 	function createLanguagePack($code = 'en-GB', $method = '', $params = array())
 	{
 		self::assertInstalledLanguageTag($code);
@@ -1952,6 +1966,15 @@ class FlexicontentModelFlexicontent extends \Joomla\CMS\MVC\Model\BaseDatabaseMo
 			'mod_flexitagcloud',
 			'mod_flexifilter'
 		);
+
+		// Only the installed extensions: their English file is the reference that "create" copies
+		$adminfiles = array_values(array_filter($adminfiles, function ($file) use ($refadminpath, $suffix) {
+			return $file && is_file($refadminpath . 'en-GB.' . $file . $suffix);
+		}));
+		$sitefiles = array_values(array_filter($sitefiles, function ($file) use ($refsitepath, $suffix) {
+			return $file && is_file($refsitepath . 'en-GB.' . $file . $suffix);
+		}));
+		$failed = array();
 		if ($method === 'create' && !is_dir($sitepath) && !\Joomla\Filesystem\Folder::create($sitepath))
 		{
 			throw new \RuntimeException('Could not create site language directory', 500);
@@ -1969,12 +1992,12 @@ class FlexicontentModelFlexicontent extends \Joomla\CMS\MVC\Model\BaseDatabaseMo
 			if (!$file) continue;
 			if (!file_exists($adminpath.$prefix.$file.$suffix)) {
 				$missing['admin'][] = $file;
-				if ($method == 'create')
-					\Joomla\Filesystem\File::copy($refadminpath.'en-GB.'.$file.$suffix, $adminpath.$prefix.$file.$suffix);
+				if ($method == 'create' && !self::copyLanguageFile($refadminpath.'en-GB.'.$file.$suffix, $adminpath.$prefix.$file.$suffix))
+					$failed['admin'][] = $file;
 			} else {
 				if ($method == 'zip') {
 					\Joomla\Filesystem\File::copy($adminpath.$prefix.$file.$suffix, $targetfolder.DS.'admin'.DS.$prefix.$file.$suffix);
-					$namea .= "\n".'			            <filename>'.$prefix.$file.$suffix.'</filename>';
+					$namea .= "\n\t\t\t<filename>".$prefix.$file.$suffix.'</filename>';
 				}
 			}
 		}
@@ -1982,14 +2005,19 @@ class FlexicontentModelFlexicontent extends \Joomla\CMS\MVC\Model\BaseDatabaseMo
 			if (!$file) continue;
 			if (!file_exists($sitepath.$prefix.$file.$suffix)) {
 				$missing['site'][] = $file;
-				if ($method == 'create')
-					\Joomla\Filesystem\File::copy($refsitepath.'en-GB.'.$file.$suffix, $sitepath.$prefix.$file.$suffix);
+				if ($method == 'create' && !self::copyLanguageFile($refsitepath.'en-GB.'.$file.$suffix, $sitepath.$prefix.$file.$suffix))
+					$failed['site'][] = $file;
 			} else {
 				if ($method == 'zip') {
 					\Joomla\Filesystem\File::copy($sitepath.$prefix.$file.$suffix, $targetfolder.DS.'site'.DS.$prefix.$file.$suffix);
-					$names .= "\n".'			            <filename>'.$prefix.$file.$suffix.'</filename>';
+					$names .= "\n\t\t\t<filename>".$prefix.$file.$suffix.'</filename>';
 				}
 			}
+		}
+
+		if ($failed)
+		{
+			$missing['failed'] = $failed;
 		}
 
 		if ($method == 'zip')
@@ -2013,29 +2041,36 @@ class FlexicontentModelFlexicontent extends \Joomla\CMS\MVC\Model\BaseDatabaseMo
 			// prepare the manifest of the language archive
 			$date = Factory::getDate();
 
-			$xmlfile = $targetfolder.DS.'install.xml';
+			// A Joomla "file" extension: it installs the translation into the language folders without replacing
+			// the site's own language pack, and uninstalls cleanly. Joomla names it after the manifest's file name.
+			$xmlfile = $targetfolder.DS.'flexicontent_language_'.strtolower($code).'.xml';
 
-			$xml = '<?xml version="1.0" encoding="utf-8" standalone="yes"?>
-			<install type="language" version="1.5" client="both" method="upgrade">
-			    <name>FLEXIcontent '.$code.'</name>
-			    <tag>'.$code.'</tag>
-			    <creationDate>'.(FLEXI_J16GE ? $date->format('Y-M-d', $local = true) : $date->toFormat("%Y-%m-%d")).'</creationDate>
-			    <author>'.$fromname.'</author>
-			    <authorEmail>'.$mailfrom.'</authorEmail>
-			    <authorUrl>'.$website.'</authorUrl>
-			    <copyright>(C) '.(FLEXI_J16GE ? $date->format('Y', $local = true) : $date->toFormat("%Y")).' '.$fromname.'</copyright>
-			    <license>http://www.gnu.org/licenses/gpl-2.0.html GNU/GPL</license>
-			    <description>'.$code.' language pack for FLEXIcontent</description>
-			    <administration>
-			        <files folder="admin">'.$namea.'
-			        </files>
-			    </administration>
-			    <site>
-			        <files folder="site">'.$names.'
-			        </files>
-			    </site>
-			</install>'
-			   ;
+			// A folder that the archive does not contain would stop the installation
+			$filesets = '';
+			if ($namea !== '')
+			{
+				$filesets .= "\n\t\t<files folder=\"admin\" target=\"administrator/language/".$code."\">".$namea."\n\t\t</files>";
+			}
+			if ($names !== '')
+			{
+				$filesets .= "\n\t\t<files folder=\"site\" target=\"language/".$code."\">".$names."\n\t\t</files>";
+			}
+
+			$xml = '<?xml version="1.0" encoding="utf-8"?>
+<extension type="file" method="upgrade">
+	<name>FLEXIcontent '.$code.'</name>
+	<author>'.$fromname.'</author>
+	<authorEmail>'.$mailfrom.'</authorEmail>
+	<authorUrl>'.$website.'</authorUrl>
+	<creationDate>'.$date->format('Y-m-d', true).'</creationDate>
+	<copyright>(C) '.$date->format('Y', true).' '.$fromname.'</copyright>
+	<license>GNU General Public License version 2 or later</license>
+	<version>'.FLEXI_VERSION.'</version>
+	<description>'.$code.' language pack for FLEXIcontent</description>
+	<fileset>'.$filesets.'
+	</fileset>
+</extension>
+';
 			// save xml manifest
 			\Joomla\Filesystem\File::write($xmlfile, $xml);
 
