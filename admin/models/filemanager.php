@@ -141,6 +141,25 @@ class FlexicontentModelFilemanager extends FCModelAdminList
 
 		$p = $this->ovid;
 
+		// Bound UI lists only. "All" stays the remembered choice, as the largest page that is allowed.
+		if ($view === 'filemanager' || $view === 'fileselement')
+		{
+			$maximum = max(1, (int) $this->cparams->get('filemanager_max_all', 1000));
+			$this->setState('file_page_max', $maximum);
+			$requested = (int) $this->getState('limit');
+
+			if ($requested <= 0 || $requested > $maximum)
+			{
+				$this->setState('file_page_capped', true);
+				$this->setState('limit', $maximum);
+				$this->setState('limitstart', 0);
+				$jinput->set('limit', $maximum);
+				$jinput->set('limitstart', 0);
+				$app->setUserState($p . 'limit', $maximum);
+				$app->setUserState($p . 'limitstart', 0);
+			}
+		}
+
 		$this->sess_assignments = true;
 
 
@@ -286,6 +305,13 @@ class FlexicontentModelFilemanager extends FCModelAdminList
 
 			$this->_data = $this->_getListPage($s_assigned_via_main ? $s_assigned_fields : array());
 			$this->_total = $this->_getTotalOfQuery();
+
+			if ($this->getState('file_page_capped') && $this->_total > $this->getState('limit'))
+			{
+				\Joomla\CMS\Factory::getApplication()->enqueueMessage(
+					\Joomla\CMS\Language\Text::sprintf('FLEXI_FILE_PAGE_LIMITED', $this->getState('limit')), 'notice'
+				);
+			}
 
 			$filter_order = $this->getState('filter_order');
 			$default_size_message = $filter_order != 'a.size' ? null : '
@@ -460,6 +486,7 @@ class FlexicontentModelFilemanager extends FCModelAdminList
 		{
 			require_once (JPATH_SITE.DS.'components'.DS.'com_flexicontent'.DS.'helpers'.DS.'pagination.php');
 			$this->_pagination = new FCPagination( $this->getTotal(), $this->getState('limitstart'), $this->getState('limit') );
+			$this->_pagination->filePageLimit = (int) $this->getState('file_page_max');
 		}
 
 		return $this->_pagination;
@@ -2358,10 +2385,13 @@ class FlexicontentModelFilemanager extends FCModelAdminList
 
 		$imageFields = $this->_db->setQuery("SELECT id, attribs FROM #__flexicontent_fields WHERE field_type = 'image'")->loadObjectList();
 
-		foreach($files as $file)
+		// Check remaining references after removing all selected rows. Never unlink external URLs.
+		$local = array_filter($files, static function ($file) { return (int) $file->url === 0; });
+		$referenced = flexicontent_upload::getReferencedLocalFiles($this->_db, $local);
+
+		foreach ($files as $key => $file)
 		{
-			// Only owned uploads can be removed, after the last local reference is gone.
-			if ((int) $file->url === 0 && !flexicontent_upload::hasLocalFileReference($this->_db, $file))
+			if (isset($local[$key]) && !isset($referenced[$key]))
 			{
 				$basepath	= $file->secure ? COM_FLEXICONTENT_FILEPATH : COM_FLEXICONTENT_MEDIAPATH;
 				$path 		= \Joomla\Filesystem\Path::clean($basepath.DS.DS.$file->filename);
@@ -2597,19 +2627,55 @@ class FlexicontentModelFilemanager extends FCModelAdminList
 	{
 		if ( !count($rows) ) return;
 
+		$ids = array();
 		foreach ($rows as $row)
 		{
-			$file_id_arr[] = $row->id;
+			$ids[(int) $row->id] = (int) $row->id;
 		}
-		$query	= 'SELECT a.id as file_id, COUNT(rel.item_id) as count, GROUP_CONCAT(DISTINCT rel.item_id SEPARATOR  ",") AS item_list'
+
+		$assigned_data = array();
+		// A large complete list gains nothing from hundreds of extra prefix checks.
+		$full_list = count($ids) > 100 && count($ids) === (int) $this->_total;
+		// With a skewed field distribution MySQL may otherwise scan every value of the field for each chunk.
+		$index = $full_list ? '' : ' FORCE INDEX (`value`)';
+		foreach (array_chunk($ids, $full_list ? count($ids) : 500) as $chunk)
+		{
+			$value_filter = '';
+			if ($index)
+			{
+				// Match the text index and retain legacy id:suffix values accepted by the numeric join.
+				$values = $prefixes = array();
+				foreach ($chunk as $id)
+				{
+					$values[] = $this->_db->quote((string) $id);
+					$prefixes[] = 'rel.value LIKE ' . $this->_db->quote($id . ':%');
+				}
+				$value_filter = ' AND (rel.value IN (' . implode(',', $values) . ') OR ' . implode(' OR ', $prefixes) . ')';
+			}
+
+			$query = 'SELECT a.id as file_id, COUNT(rel.item_id) as count, GROUP_CONCAT(DISTINCT rel.item_id SEPARATOR  ",") AS item_list'
 				. ' FROM #__flexicontent_files AS a'
-				. ' JOIN #__flexicontent_fields_item_relations AS rel ON a.id = rel.value'
-				. ' JOIN #__flexicontent_fields AS fi ON fi.id = rel.field_id AND fi.field_type = ' . $this->_db->Quote($field_type)
-				. ' WHERE a.id IN (' . implode(',', $file_id_arr) . ')'
-				. ' GROUP BY a.id'
-				;
-		$this->_db->setQuery($query);
-		$assigned_data = $this->_db->loadObjectList('file_id');
+				. ' JOIN #__flexicontent_fields_item_relations AS rel' . $index . ' ON a.id = rel.value'
+				. ' JOIN #__flexicontent_fields AS fi ON fi.id = rel.field_id AND fi.field_type = ' . $this->_db->quote($field_type)
+				. ' WHERE a.id IN (' . implode(',', $chunk) . ')'
+				. $value_filter
+				. ' GROUP BY a.id';
+			try
+			{
+				$assigned_data += $this->_db->setQuery($query)->loadObjectList('file_id');
+			}
+			catch (\RuntimeException $e)
+			{
+				// A legacy schema may lack the installer's value index (MySQL/MariaDB error 1176).
+				if (!$index || (int) $e->getCode() !== 1176)
+				{
+					throw $e;
+				}
+				$query = str_replace(array($index, $value_filter), '', $query);
+				$index = '';
+				$assigned_data += $this->_db->setQuery($query)->loadObjectList('file_id');
+			}
+		}
 
 		foreach ($rows as $row)
 		{

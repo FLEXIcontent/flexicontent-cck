@@ -238,28 +238,60 @@ class flexicontent_upload
 	/** Check the stored path, including older records with different path separators. */
 	public static function hasLocalFileReference($db, $file, $excludedIds = array())
 	{
+		return (bool) self::getReferencedLocalFiles($db, array($file), $excludedIds);
+	}
+
+	/** Return the input keys of uploads still in use. Check the basename candidates in one scan. */
+	public static function getReferencedLocalFiles($db, array $files, $excludedIds = array())
+	{
+		if (!$files)
+		{
+			return array();
+		}
+
 		$roots = array(COM_FLEXICONTENT_MEDIAPATH, COM_FLEXICONTENT_FILEPATH);
-		$name = str_replace('\\', '/', $file->filename);
-		$path = Path::clean($roots[(int) (bool) $file->secure] . '/' . $name);
-		$canonical = realpath($path);
-		// Match possible aliases by basename, then compare the complete storage paths.
+		$names = $paths = $targets = array();
+		$pathOf = static function ($file) use ($roots) {
+			return Path::clean($roots[(int) (bool) $file->secure] . '/' . str_replace('\\', '/', $file->filename));
+		};
+		$targetOf = static function ($path) {
+			$canonical = realpath($path);
+			return $canonical !== false && DS === '\\' ? strtolower($canonical) : $canonical;
+		};
+
+		foreach ($files as $key => $file)
+		{
+			$name = strtolower(basename(str_replace('\\', '/', $file->filename)));
+			$names[$name] = 'LOWER(filename) LIKE ' . $db->quote('%' . $db->escape($name, true), false);
+			$path = $pathOf($file);
+			$paths[$path][$key] = true;
+			$canonical = $targetOf($path);
+			if ($canonical !== false)
+			{
+				$targets[$canonical][$key] = true;
+			}
+		}
+
 		$query = 'SELECT filename, secure FROM #__flexicontent_files WHERE url = 0'
-			. ' AND LOWER(filename) LIKE ' . $db->quote('%' . $db->escape(strtolower(basename($name)), true), false);
+			. ' AND (' . implode(' OR ', $names) . ')';
 		if ($excludedIds)
 		{
 			$query .= ' AND id NOT IN (' . implode(',', array_map('intval', $excludedIds)) . ')';
 		}
+
+		$referenced = array();
 		foreach ($db->setQuery($query)->loadObjectList() as $other)
 		{
-			$otherPath = Path::clean($roots[(int) (bool) $other->secure] . '/' . str_replace('\\', '/', $other->filename));
-			$otherCanonical = realpath($otherPath);
-			if ($path === $otherPath || ($canonical !== false && $otherCanonical !== false
-				&& (DS === '\\' ? strcasecmp($canonical, $otherCanonical) === 0 : $canonical === $otherCanonical)))
+			$path = $pathOf($other);
+			$referenced += $paths[$path] ?? array();
+			$canonical = $targetOf($path);
+			if ($canonical !== false)
 			{
-				return true;
+				$referenced += $targets[$canonical] ?? array();
 			}
 		}
-		return false;
+
+		return $referenced;
 	}
 
 
