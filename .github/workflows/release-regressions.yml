@@ -57,6 +57,7 @@ jobs:
           php -d error_reporting=-1 tests/layout-list-keeps-stored-names.php
           php -d error_reporting=-1 tests/tag-assignment-removal.php
           php -d error_reporting=-1 tests/category-parent-state-notice.php
+          php -d error_reporting=-1 tests/category-cache.php
           php -d error_reporting=-1 tests/finder-query.php
           php -d error_reporting=-1 tests/finder-native-visibility.php
           php -d error_reporting=-1 tests/finder-parameters.php

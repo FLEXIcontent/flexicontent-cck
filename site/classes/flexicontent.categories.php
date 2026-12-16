@@ -390,6 +390,23 @@ class flexicontent_cats
 		global $globalcats;
 		if (!$globalcats) $globalcats = array();
 
+		// Joomla can add categories outside FLEXIcontent while its tree is cached.
+		// Refresh once before applying subtree constraints or building the option paths.
+		if (defined('FLEXI_CACHE') && FLEXI_CACHE && class_exists('plgSystemFlexisystem', false))
+		{
+			foreach ($list as $cat)
+			{
+				if (($cat->id ?? 0) > 1 && !isset($globalcats[$cat->id]))
+				{
+					\Joomla\CMS\Factory::getContainer()->get(\Joomla\CMS\Cache\CacheControllerFactoryInterface::class)
+						->createCacheController('callback', ['defaultgroup' => 'com_flexicontent_cats'])
+						->clean('com_flexicontent_cats');
+					$globalcats = plgSystemFlexisystem::getCategoriesTree();
+					break;
+				}
+			}
+		}
+
 		$cparams = \Joomla\CMS\Component\ComponentHelper::getParams('com_flexicontent');
 		$user = \Joomla\CMS\Factory::getApplication()->getIdentity();
 		$app  = \Joomla\CMS\Factory::getApplication();
@@ -675,14 +692,15 @@ class flexicontent_cats
 				$parent_title = false;
 				if ($cat->id)
 				{
-					$arr = $globalcats[$cat->id]->ancestorsarray;
+					$arr = $globalcats[$cat->id]->ancestorsarray ?? array();
 					if (!empty($cat->description))
 					{
 						$parent_title = flexicontent_html::striptagsandcut($cat->description, 200);
 					}
 					else
 					{
-						$parent_title = count($arr) > 1 ? $globalcats[$arr[count($arr) - 2]]->title . '/' . $cat->title : '';
+						$parent = count($arr) > 1 ? ($globalcats[$arr[count($arr) - 2]] ?? null) : null;
+						$parent_title = $parent ? $parent->title . '/' . $cat->title : '';
 					}
 					$parent_title = htmlspecialchars($parent_title, ENT_COMPAT, 'UTF-8');
 				}
