@@ -191,7 +191,7 @@ namespace {
     // The article record that Joomla is about to store, and the FLEXIcontent record of what is stored now
     #[\AllowDynamicProperties]
     final class FixtureArticle {
-        public $id = 0, $created_by = 0, $catid = 5, $state = 1, $error = '';
+        public $id = 0, $created_by = 0, $created, $catid = 5, $state = 1, $error = '';
         public function __construct(array $values) { foreach ($values as $k => $v) { if (!is_array($v)) $this->$k = $v; } }
         public function setError($error) { $this->error = $error; }
         public function getError() { return $this->error; }
@@ -476,13 +476,19 @@ namespace {
     // 6. After the save the article is given to the item model, as for the article form
     $app->client = 'api'; $app->identity = $publisher; $app->input->post->data = array();
     FlexicontentModelItem::$stored = array(); FlexicontentModelItems::$synced = array();
-    $plugin->onContentAfterSave('com_content.article', new FixtureArticle(array('id' => 70, 'catid' => 5)), false, array('id' => 70, 'title' => 'Changed', 'catid' => 5));
+    $plugin->onContentAfterSave('com_content.article', new FixtureArticle(array('id' => 70, 'catid' => 5, 'created_by' => 31, 'created' => '2019-04-05 06:07:08')), false,
+        array('id' => 70, 'title' => 'Changed', 'catid' => 5, 'created_by' => '', 'created' => ''));
+    $check(FlexicontentModelItem::$stored[0]['created_by'] === 31 && FlexicontentModelItem::$stored[0]['created'] === '2019-04-05 06:07:08',
+        'after save: editing a title keeps the original creator and date');
     $check(count(FlexicontentModelItem::$stored) === 1 && FlexicontentModelItem::$stored[0]['id'] === 70 && FlexicontentModelItem::$stored[0]['type_id'] === 2,
         'after save: the changed article is saved as an item, with its type');
     $check(FlexicontentModelItems::$synced === array(array(false, 5)), 'after save: and the temporary item data are updated');
     $check(FCModelAdmin::internalContentEvents() === false, 'after save: the mark of the item save ends with it');
     FlexicontentModelItem::$stored = array();
-    $plugin->onContentAfterSave('com_content.article', new FixtureArticle(array('id' => 96, 'catid' => 5)), true, array('title' => 'New', 'catid' => 5));
+    $plugin->onContentAfterSave('com_content.article', new FixtureArticle(array('id' => 96, 'catid' => 5, 'created_by' => 31, 'created' => '2020-11-12 13:14:15')), true,
+        array('title' => 'New', 'catid' => 5, 'created_by' => '', 'created' => ''));
+    $check(FlexicontentModelItem::$stored[0]['created_by'] === 31 && FlexicontentModelItem::$stored[0]['created'] === '2020-11-12 13:14:15',
+        'after save: empty form defaults do not overwrite the creator or creation time stored by Joomla');
     $check(count(FlexicontentModelItem::$stored) === 1 && FlexicontentModelItem::$stored[0]['id'] === 96 && FlexicontentModelItem::$stored[0]['type_id'] === 2, 'after save: a new article gets the type of the article form');
 
     restore_error_handler();
