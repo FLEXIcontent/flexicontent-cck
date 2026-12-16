@@ -936,6 +936,41 @@ class flexicontent_html
 	}
 
 
+	/** Largest page size the site has configured for this list. */
+	public static function getRequestLimitMax($params)
+	{
+		$options = $params->get('limit_options', '5,10,20,30,50,100,150,200');
+		$maximum = max((int) $params->get('limit'), (int) $params->get('limit_before_search_filt'), (int) $params->get('feed_limit'));
+
+		foreach (explode(',', (string) $options) as $option)
+		{
+			$maximum = max($maximum, (int) trim($option));
+		}
+
+		return $maximum > 0 ? $maximum : 200;
+	}
+
+
+	/**
+	 * Bound the list size a request asks for. A category list shows no items for zero
+	 * or less, so that is left alone there. In a list where zero means "all" it becomes the maximum.
+	 */
+	public static function getRequestLimit($params, $input, $allowEmpty = false, $exportMax = 0)
+	{
+		$requested = $input->getInt('limit', 0);
+		$maximum = $exportMax > 0 ? $exportMax : self::getRequestLimitMax($params);
+		$limit = $requested <= 0 ? ($allowEmpty ? $requested : $maximum) : min($requested, $maximum);
+
+		if ($requested !== $limit)
+		{
+			// Keep the selector, pagination and the query in agreement.
+			$input->set('limit', $limit);
+		}
+
+		return $limit;
+	}
+
+
 	static function initial_list_limited(&$params)
 	{
 		$use_limit_before = (int) $params->get('use_limit_before_search_filt', 0);
@@ -945,7 +980,7 @@ class flexicontent_html
 			return false;
 		}
 
-		$use_limit_before_search_filt =Factory::getApplication()->getUserState('use_limit_before_search_filt');
+		$use_limit_before_search_filt =Factory::getApplication()->get('flexicontent.use_limit_before_search_filt');
 
 		if ($use_limit_before_search_filt < 2)
 		{
@@ -965,7 +1000,7 @@ class flexicontent_html
 
 		$app =Factory::getApplication();
 
-		$default_limit = (int) ($app->getUserState('use_limit_before_search_filt') ? $params->get('limit_before_search_filt') : $params->get('limit'));
+		$default_limit = (int) ($app->get('flexicontent.use_limit_before_search_filt') ? $params->get('limit_before_search_filt') : $params->get('limit'));
 		$limit_given = strlen( $app->input->get('limit', '', 'string') );
 		$limit = $limit_given ? $app->input->get('limit', 0, 'int') : $default_limit;
 
@@ -1001,7 +1036,7 @@ class flexicontent_html
 		$limit_override_label = $params->get('limit_override_label', 2);
 		$inside_label = $limit_override_label==2 ? ' '.\Joomla\CMS\Language\Text::_('FLEXI_PER_PAGE') : '';
 
-		if ($app->getUserState('use_limit_before_search_filt'))
+		if ($app->get('flexicontent.use_limit_before_search_filt'))
 		{
 			$attribs['list.attr']['disabled'] = 'disabled';
 			$limiting[] = array(

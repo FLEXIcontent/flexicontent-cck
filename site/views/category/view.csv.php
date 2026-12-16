@@ -160,6 +160,8 @@ class FlexicontentViewCategory extends \Joomla\CMS\MVC\View\HtmlView
 		}
 		else
 		{
+			// The authorised CSV view has its own cap, independent of HTML page sizes.
+			$model->setState('category.csv_limit', 5000);
 			$limit = $jinput->get('limit', $model->getState('limit'));
 			$limit = $limit > 5000 ? 5000 : $limit;
 			$jinput->set('limit', $limit);

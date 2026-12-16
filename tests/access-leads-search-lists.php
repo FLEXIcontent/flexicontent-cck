@@ -120,6 +120,9 @@ namespace {
         public function __construct() { $this->input = new InputFixture; $this->user = new UserFixture; $this->params = new ParamsFixture; }
         public function getParams($option = null) { return $this->params; }
         public function getIdentity() { return $this->user; }
+        private $requestSettings = [];
+        public function set($k, $v) { $this->requestSettings[$k] = $v; }
+        public function get($k, $d = null) { return $this->requestSettings[$k] ?? $d; }
         public function setUserState($k, $v) { $this->state[$k] = $v; }
         public function getUserState($k, $d = null) { return array_key_exists($k, $this->state) ? $this->state[$k] : $d; }
         public function isClient($client) { return $client === 'site'; }
