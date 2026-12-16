@@ -568,32 +568,9 @@ $document->addScriptDeclaration($js);
 // Remember the native Bootstrap collapse state.
 if ($disp_slide_filter)
 {
- $document->addScriptDeclaration('
- FlexiForm.ready(function() {
-   const container = document.getElementById("'.$ff_slider_tagid.'");
-   if (!container) return;
-   const read = function() {
-     try { return JSON.parse(fclib_getCookie("'.$cookie_name.'")) || {}; } catch (_) { return {}; }
-   };
-   ["shown.bs.collapse", "hidden.bs.collapse"].forEach(name => container.addEventListener(name, function(event) {
-     const state = read();
-     state[container.id] = name === "shown.bs.collapse" ? event.target.id : null;
-     fclib_setCookie("'.$cookie_name.'", JSON.stringify(state), 7);
-   }));
-   const state = read();
-   if (Object.prototype.hasOwnProperty.call(state, container.id)) {
-     container.querySelectorAll(".collapse").forEach(panel => {
-       const open = panel.id === state[container.id];
-       panel.classList.toggle("show", open);
-       panel.classList.toggle("in", open);
-       container.querySelectorAll("[data-bs-toggle=collapse], [data-toggle=collapse]").forEach(button => {
-         if ((button.getAttribute("data-bs-target") || button.getAttribute("href")) === "#" + panel.id) {
-           button.setAttribute("aria-expanded", String(open)); button.classList.toggle("collapsed", !open);
-         }
-       });
-     });
-   }
- });');
+	\Joomla\CMS\Factory::getApplication()->getDocument()->addScript(
+		\Joomla\CMS\Uri\Uri::root(true) . '/components/com_flexicontent/assets/js/filter-sliders.js', array('version' => FLEXI_VHASH)
+	);
 }
 // Adding CSS
 $css = '
