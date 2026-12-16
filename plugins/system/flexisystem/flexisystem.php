@@ -2916,11 +2916,27 @@ if ($document !== null && method_exists($document, 'getWebAssetManager')) {
 
 		$db = Factory::getContainer()->get(\Joomla\Database\DatabaseInterface::class);
 		$db->setQuery('UPDATE #__flexicontent_items_tmp AS t JOIN #__content AS c ON c.id = t.id'
-			. ' SET t.access = c.access, t.language = c.language WHERE t.id = ' . (int) $table->id)->execute();
+			. ' SET t.access = c.access, t.language = c.language, t.modified = c.modified, t.modified_by = c.modified_by WHERE t.id = ' . (int) $table->id)->execute();
 		$db->setQuery('UPDATE #__flexicontent_items_ext AS e JOIN #__content AS c ON c.id = e.item_id'
 			. ' SET e.language = c.language WHERE e.item_id = ' . (int) $table->id)->execute();
 
 		FlexicontentFinderVisibility::notify('onFinderAfterSave', array('com_content.article', $table, false));
+	}
+
+
+	/** Joomla's Articles manager can renumber other rows in the same category after storing the dragged articles. */
+	public function onTableAfterReorder(\Joomla\Event\EventInterface $event)
+	{
+		$table = $event->getArgument('subject');
+		if ($table->getTableName() !== '#__content' || empty($table->catid) || $this->_isInternalEvent())
+		{
+			return;
+		}
+
+		$db = Factory::getContainer()->get(\Joomla\Database\DatabaseInterface::class);
+		$db->setQuery('UPDATE #__flexicontent_items_tmp AS t JOIN #__content AS c ON c.id = t.id'
+			. ' SET t.ordering = c.ordering, t.modified = c.modified, t.modified_by = c.modified_by WHERE c.catid = ' . (int) $table->catid
+			. ' AND (t.ordering <> c.ordering OR NOT (t.modified <=> c.modified) OR NOT (t.modified_by <=> c.modified_by))')->execute();
 	}
 
 
