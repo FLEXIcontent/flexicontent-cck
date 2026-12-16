@@ -2046,6 +2046,12 @@ if ($document !== null && method_exists($document, 'getWebAssetManager')) {
 					if (isset($component_rules[$rule_name])) {
 						continue;
 					}
+					// Only copy shared content actions into FLEXIcontent. Workflow and field permissions belong to Joomla.
+					if ($option_other === 'com_flexicontent' && !in_array($rule_name, array(
+						'core.create', 'core.delete', 'core.delete.own', 'core.edit', 'core.edit.own', 'core.edit.state', 'core.edit.state.own'
+					), true)) {
+						continue;
+					}
 					if ($option_other == 'com_content' && substr($rule_name, 0, 5) != 'core.') {
 						continue;
 					}
