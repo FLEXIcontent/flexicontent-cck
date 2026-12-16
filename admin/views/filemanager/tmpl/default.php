@@ -902,12 +902,15 @@ if ($js)
 												</div>
 											</div>
 
-											<?php if ($enable_multi_uploader && $can_upload && !$this->require_ftp) : ?>
+											<?php if ($enable_multi_uploader && $can_upload && !$this->require_ftp && ($uploader_html->allowed ?? true)) : ?>
 												<button type="button" class="btn btn-primary" data-fc-upload-dashboard
 													onclick="<?php echo $uploader_tag_id; ?>.openDashboard('<?php echo $up_sfx_n; ?>', this)">
 													<span class="icon-upload" aria-hidden="true"></span>
 													<?php echo Text::_('FLEXI_UPLOAD_FILES'); ?>
 												</button>
+											<?php elseif ($enable_multi_uploader && $can_upload && !$this->require_ftp) : ?>
+												<?php /* The site refuses this user's uploads: say why instead of offering them */ ?>
+												<?php echo $uploader_html->container; ?>
 											<?php endif; ?>
 											<?php if ($picker_dashboard && $has_link_tab) : ?>
 												<button type="button" class="btn btn-outline-secondary" onclick="fc_showAsDialog(document.getElementById('fc-fileman-addfiles'), 0, 0, null, {title: this.textContent.trim(), visibleOnClose: 0});">

@@ -45,7 +45,29 @@ abstract class JHtmlFcuploader
 
 		self::init($field, $u_item_id, $up_tag_id, $options);
 
+		/**
+		 * The site refuses the upload requests of a user who may not manage files or author content, see the site
+		 * file-manager controller. Do not offer such a user an uploader that can only fail: say why instead.
+		 * The scripts stay loaded, the form's image preview uses them
+		 */
+		$app  = \Joomla\CMS\Factory::getApplication();
+		$user = $app->getIdentity();
+		class_exists('flexicontent_security') || require_once JPATH_SITE . '/components/com_flexicontent/classes/helpers/security.php';
+
+		if ($app->isClient('site') && !flexicontent_security::canUseSiteFileManager($user))
+		{
+			$notice = \Joomla\CMS\Language\Text::_(!$user || $user->guest ? 'FLEXI_UPLOAD_LOGIN_REQUIRED' : 'FLEXI_UPLOAD_NOT_ALLOWED');
+
+			return (object) array(
+				'allowed' => false,
+				'toggleBtn' => '',
+				'thumbResizer' => '',
+				'container' => '<div class="alert alert-info fc-small fc-iblock fc_uploader_not_allowed">' . htmlspecialchars($notice, ENT_QUOTES, 'UTF-8') . '</div>',
+			);
+		}
+
 		return (object) array(
+			'allowed' => true,
 			'toggleBtn' => '
 				<button type="button" class="'.$tBtn['class'].' fc_files_uploader_toggle_btn" data-rowno="'.$n.'"
 					aria-label="'.htmlspecialchars(\Joomla\CMS\Language\Text::_('FLEXI_UPLOAD'), ENT_QUOTES, 'UTF-8').'" ' . (!empty($options['autostart_on_select']) ? 'aria-haspopup="dialog"' : 'aria-expanded="false"') . '

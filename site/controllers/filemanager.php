@@ -29,24 +29,12 @@ if ($app->isClient('site'))
 	// Public/Registered inherit upload and own-file actions from the installer.
 	// Those alone must not expose a standalone file-management endpoint. Internal
 	// field operations keep their item/file checks and do not enter this guard.
+	// The item form's uploader is shown by the same rule, see flexicontent_security::canUseSiteFileManager()
 	if ($is_filemanager_request)
 	{
-		$user = $app->getIdentity();
-		$can_manage_files = $user && !$user->guest
-			&& $user->authorise('flexicontent.managefiles', 'com_flexicontent');
-		if ($user && !$user->guest && !$can_manage_files)
-		{
-			foreach (array('core.create', 'core.edit', 'core.edit.own') as $action)
-			{
-				if ($user->authorise($action, 'com_flexicontent')
-					|| $user->getAuthorisedCategories('com_content', $action))
-				{
-					$can_manage_files = true;
-					break;
-				}
-			}
-		}
-		if (!$can_manage_files)
+		class_exists('flexicontent_security') || require_once dirname(__DIR__) . '/classes/helpers/security.php';
+
+		if (!flexicontent_security::canUseSiteFileManager($app->getIdentity()))
 		{
 			throw new \RuntimeException('File-management or content-author permission is required to manage files.', 403);
 		}

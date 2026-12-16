@@ -103,8 +103,10 @@ $total = $this->folder_mode ? count($this->rows) : (int) $this->pagination->tota
 		</label>
 		<button type="button" class="fc-picker-tool" data-picker-delete onclick="fc_fileselement_delete_files()" title="<?php echo $label('FLEXI_DELETE'); ?>" aria-label="<?php echo $label('FLEXI_DELETE'); ?>"><span class="icon-trash" aria-hidden="true"></span></button>
 		<button type="button" class="btn btn-primary" id="insert_selected_btn" onclick="fc_fileselement_assign_files()"><span class="icon-plus" aria-hidden="true"></span> <?php echo $label('FLEXI_INSERT'); ?> <span data-picker-count></span></button>
-		<?php if ($picker_dashboard) : ?>
+		<?php if ($picker_dashboard && ($uploader_html->allowed ?? true)) : ?>
 		<button type="button" class="btn btn-primary" data-fc-upload-dashboard aria-haspopup="dialog" onclick="<?php echo $uploader_tag_id; ?>.openDashboard('<?php echo $up_sfx_n; ?>', this)"><span class="icon-upload" aria-hidden="true"></span> <?php echo $label('FLEXI_UPLOAD_FILES'); ?></button>
+		<?php elseif ($picker_dashboard) : /* The site refuses this user's uploads: say why instead of offering them */ ?>
+		<?php echo $uploader_html->container; ?>
 		<?php endif; ?>
 		<?php if ($has_link_tab || (!$picker_dashboard && $can_upload)) : ?>
 		<button type="button" class="fc-picker-tool" aria-haspopup="dialog" onclick="fc_showAsDialog(document.getElementById('fc-fileman-addfiles'), 0, 0, null, {title: this.textContent.trim(), visibleOnClose: 0})"><?php echo $label(!$picker_dashboard && $can_upload ? 'FLEXI_ADD_FILE' : ($use_jmedia_man ? 'FLEXI_ADD_LINK' : 'FLEXI_ADD_URL')); ?></button>

@@ -227,6 +227,29 @@ class flexicontent_security
     }
 
     /**
+     * Whether the site accepts the user's direct file-manager requests, such as the uploads of the item form's uploader:
+     * a user who may manage files, or an author who may create or edit content in the component or in a category.
+     *
+     * The upload and own-file permissions alone are not enough: older installers gave them to Public and Registered, so they
+     * cannot tell a site's choice from that default. Guests are never accepted. The item form uses the same rule, so that it
+     * does not offer an uploader that the site will refuse.
+     */
+    public static function canUseSiteFileManager($user)
+    {
+        if (!$user || !empty($user->guest)) return false;
+        if ($user->authorise('flexicontent.managefiles', 'com_flexicontent')) return true;
+
+        foreach (array('core.create', 'core.edit', 'core.edit.own') as $action)
+        {
+            if ($user->authorise($action, 'com_flexicontent') || $user->getAuthorisedCategories('com_content', $action))
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
      * Marker that ties an upload of a guest to the session that made it.
      *
      * Guests have no user id, so the uploaded_by column is 0 for every guest. The upload task stores this marker in the
