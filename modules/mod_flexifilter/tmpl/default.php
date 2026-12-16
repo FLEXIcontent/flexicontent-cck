@@ -91,25 +91,9 @@ if ($ff_placement)
 	echo \Joomla\CMS\HTML\HTMLHelper::_('bootstrap.endSlide');
 	echo \Joomla\CMS\HTML\HTMLHelper::_('bootstrap.endAccordion');
 	
-	// Remember the open / closed state of the slider (Bootstrap collapse events)
-	$wa->addInlineScript("
-	document.addEventListener('DOMContentLoaded', function () {
-		var container = document.getElementById('" . $ff_slider_tagid . "');
-		if (!container) return;
-
-		var read = function () {
-			try { return JSON.parse(fclib_getCookie('" . $cookie_name . "')) || {}; } catch (e) { return {}; }
-		};
-
-		['shown.bs.collapse', 'hidden.bs.collapse'].forEach(function (name) {
-			container.addEventListener(name, function (event) {
-				var state = read();
-				state[container.id] = name === 'shown.bs.collapse' ? event.target.id : null;
-				fclib_setCookie('" . $cookie_name . "', JSON.stringify(state), 7);
-			});
-		});
-	});
-	");
+	\Joomla\CMS\Factory::getApplication()->getDocument()->addScript(
+		\Joomla\CMS\Uri\Uri::root(true) . '/components/com_flexicontent/assets/js/filter-sliders.js', array('version' => FLEXI_VHASH)
+	);
 }
 
 if ($scroll_to_anchor_tag)

@@ -80,42 +80,9 @@ if ($ff_placement)
 	echo \Joomla\CMS\HTML\HTMLHelper::_('bootstrap.endSlide');
 	echo \Joomla\CMS\HTML\HTMLHelper::_('bootstrap.endAccordion');
 	
-	\Joomla\CMS\Factory::getApplication()->getDocument()->addScriptDeclaration("
-	(function() {
-		function readActiveSlides() {
-			var s = fclib_getCookie('" . $cookie_name ."');
-			try { s = JSON.parse(s); } catch(e) { s = {}; }
-			return s;
-		}
-
-		var container = document.getElementById('" . $ff_slider_tagid ."');
-		if (!container) return;
-
-		/* Remember which collapse slide is open (Bootstrap 3 events bubble from .collapse to container) */
-		container.addEventListener('shown.bs.collapse', function(e) {
-			var el = e && e.target ? e.target : null;
-			if (!el || !el.id) return;
-			var active_slides = readActiveSlides();
-			active_slides['" . $ff_slider_tagid ."'] = el.id;
-			fclib_setCookie('" . $cookie_name ."', JSON.stringify(active_slides), 7);
-		});
-		container.addEventListener('hidden.bs.collapse', function(e) {
-			var active_slides = readActiveSlides();
-			active_slides['" . $ff_slider_tagid ."'] = null;
-			fclib_setCookie('" . $cookie_name ."', JSON.stringify(active_slides), 7);
-		});
-
-		/* Restore the previously open slide */
-		var active_slides = readActiveSlides();
-		var collapses = container.querySelectorAll('.collapse');
-		for (var i = 0; i < collapses.length; i++) collapses[i].classList.remove('in');
-		var activeId = active_slides['" . $ff_slider_tagid ."'];
-		if (activeId) {
-			var activeEl = document.getElementById(activeId);
-			if (activeEl) activeEl.classList.add('in');
-		}
-	})();
-	");
+	\Joomla\CMS\Factory::getApplication()->getDocument()->addScript(
+		\Joomla\CMS\Uri\Uri::root(true) . '/components/com_flexicontent/assets/js/filter-sliders.js', array('version' => FLEXI_VHASH)
+	);
 }
 
 $listall_selector = flexicontent_html::listall_selector($this->params, $formname='adminForm', $autosubmit=1);
