@@ -1,5 +1,8 @@
 <?php
 class Factory {
+    public static function getApplication() { return new self; }
+    public function getMenu(...$args) { return $this; }
+    public function getItem($id) { return null; }
     public static function getContainer() { return new self; }
     public function get($class) { return $this; }
     public function setQuery($sql) {
@@ -17,8 +20,15 @@ class ComponentHelper {
 $src = file_get_contents(dirname(__DIR__) . '/site/router.php');
 $start = strpos($src, 'private function _verifyItemQuery');
 $code = substr($src, $start, strpos($src, "\n\t}", $start) + 3 - $start);
-// Intercept the fallback to check when the router should delegate to the regular menu lookup.
-$code = preg_replace('/(?:require_once __DIR__ .*?;|\$menu_item_id = FlexicontentHelperRoute::getItemRoute.*?;)/', 'return null;', $code);
+class FlexicontentHelperRoute {
+    public static $calls = [];
+    public static function getItemRoute($id, $category, $mode) {
+        self::$calls[] = [$id, $category, $mode];
+        return 0;
+    }
+}
+// Supply the route helper above while leaving the actual fallback call in the method.
+$code = str_replace("require_once __DIR__ . '/helpers/route.php';", '', $code);
 eval('class Router { public ' . substr($code, strlen('private ')) . '}');
 $fc_list_items = [5 => (object) ['catid' => 9]];
 $globalcats = [9 => (object) ['slug' => '9:a'], 10 => (object) ['slug' => '10:b', 'descendantsarray' => [11, 12]],
@@ -32,3 +42,12 @@ foreach (['category', 'item', 'flexicontent'] as $view) {
         throw new RuntimeException("Incorrect secondary assignment for $view");
     }
 }
+
+$query = ['id' => '5:title', 'Itemid' => 3];
+$router->_verifyItemQuery($query, $menu, 'item');
+if (end(FlexicontentHelperRoute::$calls) !== ['5:title', null, -1] || isset($query['Itemid'])) {
+    throw new RuntimeException('Missing category or menu was replaced with an unrelated default');
+}
+$query = ['id' => 5];
+$router->_verifyItemQuery($query, $menu, 'category');
+if ($query['cid'] !== '11:child') throw new RuntimeException('Expected the lowest assigned child ID');
