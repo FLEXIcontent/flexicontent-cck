@@ -1843,7 +1843,7 @@ class FlexicontentModelCategory extends \Joomla\CMS\MVC\Model\BaseDatabaseModel 
 	 * @access private
 	 * @return string
 	 */
-	function _buildChildsQuery($id=0)
+	function _buildChildsQuery($id=0, $compact = false)
 	{
 		$user    = \Joomla\CMS\Factory::getApplication()->getIdentity();
 		$show_noauth = $this->_params->get('show_noauth', 0);   // Show unauthorized items
@@ -1870,8 +1870,8 @@ class FlexicontentModelCategory extends \Joomla\CMS\MVC\Model\BaseDatabaseModel 
 		// JOIN clause : category creator (needed for J2.5 category ordering)
 		$creator_join = ' LEFT JOIN #__users AS u ON u.id = c.created_user_id';
 
-		$query = 'SELECT c.*,'
-			. ' CASE WHEN CHAR_LENGTH( c.alias ) THEN CONCAT_WS( \':\', c.id, c.alias ) ELSE c.id END AS slug'
+		$query = $compact ? 'SELECT c.id, c.title, c.description, c.params,' : 'SELECT c.*,';
+		$query .= ' CASE WHEN CHAR_LENGTH( c.alias ) THEN CONCAT_WS( \':\', c.id, c.alias ) ELSE c.id END AS slug'
 			. ' FROM #__categories AS c'
 			. $joinaccess
 			. $creator_join
@@ -2199,7 +2199,7 @@ class FlexicontentModelCategory extends \Joomla\CMS\MVC\Model\BaseDatabaseModel 
 	 * @return array
 	 */
 
-	function getPeers()
+	function getPeers($compact = false)
 	{
 		// Make sure category has been loaded
 		$this->getCategory();
@@ -2209,12 +2209,12 @@ class FlexicontentModelCategory extends \Joomla\CMS\MVC\Model\BaseDatabaseModel 
 			return array();
 		}
 
-		$show_itemcount   = $this->_params->get('show_itemcount_peercat', 1);
+		$show_itemcount   = $this->_params->get('show_itemcount_peercat', $compact ? 0 : 1);
 
 		$print_logging_info = $this->_params->get('print_logging_info');
 		if ( $print_logging_info )  global $fc_run_times;
 
-		$query = $this->_buildChildsQuery($this->_category->parent_id);
+		$query = $this->_buildChildsQuery($this->_category->parent_id, $compact);
 		$this->_peers = $this->_getList($query);
 
 		// Item counts and sub-category lists of all peers, one query each (was two queries per peer)

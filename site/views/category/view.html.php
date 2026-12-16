@@ -130,8 +130,26 @@ class FlexicontentViewCategory extends \Joomla\CMS\MVC\View\HtmlView
 		// *** Get data from the model
 		// ***
 
-		$categories = $this->get('Childs'); // this will also count sub-category items is if  'show_itemcount'  is enabled
-		$peercats   = $this->get('Peers');  // this will also count sub-category items is if  'show_subcatcount_peercat'  is enabled
+		// Bundled layouts only read the lists when displayed. FAQ also groups items by child.
+		// Custom layouts and overrides (including fallback sublayouts) may read every field.
+		$clayout = $params->get('clayout');
+		$fallback_layout = $params->get('category_fallback_layout', 'grid');
+		$override_path = JPATH_SITE.DS.'templates'.DS.$app->getTemplate().DS.'html'.DS.'com_flexicontent'.DS.'templates'.DS;
+		$bundled = true;
+
+		foreach (array_unique(array($clayout, $fallback_layout)) as $template)
+		{
+			if (!in_array($template, array('grid', 'table', 'items-tabbed', 'faq'), true) || is_dir($override_path . $template))
+			{
+				$bundled = false;
+				break;
+			}
+		}
+
+		$categories = !$bundled || $clayout === 'faq' || $fallback_layout === 'faq' || $params->get('show_subcategories')
+			? $model->getChilds() : array();
+		$peercats = !$bundled || $params->get('show_peercategories')
+			? $model->getPeers($bundled) : array();
 		$items   = $this->get('Data');
 		$total   = $this->get('Total');
 		$filters = !$print ? $this->get('Filters') : array();
@@ -912,7 +930,7 @@ class FlexicontentViewCategory extends \Joomla\CMS\MVC\View\HtmlView
 				$cat->image         = $_parts[0];
 				$cat->image_abspath = JPATH_SITE .DS . $cat->image;
 
-				if ( $cat_image_source && $cat->image && file($cat->image_abspath) )
+				if ( $cat_image_source && $cat->image && file_exists($cat->image_abspath) )
 				{
 					$src = $this->baseurl ."/". $joomla_image_url . $cat->image;
 
@@ -1109,15 +1127,14 @@ class FlexicontentViewCategory extends \Joomla\CMS\MVC\View\HtmlView
 
 		// Despite layout variable not being empty, there may be missing some sub-layout files,
 		// e.g. category_somefilename.php for this reason we will use a fallback layout that surely has these files
-		$fallback_layout = $params->get('category_fallback_layout', 'grid');  // parameter does not exist yet
 		if ($clayout != $fallback_layout)
 		{
 			$this->addTemplatePath(JPATH_COMPONENT.DS.'templates'.DS.$fallback_layout);
-			$this->addTemplatePath(JPATH_SITE.DS.'templates'.DS.$app->getTemplate().DS.'html'.DS.'com_flexicontent'.DS.'templates'.DS.$fallback_layout);
+			$this->addTemplatePath($override_path . $fallback_layout);
 		}
 
 		$this->addTemplatePath(JPATH_COMPONENT.DS.'templates'.DS.$clayout);
-		$this->addTemplatePath(JPATH_SITE.DS.'templates'.DS.$app->getTemplate().DS.'html'.DS.'com_flexicontent'.DS.'templates'.DS.$clayout);
+		$this->addTemplatePath($override_path . $clayout);
 
 		// Set layout
 		$this->isInfinite = 0;
