@@ -5047,15 +5047,17 @@ div#permissions .tab-content {
   top: 90px;
   max-height: calc(100vh - 350px);
 }
-.fc-tabbed-field-box {
+#flexicontent form .fc-tabbed-field-box {
   padding: 0 !important;
 }
-.fc-tabbed-field-box textarea,
-.fc-tabbed-field-box > input {
+#flexicontent form .fc-tabbed-field-box textarea,
+#flexicontent form .fc-tabbed-field-box > input {
   border: 0 !important;
   border-radius: 4px !important;
   margin: 0 !important;
-  width: 96% !important;
+  box-sizing: border-box;
+  width: 100% !important;
+  max-width: none !important;
   padding-left: 2% !important;
   padding-right: 2% !important;
 }
