@@ -96,6 +96,7 @@ jobs:
           php -d error_reporting=-1 tests/required-custom-fields.php
           php -d error_reporting=-1 tests/php-warning-guards.php
           php -d error_reporting=-1 tests/filter-empty-value.php
+          php -d error_reporting=-1 tests/search-labels.php
           php -d error_reporting=-1 tests/owner-mail-state-line.php
           php -d error_reporting=-1 tests/pdftotext-php8.php
           php -d error_reporting=-1 tests/field-output-escaping.php

@@ -325,7 +325,7 @@ if ($disp_slide_filter)
 									?>
 									<li class="fc_search_row_<?php echo (($r++)%2);?>">
 										<div class="fc_search_label_cell">
-											<label for="filter_category" class=" <?php echo $tooltip_class; ?>" title="<?php echo flexicontent_html::getToolTip($label, $descr, 0); ?>">
+											<label for="cid" class=" <?php echo $tooltip_class; ?>" title="<?php echo flexicontent_html::getToolTip($label, $descr, 0); ?>">
 												<?php echo $label; ?>
 											</label>
 										</div>
@@ -357,6 +357,21 @@ if ($disp_slide_filter)
 								}
 								foreach($this->filters as $filt) {
 									if (empty($filt->html)) continue;
+									// A group heading must never toggle the first option or clear a selection.
+									$target = $groupAttrs = '';
+									preg_match_all('~<(?:select|textarea|input)\b(?![^>]*\stype\s*=\s*["\']?hidden\b)[^>]*>~i', $filt->html, $controls);
+									if (count($controls[0]) === 1
+										&& !preg_match('~\stype\s*=\s*["\']?(?:radio|checkbox|reset|button)\b~i', $controls[0][0])
+										&& preg_match('~\sid\s*=\s*["\']([^"\']+)["\']~i', $controls[0][0], $match))
+									{
+										$target = ' for="' . $this->escape($match[1]) . '"';
+									}
+									elseif ($controls[0])
+									{
+										$labelId = 'fc_search_label_' . (int) $filt->id;
+										$target = ' id="' . $labelId . '"';
+										$groupAttrs = ' role="group" aria-labelledby="' . $labelId . '"';
+									}
 									$label = Text::_($filt->label);
 									$descr = Text::_($filt->description);
 									?>
@@ -370,11 +385,11 @@ if ($disp_slide_filter)
 										}  ?>
 										<div class="fc_search_label_cell">
 											<?php if ($descr) : ?>
-												<label for="filter_<?php echo $filt->id; ?>" class="label_fcflt <?php echo $tooltip_class; ?>" title="<?php echo flexicontent_html::getToolTip($label, $descr, 0); ?>">
+												<label<?php echo $target; ?> class="label_fcflt <?php echo $tooltip_class; ?>" title="<?php echo flexicontent_html::getToolTip($label, $descr, 0); ?>">
 													<?php echo $label; ?>
 												</label>
 											<?php else : ?>
-												<label for="filter_<?php echo $filt->id; ?>" class="label_fcflt <?php echo $tooltip_class; ?>" title="<?php echo flexicontent_html::getToolTip(Text::_('FLEXI_SEARCH_MISSING_FIELD_DESCR'), Text::sprintf('FLEXI_SEARCH_MISSING_FIELD_DESCR_TIP', $label), 0); ?>">
+												<label<?php echo $target; ?> class="label_fcflt <?php echo $tooltip_class; ?>" title="<?php echo flexicontent_html::getToolTip(Text::_('FLEXI_SEARCH_MISSING_FIELD_DESCR'), Text::sprintf('FLEXI_SEARCH_MISSING_FIELD_DESCR_TIP', $label), 0); ?>">
 													<?php echo $label; ?>
 												</label>
 											<?php endif; ?>
@@ -385,7 +400,7 @@ if ($disp_slide_filter)
 												$filt->html = preg_replace('/onchange[ ]*=[ ]*([\'"])/i', 'onchange=${1}'.$prepend_onchange, $filt->html);
 											}
 											?>
-											<div class="fc_filter_html">
+											<div class="fc_filter_html"<?php echo $groupAttrs; ?>>
 												<?php echo $filt->html; ?>
 											</div>
 										</div>
