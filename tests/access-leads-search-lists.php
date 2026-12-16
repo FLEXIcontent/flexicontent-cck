@@ -131,6 +131,9 @@ namespace {
     }
     final class QueryFixture {
         public $select = array(); public $from = ''; public $join = array(); public $where = array();
+        public $update = '', $assignments = [];
+        public function update($s) { $this->update = $s; return $this; }
+        public function set($s) { $this->assignments[] = $s; return $this; }
         public function select($s) { $this->select[] = $s; return $this; }
         public function from($s) { $this->from = $s; return $this; }
         public function join($type, $s) { $this->join[] = $type . ' JOIN ' . $s; return $this; }
@@ -139,6 +142,7 @@ namespace {
         public function group($s) { return $this; }
         public function order($s) { return $this; }
         public function __toString() {
+            if ($this->update) return 'UPDATE ' . $this->update . ' SET ' . implode(', ', $this->assignments) . ' WHERE ' . implode(' AND ', $this->where);
             return 'SELECT ' . implode(', ', $this->select) . ' FROM ' . $this->from . ' ' . implode(' ', $this->join)
                 . ($this->where ? ' WHERE ' . implode(' AND ', $this->where) : '');
         }
@@ -164,6 +168,7 @@ namespace {
             return ($this->answer)('list', $this->current);
         }
         public function getNullDate() { return '0000-00-00 00:00:00'; }
+        public function quoteName($s) { return $s; }
         public function quote($text, $escape = true) { return "'" . ($escape ? addslashes($text) : $text) . "'"; }
         public function escape($text, $extra = false) { return addslashes($text); }
     }
@@ -340,12 +345,22 @@ namespace {
     $f = new $fixtureClass($finder_db);
     $f->old_cataccess = 2;
     $f->onFinderAfterSave('com_categories.category', (object) array('id' => 3, 'access' => 1), false);
-    $check($f->calls === array(
-        array('change', 101, 'access', 2), array('change', 101, 'state', 1),
-        array('change', 102, 'access', 0), array('change', 102, 'state', 1),
-        array('change', 104, 'access', 1), array('change', 104, 'state', 1),
-        array('change', 105, 'access', 1), array('change', 105, 'state', 0),
-    ), 'finder: a category access change keeps the level of the type');
+    // Check the exact set of URLs and both assignments in the single update.
+    $expectedUpdate = static function (array $rows) {
+        $urls = [];
+        $cases = [];
+        foreach ($rows as $id => $values) {
+            $urls[] = $url = "'index.php?option=com_flexicontent&view=item&id=" . $id . "'";
+            foreach ($values as $column => $value) $cases[$column][] = 'WHEN ' . $url . ' THEN ' . $value;
+        }
+        $sets = [];
+        foreach ($cases as $column => $whens) $sets[] = $column . ' = CASE url ' . implode(' ', $whens) . ' ELSE ' . $column . ' END';
+        return 'UPDATE #__finder_links SET ' . implode(', ', $sets) . ' WHERE url IN (' . implode(',', $urls) . ')';
+    };
+    $check(end($finder_db->queries) === $expectedUpdate([
+        101 => ['access'=>2, 'state'=>1], 102 => ['access'=>0, 'state'=>1],
+        104 => ['access'=>1, 'state'=>1], 105 => ['access'=>1, 'state'=>0],
+    ]), 'finder: a category access change keeps the level of the type');
 
     // The type 7 goes from Public to Registered
     $f = new $fixtureClass($finder_db);
@@ -353,15 +368,16 @@ namespace {
     $f->onFinderBeforeSave('com_flexicontent.type', (object) array('id' => 7, 'access' => 2), false);
     $check((int) $f->old_typeaccess === 1 && strpos(end($finder_db->queries), 'id = 7') !== false, 'finder: the access level of the type is read before save');
     $f->onFinderAfterSave('com_flexicontent.type', (object) array('id' => 7, 'access' => 2), false);
-    $check($f->calls === array(array('change', 101, 'access', 2), array('change', 102, 'access', 0)), 'finder: a type access change updates the links of its items only');
+    $check(end($finder_db->queries) === $expectedUpdate([101=>['access'=>2],102=>['access'=>0]]), 'finder: a type access change updates the links of its items only');
 
     // ... an unchanged level or a new type does nothing
     $f = new $fixtureClass($finder_db);
     $old_type_access = 2;
+    $before = count($finder_db->queries);
     $f->onFinderBeforeSave('com_flexicontent.type', (object) array('id' => 7, 'access' => 2), false);
     $f->onFinderAfterSave('com_flexicontent.type', (object) array('id' => 7, 'access' => 2), false);
     $f->onFinderAfterSave('com_flexicontent.type', (object) array('id' => 0, 'access' => 2), true);
-    $check($f->calls === array(), 'finder: a type saved with the same access level, or a new type, changes no link');
+    $check($f->calls === array() && count($finder_db->queries) === $before + 1, 'finder: a type saved with the same access level, or a new type, changes no link');
 
 
     /**

@@ -285,7 +285,8 @@ class Flexicontent extends _Flexicontent
 
         // Category form saves can change visibility or the parent.
         if (!$isNew && in_array($context, array('com_categories.category', 'com_flexicontent.category'), true)
-            && ($row->extension ?? 'com_content') === 'com_content')
+            && ($row->extension ?? 'com_content') === 'com_content'
+            && !\FlexicontentFinderVisibility::visibilityUnchanged('category', $row))
         {
             // Moving a category or changing its state can affect every descendant.
             $this->categoryAccessChange($row);
@@ -774,12 +775,21 @@ class Flexicontent extends _Flexicontent
         $this->db->setQuery($sql);
         $items = $this->db->loadObjectList();
 
+        $links = array();
         foreach ($items as $item)
         {
             $path = $this->getCategoryVisibility($item->catid);
-            $this->change((int) $item->id, 'access', $this->getLinkAccess($item->access, $item->type_access, $path));
-            $this->change((int) $item->id, 'state', $this->translateState($item->state, $path->published ?? 0, $item->type_state ?? 0));
+            $links[$this->getUrl((int) $item->id, $this->extension, $this->layout)] = [
+                'access' => (int) $this->getLinkAccess($item->access, $item->type_access, $path),
+                'state' => (int) $this->translateState($item->state, $path->published ?? 0, $item->type_state ?? 0),
+            ];
+            if (count($links) === 500)
+            {
+                \FlexicontentFinderVisibility::writeLinks($this->db, $links);
+                $links = [];
+            }
         }
+        if ($links) \FlexicontentFinderVisibility::writeLinks($this->db, $links);
     }
 
 
@@ -798,10 +808,19 @@ class Flexicontent extends _Flexicontent
         $this->db->setQuery($sql);
         $items = $this->db->loadObjectList();
 
+        $links = array();
         foreach ($items as $item)
         {
-            $this->change((int) $item->id, 'access', $this->getLinkAccess($item->access, $row->access, $this->getCategoryVisibility($item->catid)));
+            $links[$this->getUrl((int) $item->id, $this->extension, $this->layout)] = [
+                'access' => (int) $this->getLinkAccess($item->access, $row->access, $this->getCategoryVisibility($item->catid)),
+            ];
+            if (count($links) === 500)
+            {
+                \FlexicontentFinderVisibility::writeLinks($this->db, $links);
+                $links = [];
+            }
         }
+        if ($links) \FlexicontentFinderVisibility::writeLinks($this->db, $links);
     }
 
 }
