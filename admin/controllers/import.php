@@ -1827,16 +1827,10 @@ class FlexicontentControllerImport extends FlexicontentControllerBaseAdmin
 			$extfolder   = 'system';
 			$extname     = 'flexisyspro';
 			$className   = 'plg' . ucfirst($extfolder) . $extname;
-			$plgPath     = JPATH_SITE . '/plugins/' . $extfolder . '/' . $extname . '/' . $extname . '.php';
 
 			if (!$plg_enabled)
 			{
 				$plg = false;
-
-				if (file_exists($plgPath))
-				{
-					$app->enqueueMessage('Flexisyspro (system) plugin is installed but not enabled', 'notice');
-				}
 			}
 
 			// Create plugin instance of PRO system plugin

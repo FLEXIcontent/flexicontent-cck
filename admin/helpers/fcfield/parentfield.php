@@ -122,7 +122,9 @@ class FCField extends \Joomla\CMS\Plugin\CMSPlugin
 			{
 				self::$fcProPlg = false;
 
-				if (file_exists($plgPath))
+				if ($app->isClient('administrator') && $format === 'html' && file_exists($plgPath)
+					&& $app->getIdentity()->authorise('core.manage', 'com_plugins')
+					&& $app->getIdentity()->authorise('core.edit.state', 'com_plugins'))
 				{
 					$app->enqueueMessage('Flexisyspro (system) plugin is installed but not enabled', 'notice');
 				}
