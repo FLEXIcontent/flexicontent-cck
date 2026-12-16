@@ -30,7 +30,7 @@ class FlexicontentHelperRoute {
 // Supply the route helper above while leaving the actual fallback call in the method.
 $code = str_replace("require_once __DIR__ . '/helpers/route.php';", '', $code);
 eval('class Router { public ' . substr($code, strlen('private ')) . '}');
-$fc_list_items = [5 => (object) ['catid' => 9]];
+$fc_list_items = [5 => (object) ['catid' => 9, 'alias' => 'title']];
 $globalcats = [9 => (object) ['slug' => '9:a'], 10 => (object) ['slug' => '10:b', 'descendantsarray' => [11, 12]],
     11 => (object) ['slug' => '11:child'], 12 => (object) ['slug' => '12:other']];
 $router = new Router;
@@ -51,3 +51,4 @@ if (end(FlexicontentHelperRoute::$calls) !== ['5:title', null, -1] || isset($que
 $query = ['id' => 5];
 $router->_verifyItemQuery($query, $menu, 'category');
 if ($query['cid'] !== '11:child') throw new RuntimeException('Expected the lowest assigned child ID');
+if ($query['id'] !== '5:title') throw new RuntimeException('Cached alias lost for numeric secondary-category link');
