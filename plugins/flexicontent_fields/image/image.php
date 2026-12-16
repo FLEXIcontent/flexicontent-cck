@@ -158,7 +158,7 @@ class plgFlexicontent_fieldsImage extends FCField
 		$all_media    = $field->parameters->get('list_all_media_files', 0);
 		$unique_thumb_method = $field->parameters->get('unique_thumb_method', 0);
 		$dir     = $field->parameters->get('dir');
-		$dir_url = str_replace('\\', '/', $dir);
+		$dir_url = str_replace('\\', '/', $dir ?? '');
 
 
 		// FLAG to indicate if images are shared across fields, has the effect of adding field id to image thumbnails
@@ -549,7 +549,7 @@ class plgFlexicontent_fieldsImage extends FCField
 		$all_media    = $field->parameters->get('list_all_media_files', 0);
 		$unique_thumb_method = $field->parameters->get('unique_thumb_method', 0);
 		$dir          = $field->parameters->get('dir');
-		$dir_url      = str_replace('\\', '/', $dir);
+		$dir_url      = str_replace('\\', '/', $dir ?? '');
 
 		// Check if using folder of original content being translated
 		$of_usage = $field->untranslatable ? 1 : $field->parameters->get('of_usage', 0);
