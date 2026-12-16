@@ -233,13 +233,12 @@ class ParentClassItem extends FCModelAdmin
 
 		$jinput = \Joomla\CMS\Factory::getApplication()->input;
 
+		// The parent constructor has already called this model's setId() for an existing item.
+		if ($this->_id) return;
+
 		// Set current category ID and current type ID via URL variables (only for new items)
-		$currcatid = $this->_id
-			? 0  // existing item, keep current main category
-			: ($jinput->get('catid', 0, 'int') ? $jinput->get('catid', 0, 'int') : $jinput->get('cid', 0, 'int'));
-		$typeid = $this->_id
-			? 0  // existing item, keep current type
-			: $jinput->get('typeid', 0, 'int');
+		$currcatid = $jinput->get('catid', 0, 'int') ?: $jinput->get('cid', 0, 'int');
+		$typeid = $jinput->get('typeid', 0, 'int');
 
 		// For new item, try to use posted data
 		if (!$this->_id && (!$currcatid || !$typeid))
@@ -1585,6 +1584,15 @@ class ParentClassItem extends FCModelAdmin
 		}
 
 		$isOwner = !empty($this->_record->created_by) && $this->_record->created_by == $user->get('id');
+
+		if (!empty($user->guest) && $this->type_alias === 'com_content.article'
+			&& !FlexicontentHelperPerm::itemActionsPossible(['core.edit', 'core.edit.own', 'core.edit.state', 'core.edit.state.own', 'core.delete', 'core.delete.own'], $user))
+		{
+			if ($hasTmpEdit) $iparams_extra->set('access-edit', true);
+			$iparams_extra->set('access-edit-state', false);
+			$iparams_extra->set('access-view', $this->canView($this->_record));
+			return $iparams_extra;
+		}
 
 		if ( $this->_id )
 		{
@@ -6706,6 +6714,9 @@ class ParentClassItem extends FCModelAdmin
 		// Existing item, use item specific permissions
 		if (!empty($record->id))
 		{
+			if (!empty($user->guest) && $this->type_alias === 'com_content.article'
+				&& !FlexicontentHelperPerm::itemActionsPossible(['core.edit', 'core.edit.own'], $user)) return false;
+
 			$asset = $this->type_alias . '.' . $record->id;
 			$allowed =
 				($hasTypeEdit && $user->authorise('core.edit', $asset)) ||
@@ -6752,6 +6763,9 @@ class ParentClassItem extends FCModelAdmin
 		// Existing item, use item specific permissions
 		if (!empty($record->id))
 		{
+			if (!empty($user->guest) && $this->type_alias === 'com_content.article'
+				&& !FlexicontentHelperPerm::itemActionsPossible(['core.edit.state', 'core.edit.state.own'], $user)) return false;
+
 			$asset = $this->type_alias . '.' . $record->id;
 			$allowed =
 				($hasTypeEditState && $user->authorise('core.edit.state', $asset)) ||
@@ -6795,6 +6809,9 @@ class ParentClassItem extends FCModelAdmin
 		// Existing item, use item specific permissions
 		if (!empty($record->id))
 		{
+			if (!empty($user->guest) && $this->type_alias === 'com_content.article'
+				&& !FlexicontentHelperPerm::itemActionsPossible(['core.delete', 'core.delete.own'], $user)) return false;
+
 			$asset = $this->type_alias . '.' . $record->id;
 			$allowed = $user->authorise('core.delete', $asset) || ($user->authorise('core.delete.own', $asset) && $isOwner);
 		}

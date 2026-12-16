@@ -165,6 +165,8 @@ namespace {
         }
     }
     final class FlexicontentHelperPerm {
+        // The fixture user provides its own ACL, so keep its normal authorise() path.
+        public static function itemActionsPossible(array $actions, $user) { return true; }
         public static $denied = array();
         public static function checkTypeAccess($type_id, $rule) { return !$type_id || !in_array($rule . '@' . $type_id, self::$denied, true); }
     }
