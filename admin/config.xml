@@ -163,10 +163,10 @@
 
 		<field name="" type="separator" default="CSS" label="" level="level0" />
 		<field name="" type="separator" default="FLEXI_MIN_HEIGHT_PX" label="" level="level3" class="alert alert-info fcpadded" />
-			<field name="form-inp-height" type="number" cssprep="less" hint="" default="36" label="FLEXI_FORM_ELEMENTS_HEIGHT" description="FLEXI_FORM_ELEMENTS_HEIGHT_DESC" min="20" max="80" step="1" />
-			<field name="ctrls-inp-height" type="number" cssprep="less" hint="" default="36" label="FLEXI_FORM_CONTROLS_HEIGHT" description="FLEXI_FORM_CONTROLS_HEIGHT_DESC" min="20" max="80" step="1" />
-			<field name="filts-inp-height" type="number" cssprep="less" hint="" default="36" label="FLEXI_FIELD_FILTERS_HEIGHT" description="FLEXI_FIELD_FILTERS_HEIGHT_DESC" min="20" max="80" step="1" />
-			<field name="fcman-inp-height" type="number" cssprep="less" hint="" default="32" label="FLEXI_MANAGER_ELEMENTS_HEIGHT" description="FLEXI_MANAGER_ELEMENTS_HEIGHT_DESC" min="20" max="80" step="1" />
+			<field name="form-inp-height" type="number" cssprep="less" hint="" default="42" label="FLEXI_FORM_ELEMENTS_HEIGHT" description="FLEXI_FORM_ELEMENTS_HEIGHT_DESC" min="20" max="80" step="1" />
+			<field name="ctrls-inp-height" type="number" cssprep="less" hint="" default="42" label="FLEXI_FORM_CONTROLS_HEIGHT" description="FLEXI_FORM_CONTROLS_HEIGHT_DESC" min="20" max="80" step="1" />
+			<field name="filts-inp-height" type="number" cssprep="less" hint="" default="42" label="FLEXI_FIELD_FILTERS_HEIGHT" description="FLEXI_FIELD_FILTERS_HEIGHT_DESC" min="20" max="80" step="1" />
+			<field name="fcman-inp-height" type="number" cssprep="less" hint="" default="42" label="FLEXI_MANAGER_ELEMENTS_HEIGHT" description="FLEXI_MANAGER_ELEMENTS_HEIGHT_DESC" min="20" max="80" step="1" />
 
 
 		<field name="" type="separator" default="FLEXI_PAGE_RELOADING_FE_BE" label="" level="level0" />

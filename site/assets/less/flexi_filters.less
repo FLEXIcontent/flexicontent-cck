@@ -365,7 +365,7 @@ form > .fc_filter_line {  /* filters placed directly inside form aka outside the
 	/* any element with less z-index to be placed above this element, */
 	/* e.g. the span element for showing an inner is placed above, thus preventing focusing of the input !! */
 	border: 1px solid gray;
-	min-width: 120px;
+	min-width: var(--fc-filter-min-width, 150px);
 	vertical-align: top;
   border: 1px solid #aaa;
   background: #fff url('../images/select2.png') no-repeat 99% -22px !important; /* 92% is for icon alignement*/
@@ -631,4 +631,38 @@ div#fc_contenttypes_tbl {
 input#searchForm_6_val {
     border-radius: 5px;
     border: 1px solid #aaa;
+}
+/* Use the filter height throughout a filter row, including shared form and calendar controls. */
+.fc_filter_box,
+.fcfilter_form_outer {
+  --form-inp-height: var(--filts-inp-height);
+  --ctrls-inp-height: var(--filts-inp-height);
+}
+.fc_filter_box .fc_filter_html .choices,
+.fc_filter_box .fc_filter_html select.fc_field_filter,
+.fc_filter_box .fc_filter_html input.fc_field_filter,
+.fc_filter_box .fc_filter_html input.fc_text_filter {
+  min-width: var(--fc-filter-min-width, 150px) !important;
+}
+.mod_flexifilter_wrap .fc_filter_html .field-calendar .input-group {
+  display: flex !important;
+  flex-wrap: nowrap;
+}
+.mod_flexifilter_wrap .fc_filter_html .field-calendar .input-group > input {
+  flex: 1 1 auto;
+  width: 1% !important;
+  min-width: 0 !important;
+}
+.fcfilter_form_outer .fc_filter_html input.fc_text_filter,
+.fcfilter_form_outer .fc_filter_html .field-calendar input.fc_field_filter,
+.mod_flexifilter_wrap .fc_filter_html .field-calendar .input-group > button,
+.fcfilter_form_outer .fc_filter_html :not(.input-append):not(.input-prepend) > input.fc_field_filter,
+.fcfilter_form_outer .fc_filter_html input.fc_field_filter {
+  height: var(--filts-inp-height) !important;
+  box-sizing: border-box;
+  line-height: normal !important;
+  min-height: var(--filts-inp-height) !important;
+}
+.fcfilter_form_outer .fc_filter_buttons_box button {
+  min-height: var(--filts-inp-height) !important;
 }

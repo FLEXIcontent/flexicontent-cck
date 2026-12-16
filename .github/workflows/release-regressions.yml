@@ -41,6 +41,7 @@ jobs:
           php -d error_reporting=-1 tests/date-timestamp-form-format.php
           php -d error_reporting=-1 tests/module-tab-state.php
           php -d error_reporting=-1 tests/module-css-lengths.php
+          php -d error_reporting=-1 tests/filter-heights.php
           php -d error_reporting=-1 tests/upload-field-restrictions.php
           php -d error_reporting=-1 tests/template-deletion.php
           php -d error_reporting=-1 tests/filemanager-script-paths.php

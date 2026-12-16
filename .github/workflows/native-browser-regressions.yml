@@ -37,6 +37,7 @@ jobs:
           node tests/native-maintenance.cjs
           node tests/native-admin-workflows.cjs
           node tests/native-input-masks.cjs
+          node tests/filter-heights.cjs
           node tests/native-color-input.cjs
           node tests/native-media-uploader.cjs
           node tests/native-public-waveform.cjs

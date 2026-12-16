@@ -1180,6 +1180,33 @@ if ($document !== null && method_exists($document, 'getWebAssetManager')) {
 		$app = Factory::getApplication();
 		$format = $app->input->get('format', 'html', 'cmd');
 
+		// Apply saved sizes after the shipped stylesheet, including on module-only pages.
+		// Updating these variables must not consume a pending core LESS rebuild.
+		if ($format === 'html' && ($app->isClient('site') || $app->isClient('administrator')))
+		{
+			$document = $app->getDocument();
+			if ($document && method_exists($document, 'getWebAssetManager'))
+			{
+				$sizes = array();
+				foreach (array('form', 'ctrls', 'filts', 'fcman') as $prefix)
+				{
+					$key = $prefix . '-inp-height';
+					$value = $this->cparams->get($key);
+					if (is_numeric($value))
+					{
+						$sizes[] = '--' . $key . ':' . max(20, min(80, (int) $value)) . 'px';
+					}
+				}
+				if ($sizes)
+				{
+					$selector = $app->input->getCmd('option') === 'com_flexicontent'
+						? 'html:root'
+						: '.fcfilter_form_outer, .fc_filter_box, .mod_flexifilter_wrap';
+					$document->getWebAssetManager()->addInlineStyle($selector . '{' . implode(';', $sizes) . '}');
+				}
+			}
+		}
+
 		if (!$app->isClient('administrator') || !$app->getIdentity()->id || $format !== 'html') {
 			return;
 		}
