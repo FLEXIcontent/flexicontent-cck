@@ -5575,18 +5575,15 @@ class flexicontent_html
 			.'.$class.' div.fcvote ul.fcvote_list {
 				height:'.$star_size.'px!important;
 				width:'.$element_width.'px!important;
-			}
-			.'.$class.' div.fcvote ul.fcvote_list svg.fcvote-star {
-				width:'.$star_size.'px!important;
-				height:'.$star_size.'px!important;
+				--fcvote-star:'.$star_size.'px;
 			}
 			.'.$class.' div.fcvote ul.fcvote_list .fcvote-stars-fill {
 				width:'.$element_width.'px!important;
 			}
-			.'.$class.' div.fcvote ul.fcvote_list svg.fcvote-star-empty {
+			.'.$class.' div.fcvote ul.fcvote_list > li.fcvote-stars {
 				color:'.$star_color_empty.'!important;
 			}
-			.'.$class.' div.fcvote ul.fcvote_list svg.fcvote-star-full {
+			.'.$class.' div.fcvote ul.fcvote_list .fcvote-stars-fill {
 				color:'.$star_color.'!important;
 			}
 			';
@@ -5642,10 +5639,7 @@ class flexicontent_html
 				'.$list_row.' div.fcvote ul.fcvote_list {
 					height:'.$list_size.'px!important;
 					width:'.($stars_shown * $list_size).'px!important;
-				}
-				'.$list_row.' div.fcvote ul.fcvote_list svg.fcvote-star {
-					width:'.$list_size.'px!important;
-					height:'.$list_size.'px!important;
+					--fcvote-star:'.$list_size.'px;
 				}
 				'.$list_row.' div.fcvote ul.fcvote_list .fcvote-stars-fill {
 					width:'.($stars_shown * $list_size).'px!important;
@@ -5756,16 +5750,14 @@ class flexicontent_html
 		}
 
 		/**
-		 * Build the star icons HTML, stars are inline SVG icons (Font Awesome 'star' shapes),
-		 * an in-flow layer of empty stars plus 2 clipped overlay layers of filled stars:
+		 * Build the star icons HTML: the row of stars is drawn by CSS (a repeated mask, see fcvote.css), so the markup has
+		 * no per-star code: an in-flow layer of empty stars plus 2 clipped overlay layers of filled stars:
 		 * 'current-rating' (the average rating) and 'hover-rating' (JS-driven vote preview)
+		 * The single star of the compact display is an inline SVG icon (Font Awesome 'star' shape)
 		 */
-		$star_svg_empty = '<svg class="fcvote-star fcvote-star-empty" viewBox="0 0 576 512" aria-hidden="true" focusable="false"><path fill="currentColor" d="M287.9 0c9.2 0 17.6 5.2 21.6 13.5l68.6 141.3 153.2 22.6c9 1.3 16.5 7.6 19.3 16.3s.5 18.1-5.9 24.5L433.6 328.4l26.2 155.6c1.5 9-2.2 18.1-9.7 23.5s-17.3 6-25.3 1.7l-137-73.2L151 509.1c-8.1 4.3-17.9 3.7-25.3-1.7s-11.2-14.5-9.7-23.5l26.2-155.6L31.1 218.2c-6.5-6.4-8.7-15.9-5.9-24.5s10.3-14.9 19.3-16.3l153.2-22.6L266.3 13.5C270.4 5.2 278.7 0 287.9 0zm0 79l-52.5 108.2c-3.5 7.1-10.2 12.1-18.1 13.3l-118.3 17.5L184 301.5c5.5 5.5 8.1 13.3 6.8 21l-20.3 119.7 105.9-56.6c7.1-3.8 15.6-3.8 22.7 0l105.9 56.6L384.8 322.4c-1.3-7.7 1.2-15.5 6.8-21l85.9-83.5-118.3-17.5c-7.9-1.2-14.6-6.1-18.1-13.3L287.9 79z"/></svg>';
 		$star_svg_full  = '<svg class="fcvote-star fcvote-star-full" viewBox="0 0 576 512" aria-hidden="true" focusable="false"><path fill="currentColor" d="M316.9 18C311.6 7 300.4 0 288.1 0s-23.4 7-28.8 18L195 150.3 51.4 171.5c-12 1.8-22 10.2-25.7 21.7s-.7 24.2 7.9 32.7L137.8 327 113.2 469.7c-2 12 3 24.2 12.9 31.3s23 8 33.8 2.3l128.3-68.5 128.3 68.5c10.8 5.7 23.9 4.9 33.8-2.3s14.9-19.3 12.9-31.3L438.5 327 542.7 225.9c8.6-8.5 11.7-21.2 7.9-32.7s-13.7-19.9-25.7-21.7L381.2 150.3 316.9 18z"/></svg>';
 
 		$stars_shown = $rating_stars ?: $rating_resolution;
-		$stars_html_empty = str_repeat($star_svg_empty, $stars_shown);
-		$stars_html_full  = str_repeat($star_svg_full, $stars_shown);
 
 		/**
 		 * Rating microdata: only for the main rating of the item view, and only for the schema.org types for which
@@ -5800,9 +5792,9 @@ class flexicontent_html
 
 		$html_stars = $compact && !$expandable ? '' : '
 				<ul class="fcvote_list">
-					<li class="fcvote-stars">'.$stars_html_empty.'</li>
-					<li class="current-rating" style="width:'.(float)$percent.'%;'.$nocursor.'"><span class="fcvote-stars-fill">'.$stars_html_full.'</span></li>
-					<li class="hover-rating"><span class="fcvote-stars-fill">'.$stars_html_full.'</span></li>
+					<li class="fcvote-stars"></li>
+					<li class="current-rating" style="width:'.(float)$percent.'%;'.$nocursor.'"><span class="fcvote-stars-fill"></span></li>
+					<li class="hover-rating"><span class="fcvote-stars-fill"></span></li>
 					'.$html_vote_links.'
 				</ul>';
 
