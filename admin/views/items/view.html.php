@@ -1490,19 +1490,6 @@ class FlexicontentViewItems extends FlexicontentViewBaseRecords
 				'data-placement="right" data-taskurl="' . $popup_load_url .'" data-title="' . flexicontent_html::encodeHTML(\Joomla\CMS\Language\Text::_('FLEXI_SELECT_TYPE'), 2) . '"', $auto_add = !$newBtn_in_dropdown, $tag_type='button'
 			);
 
-			/*
-			// ALTERNATIVE WAYS to add the NEW ITEM button (with select type POPUP window)
-			$btn_task = '';
-			$popup_load_url = \Joomla\CMS\Uri\Uri::base(true) . '/index.php?option=com_flexicontent&view=types&tmpl=component&layout=typeslist&action=new';
-			//$toolbar->appendButton('Popup', 'new',  \Joomla\CMS\Language\Text::_('FLEXI_NEW'), str_replace('&', '&amp;', $popup_load_url), 780, 240);   //\Joomla\CMS\Toolbar\ToolbarHelper::addNew( $btn_task );
-			$js .= "
-				jQuery('#toolbar-new a.toolbar, #toolbar-new button')
-					.attr('href', '".$popup_load_url."')
-					.attr('onclick', 'var url = jQuery(this).attr(\'href\'); fc_showDialog(url, \'fc_modal_popup_container\', 0, 1200, 0, false, {\'title\': \'".flexicontent_html::encodeHTML(\Joomla\CMS\Language\Text::_('FLEXI_TYPE'), 2)."\'}); return false;');
-			";
-			\Joomla\CMS\Toolbar\ToolbarHelper::custom( $btn_task, 'new.png', 'new_f2.png', 'FLEXI_NEW', false );
-			*/
-
 			if (!$newBtn_in_dropdown) $btn_arr = array();
 
 			if (count($btn_arr))

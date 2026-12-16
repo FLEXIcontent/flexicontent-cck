@@ -362,11 +362,7 @@ class FlexicontentViewItem extends FlexicontentViewBaseRecord
 		$document->addStyleSheet($version_assets.'/css/flexi_versions.css', array('version' => FLEXI_VHASH));
 
 		// Add JS frameworks
-		// Joomla 4+ item forms load the native controls. A legacy widget can still request its own assets.
-		if (!FLEXI_J40GE)
-		{
-			flexicontent_html::loadJQuery();
-		}
+		// The item form loads the native controls. A legacy widget can still request its own assets.
 		flexicontent_html::loadFramework('select2');
 		flexicontent_html::loadFramework('flexi-lib');
 		flexicontent_html::loadFramework('flexi-lib-form');

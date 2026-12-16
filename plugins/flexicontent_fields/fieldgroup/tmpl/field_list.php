@@ -2,7 +2,6 @@
 
 use Joomla\CMS\Factory;
 use Joomla\CMS\Form\FormHelper;
-use Joomla\CMS\HTML\HTMLHelper;
 
 for ($n = 0; $n < $max_count; $n++)
 {
@@ -85,9 +84,7 @@ for ($n = 0; $n < $max_count; $n++)
 			if (!$_shown_added)
 			{
 				$_shown_added = true;
-				FLEXI_J40GE
-					? Factory::getApplication()->getDocument()->getWebAssetManager()->useScript('showon')
-					: HTMLHelper::_('script', 'jui/cms.js', array('version' => 'auto', 'relative' => true));
+				Factory::getApplication()->getDocument()->getWebAssetManager()->useScript('showon');
 			}
 		}
 

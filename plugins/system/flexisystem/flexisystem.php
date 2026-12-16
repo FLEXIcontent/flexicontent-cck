@@ -2490,9 +2490,7 @@ if ($document !== null && method_exists($document, 'getWebAssetManager')) {
 		// *** Load JS libraries
 		// ***
 
-		flexicontent_html::loadFramework('jQuery');
 		flexicontent_html::loadFramework('select2');
-		flexicontent_html::loadFramework('touch-punch');
 		flexicontent_html::loadFramework('prettyCheckable');
 		flexicontent_html::loadFramework('flexi-lib');
 		flexicontent_html::loadFramework('flexi-lib-form');

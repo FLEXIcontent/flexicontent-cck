@@ -161,7 +161,6 @@ class plgFlexicontent_fieldsWeblink extends FCField
 				$image_options[$image->sub_path] = $image->sub_path;
 			}
 		}
-		$use_jformfields    = true; //FLEXI_J40GE
 		$thumb_size_default = 150;
 
 		// URL title (optional)
@@ -255,36 +254,7 @@ class plgFlexicontent_fieldsWeblink extends FCField
 
 		if ($useimage && !$mm_mode_common_js_added)
 		{
-			if (!$use_jformfields)
-			{
-				// We will use the mootools based media manager
-				\Joomla\CMS\HTML\HTMLHelper::_('behavior.framework', true);
-
-				// Load the modal behavior script.
-				\Joomla\CMS\HTML\HTMLHelper::_('behavior.modal'/*, '.fc_image_field_mm_modal'*/);
-
-				// Include media field JS, detecting different version of Joomla
-				if (file_exists($path = JPATH_ROOT.'/media/media/js/mediafield-mootools.min.js'))
-				{
-					$media_js = 'media/mediafield-mootools.min.js';
-				}
-				else
-				{
-					$media_js = file_exists($path = JPATH_ROOT.'/media/media/js/mediafield.min.js')
-						? 'media/mediafield.min.js'
-						: 'media/mediafield.js';
-				}
-
-				\Joomla\CMS\HTML\HTMLHelper::_('script', $media_js, $mootools_framework = true, $media_folder_relative_path = true, false, false, true);
-
-				// Tooltips for image path and image popup preview
-				\Joomla\CMS\HTML\HTMLHelper::_('behavior.tooltip', '.hasTipImgpath', array('onShow' => 'jMediaRefreshImgpathTip'));
-				\Joomla\CMS\HTML\HTMLHelper::_('behavior.tooltip', '.hasTipPreview', array('onShow' => 'jMediaRefreshPreviewTip'));
-			}
-			else
-			{
-				\Joomla\CMS\Form\FormHelper::loadFieldClass('media');   // \Joomla\CMS\Form\Field\MediaField
-			}
+			\Joomla\CMS\Form\FormHelper::loadFieldClass('media');   // \Joomla\CMS\Form\Field\MediaField
 
 			\Joomla\CMS\Language\Text::script("FLEXI_FIELD_WEBLINK_ENTER_MEDIA_URL", true);
 			\Joomla\CMS\Language\Text::script("FLEXI_FIELD_WEBLINK_ENTER_MEDIA_URL_WARNING", true);

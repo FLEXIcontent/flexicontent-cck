@@ -1812,9 +1812,7 @@ if ($this->fields && $typeid) :
 				if (!$_shown_added)
 				{
 					$_shown_added = true;
-					FLEXI_J40GE
-						? Factory::getApplication()->getDocument()->getWebAssetManager()->useScript('showon')
-						: HTMLHelper::_('script', 'jui/cms.js', array('version' => 'auto', 'relative' => true));
+					Factory::getApplication()->getDocument()->getWebAssetManager()->useScript('showon');
 				}
 			}
 			?>

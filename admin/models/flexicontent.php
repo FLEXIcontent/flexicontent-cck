@@ -1994,9 +1994,21 @@ class FlexicontentModelFlexicontent extends \Joomla\CMS\MVC\Model\BaseDatabaseMo
 
 		if ($method == 'zip')
 		{
+			// An empty translation would produce a manifest-only archive.
+			if ($namea === '' && $names === '')
+			{
+				\Joomla\Filesystem\Folder::delete($targetfolder);
+				return $missing;
+			}
+
 			$mailfrom 	= @$params['email']	? $params['email']	: 'emmanuel.danan@gmail.com';
 			$fromname 	= @$params['name'] 	? $params['name'] 	: 'Emmanuel Danan';
 			$website 	= @$params['web'] 	? $params['web'] 	: 'http://www.flexicontent.org';
+
+			// These form values are text nodes in the archive manifest.
+			$fromname = htmlspecialchars($fromname, ENT_XML1 | ENT_SUBSTITUTE, 'UTF-8');
+			$mailfrom = htmlspecialchars($mailfrom, ENT_XML1 | ENT_SUBSTITUTE, 'UTF-8');
+			$website  = htmlspecialchars($website, ENT_XML1 | ENT_SUBSTITUTE, 'UTF-8');
 
 			// prepare the manifest of the language archive
 			$date = Factory::getDate();
@@ -2056,7 +2068,7 @@ class FlexicontentModelFlexicontent extends \Joomla\CMS\MVC\Model\BaseDatabaseMo
 
 		// messages
 		if ($method == 'zip') {
-			return '<h3 class="lang-success">' . \Joomla\CMS\Language\Text::_( 'FLEXI_SEND_LANGUAGE_ARCHIVE_SUCCESS' ) . '</span>';
+			return '<h3 class="lang-success">' . \Joomla\CMS\Language\Text::_( 'FLEXI_SEND_LANGUAGE_ARCHIVE_SUCCESS' ) . '</h3>';
 		}
 		return (count($missing) > 0) ? $missing : '<span class="fc-mssg fc-success">'. \Joomla\CMS\Language\Text::sprintf( 'FLEXI_SEND_LANGUAGE_NO_MISSING', $code ) .'</span>';
 	}

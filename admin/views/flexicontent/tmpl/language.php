@@ -19,82 +19,66 @@
 defined('_JEXEC') or die('Restricted access');
 ?>
 
-<!-- CSS fixes for J2.5.x -->
 <style>
 	form.lang_submit select#lang {  float:none;	margin:0px;  }
+	form.lang_submit #missing { display: block; }
 </style>
 
 <script>
-(function ($) {
+document.addEventListener('DOMContentLoaded', function ()
+{
+	const form = document.getElementById('adminForm');
+	const log = form.querySelector('#log');
+	const lang = form.querySelector('#lang');
+	const archive = form.querySelector('#archive');
+	const url = 'index.php?option=com_flexicontent&tmpl=component&format=raw&task=flexicontent.createlanguagepack';
+	let current;
 
-	jQuery(document).ready(function() {
-		var ajaxloader = '<span class="ajax-loader"><\/span>';
-
-		$('#lang').on('change', function(e, data)
+	async function load(method = '')
+	{
+		const request = new URLSearchParams({code: lang.value, '<?php echo \Joomla\CMS\Session\Session::getFormToken();?>': '1'});
+		if (method) request.set('method', method);
+		if (method === 'zip')
 		{
-			e.preventDefault();
-			$('#log').html(ajaxloader);
-			var url = "index.php?option=com_flexicontent&tmpl=component&format=raw&<?php echo \Joomla\CMS\Session\Session::getFormToken();?>=1&task=flexicontent.createlanguagepack&code=" + lang.value;
+			request.set('name', form.querySelector('#myname').value);
+			request.set('email', form.querySelector('#myemail').value);
+			request.set('web', form.querySelector('#website').value);
+			request.set('message', form.querySelector('#message').value);
+		}
 
-			jQuery.ajax({
-				type: 'GET',
-				url: url,
-				data: {}
-			}).done( function(data) {
-				$('#log').html(data);
-			});
-
-		});
-
-		$('#missing').on('click', function(e, data)
+		// A slow list response must never replace a newer selection or archive result.
+		const controller = new AbortController();
+		if (current) current.abort();
+		current = controller;
+		lang.disabled = archive.disabled = !!method;
+		log.innerHTML = '<span class="ajax-loader"><\/span>';
+		try
 		{
-			e.preventDefault();
-			$('#log').html(ajaxloader);
-			var url = "index.php?option=com_flexicontent&tmpl=component&format=raw&<?php echo \Joomla\CMS\Session\Session::getFormToken();?>=1&task=flexicontent.createlanguagepack&method=create&code=" + lang.value;
-
-			jQuery.ajax({
-				type: 'GET',
-				url: url,
-				data: {}
-			}).done( function(data) {
-				$('#log').html(data);
-			});
-
-		});
-
-		$('#archive').on('click', function(e, data)
+			const response = await fetch(url, {method: 'POST', body: request, signal: controller.signal});
+			if (!response.ok) throw new Error((response.status + ' ' + response.statusText).trim());
+			const html = await response.text();
+			if (current === controller) log.innerHTML = html;
+		}
+		catch (error)
 		{
-			e.preventDefault();
-			$('#log').html(ajaxloader);
+			if (current === controller) log.textContent = error.message;
+		}
+		finally
+		{
+			if (current === controller)
+			{
+				current = null;
+				lang.disabled = archive.disabled = false;
+			}
+		}
+	}
 
-			// Récupération des valeurs des champs de formulaire
-			var code 	= encodeURIComponent($('#lang').value);
-			var name 	= encodeURIComponent($('#myname').value);
-			var email 	= encodeURIComponent($('#myemail').value);
-			var web 	= encodeURIComponent($('#website').value);
-			var message = encodeURIComponent($('#message').value);
-
-			// Préparation des paramètres d'URL
-			var params 	 = '&code='+ code;
-			params 		+= '&name='+ name;
-			params 		+= '&email='+ email;
-			params 		+= '&web=' + web;
-			params 		+= '&message=' + message;
-
-			var url = "index.php?option=com_flexicontent&tmpl=component&format=raw&<?php echo \Joomla\CMS\Session\Session::getFormToken();?>=1&task=flexicontent.createlanguagepack&method=zip" + params;
-			jQuery.ajax({
-				type: 'GET',
-				url: url,
-				data: {}
-			}).done( function(data) {
-				$('#log').html(data);
-			});
-
-		});
-
+	lang.addEventListener('change', () => load());
+	archive.addEventListener('click', () => load('zip'));
+	log.addEventListener('click', event => {
+		if (event.target.closest('#missing')) load('create');
 	});
-
-})(jQuery);
+});
 </script>
 
 <div id="flexicontent">
@@ -127,7 +111,7 @@ defined('_JEXEC') or die('Restricted access');
 							</label>
 						</td>
 						<td>
-							<input id="myname" name="myname" class="required" value="<?php echo $this->fromname; ?>" size="40" maxlength="100" />
+							<input id="myname" name="myname" class="required" value="<?php echo htmlspecialchars((string) $this->fromname, ENT_QUOTES, 'UTF-8'); ?>" size="40" maxlength="100" />
 						</td>
 					</tr>
 					<tr>
@@ -137,7 +121,7 @@ defined('_JEXEC') or die('Restricted access');
 							</label>
 						</td>
 						<td>
-							<input id="myemail" name="myemail" class="required" value="<?php echo $this->mailfrom; ?>" size="40" maxlength="100" />
+							<input id="myemail" name="myemail" class="required" value="<?php echo htmlspecialchars((string) $this->mailfrom, ENT_QUOTES, 'UTF-8'); ?>" size="40" maxlength="100" />
 						</td>
 					</tr>
 					<tr>
@@ -147,7 +131,7 @@ defined('_JEXEC') or die('Restricted access');
 							</label>
 						</td>
 						<td>
-							<input id="website" name="website" class="required" value="<?php echo $this->website; ?>" size="40" maxlength="100" />
+							<input id="website" name="website" class="required" value="<?php echo htmlspecialchars((string) $this->website, ENT_QUOTES, 'UTF-8'); ?>" size="40" maxlength="100" />
 						</td>
 					</tr>
 					<tr>
@@ -196,9 +180,9 @@ defined('_JEXEC') or die('Restricted access');
 					</tr>
 					<tr>
 						<td>
-							<div id="log" style="width:320px; display:block;">
+							<div id="log" aria-live="polite" style="width:320px; display:block;">
 								<?php if ( !is_array($this->lists['missing_lang']) ) : ?>
-									<div id="log" style="width:320px; display:block;"><?php echo $this->lists['missing_lang']; ?>
+									<?php echo $this->lists['missing_lang']; ?>
 								<?php else : ?>
 									<?php
 									$missing = & $this->lists['missing_lang'];
@@ -209,7 +193,7 @@ defined('_JEXEC') or die('Restricted access');
 									echo $missing_str;
 									?>
 									<div class="fcclear"></div>
-									<input id="missing" type="button" class="fc_button" value="<?php echo \Joomla\CMS\Language\Text::_( 'FLEXI_SEND_LANGUAGE_ADD_MISSING' ); ?>" />
+									<input id="missing" type="button" class="fc_button" value="<?php echo htmlspecialchars(\Joomla\CMS\Language\Text::_('FLEXI_SEND_LANGUAGE_ADD_MISSING'), ENT_QUOTES, 'UTF-8'); ?>" />
 								<?php endif; ?>
 							</div>
 						</td>
