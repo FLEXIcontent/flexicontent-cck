@@ -65,6 +65,23 @@ namespace {
         foreach (array('addurl','addlocal') as $task) {
             $run('existing unsafe HTTP-task restriction',$user(false,array('flexicontent.managefiles')),'filemanager','',$task,false);
         }
+        // The item form offers its uploader by the rule of this guard: both give every user the same answer
+        $identities = array(
+            'guest' => array($user(true), false),
+            'guest with author ACL' => array($user(true,array('core.create')), false),
+            'no identity' => array(null, false),
+            'default file permissions' => array($user(false), false),
+            'explicit file manager' => array($user(false,array('flexicontent.managefiles')), true),
+        );
+        foreach (array('core.create','core.edit','core.edit.own') as $action) {
+            $identities['component author '.$action] = array($user(false,array($action)), true);
+            $identities['category author '.$action] = array($user(false,array(),array($action)), true);
+        }
+        foreach ($identities as $name => $case) {
+            if (\flexicontent_security::canUseSiteFileManager($case[0]) !== $case[1]) throw new \RuntimeException($name.': uploader rule differs from the guard');
+            ++$checks;
+            $run($name.' (guard)',$case[0],'filemanager','','uploads',$case[1]);
+        }
         if (empty($GLOBALS['filemanagerBackendLoaded'])) throw new \RuntimeException('Allowed requests did not load backend');
         echo $checks." frontend file-manager boundary checks passed.\n";
     } finally {
