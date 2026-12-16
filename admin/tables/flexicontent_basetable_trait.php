@@ -451,7 +451,16 @@ trait flexicontent_basetable_trait
 
 		foreach($pks as $pk)
 		{
-			$record->load($pk);
+			$loaded = $record->load($pk);
+			if ($this->_tbl === '#__content')
+			{
+				if (!$loaded)
+				{
+					$this->setError($record->getError() ?: 'Record not found');
+					return false;
+				}
+				$publishDates[$pk] = $record->publish_up;
+			}
 
 			if (!empty($this->_tbl_ext))
 			{
@@ -503,6 +512,35 @@ trait flexicontent_basetable_trait
 			$record_tmp->_tbl = $this->_tbl_tmp;
 			$record_tmp->_tbl_key = $this->_frn_key_tmp;
 			$record_tmp->setColumnAlias('published', $this->_jtbls[$this->_tbl_tmp][2]);
+			if (!empty($publishDates))
+			{
+				// Joomla checks the table object's publish_up for every id. Use each
+				// article's own date, including in mixed scheduled/unscheduled batches.
+				$previous = $this->publish_up;
+				try
+				{
+					foreach ($publishDates as $id => $date)
+					{
+						$this->publish_up = $date;
+						if (!parent::publish(array($id), $state, $userId))
+						{
+							return false;
+						}
+						$record_tmp->publish_up = $date;
+						if (!$record_tmp->publish(array($id), $state, $userId))
+						{
+							$this->setError($record_tmp->getError());
+							return false;
+						}
+					}
+				}
+				finally
+				{
+					$this->publish_up = $previous;
+				}
+				return true;
+			}
+
 			$record_tmp->publish($tmp_ids, $state, $userId);
 		}
 
