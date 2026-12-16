@@ -230,16 +230,13 @@ class FLEXIUtilities
 	 */
 	static function &getLastVersions ($id=NULL, $justvalue=false, $force=false)
 	{
-		static $g_lastversions = NULL;
-		static $all_retrieved  = false;
+		if (!$id && $justvalue) { $v = 0; return $v; }
 
-		if(
-			$g_lastversions===NULL || $force ||
-			($id && !isset($g_lastversions[$id])) ||
-			(!$id && !$all_retrieved)
-		) {
-			if (!$id) $all_retrieved = true;
-			$g_lastversions =  array();
+		static $g_lastversions = array();
+		static $loaded = array();
+		static $all_retrieved = false;
+		if ($force || (!$all_retrieved && (!$id || !isset($loaded[$id]))))
+		{
 			$db = \Joomla\CMS\Factory::getContainer()->get(\Joomla\Database\DatabaseInterface::class);
 			$query = "SELECT item_id as id, max(version_id) as version"
 									." FROM #__flexicontent_versions"
@@ -248,16 +245,20 @@ class FLEXIUtilities
 									." GROUP BY item_id";
 			$db->setQuery($query);
 			$rows = $db->loadAssocList('id');
-			foreach($rows as $row_id => $row) {
-				$g_lastversions[$row_id] = $row;
+			if ($id)
+			{
+				// A forced refresh must also forget a deleted row.
+				unset($g_lastversions[$id]);
+				$g_lastversions += $rows;
+				$loaded[$id] = true;
 			}
-			unset($rows);
+			else
+			{
+				$g_lastversions = $rows;
+				$all_retrieved = true;
+			}
 		}
 
-		// Special case (version number of new item): return version zero
-		if (!$id && $justvalue) { $v = 0; return $v; }
-
-		// an item id was given return item specific data
 		if ($id) {
 			$return = $justvalue ? @$g_lastversions[$id]['version'] : @$g_lastversions[$id];
 			return $return;
@@ -270,9 +271,12 @@ class FLEXIUtilities
 
 	static function &getCurrentVersions ($id=NULL, $justvalue=false, $force=false)
 	{
-		static $g_currentversions;  // cache ...
+		if (!$id && $justvalue) { $v = 0; return $v; }
 
-		if( $g_currentversions==NULL || $force )
+		static $g_currentversions = array();
+		static $loaded = array();
+		static $all_retrieved = false;
+		if ($force || (!$all_retrieved && (!$id || !isset($loaded[$id]))))
 		{
 			$db = \Joomla\CMS\Factory::getContainer()->get(\Joomla\Database\DatabaseInterface::class);
 			if (!FLEXI_J16GE) {
@@ -288,18 +292,21 @@ class FLEXIUtilities
 						;
 			}
 			$db->setQuery($query);
-			$rows = $db->loadAssocList();
-			$g_currentversions = array();
-			foreach($rows as $row) {
-				$g_currentversions[$row["id"]] = $row;
+			$rows = $db->loadAssocList('id');
+			if ($id)
+			{
+				// A forced refresh must also forget a deleted row.
+				unset($g_currentversions[$id]);
+				$g_currentversions += $rows;
+				$loaded[$id] = true;
 			}
-			unset($rows);
+			else
+			{
+				$g_currentversions = $rows;
+				$all_retrieved = true;
+			}
 		}
 
-		// Special case (version number of new item): return version zero
-		if (!$id && $justvalue) { $v = 0; return $v; }
-
-		// an item id was given return item specific data
 		if($id) {
 			$return = $justvalue ? @$g_currentversions[$id]['version'] : @$g_currentversions[$id];
 			return $return;
