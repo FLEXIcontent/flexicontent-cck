@@ -3519,6 +3519,13 @@ if ($document !== null && method_exists($document, 'getWebAssetManager')) {
 		// Needed for new items, since now an item has been created
 		$data['id'] = $isNew ? $item->id : $data['id'];
 
+		// Joomla resolved form defaults before firing this event. Reuse the saved values.
+		foreach (array('created_by', 'created') as $column) {
+			if (isset($item->$column)) {
+				$data[$column] = $item->$column;
+			}
+		}
+
 		// Approve new version by default, Note: this is just the default value , ACL will decide real value
 		$data['vstate'] = 2;
 
