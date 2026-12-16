@@ -288,7 +288,7 @@ trait flexicontent_basetable_trait
 		$valid_pattern = $this->_allow_underscore ? '/^[a-z_0-9-]+$/i' : '/^[a-z0-9-]+$/i' ;
 
 		$automatic_alias = $config && isset($config->automatic_alias) ? $config->automatic_alias : true;
-		$alias_is_valid  = preg_match($valid_pattern, $this->$alias);
+		$alias_is_valid  = preg_match($valid_pattern, (string) $this->$alias);
 
 		if (!$alias_is_valid)
 		{

@@ -175,7 +175,8 @@ $img_auto_dims_css=" width: 100%; height: auto; display: block !important; borde
  * item placement 0: cleared, 1: as masonry tiles, 2: tabs, 3: accordion (sliders)
  */
 $item_placement_feat = (int) $params->get($layout.'_item_placement_feat', 0);
-$item_columns_feat   = (int) $params->get('item_columns_feat', 3);
+$item_columns_feat   = max(1, (int) $params->get('item_columns_feat', 3));
+$column_width_feat = $item_column_mode_feat ? $item_width_feat : intdiv(100, $item_columns_feat) . '%';
 /** add column class or no class for grid mode */
 if ($item_columns_feat  >= 1 && $item_column_mode_feat == 1 ){
 	$cols_class_feat = '';
@@ -188,7 +189,8 @@ if ($item_columns_feat  >= 1 && $item_column_mode_feat == 1 ){
  * item placement 0: cleared, 1: as masonry tiles, 2: tabs, 3: accordion (sliders)
  */
 $item_placement_std = (int) $params->get($layout.'_item_placement', 0);
-$item_columns_std   = (int) $params->get('item_columns', 4);
+$item_columns_std   = max(1, (int) $params->get('item_columns', 4));
+$column_width_std = $item_column_mode_std ? $item_width_std : intdiv(100, $item_columns_std) . '%';
 /** add column class or no class for grid mode */
 if ($item_columns_std  >= 1 && $item_column_mode_std == 1 ){
 	$cols_class_std = '';
@@ -959,69 +961,6 @@ if ($std_builder_layout_num)
 	// ***********************************************************
 	// Module specific styling (we use names containing module ID)
 	// ***********************************************************
-	if ($item_column_mode_feat == 0 ){
-		switch ($item_columns_feat) {
-			case 1:
-				$item_columns_feat = '100%';
-				break;
-			case 2:
-				$item_columns_feat = '50%';
-				break;
-			case 3:
-				$item_columns_feat = '33%';
-				break;
-			case 4:
-				$item_columns_feat = '25%';
-				break;
-			case 5:
-				$item_columns_feat = '20%';
-				break;
-			case 6:
-				$item_columns_feat = '16%';
-				break;
-			case 7:
-				$item_columns_feat = '14%';
-				break;
-			case 8:
-				$item_columns_feat = '12%';
-				break;
-		}
-	}else{
-		$item_columns_feat = $item_width_feat;
-	}
-	if ($item_column_mode_std == 0 ){
-		switch ($item_columns_std) {
-			case 1:
-				$item_columns_std = '100%';
-				break;
-			case 2:
-				$item_columns_std = '50%';
-				break;
-			case 3:
-				$item_columns_std = '33%';
-				break;
-			case 4:
-				$item_columns_std = '25%';
-				break;
-			case 5:
-				$item_columns_std = '20%';
-				break;
-			case 6:
-				$item_columns_std = '16%';
-				break;
-			case 7:
-				$item_columns_std = '14%';
-				break;
-			case 8:
-				$item_columns_std = '12%';
-				break;
-		}
-
-	}else {
-		$item_columns_std = $item_width_std;
-	}
-	
-
 	$css = ''.
 	/* CONTAINER of featured items */'
 	#mod_fcitems_box_featured_'.$uniq_ord_id.' {
@@ -1035,7 +974,7 @@ if ($std_builder_layout_num)
 		row-gap: '.$margin_top_bottom_feat.' !important ;
 		gap:'.$margin_left_right_feat.' !important;
 		' : '').'
-		grid-template-columns: repeat('.$item_fit_feat.', minmax(min(calc('.$item_columns_feat.' - '.$margin_left_right_feat.'), 100%), 1fr));
+		grid-template-columns: repeat('.$item_fit_feat.', minmax(min(calc('.$column_width_feat.' - '.$margin_left_right_feat.'), 100%), 1fr));
 	}'.
 	/* contour (padding/border) of EACH feat item, not the grid container */'
 	#mod_fcitems_box_featured_'.$uniq_ord_id.' .mod_flexicontent_featured_wrapper_innerbox {
@@ -1062,7 +1001,7 @@ if ($std_builder_layout_num)
 		row-gap: '.$margin_top_bottom.' !important;
 		gap:'.$margin_left_right.' !important;
 		' : '').'
-		grid-template-columns: repeat('.$item_fit_std.', minmax(min(calc('.$item_columns_std.' - '.$margin_left_right.'), 100%), 1fr));
+		grid-template-columns: repeat('.$item_fit_std.', minmax(min(calc('.$column_width_std.' - '.$margin_left_right.'), 100%), 1fr));
 	}'.
 	/* contour (padding/border) of EACH standard item, not the grid container */'
 	#mod_fcitems_box_standard_'.$uniq_ord_id.' .mod_flexicontent_standard_wrapper_innerbox {
@@ -1080,22 +1019,22 @@ if ($std_builder_layout_num)
 	/* column size for masonry */'
 	#mod_fcitems_box_featured_'.$uniq_ord_id.' .mod_flexicontent_featured_wrapper.masonry{
 	'.($inner_inline_css_feat ? '
-		width: calc('.$item_columns_feat.' - '.$margin_left_right_feat.') !important;
+		width: calc('.$column_width_feat.' - '.$margin_left_right_feat.') !important;
 		margin-right:'.$margin_left_right_feat.' !important;
 		margin-bottom:'.$margin_top_bottom_feat.' !important ;
 		' : '
-		width: calc('.$item_columns_feat.' - 20px) !important;
+		width: calc('.$column_width_feat.' - 20px) !important;
 		margin-right:20px !important;
 		margin-bottom:20px !important ;
 		').'
 	}
 	#mod_fcitems_box_standard_'.$uniq_ord_id.' .mod_flexicontent_standard_wrapper.masonry {
 	'.($inner_inline_css ? '
-		width: calc('.$item_columns_std.' - '.$margin_left_right.') !important;
+		width: calc('.$column_width_std.' - '.$margin_left_right.') !important;
 		margin-right:'.$margin_left_right.' !important;
 		margin-bottom:'.$margin_top_bottom.' !important;
 		' : '
-		width: calc('.$item_columns_std.' - 20px) !important;
+		width: calc('.$column_width_std.' - 20px) !important;
 		margin-right: 20px !important;
 		margin-bottom:20px !important;
 		').'

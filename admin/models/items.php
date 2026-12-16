@@ -187,6 +187,13 @@ class FlexicontentModelItems extends FCModelAdminList
 
 		// Category filtering
 		$filter_cats        = $fcform ? $jinput->get('filter_cats',        '', 'int')  :  $app->getUserStateFromRequest( $p.'filter_cats',        'filter_cats',       '',  'int' );
+		if (is_array($filter_cats))
+		{
+			// The list filters on one category, as do move() and saveorder().
+			$first = reset($filter_cats);
+			$filter_cats = is_scalar($first) && (int) $first > 0 ? (int) $first : '';
+			$jinput->set('filter_cats', $filter_cats);
+		}
 		$filter_subcats     = $fcform ? $jinput->get('filter_subcats',     0,  'int')  :  $app->getUserStateFromRequest( $p.'filter_subcats',     'filter_subcats',     1,  'int' );
 		$filter_catsinstate = $fcform ? $jinput->get('filter_catsinstate', 1,  'int')  :  $app->getUserStateFromRequest( $p.'filter_catsinstate', 'filter_catsinstate', 1,  'int' );
 
@@ -873,7 +880,7 @@ class FlexicontentModelItems extends FCModelAdminList
 
 		// Get invalid cats, to avoid using them during binding, this is only done once
 		$session = \Joomla\CMS\Factory::getApplication()->getSession();
-		$badcats_fixed = $session->get('badcats', null, 'flexicontent');
+		$badcats_fixed = $session->get('badcats_fixed', null, 'flexicontent');
 		if ( $badcats_fixed === null ) {
 			// Correct non-existent main category in content table
 			$query = 'UPDATE #__content as c '
@@ -2632,15 +2639,12 @@ class FlexicontentModelItems extends FCModelAdminList
 			return false;
 		}
 
+		// Retained relations carry the item's position in each category.
+		$query = 'SELECT catid FROM #__flexicontent_cats_item_relations WHERE itemid = ' . $itemid;
+		$currentCats = $this->_db->setQuery($query)->loadColumn();
 		if ($seccats === null)
 		{
-			// draw an array of the item categories
-			$query 	= 'SELECT catid'
-				. ' FROM #__flexicontent_cats_item_relations'
-				. ' WHERE itemid = '.$itemid
-			;
-			$this->_db->setQuery($query);
-			$seccats = $this->_db->loadColumn();
+			$seccats = $currentCats;
 		}
 
 		// Add the primary cat to the array if it's not already in
@@ -2656,14 +2660,16 @@ class FlexicontentModelItems extends FCModelAdminList
 			return false;
 		}
 
-		// delete old relations
-		$query 	= 'DELETE FROM #__flexicontent_cats_item_relations'
-			. ' WHERE itemid = '.$itemid
-		;
-		$this->_db->setQuery($query);
-		$this->_db->execute();
+		$removed = array_diff($currentCats, $seccats);
+		if ($removed)
+		{
+			$query = 'DELETE FROM #__flexicontent_cats_item_relations'
+				. ' WHERE itemid = ' . $itemid
+				. ' AND catid IN (' . implode(',', array_map('intval', $removed)) . ')';
+			$this->_db->setQuery($query)->execute();
+		}
 
-		foreach($seccats as $cat)
+		foreach (array_diff($seccats, $currentCats) as $cat)
 		{
 			$query 	= 'INSERT INTO #__flexicontent_cats_item_relations (`catid`, `itemid`)'
 				.' VALUES(' . (int) $cat . ',' . $itemid . ')'

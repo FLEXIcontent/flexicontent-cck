@@ -559,7 +559,7 @@ class PlgSystemFlexisyspro extends CMSPlugin
 
 		if ( count($field_full_texts) || count($item_full_texts) || count($link_full_texts) )
 		{
-			$filter_input = new JFilterInput();
+			$filter_input = new \Joomla\CMS\Filter\InputFilter();
 			$regex_properties = '/\s*'
 				. '([^\s]+)'    // property name
 				. '\s*:\s*'

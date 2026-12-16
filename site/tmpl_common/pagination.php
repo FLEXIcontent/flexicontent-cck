@@ -32,7 +32,7 @@ $hasMore      = $currentPage < $totalPages;
 
 // Base URL without limitstart – compatible with Joomla 4/5/6
 $uriClass   = class_exists('Joomla\CMS\Uri\Uri') ? 'Joomla\CMS\Uri\Uri' : 'JUri';
-$currentUrl = $uriClass::getInstance()->toString(['scheme','host','path','query']);
+$currentUrl = $uriClass::getInstance()->toString(['scheme','host','port','path','query']);
 // Strip any existing limitstart so JS can append it cleanly
 $baseUrl = preg_replace('/([?&])limitstart=\d+(&|$)/', '$1', $currentUrl);
 $baseUrl = rtrim($baseUrl, '?&');

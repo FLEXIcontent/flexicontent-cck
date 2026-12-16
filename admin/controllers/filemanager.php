@@ -5,7 +5,7 @@
  *
  * @author          Emmanuel Danan, Georgios Papadakis, Yannick Berges, others, see contributor page
  * @link            https://flexicontent.org
- * @copyright       Copyright © 2018, FLEXIcontent team, All Rights Reserved
+ * @copyright       Copyright Â© 2018, FLEXIcontent team, All Rights Reserved
  * @license         http://www.gnu.org/licenses/gpl-2.0.html GNU/GPL
  */
 
@@ -2244,15 +2244,17 @@ class FlexicontentControllerFilemanager extends FlexicontentControllerBaseAdmin
 					}
 				}
 
-				$filename		= flexicontent_upload::sanitize($destpath, $filenames[$n]);
-				$destination 	= $destpath . $filename;
-
-				// Check for file already added by import task and do not re-add the file
-				if ($is_importcsv && isset($imported_files[$source]))
+				// The same source may be needed in both storage folders. Reuse its actual
+				// stored name before sanitize() chooses a new name for an existing file.
+				if ($is_importcsv && isset($imported_files[$secure][$source]))
 				{
-					$file_ids[$filename] = $imported_files[$source];
+					list($filename, $file_id) = $imported_files[$secure][$source];
+					$file_ids[$filename] = $file_id;
 					continue;
 				}
+
+				$filename = flexicontent_upload::sanitize($destpath, $filenames[$n]);
+				$destination = $destpath . $filename;
 
 				if (!flexicontent_upload::isSafeUpload($filename, $source))
 				{
@@ -2296,7 +2298,7 @@ class FlexicontentControllerFilemanager extends FlexicontentControllerBaseAdmin
 					// Add file ID to files imported by import task
 					if ($is_importcsv)
 					{
-						$imported_files[$source] = $file_ids[$filename];
+						$imported_files[$secure][$source] = array($filename, $file_ids[$filename]);
 					}
 
 					$added[] = $filenames[$n];

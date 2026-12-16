@@ -2666,14 +2666,15 @@ if ($document !== null && method_exists($document, 'getWebAssetManager')) {
 
 			// Collect ids favoured via Cookie but not already added as favoured via DB
 			$item_ids = array();
-			foreach ($favs as $item_id) {
-				if (!isset($favoured[$item_id])) {
+			// Cookie keys are record IDs. The value is always the favourite flag.
+			foreach ($favs as $item_id => $flag) {
+				if ($item_id > 0 && !isset($favoured[$item_id])) {
 					$item_ids[] = $item_id;
 				}
 			}
 
 			// Add to DB
-			$this->_addfavs($type, $item_ids, $user->id);
+			$this->_addfavs($type_id, $item_ids, $user->id);
 		}
 
 		// Clear cookie

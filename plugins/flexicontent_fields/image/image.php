@@ -1533,7 +1533,7 @@ class plgFlexicontent_fieldsImage extends FCField
 						$app->input->set('return', null);
 						$app->input->set('file-dir-path', DS.$import_media_folder . $sub_folder);
 						$app->input->set('file-filter-re', '^' . preg_quote($filename, '/') . '$');  // Whole name, e.g. photo.jpg must not match 2025-photo.jpg
-						$app->input->set('secure', 1);
+						$app->input->set('secure', $target_dir ? 1 : 0);
 						$app->input->set('keep', 1);
 
 						$upload_err = null;
@@ -2191,25 +2191,37 @@ class plgFlexicontent_fieldsImage extends FCField
 
 		$output_filename = $dest_path . $prefix . $filename ;
 
-		// Catch case of bad permission for thumbnail files but good permission for containing folder ...
-		if (file_exists($output_filename))
+		// Keep the current thumbnail readable until a complete replacement is ready.
+		if (!$phpThumb->GenerateThumbnail())
 		{
-			File::delete($output_filename);
-		}
-
-		if ($phpThumb->GenerateThumbnail())
-		{
-			if ($phpThumb->RenderToFile($output_filename))
-			{
-				return true;
-			}
-
-			//echo 'Failed:<pre>' . implode("\n\n", $phpThumb->debugmessages) . '</pre><br />';
 			return false;
 		}
 
-		//echo 'Failed2:<pre>' . $phpThumb->fatalerror . "\n\n" . implode("\n\n", $phpThumb->debugmessages) . '</pre><br />';
-		return false;
+		$directory = dirname($output_filename);
+		$temporary = @tempnam($directory, '.fc-thumb-');
+		if ($temporary === false)
+		{
+			return false;
+		}
+
+		try
+		{
+			// tempnam can fall back to the system temp directory. Rename must stay on one filesystem.
+			if (realpath(dirname($temporary)) !== realpath($directory)
+				|| !$phpThumb->RenderToFile($temporary) || !@getimagesize($temporary))
+			{
+				return false;
+			}
+
+			return @rename($temporary, $output_filename);
+		}
+		finally
+		{
+			if (is_file($temporary))
+			{
+				@unlink($temporary);
+			}
+		}
 	}
 
 
@@ -2489,9 +2501,9 @@ class plgFlexicontent_fieldsImage extends FCField
 			$thumbname = $size . '_' . ($check_small ? '' : $extra_prefix) . $filename;
 			$path	= Path::clean($dest_path .DS. $thumbname);
 
-			if (file_exists($path))
+			$filesize = is_file($path) ? @getimagesize($path) : false;
+			if ($filesize)
 			{
-				$filesize = getimagesize($path);
 				$filesize_w = $filesize[0];
 				$filesize_h = $filesize[1];
 				$thumbnail_exists = true;
