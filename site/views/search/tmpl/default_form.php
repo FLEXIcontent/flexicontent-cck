@@ -124,7 +124,7 @@ if ($disp_slide_filter)
 			</span>
 				</legend>
 
-				<div id="fc_textsearch_tbl" class="fc_search_tbl <?php echo $this->escape($this->params->get('pageclass_sfx')); ?>" >
+				<div id="fc_contenttypes_tbl" class="fc_search_tbl <?php echo $this->escape($this->params->get('pageclass_sfx')); ?>" >
 
 					<div id="fcsearch_contenttypes_row" class="fc_search_row_<?php echo (($r++)%2);?>">
 						<?php if($this->params->get('show_type_label', 1)): ?>
