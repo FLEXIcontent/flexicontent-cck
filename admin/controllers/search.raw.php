@@ -198,6 +198,15 @@ class FlexicontentControllerSearch extends FlexicontentControllerBaseAdmin
 			$records_total, 0, self::$record_limit
 		);
 
+		// The browser does not call index() for an empty job. Purging above
+		// completed all work when the last searchable field was switched off.
+		if (!$records_total || !$fields)
+		{
+			$this->finishIndex($db, $indexer);
+			$records_total = 0;
+			$record_ids = array();
+		}
+
 		// Set record ids into session to avoid recalculation ...
 		$_sz_encoded = base64_encode($has_zlib ? zlib_encode(serialize($record_ids), -15) : serialize($record_ids));
 		$session->set($indexer . '_records_to_index', $_sz_encoded, 'flexicontent');
@@ -637,36 +646,7 @@ class FlexicontentControllerSearch extends FlexicontentControllerBaseAdmin
 		// Check if items have finished, otherwise continue with -next- group of item ids
 		if ($cnt >= $records_total)
 		{
-			// Reset dirty SEARCH properties of published fields to be: normal ON/OFF
-			$set_clause = ' SET' . ($indexer == 'basic'
-				?
-				' issearch = CASE issearch WHEN 2 THEN 1   WHEN -1 THEN 0   ELSE issearch   END,' .
-				' isfilter = CASE isfilter WHEN 2 THEN 1   WHEN -1 THEN 0   ELSE isfilter   END'
-				:
-				' isadvsearch = CASE isadvsearch WHEN 2 THEN 1   WHEN -1 THEN 0   ELSE isadvsearch   END,' .
-				' isadvfilter = CASE isadvfilter WHEN 2 THEN 1   WHEN -1 THEN 0   ELSE isadvfilter   END');
-			$query = 'UPDATE #__flexicontent_fields' . $set_clause . " WHERE published=1";
-			$db->setQuery($query)->execute();
-
-			/**
-			 * *Force SEARCH properties of non-published fields to be: normal OFF
-			 */
-			if ($indexer === 'basic')
-			{
-				$query = 'UPDATE #__flexicontent_fields SET issearch = 0 WHERE published <> 1';
-				$db->setQuery($query)->execute();
-
-				// Do not clear (set to 0) the isfilter of unpublished fields ... since this uses no special index
-				$query = 'UPDATE #__flexicontent_fields '
-					. ' SET isfilter = CASE isfilter WHEN 2 THEN 1   WHEN -1 THEN 0   ELSE isfilter   END '
-					. ' WHERE published <> 1 AND (isfilter = 2 OR isfilter = -1)';
-				$db->setQuery($query)->execute();
-			}
-			else
-			{
-				$query = 'UPDATE #__flexicontent_fields SET isadvsearch = 0, isadvfilter = 0  WHERE published <> 1';
-				$db->setQuery($query)->execute();
-			}
+			$this->finishIndex($db, $indexer);
 		}
 
 		// Get next sub-set of items
@@ -799,6 +779,41 @@ class FlexicontentControllerSearch extends FlexicontentControllerBaseAdmin
 		$this->setRedirect('index.php?option=com_flexicontent&view=search', $msg);
 	}
 
+
+	/** Also called when cleanup completes without any batches to process. */
+	private function finishIndex($db, $indexer)
+	{
+		// Reset dirty SEARCH properties of published fields to be: normal ON/OFF
+		$set_clause = ' SET' . ($indexer == 'basic'
+			?
+			' issearch = CASE issearch WHEN 2 THEN 1   WHEN -1 THEN 0   ELSE issearch   END,' .
+			' isfilter = CASE isfilter WHEN 2 THEN 1   WHEN -1 THEN 0   ELSE isfilter   END'
+			:
+			' isadvsearch = CASE isadvsearch WHEN 2 THEN 1   WHEN -1 THEN 0   ELSE isadvsearch   END,' .
+			' isadvfilter = CASE isadvfilter WHEN 2 THEN 1   WHEN -1 THEN 0   ELSE isadvfilter   END');
+		$query = 'UPDATE #__flexicontent_fields' . $set_clause . " WHERE published=1";
+		$db->setQuery($query)->execute();
+
+		/**
+		 * *Force SEARCH properties of non-published fields to be: normal OFF
+		 */
+		if ($indexer === 'basic')
+		{
+			$query = 'UPDATE #__flexicontent_fields SET issearch = 0 WHERE published <> 1';
+			$db->setQuery($query)->execute();
+
+			// Do not clear (set to 0) the isfilter of unpublished fields ... since this uses no special index
+			$query = 'UPDATE #__flexicontent_fields '
+				. ' SET isfilter = CASE isfilter WHEN 2 THEN 1   WHEN -1 THEN 0   ELSE isfilter   END '
+				. ' WHERE published <> 1 AND (isfilter = 2 OR isfilter = -1)';
+			$db->setQuery($query)->execute();
+		}
+		else
+		{
+			$query = 'UPDATE #__flexicontent_fields SET isadvsearch = 0, isadvfilter = 0  WHERE published <> 1';
+			$db->setQuery($query)->execute();
+		}
+	}
 
 	private function _increase_memory_limit()
 	{
