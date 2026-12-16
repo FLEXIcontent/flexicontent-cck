@@ -902,7 +902,7 @@ class plgSearchFlexiadvsearch extends \Joomla\CMS\Plugin\CMSPlugin
 		// *** Get the item data
 		// ***
 
-		$query_data = 'SELECT i.id, i.title AS title, i.created, i.id AS fc_item_id, i.access, ie.type_id, i.language'
+		$query_data = 'SELECT i.id, i.title AS title, i.state, i.created, i.id AS fc_item_id, i.access, ie.type_id, i.language'
 			. ', c.title AS maincat_title, c.alias AS maincat_alias'  // Main category data
 			. ( !$txtmode && !$basic_by_field ?
 				', ie.search_index AS text' :
@@ -946,7 +946,7 @@ class plgSearchFlexiadvsearch extends \Joomla\CMS\Plugin\CMSPlugin
 				$item->categories = isset($item_cats[$item->id])  ?  $item_cats[$item->id] : array();  // in case of item categories missing
 
 				// If joomla article view is allowed allowed and then search view may optional create Joomla article links
-				if( $typeData[$item->type_id]->params->get('allow_jview', 0) == 1 && $typeData[$item->type_id]->params->get('search_jlinks', 1) )
+				if( in_array((int) $item->state, array(1, 2), true) && $typeData[$item->type_id]->params->get('allow_jview', 0) == 1 && $typeData[$item->type_id]->params->get('search_jlinks', 1) )
 				{
 					// ContentHelperRoute is a Joomla 3 class name, Joomla 6 has it only with the Backward Compatibility 6 plugin
 					$item->href = \Joomla\CMS\Router\Route::_(FLEXI_J40GE
