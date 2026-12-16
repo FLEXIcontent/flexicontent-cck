@@ -28,6 +28,11 @@ namespace Joomla\Registry {
         public function get($name, $default = null) { return isset($this->data[$name]) ? $this->data[$name] : $default; }
     }
 }
+namespace Joomla\CMS\Plugin {
+    class PluginHelper {
+        public static function isEnabled($group, $name) { return false; }
+    }
+}
 namespace Joomla\CMS\Component {
     class ComponentHelper { public static function getParams($component) { return new \Joomla\Registry\Registry(array()); } }
 }
@@ -483,7 +488,20 @@ namespace {
 
     require $repo . '/site/classes/helpers/security.php';
     $import = $source('admin/controllers/import.php');
-    eval('final class ImportFixture { public ' . methodSource($import, '_isImportSourceFolder') . ' }');
+    eval('final class ImportFixture { public $input; public ' . methodSource($import, '_isImportSourceFolder')
+        . ' public ' . methodSource($import, 'manipulateImportFieldValues') . ' }');
+
+    // The package installs Flexisyspro disabled. Its first lookup in each CSV step must also pass through.
+    mkdir($site . '/plugins/system/flexisyspro', 0777, true);
+    touch($site . '/plugins/system/flexisyspro/flexisyspro.php');
+    $controller = new ImportFixture;
+    $controller->input = new \Joomla\Registry\Registry(array('task' => 'importcsv'));
+    foreach (array('first', 'second') as $row) {
+        $errors = null;
+        $values = $controller->manipulateImportFieldValues(new \stdClass, array($row), $errors);
+        $check($values === array($row) && $errors === array(), 'import: disabled Flexisyspro must preserve the ' . $row . ' row');
+    }
+
     $folder_ok = function ($request_value, $used = true) {
         $folder = flexicontent_security::siteRelativeFolder($request_value);
         return $folder !== false && (new ImportFixture)->_isImportSourceFolder($folder, $used);
