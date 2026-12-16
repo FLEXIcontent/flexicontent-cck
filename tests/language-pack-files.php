@@ -5,11 +5,14 @@
 namespace Joomla\Filesystem {
 	class File {
 		// As Joomla's own copy(): an unreadable source or a failed copy throws
+		public static $unwritable;
 		public static function copy($src, $dest) {
+			if ($dest === self::$unwritable) throw new \RuntimeException("Copy failed");
 			if (!is_readable($src) || is_dir($src)) throw new \UnexpectedValueException('Cannot find or read file: ' . $src);
 			if (is_dir($dest) || !@copy($src, $dest)) throw new \RuntimeException('Copy failed: ' . $dest);
 			return true;
 		}
+		public static function delete($file) { return unlink($file); }
 		public static function write($file, $data) { return file_put_contents($file, $data) !== false; }
 	}
 	class Folder {
@@ -32,7 +35,16 @@ namespace Joomla\Filesystem {
 namespace Joomla\Archive {
 	class Zip {
 		public static $archives = [];
-		public function create($name, $files) { self::$archives[$name] = $files; return true; }
+		public static $failure = '';
+		public function create($name, $files) {
+			if (self::$failure) {
+				file_put_contents($name, 'partial');
+				if (self::$failure === 'throw') throw new \RuntimeException('Archive failed');
+				return false;
+			}
+			self::$archives[$name] = $files;
+			return true;
+		}
 	}
 }
 namespace Joomla\CMS {
@@ -54,6 +66,7 @@ namespace {
 	$root = sys_get_temp_dir() . '/fc-language-pack-' . bin2hex(random_bytes(4));
 	define('JPATH_ADMINISTRATOR', $root . '/administrator');
 	define('JPATH_SITE', $root);
+	mkdir("$root/tmp", 0755, true);
 	set_error_handler(static function ($level, $message, $file, $line) { throw new ErrorException($message, 0, $level, $file, $line); });
 
 	// The model methods of the tool, as the component ships them
@@ -91,17 +104,17 @@ namespace {
 	};
 
 	// 1. The list names the missing files of installed extensions only
-	$same($model->createLanguagePack('fr-FR', ''), ['admin' => ['com_flexicontent.sys', 'plg_system_flexisystem'], 'site' => ['com_flexicontent', 'mod_flexicontent']], 'Missing files of fr-FR');
+	$same($model->createLanguagePack('fr-FR', ''), ['admin' => ['fr-FR.com_flexicontent.sys.ini', 'fr-FR.plg_system_flexisystem.ini'], 'site' => ['fr-FR.com_flexicontent.ini', 'fr-FR.mod_flexicontent.ini']], 'Missing files of fr-FR');
 
 	// 2. "Create missing files": a file that cannot be written is reported, the others are created
-	symlink("$root/no-such-folder/file.ini", "$site/fr-FR/fr-FR.mod_flexicontent.ini");  // a link to a folder that does not exist
+	\Joomla\Filesystem\File::$unwritable = "$site/fr-FR/fr-FR.mod_flexicontent.ini";
 	$result = $model->createLanguagePack('fr-FR', 'create');
-	$same($result['failed'] ?? null, ['site' => ['mod_flexicontent']], 'Files that could not be created');
+	$same($result['failed'] ?? null, ['site' => ['fr-FR.mod_flexicontent.ini']], 'Files that could not be created');
 	foreach (["$admin/fr-FR/fr-FR.com_flexicontent.sys.ini", "$admin/fr-FR/fr-FR.plg_system_flexisystem.ini", "$site/fr-FR/fr-FR.com_flexicontent.ini"] as $f) {
 		$same(is_file($f), true, "Created: $f");
 	}
 	$same(file_exists("$site/fr-FR/fr-FR.mod_flexitagcloud.ini"), false, 'No file for the uninstalled tag cloud module');
-	unlink("$site/fr-FR/fr-FR.mod_flexicontent.ini");
+	\Joomla\Filesystem\File::$unwritable = null;
 
 	// 3. The archive is an installable Joomla "file" extension
 	$archive = static function ($code, $params) use ($model) {
@@ -112,6 +125,7 @@ namespace {
 		if (count(\Joomla\Archive\Zip::$archives) !== 1) throw new RuntimeException("No archive for $code: " . var_export($message, true));
 		$entries = [];
 		foreach (reset(\Joomla\Archive\Zip::$archives) as $file) $entries[str_replace('\\', '/', $file['name'])] = $file['data'];
+		ksort($entries);
 		return $entries;
 	};
 	$entries = $archive('fr-FR', ['name' => 'Ana & Co <dev>', 'email' => 'ana@example.invalid', 'web' => 'https://example.invalid/?a=1&b=2', 'message' => '']);
@@ -137,6 +151,35 @@ namespace {
 	$xml = simplexml_load_string($entries['flexicontent_language_de-de.xml']);
 	$same(count($xml->fileset->files), 1, 'One file set for an administrator-only translation');
 	$same((string) $xml->fileset->files['target'], 'administrator/language/de-DE', 'Administrator target');
+
+	// Prefer the same translations as Joomla when both names exist. Never create a second copy.
+	$put("$admin/fr-FR/com_flexicontent.ini", 'Preferred translation');
+	rename("$site/fr-FR/fr-FR.com_flexicontent.ini", "$site/fr-FR/com_flexicontent.ini");
+	rename("$site/en-GB/en-GB.mod_flexicontent.ini", "$site/en-GB/mod_flexicontent.ini");
+	$same($model->createLanguagePack('fr-FR'), ['site' => ['mod_flexicontent.ini']], 'Only one missing file');
+	$model->createLanguagePack('fr-FR', 'create');
+	$same(file_exists("$site/fr-FR/fr-FR.com_flexicontent.ini"), false, 'No duplicate prefix');
+	$same(file_get_contents("$site/fr-FR/mod_flexicontent.ini"), file_get_contents("$site/en-GB/mod_flexicontent.ini"), 'Unprefixed source');
+	$entries = $archive('fr-FR', ['name' => "A\x00B\x01 & 王\tC\nD", 'email' => "a\x0B@example.invalid", 'web' => "https://example.invalid/\x1F", 'message' => '']);
+	$same($entries['admin/com_flexicontent.ini'], 'Preferred translation', 'Unprefixed translation wins');
+	$same(isset($entries['admin/fr-FR.com_flexicontent.ini']), false, 'Only one copy in ZIP');
+	$same(isset($entries['site/com_flexicontent.ini'], $entries['site/mod_flexicontent.ini']), true, 'Unprefixed site files');
+	$xml = simplexml_load_string($entries['flexicontent_language_fr-fr.xml']);
+	$same((string) $xml->author, "AB & 王\tC\nD", 'Keep text, tabs and line breaks');
+	$same((string) $xml->authorEmail, 'a@example.invalid', 'Email without controls');
+	$same((string) $xml->authorUrl, 'https://example.invalid/', 'URL without controls');
+	$same((string) $xml->fileset->files[0]->filename[0], 'com_flexicontent.ini', 'Manifest matches the archive');
+
+	// A partial ZIP must disappear on either kind of failure. Leave other files alone.
+	$put("$root/tmp/keep.zip", 'unrelated');
+	foreach (['false', 'throw'] as $failure) {
+		\Joomla\Archive\Zip::$failure = $failure;
+		ob_start();
+		$message = $model->createLanguagePack('fr-FR', 'zip');
+		ob_end_clean();
+		$same($message, 'FLEXI_OPERATION_FAILED', "Report a $failure failure");
+		$same(scandir("$root/tmp"), ['.', '..', 'keep.zip'], "No leftovers after $failure");
+	}
 
 	\Joomla\Filesystem\Folder::delete($root);
 	echo "PASS: language pack tool, $checks checks\n";

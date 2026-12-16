@@ -1528,7 +1528,7 @@ class FlexicontentControllerFlexicontent extends FlexicontentControllerBaseAdmin
 
 				foreach ($missing['admin'] as $a)
 				{
-					echo '<p>' . $code . '.' . $a . '.ini' . $status('admin', $a) . '</p>';
+					echo '<p>' . $a . $status('admin', $a) . '</p>';
 				}
 			}
 
@@ -1538,7 +1538,7 @@ class FlexicontentControllerFlexicontent extends FlexicontentControllerBaseAdmin
 
 				foreach ($missing['site'] as $s)
 				{
-					echo '<p>' . $code . '.' . $s . '.ini' . $status('site', $s) . '</p>';
+					echo '<p>' . $s . $status('site', $s) . '</p>';
 				}
 			}
 
