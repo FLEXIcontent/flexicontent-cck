@@ -57,8 +57,14 @@ class FlexicontentRouter implements RouterInterface
 	public function preprocess($query)
 	{
 		if (($query['view'] ?? '') !== 'item' || isset($query['task']) || empty($query['id']) || !is_scalar($query['id'])
-			|| !ComponentHelper::getParams('com_flexicontent')->get('sef_ids', 0)
 			|| !Factory::getApplication()->get('sef', 1))
+		{
+			return $query;
+		}
+
+		// With IDs in URLs, links built from an item slug already work. A bare
+		// numeric ID (old links, strict SEF redirects) still needs its alias and menu.
+		if (!ComponentHelper::getParams('com_flexicontent')->get('sef_ids', 0) && !ctype_digit((string) $query['id']))
 		{
 			return $query;
 		}
