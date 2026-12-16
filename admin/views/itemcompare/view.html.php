@@ -98,6 +98,8 @@ class FlexicontentViewItemcompare extends \Joomla\CMS\MVC\View\HtmlView {
 		$rows[$version]->version_id = $version;
 
 		$vars  = null;
+		// The comparison includes the text on both sides of Read More.
+		$rows[0]->force_full = $rows[$version]->force_full = true;
 		$items = array($rows[0]);
 		FlexicontentFields::getItemFields($items, $vars);
 
