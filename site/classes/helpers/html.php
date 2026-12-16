@@ -2755,7 +2755,7 @@ class flexicontent_html
 		$canCheckin = empty($record->checked_out) || $record->checked_out == $user->id || $user->authorise('core.admin', 'com_checkin');
 
 		// Determine privileges of the current user on the given item
-		$has_config     = $user->authorise('core.admin', 'com_flexicontent');
+		$has_config     = $perms->CanConfig;
 		$has_edit_state = $model->canEditState($record);
 		$has_trash      = $has_edit_state;
 		$has_archive    = $record_name === 'item'
@@ -2781,8 +2781,13 @@ class flexicontent_html
 		// Check if user can change of the item to the requested state
 		if (!$has_n_doing_edit_state && !$has_n_doing_delete && !$has_n_doing_archive)
 		{
-			// This must be short text, so not using 'FLEXI_NO_ACCESS_CHANGE_STATE'
-			jexit(\Joomla\CMS\Language\Text::_('FLEXI_DENIED'));
+			$message = \Joomla\CMS\Language\Text::_('JERROR_ALERTNOAUTHOR');
+			if ($type === 'json')
+			{
+				$app->enqueueMessage($message, 'warning');
+				jexit(json_encode(array('error' => self::get_system_messages_html())));
+			}
+			jexit($message);
 		}
 
 		// Set new item state (model will also handle cache cleaning)
@@ -3642,7 +3647,7 @@ class flexicontent_html
 			if ($has_edit_state)
 			{
 				$state_ids = $config->record_name === 'item'
-					? array(1, -5, 0, -3, -4)
+					? (FlexicontentHelperPerm::getPerm()->CanConfig ? array(1, -5, 0, -3, -4) : array(1, -5, 0))
 					: array(1, 0);
 			}
 
@@ -6417,7 +6422,7 @@ class flexicontent_html
 	 * @return object
 	 * @since 1.5
 	 */
-	static function buildstateslist($name, $attribs, $selected, $displaytype=1, $tagid=null)
+	static function buildstateslist($name, $attribs, $selected, $displaytype=1, $tagid=null, $batch=false)
 	{
 		static $state_names = null;
 		static $state_descrs = null;
@@ -6465,6 +6470,15 @@ class flexicontent_html
 		$state[] = \Joomla\CMS\HTML\HTMLHelper::_('select.option',  0, $state_names[0]);
 		$state[] = \Joomla\CMS\HTML\HTMLHelper::_('select.option',  2, $state_names[2]);
 		$state[] = \Joomla\CMS\HTML\HTMLHelper::_('select.option', -2, $state_names[-2]);
+
+		if ($batch)
+		{
+			$perms = FlexicontentHelperPerm::getPerm();
+			$state = array_values(array_filter($state, static function ($option) use ($perms) {
+				return ($perms->SuperAdmin || !in_array((int) $option->value, array(-3, -4), true))
+					&& ($perms->CanArchives || (int) $option->value !== 2);
+			}));
+		}
 
 		$tagid = $tagid ? $tagid : str_replace( '[', '_', preg_replace('#\]|\[\]#', '',($name)) );
 

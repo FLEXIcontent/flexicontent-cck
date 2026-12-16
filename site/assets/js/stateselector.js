@@ -107,6 +107,7 @@ var fc_statehandler = function(options)
 		var row = document.getElementById('row' + id);
 		var toggler = row ? row.closest('.statetoggler') : null;
 		var options = this.options;
+		var previous = row ? row.innerHTML : '';
 
 		if (row)
 		{
@@ -141,9 +142,9 @@ var fc_statehandler = function(options)
 				if (row)
 				{
 					row.classList.remove('ajax-loader');
-					if (typeof data.html != 'undefined') row.innerHTML = data.html;
+					row.innerHTML = typeof data.error !== 'undefined' ? previous : (data.html ?? previous);
 				}
-				if (toggler && typeof data.title != 'undefined')
+				if (toggler && typeof data.error === 'undefined' && typeof data.title != 'undefined')
 				{
 					toggler.setAttribute('data-original-title', data.title);
 					if (row.matches('button.stateopener')) row.setAttribute('aria-description', data.title);
@@ -165,6 +166,11 @@ var fc_statehandler = function(options)
 			})
 			.catch(function(err)
 			{
+				if (row)
+				{
+					row.classList.remove('ajax-loader');
+					row.innerHTML = previous;
+				}
 				FlexiForm.alert('Error status: ' + ((err && err.status) || 0) + ' , Error text: ' + ((err && (err.text || err.message)) || ''));
 			});
 	};
