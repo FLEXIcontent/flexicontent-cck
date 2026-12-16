@@ -115,6 +115,9 @@ if ($disp_slide_filter)
 		class="<?php echo $form_placement_style;?>" style=""
 	>
 
+		<?php foreach ($this->searchTypeScope as $typeId) : ?>
+			<input type="hidden" name="searchtypes[]" value="<?php echo (int) $typeId; ?>" />
+		<?php endforeach; ?>
 		<?php if ($this->params->get('canseltypes', 1) && isset($this->lists['contenttypes'])) : ?>
 			<fieldset id="fc_contenttypes_set" class="fc_search_set">
 				<legend>

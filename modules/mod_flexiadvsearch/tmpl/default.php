@@ -181,7 +181,8 @@ foreach($contenttypes as $i => $v)
 //$canseltypes = count($contenttypes) === 1 ? 0 : $canseltypes;
 
 // Type data and configuration (parameters), if no content types specified then all will be retrieved
-$typeData = flexicontent_db::getTypeData($contenttypes);
+$moduleTypes = $contenttypes;
+$typeData = flexicontent_db::getTypeData($contenttypes, 1);
 $contenttypes = array();
 
 foreach($typeData as $tdata)
@@ -220,8 +221,8 @@ if ($canseltypes)
 	}
 }
 
-// Type based seach, get a single content type (first one, if more than 1 were given ...)
-if ($type_based_search && $canseltypes && !empty($form_contenttypes))
+// Type-specific fields apply only to a single selection.
+if ($type_based_search && $canseltypes && count($form_contenttypes) === 1)
 {
 	$single_contenttype = reset($form_contenttypes);
 	$contenttypes = $form_contenttypes = array($single_contenttype);
@@ -328,7 +329,7 @@ if ($canseltypes)
 		$attrs,
 		'value',
 		'text',
-		(empty($form_contenttypes) ? '' : $form_contenttypes),
+		(empty($form_contenttypes) || ($show_filters && count($form_contenttypes) > 1) ? '' : $form_contenttypes),
 		'contenttypes_'.$module->id
 	);
 }
@@ -436,11 +437,9 @@ if (!empty($js)) {
 	</fieldset>
 	<?php endif; ?>
 
-	<?php if (!$params->get('canseltypes', 1)) : ?>
-		<?php foreach($typeData as $type) : ?>
-		<input type="hidden" name="contenttypes[]" value="<?php echo $type->id;?>" />
-		<?php endforeach;?>
-	<?php endif; ?>
+	<?php foreach ($moduleTypes as $typeId) : ?>
+		<input type="hidden" name="searchtypes[]" value="<?php echo (int) $typeId; ?>" />
+	<?php endforeach; ?>
 
 	<div class="search<?php echo htmlspecialchars((string) $params->get('moduleclass_sfx'), ENT_QUOTES, 'UTF-8') ?>">
 		<input name="option" type="hidden" value="com_flexicontent" />

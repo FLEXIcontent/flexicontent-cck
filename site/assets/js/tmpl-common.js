@@ -15,7 +15,13 @@
 			}
 			else if ((e.type !== 'checkbox' && e.type !== 'radio') || e.checked) vals.push(e.value);
 		}
-		return vals.filter(function(v) { return parseInt(v) > 0; }).join(',');
+		var chosen = vals.filter(function(v) { return parseInt(v) > 0; });
+		if (!chosen.length)
+		{
+			var scope = form.querySelectorAll('[name="searchtypes[]"]');
+			for (var k = 0; k < scope.length; k++) chosen.push(scope[k].value);
+		}
+		return chosen.join(',');
 	}
 
 	/* Rich suggestions options (module config) for the simple auto-complete */
@@ -206,7 +212,7 @@
 		{
 			var element = form.elements[i];
 			if (typeof element.name === "undefined" || element.name === null || !element.name) continue;
-			if (!element.name.match(/^(filter.*|cids|letter|clayout|limit|orderby|orderby_2nd|listall|q|searchword|p|searchphrase|areas\[\]|contenttypes\[\]|txtflds|o|ordering)$/)) continue;
+			if (!element.name.match(/^(filter.*|cids|letter|clayout|limit|orderby|orderby_2nd|listall|q|searchword|p|searchphrase|areas\[\]|contenttypes\[\]|searchtypes\[\]|txtflds|o|ordering)$/)) continue;
 
 			if ( element.type=='radio' || element.type=='checkbox' )
 			{
@@ -257,7 +263,7 @@
 			if (element.name=='filter_order' && element.value=='i.title') continue;
 			if (element.name=='filter_order_Dir' && element.value=='ASC') continue;
 
-			var matches = element.name.match(/^(filter.*|cids|letter|clayout|limit|orderby|orderby_2nd|listall|q|searchword|p|searchphrase|areas\[\]|contenttypes\[\]|txtflds|o|ordering)$/);
+			var matches = element.name.match(/^(filter.*|cids|letter|clayout|limit|orderby|orderby_2nd|listall|q|searchword|p|searchphrase|areas\[\]|contenttypes\[\]|searchtypes\[\]|txtflds|o|ordering)$/);
 			if (!matches) continue;
 			// A multiple select has no single value: its selection is handled below.
 			// An empty select.value only means that its placeholder option is still selected.
