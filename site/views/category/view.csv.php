@@ -260,6 +260,7 @@ class FlexicontentViewCategory extends \Joomla\CMS\MVC\View\HtmlView
 		while (!empty($items))
 		{
 			$item_count += count($items);
+			$rendered_fields = array();
 
 			foreach($items as $item)
 			{
@@ -289,12 +290,6 @@ class FlexicontentViewCategory extends \Joomla\CMS\MVC\View\HtmlView
 						continue;
 					}
 
-					// Render field's CSV display
-					elseif ($include_in_csv_export === 2)
-					{
-						FlexicontentFields::getFieldDisplay($items, $field->name, $values = null, $method = 'csv_export');
-					}
-
 					echo $delim;
 					$delim = $field_sep;
 					$vals = '';
@@ -309,6 +304,13 @@ class FlexicontentViewCategory extends \Joomla\CMS\MVC\View\HtmlView
 					// CASE 1: RENDERED value display !
 					if ($include_in_csv_export === 2)
 					{
+						// getFieldDisplay fills the on-demand values for every item in this batch.
+						if (!isset($rendered_fields[$field->name]))
+						{
+							FlexicontentFields::getFieldDisplay($items, $field->name, null, 'csv_export');
+							$rendered_fields[$field->name] = true;
+						}
+
 						// Check that field created a non-empty 'display' property named: "csv_export"
 						$vals = isset($item->onDemandFields[$field->name]->csv_export)
 							? $item->onDemandFields[$field->name]->csv_export
