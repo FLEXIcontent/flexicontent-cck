@@ -162,7 +162,15 @@ namespace {
 	$globalcats = [20 => (object) ['slug' => '20:news', 'descendantsarray' => []]];
 	$router = new FlexicontentRouter;
 	$raw = ['option' => 'com_flexicontent', 'view' => 'item', 'id' => 201, 'cid' => 20];
-	expect($router->preprocess($raw), $raw, 'IDs enabled');
+	// With IDs in URLs an item slug is left alone; a bare numeric ID gets its alias and category menu.
+	$slug = ['id' => '201:school-reopens', 'Itemid' => 101] + $raw;
+	expect($router->preprocess($slug), $slug, 'IDs enabled: item slug left alone');
+	foreach ([$raw + ['Itemid' => 230], $raw, ['id' => '201', 'cid' => 12, 'Itemid' => 101] + $raw] as $query) {
+		$query = $router->preprocess($query);
+		expect([$query['id'], $query['Itemid']], ['201:school-reopens', 230], 'IDs enabled: numeric ID resolved');
+		$path = $menu->items[$query['Itemid']]->route;
+		expect($path . '/' . implode('/', $router->build($query)), 'news/201-school-reopens', 'IDs enabled: item URL keeps its ID');
+	}
 	\Joomla\CMS\Component\ComponentHelper::$removeIds = 1;
 	\Joomla\CMS\Component\ComponentHelper::$itemSegment = 2;
 	foreach ([
