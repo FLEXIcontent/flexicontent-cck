@@ -696,7 +696,7 @@ class FlexicontentDashboard
 	 */
 	protected static function modalOnclick($title, $width = 0)
 	{
-		$js = "var url = jQuery(this).attr('href'); fc_showDialog(url, 'fc_modal_popup_container', 0, " . (int) $width . ", 0, false, {'title': '"
+		$js = "var url = this.getAttribute('href'); fc_showDialog(url, 'fc_modal_popup_container', 0, " . (int) $width . ", 0, false, {'title': '"
 			. flexicontent_html::encodeHTML($title, 2) . "'}); return false;";
 
 		return ' onclick="' . htmlspecialchars($js, ENT_COMPAT, 'UTF-8') . '"';
