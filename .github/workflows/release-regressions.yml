@@ -133,6 +133,7 @@ jobs:
           php -d error_reporting=-1 tests/task-endpoint-without-referer.php
           node tests/image-media-clone.cjs
           php -d error_reporting=-1 tests/installer-platform.php 4.4.0
+          php -d error_reporting=-1 tests/installer-tmp.php
           php -d error_reporting=-1 tests/installer-platform.php 5.0.0
           php -d error_reporting=-1 tests/installer-platform.php 6.2.0
           for cache_case in missing empty invalid no-version null-version existing; do

@@ -1591,13 +1591,24 @@ class com_flexicontentInstallerScript
 							 `featured` tinyint(3) unsigned NOT NULL DEFAULT '0',
 							 `language` char(7) NOT NULL,
 							 `type_id` int(11) NOT NULL DEFAULT '0',
-							 `is_uptodate` tinyint(3) unsigned NOT NULL default '0',
 							 `lang_parent_id` int(11) NOT NULL DEFAULT '0',
-							 PRIMARY KEY (`id`)
+							 PRIMARY KEY (`id`),
+							 FULLTEXT KEY `title` (`title`),
+							 KEY `alias` (`alias`(64)),
+							 KEY `state` (`state`),
+							 KEY `catid` (`catid`),
+							 KEY `created_by` (`created_by`),
+							 KEY `access` (`access`),
+							 KEY `language` (`language`),
+							 KEY `featured` (`featured`),
+							 KEY `type_id` (`type_id`),
+							 KEY `lang_parent_id` (`lang_parent_id`)
 							) ENGINE=MyISAM DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 						";
 					} else {
 						$_querycols = array();
+						// This flag belongs to items_ext only. Older repairs also added it to the derived table.
+						if (array_key_exists('is_uptodate', $tbl_fields['#__flexicontent_items_tmp'])) $_querycols[] = " DROP `is_uptodate`";
 						if (array_key_exists('sectionid', $tbl_fields['#__flexicontent_items_tmp'])) $_querycols[] = " DROP `sectionid`";  // Drop J1.5 sectionid
 						if (!array_key_exists('alias', $tbl_fields['#__flexicontent_items_tmp'])) $_querycols[] = " ADD `alias` VARCHAR(400) NOT NULL AFTER `title`";
 						if (!array_key_exists('type_id', $tbl_fields['#__flexicontent_items_tmp'])) $_querycols[] = " ADD `type_id` INT(11) NOT NULL DEFAULT '0' AFTER `language`";
