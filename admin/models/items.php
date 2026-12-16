@@ -821,17 +821,36 @@ class FlexicontentModelItems extends FCModelAdminList
 
 		if ( !$noCache && $done ) return $count_only ? 0 : array();
 
-		$match_rules = array();
-		if ($checkNoExtData)  $match_rules[] = 'ie.item_id IS NULL';
-		if ($checkInvalidCat) $match_rules[] = 'cat.id IS NULL';
-		if ( empty($match_rules) ) return $count_only ? 0 : array();
-		$query 	= 'SELECT '. ($count_only ? 'COUNT(*)' : 'c.id, c.title, c.introtext, c.`fulltext`, c.catid, c.created, c.created_by, c.modified, c.modified_by, c.version, c.state, c.language')
-			. ' FROM #__content as c'
-			. ($checkNoExtData  ? ' LEFT JOIN #__flexicontent_items_ext as ie ON c.id=ie.item_id' : '')
-			. ($checkInvalidCat ? ' LEFT JOIN #__categories as cat ON c.catid=cat.id' : '')
-			. (!FLEXI_J16GE ? ' WHERE sectionid = ' . (int)FLEXI_SECTION : ' WHERE 1')
-			. ' AND ('.implode(' OR ',$match_rules).')'
-		;
+		$section = FLEXI_J16GE ? '' : ' WHERE c.sectionid = ' . (int) FLEXI_SECTION;
+
+		// The manager requests the two counts separately. Count missing extension rows
+		// using only item ids, and look up each distinct main category just once.
+		if ($count_only && $checkNoExtData && !$checkInvalidCat)
+		{
+			$query = 'SELECT COUNT(*) FROM #__content AS c' . $section
+				. ($section ? ' AND ' : ' WHERE ')
+				. 'NOT EXISTS (SELECT 1 FROM #__flexicontent_items_ext AS ie WHERE ie.item_id = c.id)';
+		}
+		elseif ($count_only && $checkInvalidCat && !$checkNoExtData)
+		{
+			$query = 'SELECT COALESCE(SUM(x.n), 0)'
+				. ' FROM (SELECT c.catid, COUNT(*) AS n FROM #__content AS c' . $section . ' GROUP BY c.catid) AS x'
+				. ' LEFT JOIN #__categories AS cat ON cat.id = x.catid WHERE cat.id IS NULL';
+		}
+		else
+		{
+			// Keep the repair list and the combined count on the same query. A single
+			// article can have both problems and must still count only once.
+			$match_rules = array();
+			if ($checkNoExtData)  $match_rules[] = 'ie.item_id IS NULL';
+			if ($checkInvalidCat) $match_rules[] = 'cat.id IS NULL';
+			$query = 'SELECT '. ($count_only ? 'COUNT(*)' : 'c.id, c.title, c.introtext, c.`fulltext`, c.catid, c.created, c.created_by, c.modified, c.modified_by, c.version, c.state, c.language')
+				. ' FROM #__content as c'
+				. ($checkNoExtData  ? ' LEFT JOIN #__flexicontent_items_ext as ie ON c.id=ie.item_id' : '')
+				. ($checkInvalidCat ? ' LEFT JOIN #__categories as cat ON c.catid=cat.id' : '')
+				. ($section ?: ' WHERE 1')
+				. ' AND ('.implode(' OR ',$match_rules).')';
+		}
 		$this->_db->setQuery($query, 0, $limit);
 
 		if ($count_only) {
