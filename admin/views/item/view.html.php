@@ -1066,16 +1066,14 @@ class FlexicontentViewItem extends FlexicontentViewBaseRecord
 			$request_cats = ArrayHelper::toInteger($request_cats);
 			$request_cats = array_values(array_filter(array_unique($request_cats)));
 
-			// Case for preselected main category for new items
-			$maincat = $item->catid
-				? $item->catid
-				: $request_maincat;
-
-			// For backend form also try the items manager 's category filter
-			if ( $app->isClient('administrator') && !$maincat )
+			// An explicit choice (including Save & New) wins over the list filter.
+			$maincat = $request_maincat ?: $request_catid;
+			if (!$maincat && $app->isClient('administrator'))
 			{
-				$maincat = $app->getUserStateFromRequest( $option.'.items.filter_cats', 'filter_cats', '', 'int' );
+				$filter = $app->getUserState($option . '.items_default.filter_cats', 0);
+				$maincat = (int) (is_array($filter) ? reset($filter) : $filter);
 			}
+			$maincat = $maincat ?: $item->catid;
 			if ($maincat)
 			{
 				$item->categories = array($maincat);
@@ -1094,7 +1092,7 @@ class FlexicontentViewItem extends FlexicontentViewBaseRecord
 			{
 				$item->categories = $page_params->get('cid_default');
 			}
-			if ( !$request_catid && !$request_maincat && $page_params->get('catid_default') )
+			if ( !$maincat && $page_params->get('catid_default') )
 			{
 				$item->catid = $page_params->get('catid_default');
 			}

@@ -1246,7 +1246,7 @@ class FlexicontentControllerItems extends FlexicontentControllerBaseAdmin
 				{
 					$link = 'index.php?option=com_flexicontent&view=' . $this->record_name
 						. '&typeid=' . $model->get('type_id')
-						. '&filter_cats=' . $model->get('catid')
+						. '&catid=' . (int) $model->get('catid')
 						. ($tmpl ? '&tmpl=' . $tmpl : '');
 				}
 				else
