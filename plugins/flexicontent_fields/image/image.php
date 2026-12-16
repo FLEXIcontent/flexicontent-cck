@@ -196,7 +196,8 @@ class plgFlexicontent_fieldsImage extends FCField
 		$default_cust1    = ($item->version == 0 || $cust1_usage > 0) ? $field->parameters->get( 'default_cust1', '' ) : '';
 		$default_cust2    = ($item->version == 0 || $cust2_usage > 0) ? $field->parameters->get( 'default_cust2', '' ) : '';
 
-		$use_jformfields = true; //FLEXI40GE
+		// Only template overrides of the form layout copied from older versions read this flag: it keeps them on the Joomla media field
+		$use_jformfields = true;
 
 		// *** Calculate some configuration flags
 
@@ -223,36 +224,7 @@ class plgFlexicontent_fieldsImage extends FCField
 
 		if ($image_source === -2 && !$mm_mode_common_js_added)
 		{
-			if (!$use_jformfields)
-			{
-				// We will use the mootools based media manager
-				\Joomla\CMS\HTML\HTMLHelper::_('behavior.framework', true);
-
-				// Load the modal behavior script.
-				\Joomla\CMS\HTML\HTMLHelper::_('behavior.modal'/*, '.fc_image_field_mm_modal'*/);
-
-				// Include media field JS, detecting different version of Joomla
-				if (file_exists($path = JPATH_ROOT.'/media/media/js/mediafield-mootools.min.js'))
-				{
-					$media_js = 'media/mediafield-mootools.min.js';
-				}
-				else
-				{
-					$media_js = file_exists($path = JPATH_ROOT.'/media/media/js/mediafield.min.js')
-						? 'media/mediafield.min.js'
-						: 'media/mediafield.js';
-				}
-
-				\Joomla\CMS\HTML\HTMLHelper::_('script', $media_js, $mootools_framework = true, $media_folder_relative_path = true, false, false, true);
-
-				// Tooltips for image path and image popup preview
-				\Joomla\CMS\HTML\HTMLHelper::_('behavior.tooltip', '.hasTipImgpath', array('onShow' => 'jMediaRefreshImgpathTip'));
-				\Joomla\CMS\HTML\HTMLHelper::_('behavior.tooltip', '.hasTipPreview', array('onShow' => 'jMediaRefreshPreviewTip'));
-			}
-			else
-			{
-				\Joomla\CMS\Form\FormHelper::loadFieldClass('media');   // \Joomla\CMS\Form\Field\MediaField
-			}
+			\Joomla\CMS\Form\FormHelper::loadFieldClass('media');   // \Joomla\CMS\Form\Field\MediaField
 
 			$mm_mode_common_js_added = true;
 		}

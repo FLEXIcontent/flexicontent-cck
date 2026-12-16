@@ -152,126 +152,81 @@ foreach ($field->value as $index => $value)
 
 	elseif ($image_source === -2)
 	{
-		if (!$use_jformfields)
+		$jfvalue = str_replace('\\', '/', !empty($value['originalname'])  ?  $value['originalname']  :  '');
+
+		// J3 sub-path inside JPATH_ROOT/images
+		// J4 sub-path inside JPATH_ROOT/top-level-directory, default is JPATH_ROOT/media
+		$directory_with_adapter = (version_compare(\Joomla\CMS\Version::MAJOR_VERSION, '4', 'lt')
+			? $jmedia_subpath
+			: 'local-' . $jmedia_topdir .  ':/' . $jmedia_subpath);
+
+		// Currently for quantum, specifying subpath only works properly if subpath is inside 'images'
+		$use_quantum = ComponentHelper::isEnabled('com_quantummanager')
+			//&& ($jmedia_topdir === 'images' && $jmedia_subpath === '')
+		;
+
+		if ($use_quantum)
 		{
-			$mm_id = $elementid_n.'_existingname';
-			$img_path = $image_subpath;
-			$img_src  = ($img_path && file_exists(JPATH_ROOT . '/' . $img_path))  ?  \Joomla\CMS\Uri\Uri::root() . $img_path  :  '';
-			$img_attr = array('id' => $mm_id . '_preview', 'class' => 'media-preview', 'style' => ' style="max-width:480px; max-height:360" ');
-			$img = \Joomla\CMS\HTML\HTMLHelper::image($img_src ?: 'data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs=', Text::_('JLIB_FORM_MEDIA_PREVIEW_ALT'), $img_attr);
+			$quantum_fieldupload_path = JPATH_ROOT . '/libraries/lib_fields/fields/quantumuploadimage/quantumuploadimage.php';
+			if (file_exists($quantum_fieldupload_path)) {
+				$media_field_prefix = "\\Joomla\\CMS\\Form";
+				$media_field_class  = 'FormFieldQuantumuploadImage';
+			} else {
+				$quantum_fieldupload_path = JPATH_ROOT . '/libraries/lib_fields/fields/QuantumUploadImage/QuantumuploadimageField.php';
+				$media_field_prefix = "\\JPATHRU\\Libraries\\Fields\\QuantumUploadImage";
+				$media_field_class = 'QuantumuploadimageField';
+			}
+			require_once $quantum_fieldupload_path;
 
-			$previewImg = '
-			<div id="' . $mm_id . '_preview_img"' . ($img_src ? '' : ' style="display:none"') . '>
-				' . $img . '
-			</div>';
-			$previewImgEmpty = '
-			<div id="' . $mm_id . '_preview_empty"' . ($img_src ? ' style="display:none"' : '') . '>
-				' . Text::_('JLIB_FORM_MEDIA_PREVIEW_EMPTY') . '
-			</div>';
-
-			$tooltip = $previewImgEmpty . $previewImg;
-			$tooltip_options = array(
-				'title' => Text::_('JLIB_FORM_MEDIA_PREVIEW_SELECTED_IMAGE'),
-				'text' => '<span class="icon-eye" aria-hidden="true"></span><span class="icon-image" aria-hidden="true">',
-				'class' => 'hasTipPreview'
-			);
-
-			$mm_link = 'index.php?option=com_media&amp;view=images&amp;folder='.$jmedia_subpath.'layout=default_fc&amp;tmpl=component&amp;asset=com_flexicontent&amp;author=&amp;fieldid=\'+mm_id+\'&amp;folder=';
-			$select_existing = '
-			<div class="'.$input_grp_class.'">
-				<div class="media-preview ' . $add_on_class . ' ">
-					'.\Joomla\CMS\HTML\HTMLHelper::tooltip($tooltip, $tooltip_options).'
-				</div>
-				<input type="text" name="'.$fieldname_n.'[existingname]" id="'.$mm_id.'" value="'.htmlspecialchars($img_path, ENT_COMPAT, 'UTF-8').'" readonly="readonly"
-					class="existingname input-large field-media-input hasTipImgpath" onchange="fcfield_image.update_path_tip(this);" title="'.htmlspecialchars('<span id="TipImgpath"></span>', ENT_COMPAT, 'UTF-8').'" data-basepath="'.\Joomla\CMS\Uri\Uri::root().'"
-				/>
-				<a class="fc_image_field_mm_modal btn '.$tooltip_class.'" title="'.Text::_('FLEXI_SELECT_IMAGE').'" onclick="var mm_id=this.parentElement.querySelector(\'.existingname\').id; fcfield_image.currElement[\''.$field_name_js.'\']=mm_id; SqueezeBox.open(\''.$mm_link.'\', {size:{x: ((window.innerWidth-120) > 1360 ? 1360 : (window.innerWidth-120)), y: ((window.innerHeight-220) > 800 ? 800 : (window.innerHeight-220))}, handler: \'iframe\', onClose: function() { fcfield_image.incrementValCnt(\''.$field_name_js.'\'); } });  return false;">
-					'.Text::_('FLEXI_SELECT').'
-				</a>
-				<a class="btn '.$tooltip_class.'" href="javascript:;" title="'.Text::_('FLEXI_CLEAR').'" onclick="var mm_id=this.parentElement.querySelector(\'.existingname\').id; fcfield_image.clearField(this, {}, \''.$field_name_js.'\'); jInsertFieldValue(\'\', mm_id); return false;" >
-					<i class="icon-remove"></i>
-				</a>
-			</div>
-			';
+			$xml_field = '<field name="'.$fieldname_n.'[existingname]" id="'.$elementid_n.'_existingname" '
+          . ' addfieldprefix="'.$media_field_prefix.'" type="QuantumUploadImage" dropAreaHidden="true" copy="false" '
+				. ' directory="'.$jmedia_subpath.'" '
+				//. ' preview_width="'.(int)$thumb_size_default.'" preview_height="'.(int)$thumb_size_default.'" '
+				. ' class="existingname" />';
 		}
 		else
 		{
-			$jfvalue = str_replace('\\', '/', !empty($value['originalname'])  ?  $value['originalname']  :  '');
 
-			// J3 sub-path inside JPATH_ROOT/images
-			// J4 sub-path inside JPATH_ROOT/top-level-directory, default is JPATH_ROOT/media
-			$directory_with_adapter = (version_compare(\Joomla\CMS\Version::MAJOR_VERSION, '4', 'lt')
-				? $jmedia_subpath
-				: 'local-' . $jmedia_topdir .  ':/' . $jmedia_subpath);
-
-			// Currently for quantum, specifying subpath only works properly if subpath is inside 'images'
-			$use_quantum = ComponentHelper::isEnabled('com_quantummanager')
-				//&& ($jmedia_topdir === 'images' && $jmedia_subpath === '')
-			;
-
-			if ($use_quantum)
-			{
-				$quantum_fieldupload_path = JPATH_ROOT . '/libraries/lib_fields/fields/quantumuploadimage/quantumuploadimage.php';
-				if (file_exists($quantum_fieldupload_path)) {
-					$media_field_prefix = "\\Joomla\\CMS\\Form";
-					$media_field_class  = 'FormFieldQuantumuploadImage';
-				} else {
-					$quantum_fieldupload_path = JPATH_ROOT . '/libraries/lib_fields/fields/QuantumUploadImage/QuantumuploadimageField.php';
-					$media_field_prefix = "\\JPATHRU\\Libraries\\Fields\\QuantumUploadImage";
-					$media_field_class = 'QuantumuploadimageField';
-				}
-				require_once $quantum_fieldupload_path;
-
-				$xml_field = '<field name="'.$fieldname_n.'[existingname]" id="'.$elementid_n.'_existingname" '
-          . ' addfieldprefix="'.$media_field_prefix.'" type="QuantumUploadImage" dropAreaHidden="true" copy="false" '
-					. ' directory="'.$jmedia_subpath.'" '
-					//. ' preview_width="'.(int)$thumb_size_default.'" preview_height="'.(int)$thumb_size_default.'" '
-					. ' class="existingname" />';
-			}
-			else
-			{
-
-				$xml_field = '<field name="'.$fieldname_n.'[existingname]" id="'.$elementid_n.'_existingname" type="media" preview="true" '
-					. ' preview_width="'.(int)$thumb_size_default.'" preview_height="'.(int)$thumb_size_default.'" '
-					. ' directory="'.$directory_with_adapter.'" '
-					. ' class="existingname" />';
-			}
-
-			$xml_form = '<form><fields name="attribs"><fieldset name="attribs">'.$xml_field.'</fieldset></fields></form>';
-			$jform = new \Joomla\CMS\Form\Form('flexicontent_field.image', array('control' => '' /*'custom'*/, 'load_data' => true));
-			$jform->load($xml_form);
-
-			if ($use_quantum)
-			{
-				if (class_exists('J'.$media_field_class))
-					$media_field_class_path = 'J'.$media_field_class;
-				else
-					$media_field_class_path = $media_field_prefix . '\\' . $media_field_class;
-				$jfield = new $media_field_class_path($jform);
-			}
-			else
-			{
-				$jfield = new \Joomla\CMS\Form\Field\MediaField($jform);
-			}
-
-			$jfield->setup(new SimpleXMLElement($xml_field), $jfvalue, '');
-			$select_existing = $jfield->input;
-
-			// Workaround field to clear both existingname and originalname input fields
-			$select_existing = str_replace('button-clear"', 'button-clear" onclick="var el = this.parentElement.querySelector(\'input\'); if (el) el.defaultValue = \'\';"', $select_existing);
-			$select_existing = str_replace('quantumuploadimage-delete only-icon"', 'quantumuploadimage-delete only-icon" onclick="this.closest(\'.fcfieldval_container\').querySelectorAll(\'input\').forEach(el => { el.defaultValue = \'\'; el.value = \'\'; });"', $select_existing);
-
-			if ($use_quantum)
-			{
-				// Workaround for Quantum not setting the default folder, we will use custom JS
-				$select_existing = str_replace('class="quantumuploadimage-input', ' data-default-scope="'.$jmedia_topdir.'" data-default-subpath="'.$jmedia_subpath.'" class="quantumuploadimage-input', $select_existing);
-				// Bug with Quantum not setting the correct path for the preview image when Joomla is installed in a subdirectory
-				if (\Joomla\CMS\Uri\Uri::root(true) !== '') {
-					$select_existing = str_replace('<img src="/', '<img src="', $select_existing);
-				}
-			}
-
+			$xml_field = '<field name="'.$fieldname_n.'[existingname]" id="'.$elementid_n.'_existingname" type="media" preview="true" '
+				. ' preview_width="'.(int)$thumb_size_default.'" preview_height="'.(int)$thumb_size_default.'" '
+				. ' directory="'.$directory_with_adapter.'" '
+				. ' class="existingname" />';
 		}
+
+		$xml_form = '<form><fields name="attribs"><fieldset name="attribs">'.$xml_field.'</fieldset></fields></form>';
+		$jform = new \Joomla\CMS\Form\Form('flexicontent_field.image', array('control' => '' /*'custom'*/, 'load_data' => true));
+		$jform->load($xml_form);
+
+		if ($use_quantum)
+		{
+			if (class_exists('J'.$media_field_class))
+				$media_field_class_path = 'J'.$media_field_class;
+			else
+				$media_field_class_path = $media_field_prefix . '\\' . $media_field_class;
+			$jfield = new $media_field_class_path($jform);
+		}
+		else
+		{
+			$jfield = new \Joomla\CMS\Form\Field\MediaField($jform);
+		}
+
+		$jfield->setup(new SimpleXMLElement($xml_field), $jfvalue, '');
+		$select_existing = $jfield->input;
+
+		// Workaround field to clear both existingname and originalname input fields
+		$select_existing = str_replace('button-clear"', 'button-clear" onclick="var el = this.parentElement.querySelector(\'input\'); if (el) el.defaultValue = \'\';"', $select_existing);
+		$select_existing = str_replace('quantumuploadimage-delete only-icon"', 'quantumuploadimage-delete only-icon" onclick="this.closest(\'.fcfieldval_container\').querySelectorAll(\'input\').forEach(el => { el.defaultValue = \'\'; el.value = \'\'; });"', $select_existing);
+
+		if ($use_quantum)
+		{
+			// Workaround for Quantum not setting the default folder, we will use custom JS
+			$select_existing = str_replace('class="quantumuploadimage-input', ' data-default-scope="'.$jmedia_topdir.'" data-default-subpath="'.$jmedia_subpath.'" class="quantumuploadimage-input', $select_existing);
+			// Bug with Quantum not setting the correct path for the preview image when Joomla is installed in a subdirectory
+			if (\Joomla\CMS\Uri\Uri::root(true) !== '') {
+				$select_existing = str_replace('<img src="/', '<img src="', $select_existing);
+			}
+		}
+
 	}
 
 	/**

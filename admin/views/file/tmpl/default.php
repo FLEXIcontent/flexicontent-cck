@@ -665,7 +665,6 @@ HTML;
 		input.value = value;
 		const preview = input.parentElement.parentElement.querySelector('img.inline-preview-img');
 		if (preview) preview.src = preview.dataset.juriRoot + '/' + value;
-		if (typeof SqueezeBox !== 'undefined') SqueezeBox.close();
 		fc_closeDialog('fc_modal_popup_container');
 	}
 </script>

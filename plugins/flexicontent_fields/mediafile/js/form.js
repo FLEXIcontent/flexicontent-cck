@@ -701,7 +701,6 @@ class fc_Waveform_LazyLoad
 	fcfield_mediafile.selectMediaFile = function(id, filename, root)
 	{
 		if (filename) fcfield_mediafile.assignMediaFile(id, filename, root + filename);
-		if (typeof SqueezeBox !== 'undefined') SqueezeBox.close();
 		fc_closeDialog('fc_modal_popup_container');
 	};
 

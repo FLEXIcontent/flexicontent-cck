@@ -60,7 +60,6 @@ var fcfield_file = {
 
   selectMediaFile(id, filename, root) {
     if (filename) fcfield_file.assignMediaFile(id, filename, root + filename);
-    if (typeof SqueezeBox !== 'undefined') SqueezeBox.close();
     fc_closeDialog('fc_modal_popup_container');
   },
 
