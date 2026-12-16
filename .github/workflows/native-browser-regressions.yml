@@ -32,6 +32,7 @@ jobs:
           FLEXI_TEST_JQUERY: /tmp/joomla-browser-assets/media/vendor/jquery/js/jquery.min.js
         run: |
           node tests/native-editor-workflows.cjs
+          node tests/article-validator.cjs
           node tests/native-joomla-dialogs.cjs
           node tests/native-maintenance.cjs
           node tests/native-admin-workflows.cjs

@@ -2469,7 +2469,7 @@ if ($document !== null && method_exists($document, 'getWebAssetManager')) {
 		if ($wa !== null) {
 			$jsBase = 'components/com_flexicontent/assets/js/';
 			$wa->registerAndUseScript('plg_system_flexisystem.admin', $jsBase . 'admin.js', array('version' => FLEXI_VHASH));
-			$wa->registerAndUseScript('plg_system_flexisystem.validate', $jsBase . 'validate.js', array('version' => FLEXI_VHASH));
+			$wa->registerAndUseScript('plg_system_flexisystem.validate', $jsBase . 'validate.js', array('version' => FLEXI_VHASH), array('defer' => true));
 			// Add js function for custom code used by FLEXIcontent item form
 			$wa->registerAndUseScript('plg_system_flexisystem.itemscreen', $jsBase . 'itemscreen.js', array('version' => FLEXI_VHASH));
 		}
