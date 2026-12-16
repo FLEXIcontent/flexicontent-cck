@@ -42,20 +42,7 @@ $js = "
 	});
 ";
 
-// Handle some readonly (server-side ignored) properties of CORE fields
-// ... done by model's preprocessForm() method, but left here as an example
-/*$js .= "
-	jQuery( document ).ready(function() {".
-		($form->getValue("id") > 0 && $form->getValue("id") < 7 ? "
-		setTimeout(function(){ 
-			jQuery('#jform_published').css('pointer-events', 'none').off('click');
-			jQuery('#jform_published').find('.btn').addClass('disabled');
-			jQuery('#jform_name').attr('readonly', 'readonly');
-			jQuery('#jform_name').prop('readonly', true);
-		}, 1);
-		" : '')."
-	});
-";*/
+// Read-only properties of the core fields are set by the model's preprocessForm() method
 $this->document->addScriptDeclaration($js);
 ?>
 

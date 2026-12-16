@@ -127,7 +127,6 @@ class FlexicontentViewField extends FlexicontentViewBaseRecord
 
 		// Add JS frameworks
 		flexicontent_html::loadFramework('select2');
-		flexicontent_html::loadFramework('touch-punch');
 		flexicontent_html::loadFramework('prettyCheckable');
 		flexicontent_html::loadFramework('flexi-lib');
 		flexicontent_html::loadFramework('flexi-lib-form');
@@ -135,13 +134,6 @@ class FlexicontentViewField extends FlexicontentViewBaseRecord
 		// Load custom behaviours: form validation, popup tooltips
 		\Joomla\CMS\HTML\HTMLHelper::_('behavior.formvalidator');
 		\Joomla\CMS\HTML\HTMLHelper::_('bootstrap.tooltip');
-
-		// Load subform JS, // \Joomla\CMS\HTML\HTMLHelper::_('jquery.ui', array('core', 'sortable'));  // This is already loaded
-		\Joomla\CMS\HTML\HTMLHelper::_('script', 'system/subform-repeatable.js', array('version' => 'auto', 'relative' => true));
-
-		// Load minicolors JS
-		\Joomla\CMS\HTML\HTMLHelper::_('script', 'jui/jquery.minicolors.min.js', array('version' => 'auto', 'relative' => true));
-		\Joomla\CMS\HTML\HTMLHelper::_('stylesheet', 'jui/jquery.minicolors.css', array('version' => 'auto', 'relative' => true));
 
 		// Add js function to overload the joomla submitform validation
 		$document->addScript(\Joomla\CMS\Uri\Uri::root(true).'/components/com_flexicontent/assets/js/admin.js', array('version' => FLEXI_VHASH));

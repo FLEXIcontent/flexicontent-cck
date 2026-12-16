@@ -1507,11 +1507,11 @@ class FlexicontentControllerFlexicontent extends FlexicontentControllerBaseAdmin
 
 		$missing = $model->createLanguagePack($code, $method, $formparams);
 
-		if (is_array($missing) && $method != 'zip')
+		if (is_array($missing))
 		{
 			if (@$missing['admin'])
 			{
-				echo '<h3>' . \Joomla\CMS\Language\Text::_('Folder: administrator/languages/') . $code . '/</h3>';
+				echo '<h3>' . \Joomla\CMS\Language\Text::_('Folder: administrator/language/') . $code . '/</h3>';
 
 				foreach ($missing['admin'] as $a)
 				{
@@ -1521,7 +1521,7 @@ class FlexicontentControllerFlexicontent extends FlexicontentControllerBaseAdmin
 
 			if (@$missing['site'])
 			{
-				echo '<h3>' . \Joomla\CMS\Language\Text::_('Folder: languages/') . $code . '/</h3>';
+				echo '<h3>' . \Joomla\CMS\Language\Text::_('Folder: language/') . $code . '/</h3>';
 
 				foreach ($missing['site'] as $s)
 				{
@@ -1531,13 +1531,13 @@ class FlexicontentControllerFlexicontent extends FlexicontentControllerBaseAdmin
 
 			if ($method != 'create')
 			{
-				echo '<style>#missing {display:block;}</style>';
+				echo '<input id="missing" type="button" class="fc_button" value="'
+					. htmlspecialchars(\Joomla\CMS\Language\Text::_('FLEXI_SEND_LANGUAGE_ADD_MISSING'), ENT_QUOTES, 'UTF-8') . '" />';
 			}
 		}
 		else
 		{
 			echo $missing;
-			echo '<style>#missing {display:none;}</style>';
 		}
 	}
 

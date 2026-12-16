@@ -60,7 +60,6 @@ abstract class JHtmlFcfields extends JHtmlFcbase
 		elseif ($row->field_type === 'fieldgroup')
 		{
 			$link = '';
-			//$onclick = 'var url = jQuery(this).attr(\'data-href\'); var the_dialog = fc_showAsDialog(jQuery(\'#fieldgroup_fields_list_' . $row->id . '\'), null, null, null, {\'title\': Joomla.JText._(\'FLEXI_EDIT\')})';
 			$onclick = 'fc_toggle_box_via_btn(\'fieldgroup_fields_list_' . $row->id . '\', this)';
 
 			$icon_tip       = flexicontent_html::getToolTip('This field is a fieldgroup', '', 1, 1);

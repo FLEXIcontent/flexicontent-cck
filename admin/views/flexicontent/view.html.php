@@ -22,11 +22,15 @@ spl_autoload_register(static function ($class) {
 	if (isset($map[$class]) && is_file($map[$class])) require_once $map[$class];
 }, true, true);
 
+require_once __DIR__ . '/version.php';
+
 /**
  * HTML View class for the FLEXIcontent (backend) dashboard screen
  */
 class FlexicontentViewFlexicontent extends \Joomla\CMS\MVC\View\HtmlView
 {
+	use FlexicontentVersionCheck;
+
 	/**
 	 * Creates the Entrypage
 	 *
@@ -55,6 +59,12 @@ class FlexicontentViewFlexicontent extends \Joomla\CMS\MVC\View\HtmlView
 		if ($this->getLayout() === 'dbengine')
 		{
 			return $this->_displayDbEngine($tpl);
+		}
+
+		if ($this->getLayout() === 'fversion')
+		{
+			$this->fversion($params);
+			return parent::display($tpl);
 		}
 
 		// initialise template related variables
@@ -242,18 +252,33 @@ class FlexicontentViewFlexicontent extends \Joomla\CMS\MVC\View\HtmlView
 
 		// Lists
 		$lists 		= array();
-		$options 	= array();
-		$folder 	= JPATH_ADMINISTRATOR.DS.'language';
-		$langs 		= \Joomla\Filesystem\Folder::folders($folder);
-		$activelang = \Joomla\CMS\Component\ComponentHelper::getParams('com_languages')->get('administrator', 'en-GB');
+		$activelang = null;
+		if ($this->getLayout() === 'language')
+		{
+			$folder 	= JPATH_ADMINISTRATOR.DS.'language';
+			$langs 		= \Joomla\Filesystem\Folder::folders($folder);
+			$activelang = \Joomla\CMS\Component\ComponentHelper::getParams('com_languages')->get('administrator', 'en-GB');
 
-		foreach ($langs as $lang) {
-			$options[] = \Joomla\CMS\HTML\HTMLHelper::_('select.option', $lang, $lang);
+			// Only offer language directories accepted by the pack task (e.g. skip overrides).
+			$options = array();
+			foreach ($langs as $lang) {
+				try {
+					$model::assertInstalledLanguageTag($lang);
+				} catch (\InvalidArgumentException $e) {
+					continue;
+				}
+				$options[] = \Joomla\CMS\HTML\HTMLHelper::_('select.option', $lang, $lang);
+			}
+			$available = array_column($options, 'value');
+			if (!in_array($activelang, $available, true))
+			{
+				$activelang = in_array('en-GB', $available, true) ? 'en-GB' : ($available[0] ?? 'en-GB');
+			}
+			$lists['languages'] = \Joomla\CMS\HTML\HTMLHelper::_('select.genericlist', $options, 'lang', '', 'value', 'text', $activelang);
+
+			// Missing files
+			$lists['missing_lang'] = $model->createLanguagePack($activelang);
 		}
-		$lists['languages'] = \Joomla\CMS\HTML\HTMLHelper::_('select.genericlist', $options, 'lang', '', 'value', 'text', $activelang);
-
-		// Missing files
-		$lists['missing_lang'] = $model->createLanguagePack();
 
 		// Get the default copyright values to populate the form automatically
 		$mailfrom = $app->get('mailfrom');

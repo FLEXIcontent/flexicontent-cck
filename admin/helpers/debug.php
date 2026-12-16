@@ -88,7 +88,7 @@ class UsersHelperDebug
 				{
 					if ( StringHelper::substr( $action->name , 0 , 5) != 'core.' ) continue;
 					$action_title = str_replace('core.', '', $action->name); //$action->title;
-					$actions[$action_title] = array($action->name, $action->description);
+					$actions[$action_title] = array($action->name, $action->description ?? '');
 				}
 				unset($action);  // unset the variable reference to avoid trouble if variable is reused, thus overwritting last pointed variable
 			}

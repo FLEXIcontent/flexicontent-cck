@@ -1563,16 +1563,15 @@ class flexicontent_html
 			. '));');
 	}
 
-	/** Administrator views that can start without the shared jQuery loader. */
+	/**
+	 * Administrator pages start without the shared jQuery loader: every FLEXIcontent view, and the FLEXIcontent
+	 * settings and fields that Joomla's own screens show (Options, Modules, Menus, Plugins, the article form).
+	 * A list of views is not used, so a new view does not load jQuery by omission.
+	 * A legacy library still loads jQuery itself when a page uses it.
+	 */
 	static function usesNativeAdminAssets()
 	{
-		$app = Factory::getApplication();
-		$input = $app->getInput();
-		$view = $input->getCmd('view', 'flexicontent');
-		return FLEXI_J40GE && $app->isClient('administrator')
-			&& (($input->getCmd('option') === 'com_config' && $input->getCmd('component') === 'com_flexicontent') || in_array($input->getCmd('option'), ['com_modules', 'com_menus'], true) || ($view === 'flexicontent' && in_array($input->getCmd('layout', ''), ['', 'default'], true)) || in_array($view, array(
-				'item', 'items', 'itemcompare', 'itemelement', 'tagelement', 'field', 'fields', 'type', 'types', 'tag', 'tags', 'template', 'templates', 'category', 'categories', 'users', 'groups', 'stats', 'search', 'import', 'file', 'filemanager', 'fileselement', 'review', 'reviews', 'mediadata', 'mediadatas', 'appsman', 'fccategoryelement', 'user', 'group',
-			), true));
+		return FLEXI_J40GE && Factory::getApplication()->isClient('administrator');
 	}
 
 	/**

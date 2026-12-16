@@ -319,7 +319,6 @@ if ($format === 'html')
 {
 	flexicontent_html::loadFramework('form-utils');
 	flexicontent_html::loadFramework('sortable');
-	if (!flexicontent_html::usesNativeAdminAssets()) flexicontent_html::loadFramework('jQuery');
 
 	if ( 1 ) // always load tooltips JS in backend
 	{

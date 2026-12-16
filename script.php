@@ -2518,6 +2518,8 @@ class com_flexicontentInstallerScript
 			// json_encode() / json_decode() fallback for PHP < 5.2, removed in 5.3
 			JPATH_SITE . '/components/com_flexicontent/librairies/json' => array('JSON.php', 'jsonwrapper_inner.php'),
 			JPATH_SITE . '/components/com_flexicontent/librairies/lessphp' => array('lessify', 'lessify.inc.php'),
+			// jQuery plugins that no page loads since the native editor and uploader (#1421)
+			JPATH_SITE . '/components/com_flexicontent/assets/js' => array('jquery.autogrow.js', 'jquery.pager.js', 'plupload-extend.js'),
 		);
 
 		foreach ($obsolete as $folder => $files)

@@ -1189,9 +1189,11 @@
 	}
 
 
-	/* Auto-resize the currently open dialog vertically or horizontally */
+	/* Auto-resize the currently open dialog vertically or horizontally (jQuery UI dialogs of legacy code only) */
 	function fc_dialog_resize_now(boxWsel, boxHsel, contentSel)
 	{
+		if (typeof jQuery === 'undefined') return;
+
 		boxWsel = typeof boxWsel != 'undefined' ? boxWsel : '.ui-dialog.fc-autow-dialog';
 		boxHsel = typeof boxHsel != 'undefined' ? boxHsel : '.ui-dialog.fc-autoh-dialog';
 		contentSel = typeof contentSel != 'undefined' ? contentSel : '.ui-dialog-content';
