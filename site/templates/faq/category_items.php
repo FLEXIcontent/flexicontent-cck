@@ -128,12 +128,8 @@ if (!empty($this->items) && ($this->params->get('cols_placement', 1)==1))
 	if ($this->params->get('cols_placement', 1)==1) {
 		$js .= "
 			var container_intro = document.querySelector('ul.faqblock.masonryblock');
-			var msnry_intro;
-			// initialize Masonry after all images have loaded
 			if (container_intro) {
-				imagesLoaded( container_intro, function() {
-					msnry_intro = new Masonry( container_intro );
-				});
+				fcCreateMasonry(container_intro);
 			}
 		";
 	}

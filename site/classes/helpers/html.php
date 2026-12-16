@@ -1760,6 +1760,13 @@ class flexicontent_html
 
 		// Set loaded flag
 		$_loaded[$framework] = $load_frameworks[$framework];
+		// This adapter is also required when the template supplies Masonry itself.
+		if ($framework === 'masonry')
+		{
+			$document = $app->getDocument();
+				$document->addScript(\Joomla\CMS\Uri\Uri::root(true).'/components/com_flexicontent/assets/js/masonry-layout.js', array('version' => FLEXI_VHASH));
+		}
+
 		// Do not progress further if it is disabled
 		if ( !$load_frameworks[$framework] ) return false;
 

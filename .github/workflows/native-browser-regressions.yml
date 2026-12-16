@@ -42,6 +42,7 @@ jobs:
           node tests/native-public-waveform.cjs
           node tests/native-legacy-helpers.cjs
           node tests/native-public-widgets.cjs
+          node tests/masonry.cjs
           node tests/native-search-box-without-library.cjs
           node tests/filter-slider.cjs
           node tests/native-search-tag-input.cjs

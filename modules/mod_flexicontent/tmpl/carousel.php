@@ -1419,15 +1419,11 @@ $container_id = $module->id . (count($catdata_arr) > 1 && $catdata ? '_' . $catd
 		$js = "
 		jQuery(document).ready(function(){
 			var container_feat = document.querySelector('div#mod_fcitems_box_featured_".$uniq_ord_id."');
-			var msnry;
-			// initialize Masonry after all images have loaded
 			if (container_feat) {
-				imagesLoaded( container_feat, function() {
-					msnry = new Masonry( container_feat, {
+				fcCreateMasonry(container_feat, {
 					columnWidth: '#mod_fcitems_box_featured_$uniq_ord_id .mod_flexicontent_featured_wrapper.masonry',
 					horizontalOrder: true,
 					percentPosition: true
-					});
 				});
 			}
 		});
@@ -1439,12 +1435,8 @@ $container_id = $module->id . (count($catdata_arr) > 1 && $catdata ? '_' . $catd
 		$js = "
 		jQuery(document).ready(function(){
 			var container = document.querySelector('div#mod_fcitems_box_standard_".$uniq_ord_id."');
-			var msnry;
-			// initialize Masonry after all images have loaded
 			if (container) {
-				imagesLoaded( container, function() {
-					msnry = new Masonry( container );
-				});
+				fcCreateMasonry(container);
 			}
 		});
 		";
