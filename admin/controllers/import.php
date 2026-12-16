@@ -921,7 +921,7 @@ class FlexicontentControllerImport extends FlexicontentControllerBaseAdmin
 					 */
 					foreach ($_d as $fieldname => $field_values)
 					{
-						// Manipulate the imported field values according to fields configuration (Pro feature)
+						// Manipulate the imported field values according to field configuration
 						if (isset($custom_fields[$fieldname]))
 						{
 							$errors = null;
@@ -1808,9 +1808,9 @@ class FlexicontentControllerImport extends FlexicontentControllerBaseAdmin
 
 
 	/**
-	 * Logic to manipulate the imported field values according to fields configuration (Pro feature)
+	 * Apply field mappings and custom code to the imported values.
 	 *
-	 * @return void
+	 * @return mixed
 	 *
 	 * @since 3.3
 	 */
@@ -1818,39 +1818,14 @@ class FlexicontentControllerImport extends FlexicontentControllerBaseAdmin
 	{
 		$this->input->get('task', '', 'cmd') !== __FUNCTION__ or die(__FUNCTION__ . ' : direct call not allowed');
 
-		static $plg = null;
-
-		// Create a plugin instance if not already created
-		if ($plg === null)
+		$errors = array();
+		if (empty($field->parameters))
 		{
-			$plg_enabled = \Joomla\CMS\Plugin\PluginHelper::isEnabled('system', 'flexisyspro');
-			$extfolder   = 'system';
-			$extname     = 'flexisyspro';
-			$className   = 'plg' . ucfirst($extfolder) . $extname;
-
-			if (!$plg_enabled)
-			{
-				$plg = false;
-			}
-
-			// Create plugin instance of PRO system plugin
-			else
-			{
-				$dispatcher   = JEventDispatcher::getInstance();
-				$plg_db_data  = \Joomla\CMS\Plugin\PluginHelper::getPlugin($extfolder, $extname);
-
-				$plg = new $className($dispatcher, array(
-					'type'   => $extfolder,
-					'name'   => $extname,
-					'params' => $plg_db_data->params,
-				));
-			}
+			return $values;
 		}
 
-		$errors = array();
+		require_once dirname(__DIR__) . '/helpers/fieldvalues.php';
 
-		return $plg
-			? $plg->manipulateImportFieldValues($field, $values, $errors)
-			: $values;
+		return FlexicontentFieldValues::onImport($field, $values, $errors);
 	}
 }

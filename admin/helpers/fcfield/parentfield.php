@@ -33,7 +33,6 @@ class FCField extends \Joomla\CMS\Plugin\CMSPlugin
 	static $itemViewId;
 	static $isItemsManager;
 	static $isHtmlViewFE;
-	static $fcProPlg;
 
 
 	/**
@@ -110,44 +109,6 @@ class FCField extends \Joomla\CMS\Plugin\CMSPlugin
 			static::$useMobile = static::$cparams->get('force_desktop_layout', 0)
 				? static::$isMobile && !static::$isTablet
 				: static::$isMobile;
-
-			// Check for PRO system plugin presence
-			$plg_enabled = \Joomla\CMS\Plugin\PluginHelper::isEnabled('system', 'flexisyspro');
-			$extfolder   = 'system';
-			$extname     = 'flexisyspro';
-			$className   = 'plg' . ucfirst($extfolder) . $extname;
-			$plgPath     = JPATH_SITE . '/plugins/' . $extfolder . '/' . $extname . '/' . $extname . '.php';
-
-			if (!$plg_enabled)
-			{
-				self::$fcProPlg = false;
-
-				if ($app->isClient('administrator') && $format === 'html' && file_exists($plgPath)
-					&& $app->getIdentity()->authorise('core.manage', 'com_plugins')
-					&& $app->getIdentity()->authorise('core.edit.state', 'com_plugins'))
-				{
-					$app->enqueueMessage('Flexisyspro (system) plugin is installed but not enabled', 'notice');
-				}
-			}
-
-			// Create plugin instance of PRO system plugin
-			else
-			{
-				$dispatcher     = JEventDispatcher::getInstance();
-				$plg_db_data    = \Joomla\CMS\Plugin\PluginHelper::getPlugin($extfolder, $extname);
-
-				// Load class if called by CLI
-				// Lazy class loading (was JLoader::register): loaded only if/when used.
-				spl_autoload_register(static function ($class) use ($className, $plgPath) {
-					if ($class === $className && is_file($plgPath)) require_once $plgPath;
-				}, true, true);
-
-				self::$fcProPlg = new $className($dispatcher, array(
-					'type'   => $extfolder,
-					'name'   => $extname,
-					'params' => $plg_db_data->params
-				));
-			}
 		}
 	}
 
@@ -863,32 +824,14 @@ class FCField extends \Joomla\CMS\Plugin\CMSPlugin
 	{
 		if ( !in_array($field->field_type, static::$field_types) ) return;
 
-		/**
-		 * Check if using 'auto_value_code', clear 'auto_value', if function not set
-		 */
-		$auto_value = (int) $field->parameters->get('auto_value', 0);
-		if ($auto_value === 2)
-		{
-			$auto_value_code = $field->parameters->get('auto_value_code', '');
-			$auto_value_code = preg_replace('/^<\?php(.*)(\?>)?$/s', '$1', $auto_value_code);
-		}
-		$auto_value = $auto_value === 2 && !$auto_value_code ? 0 : $auto_value;
-
-		if (!$auto_value)
+		if ((int) $field->parameters->get('auto_value', 0) !== 2)
 		{
 			return;
 		}
 
-		//\Joomla\CMS\Factory::getApplication()->enqueueMessage('Automatic field value for field  \'' . $field->label, 'notice');
+		require_once dirname(__DIR__) . '/fieldvalues.php';
 
-		if (!self::$fcProPlg)
-		{
-			\Joomla\CMS\Factory::getApplication()->enqueueMessage('Automatic field value for field  \'' . $field->label . '\' is only supported by FLEXIcontent PRO version, please disable this feature in field configuration', 'notice');
-			return;
-		}
-
-		// Create automatic value
-		return self::$fcProPlg->onAllFieldsPostDataValidated($field, $item);
+		return FlexicontentFieldValues::onSave($field, $item);
 	}
 
 
