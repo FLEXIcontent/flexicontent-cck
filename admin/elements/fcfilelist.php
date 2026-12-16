@@ -9,6 +9,7 @@
 
 // Compatible Joomla 4, 5 et 6
 defined('_JEXEC') or die;
+require_once __DIR__ . '/fieldlayoutfiles.php';
 
 use Joomla\CMS\Form\Field\ListField;
 use Joomla\CMS\HTML\HTMLHelper;
@@ -232,9 +233,10 @@ class JFormFieldFcFileList extends ListField
 		}
 
 		// Get a list of files in the search path with the given filter.
-		if (is_dir($path))
+		$override = FlexicontentFieldLayoutFiles::overrideDirectory($this->directory);
+		if (is_dir($path) || $override)
 		{
-			$files = Folder::files($path, $this->filter);
+			$files = FlexicontentFieldLayoutFiles::files($path, $this->filter, $override);
 
 			if (is_array($files))
 			{
@@ -273,6 +275,12 @@ class JFormFieldFcFileList extends ListField
 
 		// Merge any additional options defined in XML.
 		$options = array_merge(parent::getOptions(), $options);
+
+		if ($override && ($this->value !== (string) $this->element['default']
+			|| ($this->form && $this->form->getValue($this->fieldname, $this->group) !== null)))
+		{
+			FlexicontentFieldLayoutFiles::keepStored($options, $this->value);
+		}
 
 		return $options;
 	}
