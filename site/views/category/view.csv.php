@@ -57,6 +57,11 @@ class FlexicontentViewCategory extends \Joomla\CMS\MVC\View\HtmlView
 		// Get the category, loading category data and doing parameters merging
 		$category = $this->get('Category');
 
+		if ($app->isClient('site') && !flexicontent_html::canExportCsv($category->id ?? 0))
+		{
+			throw new \RuntimeException(\Joomla\CMS\Language\Text::_('JERROR_ALERTNOAUTHOR'), 403);
+		}
+
 		// Get category parameters as VIEW's parameters (category parameters are merged parameters in order: layout(template-manager)/component/ancestors-cats/category/author/menu)
 		$params   = $category->parameters;
 

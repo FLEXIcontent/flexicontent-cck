@@ -779,6 +779,33 @@ class flexicontent_html
 	}
 
 
+	/** Only embed a current item whose full category path is visible. */
+	protected static function canEmbedItem($item, array $levels)
+	{
+		if (!$item || !$item->parameters->get('access-view') || !in_array((int) $item->state, array(1, -5), true)
+			|| $item->publication_scheduled || $item->publication_expired)
+		{
+			return false;
+		}
+
+		$parents = (new flexicontent_cats($item->catid))->getParentlist();
+		if (!$parents)
+		{
+			return false;
+		}
+
+		foreach ($parents as $parent)
+		{
+			if ((int) $parent->published !== 1 || !in_array((int) $parent->access, $levels, true))
+			{
+				return false;
+			}
+		}
+
+		return true;
+	}
+
+
 	/**
 	 * Function to render the item view of a given item id
 	 *
@@ -796,13 +823,18 @@ class flexicontent_html
 		require_once (JPATH_SITE.DS.'components'.DS.'com_flexicontent'.DS.'helpers'.DS.'permission.php');
 		require_once (JPATH_SITE.DS.'components'.DS.'com_flexicontent'.DS.'models'.DS.FLEXI_ITEMVIEW.'.php');
 
-		$app  =Factory::getApplication();
-		$user =Factory::getApplication()->getIdentity();
+		$app  = Factory::getApplication();
+		$user = $app->getIdentity();
 
 		$itemmodel = new FlexicontentModelItem();
-		$item = $itemmodel->getItem($item_id, $check_view_access=false);
-
+		// An unavailable profile must not redirect or interrupt the enclosing category page.
+		$item = $itemmodel->getItem((int) $item_id, false, true);
 		$aid = \Joomla\CMS\Access\Access::getAuthorisedViewLevels($user->id);
+
+		if (!self::canEmbedItem($item, array_map('intval', $aid)))
+		{
+			return '';
+		}
 
 		// Get Item's specific ilayout
 		if (!$ilayout)
@@ -822,10 +854,27 @@ class flexicontent_html
 			$ilayout = $type->params->get('ilayout') ?: 'default';
 		}
 
-		// The name is included as a folder of templates below: a stored name that is not the name of a folder is not used
-		if (!flexicontent_tmpl::isLayoutName($ilayout))
+		$component = JPATH_SITE . '/components/com_flexicontent/templates/';
+		$override = JPATH_SITE . '/templates/' . $app->getTemplate() . '/html/com_flexicontent/templates/';
+		$layouts = array($ilayout, 'grid');
+		foreach ($layouts as $ilayout)
 		{
-			$ilayout = 'default';
+			if (!flexicontent_tmpl::isLayoutName($ilayout))
+			{
+				continue;
+			}
+			foreach (array($override, $component) as $base)
+			{
+				if (is_file($base . $ilayout . '/item.php'))
+				{
+					$layoutFile = $base . $ilayout . '/item.php';
+					break 2;
+				}
+			}
+		}
+		if (!isset($layoutFile))
+		{
+			return '';
 		}
 
 		// Get cached template data, re-parsing XML/LESS files, also loading any template language files of a specific template
@@ -841,7 +890,7 @@ class flexicontent_html
 		// TODO add parameter for this
 
 		$this->item = $item;
-		$this->params_saved = @$this->params;
+		$this->params_saved = $this->params;
 		$this->params = $item->parameters;
 		$this->tmpl = '.item.'.$ilayout;
 		$this->print_link = \Joomla\CMS\Router\Route::_('index.php?view='.FLEXI_ITEMVIEW.'&id='.$item->slug.'&pop=1&tmpl=component&print=1');
@@ -860,19 +909,7 @@ class flexicontent_html
 		// start capturing output into a buffer
 		ob_start();
 
-		// Include the requested template filename in the local scope (this will execute the view logic).
-		if (file_exists(JPATH_SITE.DS.'templates'.DS.$app->getTemplate().DS.'html'.DS.'com_flexicontent'.DS.'templates'.DS.$ilayout))
-		{
-			include JPATH_SITE.DS.'templates'.DS.$app->getTemplate().DS.'html'.DS.'com_flexicontent'.DS.'templates'.DS.$ilayout.DS.'item.php';
-		}
-		elseif (file_exists(JPATH_BASE.DS.'components'.DS.'com_flexicontent'.DS.'templates'.DS.$ilayout))
-		{
-			include JPATH_SITE.DS.'components'.DS.'com_flexicontent'.DS.'templates'.DS.$ilayout.DS.'item.php';
-		}
-		else
-		{
-			include JPATH_SITE.DS.'components'.DS.'com_flexicontent'.DS.'templates'.DS.'default'.DS.'item.php';
-		}
+		include $layoutFile;
 
 		// done with the requested template; get the buffer and clear it.
 		$item_html = ob_get_contents();
@@ -3018,6 +3055,14 @@ class flexicontent_html
 	}
 
 
+	/** Keep frontend download and button permissions in sync, including category overrides. */
+	public static function canExportCsv($categoryId)
+	{
+		$asset = (int) $categoryId > 0 ? 'com_content.category.' . (int) $categoryId : 'com_flexicontent';
+
+		return Factory::getApplication()->getIdentity()->authorise('core.export', $asset);
+	}
+
 	/**
 	 * Creates the CSV export button
 	 *
@@ -3027,14 +3072,8 @@ class flexicontent_html
 	static function csvbutton($view, &$params, $slug = null, $itemslug = null, $reserved=null, $item = null)
 	{
 		if ( !$params->get('show_csvbutton', 0) ||Factory::getApplication()->input->getInt('print', 0) ) return;
-      
-      	$user	=Factory::getApplication()->getIdentity();
 
-		// Determine if current user can export csv
-		$has_export_csv = $user->authorise('core.export', $asset ?? '');
-
-		// Create the delete button only if user can delete the give item
-		if (!$has_export_csv)
+		if (!self::canExportCsv($slug))
 		{
 			return;
 		}
@@ -3128,15 +3167,15 @@ class flexicontent_html
 		$button_classes .= ' hasTooltip';
 		$tooltip_title = flexicontent_html::getToolTip($text, $overlib, 0);
 
-		// Export All
-		$output .= \Joomla\CMS\Language\Text::_('FLEXI_ICON_SEP')
+		// Export current page
+		$output = \Joomla\CMS\Language\Text::_('FLEXI_ICON_SEP')
 			. ' <a href="'.$link.'" class="'.$button_classes.'" data-placement="' . $tooltip_placement . '" title="'.$tooltip_title.'" onclick="'.$onclick.'" >'
 				. $image . ($has_export_all_btn? '<span class="icon-file"></span> ' : '')
 				. $caption // . ($has_export_all_btn? ' (Current page)' : '')
 				. '</a>'
 			. \Joomla\CMS\Language\Text::_('FLEXI_ICON_SEP');
 
-		// Export current page
+		// Export all pages
 		if (!empty($link_all_pages))
 		{
 			$overlib = \Joomla\CMS\Language\Text::_( 'FLEXI_CSV_TIP' ) . ($has_export_all_btn ? '<br>' . \Joomla\CMS\Language\Text::sprintf( 'FLEXI_CSV_TIP_EXPORT_LIMIT',  $export_limit) : '');
