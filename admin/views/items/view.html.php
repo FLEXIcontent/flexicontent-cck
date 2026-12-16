@@ -1684,27 +1684,19 @@ class FlexicontentViewItems extends FlexicontentViewBaseRecords
 			 * Add all-items CSV Export button
 			 */
 
-			$has_pro = \Joomla\CMS\Plugin\PluginHelper::isEnabled($extfolder = 'system', $extname = 'flexisyspro');
+			$btn_title = \Joomla\CMS\Language\Text::_('FLEXI_CSV_EXPORT_ALL_ITEMS', true);
+			$btn_info  = flexicontent_html::encodeHTML(\Joomla\CMS\Language\Text::_('FLEXI_CSV_EXPORT_ALL_ITEMS_INFO'), 2);
+			$task_url  = \Joomla\CMS\Uri\Uri::base(true) . '/index.php?option=com_flexicontent&view=items&format=csv&items_set=all';
 
-			if (1)
-			{
-				$btn_title = \Joomla\CMS\Language\Text::_('FLEXI_CSV_EXPORT_ALL_ITEMS', true);
-				$btn_info  = flexicontent_html::encodeHTML(\Joomla\CMS\Language\Text::_('FLEXI_CSV_EXPORT_ALL_ITEMS_INFO'), 2);
-				$task_url  = \Joomla\CMS\Uri\Uri::base(true) . '/index.php?option=com_flexicontent&view=items&format=csv&items_set=all';
-
-				$full_js = $has_pro
-					? "window.location.replace('" . $task_url . "')"
-					: "var box = document.getElementById('fc_available_in_pro'); fc_file_props_handle = fc_showAsDialog(box, 480, 320, null, {title:'" . \Joomla\CMS\Language\Text::_($btn_title) . "'}); return false;";
-
-				$btn_name='collaborate';
-				$btn_arr[$btn_name] = '<div id="fc_available_in_pro" style="display: none;">' . \Joomla\CMS\Language\Text::_('FLEXI_AVAILABLE_IN_PRO_VERSION') . '</div>' . flexicontent_html::addToolBarButton(
-						$btn_title, $btn_name, $full_js ,
-						$msg_alert='', $msg_confirm='',
-						$btn_task='', $extra_js='', $btn_list=false, $btn_menu=true, $btn_confirm=false,
-						$btn_class='btn-fcaction ' . (FLEXI_J40GE ? '_DDI_class_ ' . $this->btn_iv_class : '') . ' ' . $this->tooltip_class, $btn_icon="icon-download",
-						'data-placement="right" data-href="' . $task_url . '" data-title="' . $btn_info . '"', $auto_add = 0
-					);
-			}
+			$full_js = "window.location.replace('" . $task_url . "')";
+			$btn_name = 'csvexport_all';
+			$btn_arr[$btn_name] = flexicontent_html::addToolBarButton(
+					$btn_title, $btn_name, $full_js ,
+					$msg_alert='', $msg_confirm='',
+					$btn_task='', $extra_js='', $btn_list=false, $btn_menu=true, $btn_confirm=false,
+					$btn_class='btn-fcaction ' . (FLEXI_J40GE ? '_DDI_class_ ' . $this->btn_iv_class : '') . ' ' . $this->tooltip_class, $btn_icon="icon-download",
+					'data-placement="right" data-href="' . $task_url . '" data-title="' . $btn_info . '"', $auto_add = 0
+				);
 		}
 
 		if ($perms->CanCreateTags)

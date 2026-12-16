@@ -362,6 +362,18 @@ class FlexicontentModelItems extends FCModelAdminList
 	}
 
 
+	/** Read the next page of the current filtered, ordered list without changing session pagination. */
+	public function getExportBatch($offset)
+	{
+		$this->_data = null;
+		$this->_extra_cols = null;
+		$this->setState('limitstart', (int) $offset);
+		$this->setState('limit', 20);
+
+		return $this->getItems();
+	}
+
+
 	/**
 	 * Method to get records data
 	 *

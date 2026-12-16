@@ -1810,23 +1810,6 @@ class PlgSystemFlexisyspro extends CMSPlugin
 		}
 	}
 
-
-	// Method to get Items in steps
-	public function getItemsSet($model, $init = false)
-	{
-		// Clear model data
-		$model->setId(-2);
-		$model->setId(-1);
-
-		// Get next chunk
-		$limit = 20;
-		$start = $init ? 0 : ((int) $model->getState('limitstart') + $limit);
-
-		$model->setState('limit', $limit);
-		$model->setState('limitstart', $start);
-
-		return $model->getData();
-	}
 }
 
 	function FC_SYS_PRO_PLG_custom_error_handler($errno, $errstr, $errfile, $errline)
