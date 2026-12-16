@@ -45,5 +45,6 @@ jobs:
           node tests/native-search-tag-input.cjs
           node tests/native-search-go-after-typing.cjs
           node tests/native-validate-multiple-inputs.cjs
+          node tests/falang-tab-widths.cjs
           node tests/multibox-layout.cjs
           node tests/image-media-clone.cjs
