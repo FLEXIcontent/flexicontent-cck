@@ -118,7 +118,7 @@ if ( !$this->params->get('auto_title', 0) || $usetitle ) :  ob_start();  // titl
 					<?php echo $this->form->getInput('title');?>
 				</div>
 				<?php foreach ($this->row->item_translations as $t): ?>
-					<?php if ($this->itemlang->shortcode!=$t->shortcode && $t->shortcode!='*' && !in_array($t->code, $disable_langs)) : ?>
+					<?php if ($this->row->language != $t->code && $t->code != '*' && !in_array($t->code, $disable_langs)) : ?>
 						<div class="tabbertab fc-tabbed-field-box" id="fcform_tabset_<?php echo $tabSetCnt; ?>_tab_<?php echo $tabCnt[$tabSetCnt]++; ?>" >
 							<h3 class="tabberheading"> <?php echo htmlspecialchars((string) $t->name, ENT_QUOTES, 'UTF-8'); // $t->shortcode; ?> </h3>
 							<?php
@@ -182,7 +182,7 @@ if ($usealias) : ob_start();  // alias ?>
 					<?php echo $this->form->getInput('alias');?>
 				</div>
 				<?php foreach ($this->row->item_translations as $t): ?>
-					<?php if ($this->itemlang->shortcode!=$t->shortcode && $t->shortcode!='*' && !in_array($t->code, $disable_langs)) : ?>
+					<?php if ($this->row->language != $t->code && $t->code != '*' && !in_array($t->code, $disable_langs)) : ?>
 						<div class="tabbertab fc-tabbed-field-box" id="fcform_tabset_<?php echo $tabSetCnt; ?>_tab_<?php echo $tabCnt[$tabSetCnt]++; ?>" >
 							<h3 class="tabberheading"> <?php echo htmlspecialchars((string) $t->name, ENT_QUOTES, 'UTF-8'); // $t->shortcode; ?> </h3>
 							<?php
@@ -1185,7 +1185,7 @@ if ( $typeid && $usemetadata ) : ob_start(); // metadata ?>
 							<?php echo $this->form->getInput('metadesc'); ?>
 						</div>
 						<?php foreach ($this->row->item_translations as $t): ?>
-							<?php if ($this->itemlang->shortcode!=$t->shortcode && $t->shortcode!='*' && !in_array($t->code, $disable_langs)) : ?>
+							<?php if ($this->row->language != $t->code && $t->code != '*' && !in_array($t->code, $disable_langs)) : ?>
 								<div class="tabbertab fc-tabbed-field-box" id="fcform_tabset_<?php echo $tabSetCnt; ?>_tab_<?php echo $tabCnt[$tabSetCnt]++; ?>" >
 									<h3 class="tabberheading"> <?php echo htmlspecialchars((string) $t->name, ENT_QUOTES, 'UTF-8'); // $t->shortcode; ?> </h3>
 									<?php
@@ -1226,7 +1226,7 @@ if ( $typeid && $usemetadata ) : ob_start(); // metadata ?>
 							<?php echo $this->form->getInput('metakey'); ?>
 						</div>
 						<?php foreach ($this->row->item_translations as $t): ?>
-							<?php if ($this->itemlang->shortcode!=$t->shortcode && $t->shortcode!='*' && !in_array($t->code, $disable_langs)) : ?>
+							<?php if ($this->row->language != $t->code && $t->code != '*' && !in_array($t->code, $disable_langs)) : ?>
 								<div class="tabbertab fc-tabbed-field-box" id="fcform_tabset_<?php echo $tabSetCnt; ?>_tab_<?php echo $tabCnt[$tabSetCnt]++; ?>" >
 									<h3 class="tabberheading"> <?php echo htmlspecialchars((string) $t->name, ENT_QUOTES, 'UTF-8'); // $t->shortcode; ?> </h3>
 									<?php
@@ -1863,7 +1863,7 @@ if ($this->fields && $typeid) :
 							?>
 						</div>
 						<?php foreach ($this->row->item_translations as $t): ?>
-							<?php if ($this->itemlang->shortcode!=$t->shortcode && $t->shortcode!='*' && !in_array($t->code, $disable_langs)) : ?>
+							<?php if ($this->row->language != $t->code && $t->code != '*' && !in_array($t->code, $disable_langs)) : ?>
 								<div class="tabbertab fc-tabbed-field-box" id="fcform_tabset_<?php echo $tabSetCnt; ?>_tab_<?php echo $tabCnt[$tabSetCnt]++; ?>" >
 									<h3 class="tabberheading"> <?php echo htmlspecialchars((string) $t->name, ENT_QUOTES, 'UTF-8'); // $t->shortcode; ?> </h3>
 									<?php

@@ -507,11 +507,9 @@ class FlexicontentFields
 				case 'maintext':
 					if (isset($item->item_translations))
 					{
-						$shortcode = substr($item->language ,0,2);
-
 						foreach ($item->item_translations as $lang_id => $t)
 						{
-							if ($shortcode == $t->shortcode) continue;
+							if ($item->language == $t->code || $t->code == '*') continue;
 							$field->name = array('jfdata',$t->shortcode,'text');
 							$field->value[0] = html_entity_decode((string) $t->fields->text->value, ENT_QUOTES, 'UTF-8');
 							FLEXIUtilities::call_FC_Field_Func('textarea', 'onDisplayField', array(&$field, &$item) );

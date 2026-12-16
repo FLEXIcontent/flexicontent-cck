@@ -435,13 +435,14 @@ class flexicontent_items extends _flexicontent_items
 	 *
 	 * @param   mixed    $keys   An optional primary key value to load the row by, or an array of fields to match. If not set the instance property value is used.
 	 * @param   boolean  $reset  True to reset the default values before loading the new row.
+	 * @param   boolean  $loadSource  Load the untranslated row for inline frontend editing.
 	 *
 	 * @return  boolean  True if successful. False if row not found.
 	 *
 	 * @since   3.3
 	 * @throws  \InvalidArgumentException, \RuntimeException, \UnexpectedValueException
 	 */
-	public function load($keys = null, $reset = true)
+	public function load($keys = null, $reset = true, bool $loadSource = false)
 	{
 		if (FLEXI_J40GE)
 		{
@@ -542,7 +543,11 @@ class flexicontent_items extends _flexicontent_items
 			$query->where($this->_db->quoteName('a.' . $field) . ' = ' . $this->_db->quote($value));
 		}
 
-		$row = $this->_db->setQuery($query)->loadAssoc();
+		// FaLang can translate a normal table load before bind(). Hidden fields would then
+		// overwrite the source alias, metadata and versioned media. Its loadAssoc(false)
+		// returns a scalar in 6.11, so request the untranslated row through loadAssocList.
+		$db = $this->_db->setQuery($query);
+		$row = $loadSource ? ($db->loadAssocList(null, null, false)[0] ?? null) : $db->loadAssoc();
 
 		// Check that we have a result.
 		if (empty($row))
@@ -707,12 +712,14 @@ class flexicontent_items extends _flexicontent_items
 	 * Overloaded Table::store
 	 *
 	 * @param   boolean  $updateNulls  True to update fields even if they are null.
+	 * @param   integer  $importId     Optional ID for CSV imports.
+	 * @param   array|null  $sourceFields  Submitted source fields for a frontend inline FaLang save.
 	 *
 	 * @return  boolean  True on success.
 	 *
 	 * @since   3.3
 	 */
-	public function store($updateNulls = true, int $importId = 0)
+	public function store($updateNulls = true, int $importId = 0, ?array $sourceFields = null)
 	{
 		$updateNulls = FLEXI_J40GE ? $updateNulls : false;
 		$k      = $this->_tbl_key;
@@ -810,6 +817,23 @@ class flexicontent_items extends _flexicontent_items
 
 		if ($this->$k)
 		{
+			// FaLang Frontend edition redirects table objects with getKeyName() to the
+			// current translation. A plain record goes through Joomla's normal UPDATE,
+			// preserving SQL NULL dates and leaving translation writes to _saveJFdata().
+			if ($sourceFields !== null)
+			{
+				$record = (object) get_object_vars($record);
+
+				// A frontend load can return translated media even when the form omits it.
+				foreach (['images', 'urls'] as $field)
+				{
+					if (!in_array($field, $sourceFields, true))
+					{
+						unset($record->$field);
+					}
+				}
+			}
+
 			$ret = $this->_db->updateObject($this->_tbl, $record, $k, $updateNulls);
 		}
 		else

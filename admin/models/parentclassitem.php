@@ -892,7 +892,7 @@ class ParentClassItem extends FCModelAdmin
 
 			if ( FLEXI_FISH )
 			{
-				$site_languages = FLEXIUtilities::getlanguageslist();
+				$site_languages = $this->getFalangLanguages();
 				$item_translations = new stdClass();
 				foreach($site_languages as $lang_id => $lang_data)
 				{
@@ -931,6 +931,12 @@ class ParentClassItem extends FCModelAdmin
 						// Add retrieved translated item properties
 						foreach ($translated_fields as $field_data)
 						{
+							// A content language can be removed while its translations remain in FaLang.
+							if (!isset($item_translations->{$field_data->language_id}))
+							{
+								continue;
+							}
+
 							$item_translations ->{$field_data->language_id} ->fields ->{$field_data->reference_field} = new stdClass();
 							$item_translations ->{$field_data->language_id} ->fields ->{$field_data->reference_field}->value = $field_data->value;
 							$found_languages[$field_data->language_id] = $item_translations->{$field_data->language_id}->name;
@@ -941,13 +947,18 @@ class ParentClassItem extends FCModelAdmin
 					foreach ($item_translations as $lang_id => $translation_data)
 					{
 						// Default title can be somewhat long, trim it to first word, so that it is more suitable for tabs
-						list($translation_data->name) = explode(' ', trim($translation_data->name));
+						if ($translation_data->shortcode !== $translation_data->code)
+						{
+							list($translation_data->name) = explode(' ', trim($translation_data->name));
+						}
 
 						// Create text field value for all languages
 						$translation_data->fields->text = new stdClass();
-						$translation_data->fields->text->value = @ $translation_data->fields->introtext->value;
-						if ( StringHelper::strlen( StringHelper::trim(@$translation_data->fields->fulltext->value) ) ) {
-							$translation_data->fields->text->value .=  '<hr id="system-readmore" />' . @ $translation_data->fields->fulltext->value;
+						$translation_data->fields->text->value = $translation_data->fields->introtext->value ?? '';
+						$fulltext = $translation_data->fields->fulltext->value ?? '';
+						if (StringHelper::strlen(StringHelper::trim($fulltext)))
+						{
+							$translation_data->fields->text->value .= '<hr id="system-readmore" />' . $fulltext;
 						}
 					}
 
@@ -1986,7 +1997,9 @@ class ParentClassItem extends FCModelAdmin
 
 		if (!$isNew)
 		{
-			$item->load( $data['id'] );
+			// Bind inline edits to the source article, including the values used in revision history.
+			$loadSource = $isSite && FLEXI_FISH && $cparams->get('editjf_translations', 0) == 2;
+			$item->load($data['id'], true, $loadSource);
 
 			// Retrieve property: 'tags', that do not exist in the DB TABLE class, but are created by the ITEM model
 			$query = $db->getQuery(true)
@@ -4020,7 +4033,11 @@ class ParentClassItem extends FCModelAdmin
 			return false;
 		}
 
-		if (!$item->store(true, $importId))
+		// The inline form edits the source and translations separately, even on a translated page.
+		$inlineFalang = FLEXI_FISH && $editjf_translations == 2;
+		$sourceFields = $inlineFalang && $app->isClient('site') ? array_keys($data) : null;
+
+		if (!$item->store(true, $importId, $sourceFields))
 		{
 			$this->setError($item->getError());
 			return false;
@@ -4068,7 +4085,7 @@ class ParentClassItem extends FCModelAdmin
 		// *** Save Falang data in the db
 		// ***
 
-		if ( FLEXI_FISH && $editjf_translations==2 )   // 0:disable with warning about found translations,  1:disable without warning about found translations,  2:edit-save translations,
+		if ($inlineFalang && !empty($data['jfdata']) && is_array($data['jfdata']))
 		{
 			$this->_saveJFdata( $data['jfdata'], $item );
 		}
@@ -4162,6 +4179,29 @@ class ParentClassItem extends FCModelAdmin
 
 
 	/**
+	 * Keep existing form keys for unique short codes. Use the full tag for regional variants.
+	 */
+	private function getFalangLanguages()
+	{
+		$languages = FLEXIUtilities::getlanguageslist();
+		$counts = array_count_values(array_column($languages, 'shortcode'));
+
+		foreach ($languages as $id => $language)
+		{
+			// The utility caches language objects shared with other views and fields.
+			$languages[$id] = clone $language;
+			if ($counts[$language->shortcode] > 1)
+			{
+				$languages[$id]->shortcode = $language->code;
+				$languages[$id]->name = explode(' ', trim($language->name))[0] . ' [' . $language->code . ']';
+			}
+		}
+
+		return $languages;
+	}
+
+
+	/**
 	 * Method to save Falang item translation data
 	 *
 	 * @access	public
@@ -4170,63 +4210,25 @@ class ParentClassItem extends FCModelAdmin
 	 */
 	function _saveJFdata( & $jfdata_arr, & $item)
 	{
-		//$user_currlang = flexicontent_html::getUserCurrentLang();                  // user's -current- language
-		//$default_sitelang = substr(flexicontent_html::getSiteDefaultLang(),0,2);   // site (frontend) -content- language
-		//$item_lang = substr($item->language ,0,2);                                 // item language
-		$nn_content_tbl = 'falang_content';
-
+		// The item table already stored the source article, including nullable publication dates.
+		// Only write translations here, using Joomla's configured database driver.
 		$db = $this->_db;
-		$app = \Joomla\CMS\Factory::getApplication();
-		$dbprefix = $app->get('dbprefix');
-		$dbtype   = $app->get('dbtype');
-
-		if ( in_array($dbtype, array('mysqli','mysql')) )
-		{
-			$query = "UPDATE #__content SET title=".$db->Quote($item->title).",  alias=".$db->Quote($item->alias).",  introtext=".$db->Quote($item->introtext)
-				.",  `fulltext`=".$db->Quote($item->fulltext).",  images=".$db->Quote($item->images).",  metadesc=".$db->Quote($item->metadesc).",  metakey=".$db->Quote($item->metakey)
-				.", publish_up=".$db->Quote($item->publish_up).",  publish_down=".$db->Quote($item->publish_down).",  attribs=".$db->Quote($item->attribs)." WHERE id=".$db->Quote($item->id);
-			//echo $query."<br/>\n";
-
-			//$query = $db->replacePrefix($query);
-			$query = str_replace("#__", $dbprefix, $query);
-			$db_connection = $db->getConnection();
-			//echo "<pre>"; print_r($query); echo "\n\n";
-
-			if ($dbtype == 'mysqli')
-			{
-				$result = mysqli_query( $db_connection , $query );
-				if ($result===false)
-				{
-					$app->enqueueMessage(__FUNCTION__.'():: '.mysqli_error($db_connection), 'error');
-					return false;
-				}
-			}
-			else if ($dbtype == 'mysql')
-			{
-				$result = mysql_query( $query, $db_connection  );
-				if ($result===false)
-				{
-					$app->enqueueMessage(__FUNCTION__.'():: '.mysql_error($db_connection), 'error');
-					return false;
-				}
-			}
-			else
-			{
-				$msg = 'unreachable code in '.__FUNCTION__.'(): direct db query, unsupported DB TYPE';
-				throw new Exception($msg, 500);
-			}
-		}
+		$nn_content_tbl = 'falang_content';
 
 		$modified = $item->modified ? $item->modified : $item->created;
 		$modified_by = $item->modified_by ? $item->modified_by : $item->created_by;
 
 		// Get active languages
-		$langs	= FLEXIUtilities::getLanguages('shortcode');
+		$langs = new stdClass();
+		foreach ($this->getFalangLanguages() as $language)
+		{
+			$langs->{$language->shortcode} = $language;
+		}
 
-		// Loop through Falang translations storing them
+		$aliasLanguages = null;
 		foreach($jfdata_arr as $shortcode => $jfdata)
 		{
-			if (!isset($langs->$shortcode))
+			if (!isset($langs->$shortcode) || !is_array($jfdata))
 			{
 				continue;
 			}
@@ -4238,40 +4240,64 @@ class ParentClassItem extends FCModelAdmin
 				$jfdata['text'][0] .= (preg_match('#<hr\s+id=("|\')system-readmore("|\')\s*\/*>#i', $jfdata['text'][0]) == 0) ? ("\n".'<hr id="system-readmore" />') : "" ;
 				$jfdata['text'] = implode('', $jfdata['text']);
 			}
-			else if ( empty($jfdata['text']) )
+			if (isset($jfdata['text']))
 			{
-				$jfdata['text'] = '';
+				$jfdata['text'] = (string) $jfdata['text'];
+				$this->splitText($jfdata);
 			}
 
-			$jfdata['title'] = trim($jfdata['title']);
+			if (isset($jfdata['title']))
+			{
+				$jfdata['title'] = trim($jfdata['title']);
+			}
+			// A hidden alias is not posted. Generate it only if this language has no saved alias.
+			if (!array_key_exists('alias', $jfdata) && ($jfdata['title'] ?? '') !== '')
+			{
+				if ($aliasLanguages === null)
+				{
+					$query = $db->getQuery(true)
+						->select('language_id')
+						->from('#__falang_content')
+						->where('reference_table = ' . $db->quote($this->records_dbtbl))
+						->where('reference_id = ' . (int) $item->id)
+						->where('reference_field = ' . $db->quote('alias'));
+					$aliasLanguages = array_flip($db->setQuery($query)->loadColumn());
+				}
 
-			$jfdata['lang_code'] = $langs->$shortcode->code;
-			$jfdata['alias'] = $this->getSafeUniqueAlias($item, $jfdata);
+				if (!isset($aliasLanguages[$langs->$shortcode->id]))
+				{
+					$jfdata['alias'] = '';
+				}
+			}
 
-			// Search for the {readmore} tag and split the text up accordingly.
-			$this->splitText($jfdata);
+			if (isset($jfdata['alias']) && (trim($jfdata['alias']) !== '' || ($jfdata['title'] ?? '') !== ''))
+			{
+				$jfdata['lang_code'] = $langs->$shortcode->code;
+				$jfdata['alias'] = $this->getSafeUniqueAlias($item, $jfdata);
+			}
 
-			// Delete existing Falang translation data for the current item
+			// Empty values clear a translation. Leave hidden fields and other FaLang data alone.
+			$translated_fields = array_intersect(['title', 'alias', 'introtext', 'fulltext', 'metadesc', 'metakey'], array_keys($jfdata));
+			if (!$translated_fields)
+			{
+				continue;
+			}
+
 			$query = 'DELETE FROM  #__' . $nn_content_tbl
 				. ' WHERE language_id = ' . (int) $langs->$shortcode->id
 				. '  AND reference_table = ' . $db->Quote($this->records_dbtbl)
 				. '  AND reference_id = ' . (int) $item->id
-				;
+				. ' AND reference_field IN (' . implode(',', $db->quote($translated_fields)) . ')';
 			$db->setQuery($query)->execute();
 
-			// Apply new translation data
-			$translated_fields = array(
-				'title',
-				'alias',
-				'introtext',
-				'fulltext',
-				'metadesc',
-				'metakey'
-			);
+			// FaLang falls back to the source per column. A translated body owns both halves,
+			// including an empty half when its Read More break differs from the original.
+			$hasBody = isset($jfdata['text']) && ($jfdata['introtext'] !== '' || $jfdata['fulltext'] !== '');
+
 			foreach ($translated_fields as $fieldname)
 			{
-				// Check that data exist and they are non-zero length -string-
-				if ( !isset($jfdata[$fieldname]) || !is_string($jfdata[$fieldname]) || !strlen($jfdata[$fieldname]) )
+				$bodyField = $fieldname === 'introtext' || $fieldname === 'fulltext';
+				if (!is_string($jfdata[$fieldname]) || ($jfdata[$fieldname] === '' && !($bodyField && $hasBody)))
 				{
 					continue;
 				}
