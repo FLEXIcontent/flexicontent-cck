@@ -192,6 +192,9 @@ var JFormValidator_FC = function () {
       if (email && handlers.email.enabled && handlers.email.exec(value) === false) {
         valid = false;
         failure = F.text('FLEXI_VALIDATION_EMAIL_FORMAT');
+      } else if (el.validity?.patternMismatch) {
+        valid = false;
+        failure = el.validationMessage;
       } else if (complete === false) {
         valid = false;
         failure = F.text(email ? 'FLEXI_VALIDATION_EMAIL_FORMAT' : 'FLEXI_INPUTMASK_INCOMPLETE');
