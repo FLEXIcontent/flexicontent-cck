@@ -1388,7 +1388,7 @@
 			<field name="cat_tags_default_menu_itemid" type="fcmenuitem" component="com_flexicontent" link_filters="view=category%%layout=tags%%tagid=0%%cid=0" default="" disable="separator" state="1" published="1" label="Tagged items" description="FLEXI_CATEGORY_BASED_VIEWS">
 				<option value="">FLEXI_SELECT</option>
 			</field>
-			<field name="cat_author_default_menu_itemid" type="fcmenuitem" component="com_flexicontent" link_filters="view=category%%layout=author%%cid=0" default="" disable="separator" state="1" published="1" label="Authored items" description="FLEXI_CATEGORY_BASED_VIEWS">
+			<field name="cat_author_default_menu_itemid" type="fcmenuitem" component="com_flexicontent" link_filters="view=category%%layout=author%%authorid=0" default="" disable="separator" state="1" published="1" label="Authored items" description="FLEXI_CATEGORY_BASED_VIEWS">
 				<option value="">FLEXI_SELECT</option>
 			</field>
 
