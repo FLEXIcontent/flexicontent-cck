@@ -32,7 +32,12 @@ if (isset($result['flexicontent.managetags'])) throw new RuntimeException('A FLE
 
 // The other direction: saving the Articles options must not change who may open or configure FLEXIcontent
 $flexi = ['core.admin' => ['7' => 1], 'core.manage' => ['6' => 1], 'flexicontent.managetags' => ['6' => 1]];
-$result = $copy('com_flexicontent', ['core.admin' => ['8' => '1'], 'core.manage' => ['6' => '0'], 'core.options' => ['6' => '1'], 'core.edit.state' => ['5' => '1', '2' => '']], $flexi);
+$result = $copy('com_flexicontent', ['core.admin' => ['8' => '1'], 'core.manage' => ['6' => '0'], 'core.options' => ['6' => '1'], 'core.edit.state' => ['5' => '1', '2' => ''], 'core.execute.transition' => ['6' => '1']], $flexi);
+foreach (['core.edit.value', 'core.manage.workflow', 'core.api', 'core.unknown'] as $action) {
+    $copyResult = $copy('com_flexicontent', [$action => ['6' => '1']], $flexi);
+    if ($copyResult !== $flexi) throw new RuntimeException("Unexpected action copied to FLEXIcontent: $action");
+}
+if (isset($result['core.execute.transition'])) throw new RuntimeException('A Joomla workflow rule was copied to FLEXIcontent');
 if ($result['core.admin'] !== ['7' => 1] || $result['core.manage'] !== ['6' => 1] || isset($result['core.options'])) throw new RuntimeException('Saving the Articles options changed access to FLEXIcontent');
 if ($result['core.edit.state'] !== ['5' => '1'] || $result['flexicontent.managetags'] !== ['6' => 1]) throw new RuntimeException('Content rules are not copied to FLEXIcontent');
 
