@@ -166,13 +166,6 @@ class FlexicontentViewCategory extends \Joomla\CMS\MVC\View\HtmlView
 		$cids = $layout_vars['cids'];
 		$cid  = $layout_vars['cid'];   // SLUG
 
-		$authordescr_item = false;
-		if ((int) $authorid && $params->get('authordescr_itemid') && $format != 'feed')
-		{
-			$authordescr_itemid = $params->get('authordescr_itemid');
-		}
-
-
 
 		// ***
 		// *** Load needed JS libs & CSS styles
@@ -495,12 +488,14 @@ class FlexicontentViewCategory extends \Joomla\CMS\MVC\View\HtmlView
 		// ***
 
 		$authordescr_item_html = false;
-		if ($authordescr_item)
+		$authordescr_itemid = (int) $params->get('authordescr_itemid');
+		// Apply the same author visibility rule even when a menu supplies the heading.
+		if ($layout === 'author' && $format !== 'feed' && $authordescr_itemid > 0
+			&& ($author_name ?? $model->getAuthorName()) !== '')
 		{
 			$flexi_html_helper = new flexicontent_html();
 			$authordescr_item_html = $flexi_html_helper->renderItem($authordescr_itemid);
 		}
-		//echo $authordescr_item_html; exit();
 
 
 		// ***

@@ -12,6 +12,9 @@ namespace Joomla\CMS {
         public static function getUser() { return (object) ['id' => 0]; }
     }
 }
+namespace Joomla\CMS\Language {
+    class Text { public static function _($key) { return $key; } }
+}
 namespace Joomla\CMS\Access {
     class Access { public static function getAuthorisedViewLevels($id) { return [1]; } }
 }
@@ -33,12 +36,14 @@ namespace {
     class CsvParams {
         public function __construct(private array $values) {}
         public function get($key, $default = null) { return $this->values[$key] ?? $default; }
+        public function getInt($key, $default = 0) { return (int) $this->get($key, $default); }
         public function set($key, $value) { $this->values[$key] = $value; }
     }
     error_reporting(E_ALL);
     set_error_handler(static function ($severity, $message, $file, $line) {
         throw new \ErrorException($message, 0, $severity, $file, $line);
     });
+    require __DIR__ . '/../site/classes/helpers/html.php';
     require __DIR__ . '/../site/views/category/view.csv.php';
     $checks = 0;
     $assert = static function ($actual, $expected, $label) use (&$checks) {
@@ -60,7 +65,12 @@ namespace {
                 public $input;
                 public function __construct() { $this->input = new CsvParams([]); }
                 public function isClient($name) { return $name === 'site'; }
-                public function getIdentity() { return (object) ['id' => 0]; }
+                public $allowedAsset = null;
+                public $id = 42;
+                public function getIdentity() { return $this; }
+                public function authorise($action, $asset) {
+                    return $action === 'core.export' && $asset === $this->allowedAsset;
+                }
             };
             $field = static function ($id, $name, $label, $core = false, $allowed = true) {
                 return (object) ['id' => $id, 'name' => $name, 'label' => $label, 'field_type' => $core ? 'title' : 'selectmultiple', 'iscore' => $core, 'has_access' => $allowed, 'parameters' => new CsvParams(['include_in_csv_export' => 1])];
@@ -71,11 +81,23 @@ namespace {
             $csvModel = new class ($csvParams, $fields, $title, $values) {
                 public $mergeMenuParams = false;
                 public function __construct(private $params, private $fields, private $title, private $values) {}
-                public function getCategory() { return (object) ['parameters' => $this->params]; }
+                public function getCategory() { return (object) ['parameters' => $this->params, 'id' => 7]; }
                 public function getState($name) { return $name === 'limit' ? 100 : null; }
                 public function setState($name, $value) {}
                 public function getData() { return [(object) ['fields' => $this->fields, 'title' => $this->title, 'fieldvalues' => [2 => $this->values, 3 => ['SECRET_DO_NOT_EXPORT']]]]; }
             };
+            $csvApp->allowedAsset = 'com_flexicontent';
+            $assert(flexicontent_html::canExportCsv(0), true, 'Component scope without category');
+            $assert(flexicontent_html::csvbutton('category', $csvParams, '7:news'), null, 'Hidden category buttons');
+            try {
+                (new FlexicontentViewCategory())->display();
+                throw new RuntimeException('Expected export refusal');
+            } catch (RuntimeException $e) {
+                $assert($e->getCode(), 403, 'Export permission required');
+            }
+            $csvApp->allowedAsset = 'com_content.category.7';
+            $assert(flexicontent_html::canExportCsv('7:news'), true, 'Category slug');
+            $assert(flexicontent_html::canExportCsv(8), false, 'Separate category rules');
             // display() closes its incoming output buffer before sending the download.
             ob_start(); ob_start();
             try { (new \FlexicontentViewCategory())->display(); }
