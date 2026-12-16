@@ -1313,7 +1313,7 @@ class FlexicontentViewItems extends FlexicontentViewBaseRecords
 
 		// build state selection
 		$selected_state = 0; // use unpublished as default state of new items, (instead of '' which means do not change)
-		$lists['state'] = flexicontent_html::buildstateslist('state', 'class="use_select2_lib"', $selected_state);
+		$lists['state'] = flexicontent_html::buildstateslist('state', 'class="use_select2_lib"', $selected_state, 1, null, true);
 
 		// build types selection
 		$types = flexicontent_html::getTypesList();

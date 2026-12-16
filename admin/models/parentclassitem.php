@@ -1851,6 +1851,13 @@ class ParentClassItem extends FCModelAdmin
 			? $this->_cparams->get('new_item_state', $pubished_state = 1)      // Use the configured setting for backend items
 			: $this->_cparams->get('new_item_state_fe', $pubished_state = 1);  // Use the configured setting for frontend items
 
+		// Match what store() accepts for a new item, without changing the non-publisher workflow.
+		$showState = $this->_cparams->get($app->isClient('administrator') ? 'usestate_be' : 'usestate_fe', 1);
+		if ($showState && in_array((int) $default_state, array(-3, -4), true) && !$this->canSetFormState((int) $default_state))
+		{
+			$default_state = 0;
+		}
+
 		// Default -- Language
 		// -- NOTE: There are language limitations per user / usergroup that may override the defaults ...
 		$default_lang = $this->getDefaultItemLanguage($record);
