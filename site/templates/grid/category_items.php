@@ -104,8 +104,7 @@ if (!function_exists('fc_cat_make_picture_from_thumbs')) {
 			if ($use_webp && !$_src_is_webp && $main_exists) {
 				$webp_fs  = preg_replace('/\.(jpe?g|png|gif)$/i', '.webp', $main_fs);
 				$webp_url = preg_replace('/\.(jpe?g|png|gif)$/i', '.webp', $main_url);
-				if (file_exists($webp_fs)) {
-					$webp_dimensions = @getimagesize($webp_fs);
+				if (($webp_dimensions = @getimagesize($webp_fs)) !== false) {
 					if ($webp_dimensions && $webp_dimensions[0]) {
 						$srcset_webp[(int) $webp_dimensions[0]] = fc_cat_srcset_url($webp_url) . ' ' . (int) $webp_dimensions[0] . 'w';
 					}
@@ -122,17 +121,13 @@ if (!function_exists('fc_cat_make_picture_from_thumbs')) {
 				if (!$dimensions || !$dimensions[0]) continue;
 				$w = (int) $dimensions[0];
 
-				// On inclut même si file_exists échoue (CDN, chemin non standard) pour le cas principal
-				$s_exists = ($idx === $target_idx) ? true : file_exists($s_fs);
-				if (!$s_exists) continue;
 
 				if ($idx < $target_idx) {
 					$srcset_img[$w] = fc_cat_srcset_url($s_url) . ' ' . $w . 'w';
 					if ($use_webp && !$_src_is_webp) {
 						$webp_fs  = preg_replace('/\.(jpe?g|png|gif)$/i', '.webp', $s_fs);
 						$webp_url = preg_replace('/\.(jpe?g|png|gif)$/i', '.webp', $s_url);
-						if (file_exists($webp_fs)) {
-							$webp_dimensions = @getimagesize($webp_fs);
+						if (($webp_dimensions = @getimagesize($webp_fs)) !== false) {
 							if ($webp_dimensions && $webp_dimensions[0]) {
 								$srcset_webp[(int) $webp_dimensions[0]] = fc_cat_srcset_url($webp_url) . ' ' . (int) $webp_dimensions[0] . 'w';
 							}
@@ -144,8 +139,7 @@ if (!function_exists('fc_cat_make_picture_from_thumbs')) {
 					if ($use_webp && !$_src_is_webp && $main_exists) {
 						$webp_fs  = preg_replace('/\.(jpe?g|png|gif)$/i', '.webp', $main_fs);
 						$webp_url = preg_replace('/\.(jpe?g|png|gif)$/i', '.webp', $main_url);
-						if (file_exists($webp_fs)) {
-							$webp_dimensions = @getimagesize($webp_fs);
+						if (($webp_dimensions = @getimagesize($webp_fs)) !== false) {
 							if ($webp_dimensions && $webp_dimensions[0]) {
 								$srcset_webp[(int) $webp_dimensions[0]] = fc_cat_srcset_url($webp_url) . ' ' . (int) $webp_dimensions[0] . 'w';
 							}

@@ -2047,68 +2047,75 @@ class plgFlexicontent_fieldsImage extends FCField
 		}
 
 		// --- Méthode 1 : GD natif (PHP >= 5.5 compilé avec --with-webp) ---
-		if (function_exists('imagewebp'))
+		static $failed = array(), $canConvert;
+		$key = serialize(array($src_path, @filemtime($src_path), $webp_path, $quality));
+		if (isset($failed[$key])) return false;
+
+		// Publish only a complete image. Readers may still be using the previous WebP.
+		$temp = $dest_no_ext . '.' . bin2hex(random_bytes(8)) . '.webp';
+		$ok = false;
+		try
 		{
-			$ext = strtolower(pathinfo($src_path, PATHINFO_EXTENSION));
-			$img = null;
-
-			switch ($ext)
+			if (strtolower(pathinfo($src_path, PATHINFO_EXTENSION)) === 'webp')
 			{
-				case 'jpg':
-				case 'jpeg':
-					$img = @imagecreatefromjpeg($src_path);
-					break;
-				case 'png':
-					$img = @imagecreatefrompng($src_path);
-					if ($img)
-					{
-						imagealphablending($img, false);
-						imagesavealpha($img, true);
-					}
-					break;
-				case 'gif':
-					$img = @imagecreatefromgif($src_path);
-					break;
-				case 'webp':
-					// Source déjà en webp : copie directe
-					return @copy($src_path, $webp_path);
+				$ok = @copy($src_path, $temp);
 			}
-
-			if ($img)
+			elseif (function_exists('imagewebp'))
 			{
-				// GD's WebP encoder requires true-colour images (GIF/indexed PNG are palettes).
-				if (!imageistruecolor($img)) imagepalettetotruecolor($img);
-				$ok = @imagewebp($img, $webp_path, $quality);
+				$ext = strtolower(pathinfo($src_path, PATHINFO_EXTENSION));
+				$img = null;
 
-				if ($ok && @getimagesize($webp_path))
+				switch ($ext)
 				{
-					@chmod($webp_path, 0644);
-					return true;
+					case 'jpg':
+					case 'jpeg':
+						$img = @imagecreatefromjpeg($src_path);
+						break;
+					case 'png':
+						$img = @imagecreatefrompng($src_path);
+						if ($img)
+						{
+							imagealphablending($img, false);
+							imagesavealpha($img, true);
+						}
+						break;
+					case 'gif':
+						$img = @imagecreatefromgif($src_path);
+						break;
+				}
+				if ($img)
+				{
+					if (!imageistruecolor($img)) imagepalettetotruecolor($img);
+					$ok = @imagewebp($img, $temp, $quality) && @getimagesize($temp);
 				}
 			}
-		}
 
-		// --- Méthode 2 : ImageMagick via exec() (fallback) ---
-		$disabled_funcs = array_map('trim', explode(',', (string) ini_get('disable_functions')));
-
-		if (function_exists('exec') && !in_array('exec', $disabled_funcs))
-		{
-			$cmd = 'convert '
-				. escapeshellarg($src_path)
-				. ' -quality ' . (int) $quality
-				. ' ' . escapeshellarg($webp_path)
-				. ' 2>&1';
-			exec($cmd, $output, $return_code);
-
-			if ($return_code === 0 && file_exists($webp_path))
+			if (!$ok && $canConvert === null)
 			{
-				@chmod($webp_path, 0644);
-				return true;
+				$canConvert = false;
+				if (function_exists('exec'))
+				{
+					exec('convert -version 2>&1', $output, $status);
+					$canConvert = !$status && stripos(implode(' ', $output), 'ImageMagick') !== false;
+				}
 			}
+			if (!$ok && $canConvert)
+			{
+				exec('convert ' . escapeshellarg($src_path) . ' -quality ' . $quality . ' ' . escapeshellarg($temp) . ' 2>&1', $output, $status);
+				$ok = !$status;
+			}
+			if ($ok && @getimagesize($temp))
+			{
+				@chmod($temp, 0644);
+				if (@rename($temp, $webp_path)) return true;
+			}
+			$failed[$key] = true;
+			return false;
 		}
-
-		// Échec silencieux : la génération WebP ne bloque pas le reste
-		return false;
+		finally
+		{
+			if (is_file($temp)) @unlink($temp);
+		}
 	}
 
 
@@ -2432,7 +2439,7 @@ class plgFlexicontent_fieldsImage extends FCField
 		}
 
 		// Check for original file have been deleted or is not being a file
-		$filesize = is_file($file_path) ? @getimagesize($file_path) : false;
+		$filesize = @getimagesize($file_path);
 		if (!$filesize)
 		{
 			return ($images_processed[$field_index][$file_path] = false);
@@ -2473,7 +2480,7 @@ class plgFlexicontent_fieldsImage extends FCField
 			$thumbname = $size . '_' . ($check_small ? '' : $extra_prefix) . $filename;
 			$path	= Path::clean($dest_path .DS. $thumbname);
 
-			$filesize = is_file($path) ? @getimagesize($path) : false;
+			$filesize = @getimagesize($path);
 			if ($filesize)
 			{
 				$filesize_w = $filesize[0];
@@ -2988,6 +2995,14 @@ class plgFlexicontent_fieldsImage extends FCField
 			'OPTIONS -Indexes -ExecCGI'."\n";
 
 		// write .htaccess file
+		static $written = array();
+		if (($written[$htaccess_file] ?? null) === $file_contents) return;
+		if (@file_get_contents($htaccess_file) === $file_contents)
+		{
+			$written[$htaccess_file] = $file_contents;
+			return;
+		}
+
 		$fh = @ fopen($htaccess_file, 'w');
 		if (!$fh)
 		{
@@ -2995,7 +3010,10 @@ class plgFlexicontent_fieldsImage extends FCField
 		}
 		else
 		{
-			fwrite($fh, $file_contents);
+			if (fwrite($fh, $file_contents) === strlen($file_contents))
+			{
+				$written[$htaccess_file] = $file_contents;
+			}
 			fclose($fh);
 		}
 	}
