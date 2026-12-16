@@ -117,6 +117,12 @@ abstract class FlexicontentHelperAssociation extends CategoryAssociationHelper
 				}
 			}
 
+			// Generic author and tag menus have no category record to associate.
+			if (!$cid && (($layout === 'author' && $jinput->getInt('authorid')) || ($layout === 'tags' && $tagid)))
+			{
+				return self::getLayoutAssociations($layout);
+			}
+
 			$associations = $cid ? self::getCatAssociations($cid) : array();
 
 			if (!$associations)
@@ -234,6 +240,35 @@ abstract class FlexicontentHelperAssociation extends CategoryAssociationHelper
 		$translations = $db->setQuery($query)->loadObjectList('language');
 
 		return $translations;
+	}
+
+
+	private static function getLayoutAssociations($layout)
+	{
+		$app = \Joomla\CMS\Factory::getApplication();
+		$menus = $app->getMenu();
+		$current = $menus->getActive();
+		if (!$current) return array();
+
+		$other = \Joomla\CMS\Language\Associations::getAssociations('com_menus', '#__menu', 'com_menus.item', $current->id, 'id', '', '');
+		$key = $layout === 'author' ? 'authorid' : 'tagid';
+		$id = $app->input->getInt($key);
+		$links = array();
+		foreach (\Joomla\CMS\Language\LanguageHelper::getLanguages('lang_code') as $tag => $language)
+		{
+			$target = isset($other[$tag]) ? $menus->getItem($other[$tag]->id) : ($current->language === '*' ? $current : null);
+			if (!$target || ($target->query['option'] ?? '') !== 'com_flexicontent'
+				|| ($target->query['layout'] ?? '') !== $layout || !empty($target->query['cid'])
+				|| (!empty($target->query[$key]) && (int) $target->query[$key] !== $id))
+			{
+				continue;
+			}
+			$slug = $app->input->getString($key, (string) $id);
+			$vars = array('layout' => $layout, $key => (int) $slug === $id ? $slug : $id);
+			$links[$tag] = FlexicontentHelperRoute::getCategoryRoute(0, $target->id, $vars, (object) array('language' => '*'))
+				. '&lang=' . $language->sef;
+		}
+		return $links;
 	}
 
 
