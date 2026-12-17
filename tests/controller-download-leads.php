@@ -359,7 +359,7 @@ namespace {
 
     $source = file_get_contents(JPATH_ROOT . '/site/controller.php');
     $methods = '';
-    foreach (array('display', 'download', 'weblink', '_createFieldItemAccessClause', '_getSafeDownloadPath', '_isDownloadPathInside',
+    foreach (array('display', 'download', 'weblink', 'releaseDownloadBuffers', '_createFieldItemAccessClause', '_getSafeDownloadPath', '_isDownloadPathInside',
         '_checkDirectFileAccess', '_canViewItemState', '_canViewAssignedItem', '_getFileAssignment') as $name) {
         // A method that does not exist yet (older source) is left out, its callers then fail their checks
         if (strpos($source, 'function ' . $name . '(') !== false) $methods .= 'public ' . methodSource($source, $name) . "\n";
@@ -367,6 +367,14 @@ namespace {
     eval('use Joomla\Filesystem\Path; use Joomla\Database\DatabaseInterface; use Joomla\CMS\Mail\MailerFactoryInterface;
         final class LeadsController extends \Joomla\CMS\MVC\Controller\BaseController { public $refererURL = "https://fixture.example/"; ' . $methods . ' }');
 
+    $probe = new LeadsController;
+    ob_start();
+    echo 'earlier output';
+    ob_start();
+    $probe->releaseDownloadBuffers();
+    if (ob_get_level() && (ob_get_status()['flags'] & PHP_OUTPUT_HANDLER_REMOVABLE)) {
+        throw new RuntimeException('A removable buffer would still capture the download');
+    }
     // Dummy records: field 10 holds file 100 in the public item 1 and is limited, field 11 is another file field without limits
     $limited = array('dl_limit_override' => 1, 'dl_limit_groups' => array(array('group_id' => 1, 'limit' => 3)), 'dl_limit_count_special' => 1);
     $makeDb = static function () use ($limited) {
