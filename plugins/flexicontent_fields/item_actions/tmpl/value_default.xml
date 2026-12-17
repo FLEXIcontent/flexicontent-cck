@@ -1,0 +1,67 @@
+<?xml version="1.0" encoding="utf-8"?>
+<form>
+
+	<name>PLG_FLEXICONTENT_FIELDS_ITEM_ACTIONS_LAYOUT_DEFAULT</name>
+	<author>FLEXIcontent team</author>
+	<creationDate>2026</creationDate>
+	<copyright>Copyright (C) 2026 FLEXIcontent team</copyright>
+	<license>GNU/GPL v2</license>
+	<authorEmail>dev@flexicontent.org</authorEmail>
+	<authorUrl>www.flexicontent.org</authorUrl>
+	<version>1.0</version>
+	<description>PLG_FLEXICONTENT_FIELDS_ITEM_ACTIONS_LAYOUT_DEFAULT_DESC</description>
+
+	<fields name="attribs">
+
+		<fieldset name="layout" addfieldpath="/administrator/components/com_flexicontent/elements">
+
+			<field name="" type="separator" default="FLEXI_DISPLAY" level="level2" />
+			<field name="display_mode" type="multilist" subtype="radio" toggle_related="1" default="0" label="PLG_FLEXICONTENT_FIELDS_ITEM_ACTIONS_DISPLAY_MODE" description="PLG_FLEXICONTENT_FIELDS_ITEM_ACTIONS_DISPLAY_MODE_DESC" class="btn-group group-fcmethod fcnoyes">
+				<option value="0" show_list="item-actions-dropdown-class" hide_list="">PLG_FLEXICONTENT_FIELDS_ITEM_ACTIONS_DISPLAY_MODE_AUTO</option>
+				<option value="1" show_list="item-actions-dropdown-class" hide_list="">PLG_FLEXICONTENT_FIELDS_ITEM_ACTIONS_DISPLAY_MODE_DROPDOWN</option>
+				<option value="2" show_list="" hide_list="item-actions-dropdown-class">PLG_FLEXICONTENT_FIELDS_ITEM_ACTIONS_DISPLAY_MODE_INLINE</option>
+			</field>
+			<field name="btn_grp_dropdown_class" type="text" default="" label="PLG_FLEXICONTENT_FIELDS_ITEM_ACTIONS_DROPDOWN_ICON_CLASS" description="PLG_FLEXICONTENT_FIELDS_ITEM_ACTIONS_DROPDOWN_ICON_CLASS_DESC" depend_class="item-actions-dropdown-class" />
+			<field name="container_class" type="text" default="" label="PLG_FLEXICONTENT_FIELDS_ITEM_ACTIONS_CONTAINER_CLASS" description="PLG_FLEXICONTENT_FIELDS_ITEM_ACTIONS_CONTAINER_CLASS_DESC" />
+
+			<field name="" type="separator" default="PLG_FLEXICONTENT_FIELDS_ITEM_ACTIONS_BUTTONS_TO_INCLUDE" level="level2" />
+			<field name="show_print" type="radio" default="1" label="PLG_FLEXICONTENT_FIELDS_ITEM_ACTIONS_SHOW_PRINT" description="PLG_FLEXICONTENT_FIELDS_ITEM_ACTIONS_SHOW_BUTTON_DESC" class="btn-group btn-group-yesno">
+				<option value="0">FLEXI_NO</option>
+				<option value="1">FLEXI_YES</option>
+			</field>
+			<field name="show_email" type="radio" default="1" label="PLG_FLEXICONTENT_FIELDS_ITEM_ACTIONS_SHOW_EMAIL" description="PLG_FLEXICONTENT_FIELDS_ITEM_ACTIONS_SHOW_BUTTON_DESC" class="btn-group btn-group-yesno">
+				<option value="0">FLEXI_NO</option>
+				<option value="1">FLEXI_YES</option>
+			</field>
+			<field name="show_pdf" type="radio" default="1" label="PLG_FLEXICONTENT_FIELDS_ITEM_ACTIONS_SHOW_PDF" description="PLG_FLEXICONTENT_FIELDS_ITEM_ACTIONS_SHOW_BUTTON_DESC" class="btn-group btn-group-yesno">
+				<option value="0">FLEXI_NO</option>
+				<option value="1">FLEXI_YES</option>
+			</field>
+			<field name="show_edit" type="radio" default="1" label="PLG_FLEXICONTENT_FIELDS_ITEM_ACTIONS_SHOW_EDIT" description="PLG_FLEXICONTENT_FIELDS_ITEM_ACTIONS_SHOW_BUTTON_DESC" class="btn-group btn-group-yesno">
+				<option value="0">FLEXI_NO</option>
+				<option value="1">FLEXI_YES</option>
+			</field>
+			<field name="show_state" type="radio" default="1" label="PLG_FLEXICONTENT_FIELDS_ITEM_ACTIONS_SHOW_STATE" description="PLG_FLEXICONTENT_FIELDS_ITEM_ACTIONS_SHOW_BUTTON_DESC" class="btn-group btn-group-yesno">
+				<option value="0">FLEXI_NO</option>
+				<option value="1">FLEXI_YES</option>
+			</field>
+			<field name="show_delete" type="radio" default="1" label="PLG_FLEXICONTENT_FIELDS_ITEM_ACTIONS_SHOW_DELETE" description="PLG_FLEXICONTENT_FIELDS_ITEM_ACTIONS_SHOW_BUTTON_DESC" class="btn-group btn-group-yesno">
+				<option value="0">FLEXI_NO</option>
+				<option value="1">FLEXI_YES</option>
+			</field>
+			<field name="show_approval" type="radio" default="1" label="PLG_FLEXICONTENT_FIELDS_ITEM_ACTIONS_SHOW_APPROVAL" description="PLG_FLEXICONTENT_FIELDS_ITEM_ACTIONS_SHOW_BUTTON_DESC" class="btn-group btn-group-yesno">
+				<option value="0">FLEXI_NO</option>
+				<option value="1">FLEXI_YES</option>
+			</field>
+
+			<field name="" type="separator" default="PLG_FLEXICONTENT_FIELDS_ITEM_ACTIONS_COMPATIBILITY" level="level2" />
+			<field name="use_legacy_guard" type="radio" default="1" label="PLG_FLEXICONTENT_FIELDS_ITEM_ACTIONS_PREVENT_LEGACY_DUPLICATE" description="PLG_FLEXICONTENT_FIELDS_ITEM_ACTIONS_PREVENT_LEGACY_DUPLICATE_DESC" class="btn-group btn-group-yesno">
+				<option value="0">FLEXI_NO</option>
+				<option value="1">FLEXI_YES</option>
+			</field>
+
+		</fieldset>
+
+	</fields>
+
+</form>

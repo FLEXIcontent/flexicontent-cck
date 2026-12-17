@@ -67,20 +67,20 @@ if ( $user->id ) :
 	foreach ($items as $item) :
 	
 		if ( $show_editbutton ) :
-			if ($item->editbutton = flexicontent_html::editbutton( $item, $this->params )) :
+			if ($item->editbutton = empty($item->_fc_actions_buttons_rendered) ? flexicontent_html::editbutton( $item, $this->params ) : '') :
 				$item->editbutton = '<div class="fc_edit_link_nopad">'.$item->editbutton.'</div>';
 			endif;
-			if ($item->statebutton = flexicontent_html::statebutton( $item, $this->params )) :
+			if ($item->statebutton = empty($item->_fc_actions_buttons_rendered) ? flexicontent_html::statebutton( $item, $this->params ) : '') :
 				$item->statebutton = '<div class="fc_state_toggle_link_nopad">'.$item->statebutton.'</div>';
 			endif;
 		endif;
 		
-		if ($item->deletebutton = flexicontent_html::deletebutton( $item, $this->params )) :
+		if ($item->deletebutton = empty($item->_fc_actions_buttons_rendered) ? flexicontent_html::deletebutton( $item, $this->params ) : '') :
 			$buttons_exists = true;
 			$item->deletebutton = '<div class="fc_delete_link">'.$item->deletebutton.'</div>';
 		endif;
 		
-		if ($item->approvalbutton = flexicontent_html::approvalbutton( $item, $this->params )) :
+		if ($item->approvalbutton = empty($item->_fc_actions_buttons_rendered) ? flexicontent_html::approvalbutton( $item, $this->params ) : '') :
 			$item->approvalbutton = '<div class="fc_approval_request_link_nopad">'.$item->approvalbutton.'</div>';
 		endif;
 		

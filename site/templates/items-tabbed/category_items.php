@@ -120,13 +120,15 @@ foreach ($items as $i => $item) :
 	<?php endif; ?>
 	
 	<?php
-	$pdfbutton = flexicontent_html::pdfbutton( $item, $this->params );
-	$mailbutton = flexicontent_html::mailbutton( FLEXI_ITEMVIEW, $this->params, $item->categoryslug, $item->slug, 0, $item );
-	$printbutton = flexicontent_html::printbutton( $this->print_link, $this->params );
-	$editbutton = flexicontent_html::editbutton( $item, $this->params );
-	$statebutton = flexicontent_html::statebutton( $item, $this->params );
-	$deletebutton = flexicontent_html::deletebutton( $item, $this->params );
-	$approvalbutton = flexicontent_html::approvalbutton( $item, $this->params );
+	// Compatibility with item_actions field plugin: skip legacy buttons if already rendered in a template position
+	$fc_actions_rendered_elsewhere = !empty($item->_fc_actions_buttons_rendered);
+	$pdfbutton = $fc_actions_rendered_elsewhere ? '' : flexicontent_html::pdfbutton( $item, $this->params );
+	$mailbutton = $fc_actions_rendered_elsewhere ? '' : flexicontent_html::mailbutton( FLEXI_ITEMVIEW, $this->params, $item->categoryslug, $item->slug, 0, $item );
+	$printbutton = $fc_actions_rendered_elsewhere ? '' : flexicontent_html::printbutton( $this->print_link, $this->params );
+	$editbutton = $fc_actions_rendered_elsewhere ? '' : flexicontent_html::editbutton( $item, $this->params );
+	$statebutton = $fc_actions_rendered_elsewhere ? '' : flexicontent_html::statebutton( $item, $this->params );
+	$deletebutton = $fc_actions_rendered_elsewhere ? '' : flexicontent_html::deletebutton( $item, $this->params );
+	$approvalbutton = $fc_actions_rendered_elsewhere ? '' : flexicontent_html::approvalbutton( $item, $this->params );
 	?>
 	
 	<?php if ($pdfbutton || $mailbutton || $printbutton || $editbutton || $statebutton || $deletebutton || $approvalbutton) : ?>
