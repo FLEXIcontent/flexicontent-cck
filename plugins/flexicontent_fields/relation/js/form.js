@@ -75,7 +75,7 @@ window.fcfield_relation = (() => {
     return params.toString();
   }
 
-  async function requestItems(box, category, signal) {
+  function itemRequest(box, category) {
     const { field_id, item_id, item_type, item_lang } = box.dataset;
     const url = new URL('index.php', window.jbase_url_fc || document.baseURI);
     url.search = new URLSearchParams({ option:'com_flexicontent', tmpl:'component', format:'raw' });
@@ -90,6 +90,10 @@ window.fcfield_relation = (() => {
       body.set('type_id', item_type);
       body.set('lang_code', item_lang);
     }
+    return { url, body };
+  }
+
+  async function requestItems({ url, body }, signal) {
     const response = await fetch(url, {
       method:'POST', body, signal, headers:{ 'X-Requested-With':'XMLHttpRequest' },
     });
@@ -97,26 +101,57 @@ window.fcfield_relation = (() => {
     return response.json();
   }
 
+  function clearSearch(select) {
+    const entry = searchRequests.get(select);
+    if (!entry) return;
+    entry.controller.abort();
+    select.removeEventListener('hideDropdown', entry.close);
+    searchRequests.delete(select);
+  }
+
   async function searchItems(elementId, query, callback) {
     const select = document.getElementById(elementId);
     const box = select?.closest(boxSelector);
     if (!box) return callback?.([]);
-    searchRequests.get(select)?.abort();
     const category = Number(box.querySelector(categorySelector).value);
-    if (!category) return callback?.([]);
-    const request = new AbortController();
-    searchRequests.set(select, request);
-    try {
-      const data = await requestItems(box, category, request.signal);
-      if (request.signal.aborted || !select.isConnected) return;
-      const term = String(query || '').toLowerCase();
-      const options = data?.error ? [] : (data?.options || [])
-        .filter(option => String(option.item_title || '').toLowerCase().includes(term))
-        .map(option => ({ value: option.item_id + ':' + category, label: option.item_title }));
-      callback?.(options, data);
-    } catch (error) {
-      if (!request.signal.aborted && select.isConnected) callback?.([], null);
+    if (!category) {
+      clearSearch(select);
+      return callback?.([]);
     }
+
+    // The query text is a local filter. Share the pending or completed response
+    // only while this dropdown is open and its full request is unchanged.
+    const request = itemRequest(box, category);
+    const key = request.url.href + '\n' + request.body.toString();
+    let entry = searchRequests.get(select);
+    if (entry?.key !== key) {
+      clearSearch(select);
+      const controller = new AbortController();
+      entry = { key, controller, close: () => clearSearch(select), version: 0,
+        result: requestItems(request, controller.signal) };
+      searchRequests.set(select, entry);
+      select.addEventListener('hideDropdown', entry.close);
+    }
+    const version = ++entry.version;
+    const current = () => entry.version === version && searchRequests.get(select) === entry && select.isConnected;
+    let data;
+    try {
+      data = await entry.result;
+    } catch (error) {
+      if (!current()) return;
+      clearSearch(select);
+      return callback?.([], null);
+    }
+    if (!current()) return;
+    if (data?.error || !Array.isArray(data?.options)) {
+      clearSearch(select);
+      return callback?.([], data);
+    }
+    const term = String(query || '').toLowerCase();
+    const options = data.options
+      .filter(option => String(option.item_title || '').toLowerCase().includes(term))
+      .map(option => ({ value: option.item_id + ':' + category, label: option.item_title }));
+    callback?.(options, data);
   }
 
   function showPickerError(picker, message) {
@@ -143,7 +178,7 @@ window.fcfield_relation = (() => {
     }
     wrapper.setAttribute('aria-busy', 'true');
     try {
-      const data = await requestItems(box, category, request.signal);
+      const data = await requestItems(itemRequest(box, category), request.signal);
       if (request.signal.aborted || !picker.isConnected) return;
       if (data?.error) {
         showPickerError(picker, data.error);
@@ -165,7 +200,7 @@ window.fcfield_relation = (() => {
     if (!box) return false;
     const selected = box.querySelector(selectedSelector);
     if (usesRemote(selected)) {
-      searchRequests.get(selected)?.abort();
+      clearSearch(selected);
       selected.dispatchEvent(new Event('fc:relation-options'));
     } else {
       loadPicker(box, Number(category.value));
