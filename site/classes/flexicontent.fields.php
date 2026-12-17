@@ -4983,14 +4983,15 @@ class FlexicontentFields
 
 		$ids = array_keys($eligible);
 		$codes = [];
-		if (is_string($eligible[$fieldId]) && $eligible[$fieldId] !== '' && is_array($indexed) && count($indexed) <= 6)
+		if (is_string($eligible[$fieldId]) && $eligible[$fieldId] !== '' && is_array($indexed) && count($indexed) <= 32)
 		{
 			// A short static option list lets the database count in field_id order,
 			// avoiding a sort of the large text column. Use actual parsed option keys.
+			// Every key is compared byte for byte, so any printable text is safe.
 			$codes = array_map('strval', array_keys($indexed));
 			foreach ($codes as $code)
 			{
-				if (!preg_match('/^[a-zA-Z0-9_-]{1,64}$/D', $code))
+				if (!preg_match('/^[^\x00-\x1F\x7F]{1,64}$/Du', $code))
 				{
 					$codes = [];
 					break;
@@ -5404,12 +5405,14 @@ class FlexicontentFields
 		$compact = self::compactFacetScope($db, $scope);
 		$where = trim(substr($compact, $from + strlen($source)));
 		$bounded = self::isFacetRangeScope($where);
-		if ($bounded && self::blockFacetCounts($db, $where, $keys, $codes, $rawRows))
+		// The optional stored counts and lookup index hold up to six short plain codes.
+		$stored = count($codes) <= 6 && !preg_grep('/^[a-zA-Z0-9_-]{1,64}$/D', $codes, PREG_GREP_INVERT);
+		if ($stored && $bounded && self::blockFacetCounts($db, $where, $keys, $codes, $rawRows))
 		{
 			return;
 		}
 
-		if (($bounded || $where === 'WHERE 1') && self::hasFacetLookup($db)
+		if ($stored && ($bounded || $where === 'WHERE 1') && self::hasFacetLookup($db)
 			&& self::indexedFacetCounts($db, $where, $keys, $codes, $rawRows))
 		{
 			return;
@@ -5424,10 +5427,10 @@ class FlexicontentFields
 				. ', fi.item_id, NULL)) AS n' . $index;
 		}
 
-		// Unrecognised values or keys merged by the database collation require
-		// the original GROUP BY value. Never cache a partial result for that field.
-		// Every accepted code is at most 64 ASCII characters. The full value
-		// check below rejects all other data before the result can be cached.
+		// Keys merged by the database collation require the original GROUP BY
+		// value. Never cache a partial result for that field. Every accepted code
+		// is at most 64 characters, so "kinds" counts whole values unless a longer
+		// value exists. Such a value is not a code and is rejected with the others.
 		$sql = 'SELECT fi.field_id, ' . implode(', ', $columns)
 			. ', COUNT(DISTINCT LEFT(fi.value, 64)) AS kinds'
 			. ', MAX(IF(CAST(fi.value AS BINARY) IN (' . implode(',', $literals) . '), 0, 1)) AS other'
@@ -5450,15 +5453,73 @@ class FlexicontentFields
 				$rawRows[$key] = [];
 				continue;
 			}
-			if ($row->other) continue;
-
 			$values = [];
 			foreach ($codes as $index => $code)
 			{
 				$count = $row->{'n' . $index};
 				if ($count) $values[$code] = (object) ['value' => $code, 'text' => $code, 'found' => $count];
 			}
+			if ($row->other)
+			{
+				// Values that are no longer options: read only those, not the whole field again.
+				$missing = (int) $row->kinds - count($values);
+				if ($missing > 0 && $missing <= 50) $partial[$id] = [$values, $missing];
+				continue;
+			}
 			if (count($values) === (int) $row->kinds) $rawRows[$key] = $values;
+		}
+
+		if (!empty($partial))
+		{
+			self::addFacetStrays($db, $compact, $literals, $keys, $partial, $rawRows);
+		}
+	}
+
+
+	/**
+	 * Complete the counts of fields that also hold values outside their option
+	 * list (a renamed or removed option). The option counts are already known,
+	 * so group only the remaining rows. A field is accepted when every value
+	 * group found by the database is accounted for exactly once. Anything else,
+	 * such as two spellings the collation treats as equal, keeps the original query.
+	 */
+	private static function addFacetStrays($db, $compact, $literals, $keys, $partial, &$rawRows)
+	{
+		$sql = 'SELECT fi.field_id AS fc_field, MIN(CAST(fi.value AS BINARY)) AS fc_lo, MAX(CAST(fi.value AS BINARY)) AS fc_hi,'
+			. ' MAX(CHAR_LENGTH(fi.value)) AS fc_len, ' . substr($compact, strlen('SELECT '))
+			. ' AND fi.field_id IN (' . implode(',', array_keys($partial)) . ')'
+			. ' AND IF(CAST(fi.value AS BINARY) IN (' . implode(',', $literals) . '), 0, 1) = 1'
+			. ' GROUP BY fi.field_id, fi.value LIMIT 1001';
+		try
+		{
+			$rows = $db->setQuery($sql)->loadObjectList();
+		}
+		catch (\Exception $e)
+		{
+			return;
+		}
+		if (!is_array($rows) || count($rows) > 1000) return;
+
+		$extra = $reject = [];
+		foreach ($rows as $row)
+		{
+			$id = $row->fc_field ?? null;
+			if ($id === null || !isset($partial[$id])) return;
+			// One exact spelling per group, short enough for the "kinds" count.
+			if (!isset($row->value) || $row->fc_lo !== $row->fc_hi || $row->fc_len > 64
+				|| isset($partial[$id][0][$row->value]) || isset($extra[$id][$row->value]))
+			{
+				$reject[$id] = true;
+				continue;
+			}
+			unset($row->fc_field, $row->fc_lo, $row->fc_hi, $row->fc_len);
+			$extra[$id][$row->value] = $row;
+		}
+
+		foreach ($partial as $id => [$values, $missing])
+		{
+			if (isset($reject[$id]) || count($extra[$id] ?? []) !== $missing) continue;
+			$rawRows[$keys[$id]] = $values + $extra[$id];
 		}
 	}
 
