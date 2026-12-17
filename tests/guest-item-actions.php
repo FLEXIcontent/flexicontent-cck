@@ -25,7 +25,7 @@ namespace Joomla\Registry {
 namespace {
 	use Joomla\CMS\Factory;
 	$fixture = Factory::$fixture = new class {
-		public $user, $queries = 0, $coupon = 0;
+		public $user, $queries = 0, $coupon = 0, $superGuest = false;
 		function get($key, ...$args) { return $key === 'rendered_uneditable' ? [5=>$this->coupon] : $this; }
 		function has($key,...$args) { return $this->coupon !== 0; }
 		function getSession() { return $this; }
@@ -37,6 +37,7 @@ namespace {
 			return $this;
 		}
 		function getIterator() {
+			if ($this->superGuest) { yield (object) ['rules'=>'{"core.admin":{"9":1}}']; return; }
 			yield (object) ['rules'=>'{"core.create":{"1":1},"core.delete":{"8":1},"core.edit":{"9":0}}'];
 			yield (object) ['rules'=>'{"core.edit":{"9":1},"core.edit.own":{"0":1},"core.edit.state":{"9":0}}'];
 		}
@@ -55,6 +56,12 @@ namespace {
 		checkGuest(FlexicontentHelperPerm::itemActionsPossible([$action],$user),'Possible grant for '.$action);
 	checkGuest(!FlexicontentHelperPerm::itemActionsPossible(['core.edit.state','core.delete'],$user),'Unrelated group and deny');
 	checkGuest($fixture->queries===1,'One asset query per request');
+
+	// A Super User grant for the guest group allows every action.
+	eval('class SuperGuestPerm { '.substr($source,$from,$to-$from).' }');
+	$fixture->superGuest = true;
+	checkGuest(SuperGuestPerm::itemActionsPossible(['core.delete'],$user),'Super User guest group');
+	$fixture->superGuest = false;
 
 	// Exercise the real item access method without any applicable edit, state or delete grant.
 	$source = file_get_contents(__DIR__.'/../admin/models/parentclassitem.php');

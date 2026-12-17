@@ -56,7 +56,8 @@ class FlexicontentHelperPerm
 			$possible = $grants;
 		}
 
-		if ($possible === true) return true;
+		// A Super User grant allows every action.
+		if ($possible === true || isset($possible['core.admin'])) return true;
 		foreach ($actions as $action)
 		{
 			$action = strtolower(preg_replace('#[\s\-]+#', '.', trim($action)));
