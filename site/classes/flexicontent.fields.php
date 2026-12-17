@@ -4255,6 +4255,68 @@ class FlexicontentFields
 	// Methods for creating Field Filters of FC views
 	// **********************************************
 
+	/**
+	 * Cached page counts must stop at the next UTC publication change. Resolve
+	 * one conservative deadline per request, only on a count cache miss.
+	 */
+	private static function filterPublicationDeadline()
+	{
+		static $until = null;
+		if ($until !== null) return $until;
+
+		$start = time();
+		try
+		{
+			$db = \Joomla\CMS\Factory::getContainer()->get(DatabaseInterface::class);
+			// Start is inclusive. The last second of publish_down is still visible.
+			$sql = 'SELECT LEAST('
+				. 'COALESCE(MIN(CASE WHEN publish_up > UTC_TIMESTAMP() THEN TIMESTAMPDIFF(SECOND, UTC_TIMESTAMP(), publish_up) END), 2147483647),'
+				. 'COALESCE(MIN(CASE WHEN publish_down >= UTC_TIMESTAMP() THEN TIMESTAMPDIFF(SECOND, UTC_TIMESTAMP(), publish_down) + 1 END), 2147483647)'
+				. ') FROM #__flexicontent_items_tmp';
+			$seconds = $db->setQuery($sql)->loadResult();
+			// Round down for clocks on separate hosts. Normal Joomla expiry still applies.
+			if (is_numeric($seconds)) return $until = $start + max(0, (int) $seconds - 1);
+		}
+		catch (\Exception $e)
+		{
+			// Do not reuse a result with an unknown deadline.
+		}
+		return $until = 0;
+	}
+
+
+	private static function cachedCategoryCounts($cache, $args)
+	{
+		// Keep the complete original callback arguments in the key, including
+		// the view's permissions. Separate timed entries from legacy results.
+		$id = md5(serialize(array('fc_timed_filter_v1', $args)));
+		$fresh = false;
+		$generate = static function () use ($args, &$fresh) {
+			$fresh = true;
+			$deadline = self::filterPublicationDeadline();
+			return array($deadline, self::createFilterValues(...$args));
+		};
+		$now = time();
+		for ($attempt = 0; $attempt < 2; $attempt++)
+		{
+			$entry = $cache->get($generate, array(), $id);
+			if (isset($entry[0]) && ($fresh || $entry[0] > $now)) return $entry[1];
+
+			try
+			{
+				$cache->remove($id);
+			}
+			catch (\Exception $e)
+			{
+				break;
+			}
+		}
+
+		// A cache backend can decline eviction. Never return the expired count.
+		return self::createFilterValues(...$args);
+	}
+
+
 	// Method to create a category (content list) or search filter
 	static function createFilter(&$filter, $value='', $formName='adminForm', $indexed_elements=false, $search_prop='')
 	{
@@ -4403,6 +4465,12 @@ class FlexicontentFields
 			if (isset($filter->filter_options))
 			{
 				$results_page = $filter->filter_options;
+			}
+			elseif (FLEXI_CACHE && !$isSearchView && is_string($view_where) && stripos($view_where, 'publish_') !== false)
+			{
+				$results_page = self::cachedCategoryCounts($itemcache,
+					array($filter, $view_join, $view_where, array(), $indexed_elements, $search_prop, $lang_code)
+				);
 			}
 			elseif (FLEXI_CACHE)
 			{
@@ -4683,7 +4751,7 @@ class FlexicontentFields
 
 		if ($faceted_filter || !$indexed_elements)
 		{
-			$_results = FlexicontentFields::getFilterValues($filter, $view_join, $view_where, $filters_where, $lang_code);
+			$_results = FlexicontentFields::getFilterValues($filter, $view_join, $view_where, $filters_where, $lang_code, $indexed_elements);
 			//if ($filter->id==NN) echo "<pre>". $filter->label.": ". print_r($_results, true) ."\n\n</pre>";
 			//echo "<pre>". $filter->label.": ". print_r($_results, true) ."\n\n</pre>";
 		}
@@ -4907,7 +4975,556 @@ class FlexicontentFields
 
 
 	// Retrieves all available filter values of the given field according to the given VIEW'S FILTERING (Content Lists)
-	static function getFilterValues(&$filter, &$view_join, &$view_where, &$filters_where, &$lang_code)
+	private static function primeFacetCounts($db, $scope, $tail, $fieldId, $active, &$rawRows, $indexed = null)
+	{
+		// Each active field may need a different "exclude myself" predicate.
+		$eligible = array_diff_key(self::$facetCandidates, (array) $active);
+		if (!isset($eligible[$fieldId])) return;
+
+		$ids = array_keys($eligible);
+		$codes = [];
+		if (is_string($eligible[$fieldId]) && $eligible[$fieldId] !== '' && is_array($indexed) && count($indexed) <= 32)
+		{
+			// A short static option list lets the database count in field_id order,
+			// avoiding a sort of the large text column. Use actual parsed option keys.
+			// Every key is compared byte for byte, so any printable text is safe.
+			$codes = array_map('strval', array_keys($indexed));
+			foreach ($codes as $code)
+			{
+				if (!preg_match('/^[^\x00-\x1F\x7F]{1,64}$/Du', $code))
+				{
+					$codes = [];
+					break;
+				}
+			}
+			if ($codes) $ids = array_keys($eligible, $eligible[$fieldId], true);
+		}
+
+		// Bound each statement on forms with many fields, including the filter module.
+		if (count($ids) > 16)
+		{
+			$offset = intdiv(array_search($fieldId, $ids), 10) * 10;
+			$ids = array_slice($ids, $offset, 10);
+		}
+		if ((!$codes && count($ids) < 2) || count($rawRows) + count($ids) > 32) return;
+
+		static $attempted = [];
+		$batch = hash('sha256', $scope . implode(',', $ids));
+		if (isset($attempted[$batch]) || count($attempted) >= 16) return;
+		$attempted[$batch] = true;
+
+		$keys = [];
+		foreach ($ids as $id)
+		{
+			$keys[$id] = hash('sha256', $scope . ' AND fi.field_id =' . $id . $tail);
+		}
+		if ($codes)
+		{
+			self::countFacetOptions($db, $scope, $keys, $codes, $rawRows);
+			return;
+		}
+
+		$grouped = 'SELECT fi.field_id, ' . substr($scope, strlen('SELECT '))
+			. ' AND fi.field_id IN (' . implode(',', $ids) . ') GROUP BY fi.field_id, fi.value LIMIT 1001';
+		try
+		{
+			$rows = $db->setQuery($grouped)->loadObjectList();
+		}
+		catch (\Exception $e)
+		{
+			// An optional optimization must not suppress an individual filter.
+			return;
+		}
+		if (count($rows) > 1000) return;
+		foreach ($keys as $key) $rawRows[$key] = [];
+		foreach ($rows as $row)
+		{
+			$key = $keys[$row->field_id];
+			unset($row->field_id);
+			$rawRows[$key][$row->value] = $row;
+		}
+	}
+
+	/**
+	 * A long list of visible articles can consist of just a few consecutive
+	 * runs. Derive those runs from the same temporary table as the IN query.
+	 * Each gap changes id - dense_rank, even when a join repeated an ID.
+	 */
+	private static function compactFacetScope($db, $scope)
+	{
+		if (PHP_INT_SIZE < 8 || !preg_match('/ AND fi\.item_id IN\(SELECT id FROM (fc_view_iids_[0-9]+)\)\s*$/D', $scope, $m))
+		{
+			return $scope;
+		}
+
+		static $ranges = [];
+		$table = $m[1];
+		if (!isset($ranges[$table]))
+		{
+			$ranges[$table] = '';
+			try
+			{
+				$sql = 'SELECT MIN(id) AS lo, MAX(id) AS hi FROM ('
+					. 'SELECT id, id - CAST(DENSE_RANK() OVER (ORDER BY id) AS SIGNED) AS grp FROM ' . $table
+					. ') AS ranked GROUP BY grp LIMIT 17';
+				$rows = $db->setQuery($sql)->loadObjectList();
+			}
+			catch (\Exception $e)
+			{
+				return $scope;
+			}
+
+			// Never use a truncated set. Fragmented lists keep the original lookup.
+			if (!$rows || count($rows) > 16) return $scope;
+			$parts = [];
+			foreach ($rows as $row)
+			{
+				$parts[] = 'fi.item_id BETWEEN ' . (int) $row->lo . ' AND ' . (int) $row->hi;
+			}
+			$ranges[$table] = ' AND (' . implode(' OR ', $parts) . ')';
+		}
+
+		return $ranges[$table] === '' ? $scope : substr($scope, 0, -strlen($m[0])) . $ranges[$table];
+	}
+
+
+	/**
+	 * Read runs of visible IDs in the view query itself. Keep the model's complete
+	 * WHERE clause, including exceptions for owners and ancestor access checks.
+	 * An empty string requests the existing temporary-table path.
+	 */
+	private static function directFacetScope($db, $join, $where)
+	{
+		$types = ' JOIN #__flexicontent_types AS ty ON i.type_id = ty.id';
+		$relations = ' JOIN #__flexicontent_cats_item_relations AS rel ON rel.itemid = i.id';
+		$categories = ' JOIN #__categories AS c ON c.id = i.catid';
+		if (PHP_INT_SIZE < 8 || $join !== $types . $relations . $categories
+			|| !is_string($where) || !preg_match('/^ WHERE 1(?:\s+AND\b|$)/i', $where)
+			|| preg_match('/[;#]|\b(?:GROUP|ORDER|LIMIT|HAVING|UNION|SELECT|OFFSET|WINDOW)\b/i', $where))
+		{
+			return '';
+		}
+
+		try
+		{
+			$hint = '';
+			if (!preg_match('/\brel\b/i', $where))
+			{
+				// Whole-site filters require at least one assignment. A second
+				// assignment must not multiply an article. Keep the inner joins
+				// for category-specific filters that reference the assignment.
+				$join = $types . $categories
+					. ' AND EXISTS (SELECT 1 FROM #__flexicontent_cats_item_relations AS rel WHERE rel.itemid = i.id)';
+				if (!preg_match('/\bi\s*\.\s*(?:created_by|id|featured)\b/i', $where)
+					&& method_exists($db, 'isMariaDb') && !$db->isMariaDb()
+					&& version_compare($db->getVersion(), '8.0.20', '>=') && strpos($db->getVersion(), '8.') === 0)
+				{
+					// In the broad MySQL 8 plan avoid a random lookup per item
+					// in the type and category tables. Keep the membership index.
+					$hint = '/*+ NO_JOIN_INDEX(ty) NO_JOIN_INDEX(c) NO_JOIN_INDEX(i) */ ';
+				}
+			}
+			$sql = 'SELECT MIN(id) AS lo, MAX(id) AS hi FROM (SELECT ' . $hint
+				. 'i.id, CAST(i.id AS SIGNED) - CAST(DENSE_RANK() OVER (ORDER BY i.id) AS SIGNED) AS grp'
+				. ' FROM #__flexicontent_items_tmp AS i' . $join . $where
+				. ') AS ranked GROUP BY grp LIMIT 17';
+			$runs = $db->setQuery($sql)->loadObjectList();
+		}
+		catch (\Exception $e)
+		{
+			return '';
+		}
+
+		if (!is_array($runs) || count($runs) > 16) return '';
+		if (!$runs) return ' AND 1=0';
+		$parts = [];
+		foreach ($runs as $row)
+		{
+			$parts[] = 'fi.item_id BETWEEN ' . (int) $row->lo . ' AND ' . (int) $row->hi;
+		}
+		return ' AND (' . implode(' OR ', $parts) . ')';
+	}
+
+
+	/** Only the optional, matching generated column and complete index are usable. */
+	private static function hasFacetLookup($db)
+	{
+		static $ready = null;
+		if ($ready !== null) return $ready;
+		$ready = false;
+		try
+		{
+			$table = '#__flexicontent_fields_item_relations';
+			$columns = $db->setQuery("SHOW FULL COLUMNS FROM $table WHERE Field IN ('value','fc_filter_value')")
+				->loadObjectList('Field');
+			$lookup = $columns['fc_filter_value'] ?? null;
+			if (!$lookup || $lookup->Comment !== 'fc_filter_value_v1'
+				|| stripos($lookup->Extra, 'GENERATED') === false || stripos($lookup->Extra, 'INVISIBLE') === false
+				|| strtolower($lookup->Type) !== 'varchar(64)'
+				|| !$lookup->Collation || $lookup->Collation !== ($columns['value']->Collation ?? null))
+			{
+				return false;
+			}
+
+			$keys = $db->setQuery("SHOW INDEX FROM $table WHERE Key_name = 'fc_filter_lookup'")->loadObjectList();
+			$parts = [];
+			foreach ($keys as $key)
+			{
+				if ($key->Sub_part !== null || ($key->Visible ?? 'YES') !== 'YES' || ($key->Ignored ?? 'NO') !== 'NO')
+				{
+					return false;
+				}
+				$parts[(int) $key->Seq_in_index] = $key->Column_name;
+			}
+			ksort($parts);
+			$ready = $parts === [1 => 'field_id', 2 => 'fc_filter_value', 3 => 'item_id'];
+		}
+		catch (\Exception $e)
+		{
+			// Metadata is optional. Continue with the ordinary count.
+		}
+		return $ready;
+	}
+
+
+	/** Read short codes in index order, preserving the exact visibility predicate. */
+	private static function indexedFacetCounts($db, $where, $keys, $codes, &$rawRows)
+	{
+		$limit = count($keys) * count($codes) + 1;
+		$sql = 'SELECT fi.field_id, fi.fc_filter_value AS code, COUNT(DISTINCT fi.item_id) AS found,'
+			. ' MIN(CAST(fi.fc_filter_value AS BINARY)) AS lo, MAX(CAST(fi.fc_filter_value AS BINARY)) AS hi'
+			. ' FROM #__flexicontent_fields_item_relations AS fi '
+			. $where . ' AND fi.field_id IN (' . implode(',', array_keys($keys)) . ')'
+			. ' GROUP BY fi.field_id, fi.fc_filter_value LIMIT ' . $limit;
+		try
+		{
+			$rows = $db->setQuery($sql)->loadObjectList();
+		}
+		catch (\Exception $e)
+		{
+			return false;
+		}
+		if (!is_array($rows) || count($rows) >= $limit) return false;
+
+		$counts = $skip = [];
+		foreach ($rows as $row)
+		{
+			// NULL includes oversized values. Case and trailing-space collisions
+			// need the original query to decide which value represents the group.
+			if ($row->lo !== $row->hi || !in_array($row->code, $codes, true))
+			{
+				$skip[$row->field_id] = true;
+				continue;
+			}
+			$counts[$row->field_id][$row->code] = $row->found;
+		}
+
+		foreach ($keys as $id => $key)
+		{
+			if (isset($skip[$id])) continue;
+			$values = [];
+			foreach ($codes as $code)
+			{
+				$count = $counts[$id][$code] ?? 0;
+				if ($count) $values[$code] = (object) ['value' => $code, 'text' => $code, 'found' => $count];
+			}
+			$rawRows[$key] = $values;
+		}
+		return true;
+	}
+
+
+	/** Verify the optional tables and every invalidation rule once per request. */
+	private static function facetBlockCollation($db)
+	{
+		static $collation = null;
+		if ($collation !== null) return $collation;
+		$collation = '';
+		if (!method_exists($db, 'getPrefix')) return '';
+		$prefix = $db->getPrefix();
+		if (!preg_match('/^[a-zA-Z0-9_]+$/D', $prefix)) return '';
+
+		$source = $db->quote($prefix . 'flexicontent_fields_item_relations');
+		$blocks = $prefix . 'flexicontent_filter_blocks';
+		$sql = "SELECT t.EVENT_MANIPULATION AS evt, t.ACTION_STATEMENT AS body, c.COLLATION_NAME AS collation_name"
+			. " FROM information_schema.TRIGGERS t"
+			. " JOIN information_schema.TABLES s ON s.TABLE_SCHEMA = DATABASE() AND s.TABLE_NAME = $source AND s.ENGINE = 'InnoDB'"
+			. " JOIN information_schema.TABLES b ON b.TABLE_SCHEMA = DATABASE() AND b.TABLE_NAME = " . $db->quote($blocks)
+			. " AND b.ENGINE = 'InnoDB' AND b.TABLE_COMMENT = 'fc_filter_blocks_v1'"
+			. " JOIN information_schema.COLUMNS c ON c.TABLE_SCHEMA = DATABASE() AND c.TABLE_NAME = $source AND c.COLUMN_NAME = 'value'"
+			. " WHERE t.TRIGGER_SCHEMA = DATABASE() AND t.EVENT_OBJECT_TABLE = $source AND t.ACTION_TIMING = 'AFTER'"
+			. " AND t.TRIGGER_NAME IN ('{$prefix}fc_blocks_ai','{$prefix}fc_blocks_ad','{$prefix}fc_blocks_au')"
+			. " AND NOT EXISTS (SELECT 1 FROM information_schema.REFERENTIAL_CONSTRAINTS r"
+			. " WHERE r.CONSTRAINT_SCHEMA = DATABASE() AND r.TABLE_NAME = $source"
+			. " AND (r.UPDATE_RULE IN ('CASCADE','SET NULL') OR r.DELETE_RULE IN ('CASCADE','SET NULL')))";
+		$rows = $db->setQuery($sql)->loadObjectList('evt');
+		$old = 'field_id = OLD.field_id AND block_id = (OLD.item_id - 1) DIV 1000';
+		$new = str_replace('OLD.', 'NEW.', $old);
+		foreach (['INSERT' => $new, 'DELETE' => $old, 'UPDATE' => "($old) OR ($new)"] as $evt => $condition)
+		{
+			$body = preg_replace('/\s+/', ' ', trim($rows[$evt]->body ?? ''));
+			if ($body !== "DELETE FROM `{$blocks}` WHERE $condition") return '';
+		}
+		$name = $rows['INSERT']->collation_name;
+		if (!preg_match('/^utf8(?:mb[34])?_[a-zA-Z0-9_]+$/D', $name)) return '';
+		return $collation = $name;
+	}
+
+
+	/**
+	 * Only complete runs of 1,000 visible IDs can use stored counts. Read partial
+	 * and invalidated runs from the source in the same statement as the payloads.
+	 * A change in coverage since the planning query discards the entire attempt.
+	 */
+	private static function blockFacetCounts($db, $where, $keys, $codes, &$rawRows)
+	{
+		if (!self::isFacetRangeScope($where)) return false;
+		preg_match_all('/BETWEEN ([0-9]+) AND ([0-9]+)/', $where, $runs, PREG_SET_ORDER);
+		$blocks = [];
+		$total = 0;
+		foreach ($runs as [, $lo, $hi])
+		{
+			if ($lo < 1 || $hi < $lo || $hi > 2147483647) return false;
+			$total += $hi - $lo + 1;
+			$first = intdiv($lo + 998, 1000);
+			$end = intdiv($hi, 1000) - 1;
+			if ($first <= $end) $blocks[] = "block_id BETWEEN $first AND $end";
+		}
+		if (!$blocks || $total < 2000 || $total * count($keys) > 8000000) return false;
+
+		try
+		{
+			$collation = self::facetBlockCollation($db);
+			if (!$collation) return false;
+			// Two binary codes in separate blocks may compare equal under the field collation.
+			$charset = explode('_', $collation)[0];
+			$literals = [];
+			foreach ($codes as $code) $literals[] = 'SELECT ' . $db->quote($code) . ' AS code';
+			$check = "SELECT COUNT(DISTINCT CONVERT(code USING $charset) COLLATE $collation) AS n FROM ("
+				. implode(' UNION ALL ', $literals) . ') AS options_list';
+			if ((int) $db->setQuery($check)->loadResult() !== count($codes)) return false;
+
+			$sql = ' FROM #__flexicontent_filter_blocks WHERE field_id IN (' . implode(',', array_keys($keys))
+				. ') AND (' . implode(' OR ', $blocks) . ')';
+			$plan = $db->setQuery('SELECT field_id, block_id' . $sql)->loadObjectList();
+			if (!$plan || count($plan) * 1000 < $total * count($keys) * 0.75) return false;
+
+			$covered = [];
+			foreach ($plan as $row) $covered[$row->field_id][$row->block_id] = true;
+			$live = [];
+			foreach ($keys as $id => $key)
+			{
+				$gaps = [];
+				foreach ($runs as [, $lo, $hi])
+				{
+					$start = (int) $lo;
+					for ($i = intdiv($lo + 998, 1000); $i < intdiv((int) $hi, 1000); $i++)
+					{
+						if (empty($covered[$id][$i])) continue;
+						if ($start <= $i * 1000) $gaps[] = 'fi.item_id BETWEEN ' . $start . ' AND ' . ($i * 1000);
+						$start = ($i + 1) * 1000 + 1;
+					}
+					if ($start <= $hi) $gaps[] = "fi.item_id BETWEEN $start AND $hi";
+				}
+				if (count($gaps) > 32) return false;
+				if ($gaps) $live[] = '(fi.field_id = ' . (int) $id . ' AND (' . implode(' OR ', $gaps) . '))';
+			}
+
+			$read = 'SELECT field_id, block_id, payload' . $sql;
+			$limit = count($keys) * count($codes) + 1;
+			if ($live)
+			{
+				$codeExpr = "CASE WHEN OCTET_LENGTH(fi.value) BETWEEN 1 AND 64 THEN HEX(fi.value) ELSE '' END";
+				$read .= " UNION ALL (SELECT fi.field_id, -1, CONCAT(MIN($codeExpr), ':', COUNT(DISTINCT fi.item_id)) AS payload"
+					. ' FROM #__flexicontent_fields_item_relations AS fi FORCE INDEX (PRIMARY) WHERE ' . implode(' OR ', $live)
+					. " GROUP BY fi.field_id, $codeExpr LIMIT $limit)";
+			}
+			$rows = $db->setQuery($read)->loadObjectList();
+			if (!$rows || count($rows) >= count($plan) + $limit) return false;
+		}
+		catch (\Exception $e)
+		{
+			return false;
+		}
+
+		$counts = [];
+		$remaining = count($plan);
+		$allowed = [];
+		foreach ($codes as $code) $allowed[strtoupper(bin2hex($code))] = $code;
+		foreach ($rows as $row)
+		{
+			$id = $row->field_id;
+			if (!isset($keys[$id])) return false;
+			if ($row->block_id != -1)
+			{
+				if (!isset($covered[$id][$row->block_id])) return false;
+				unset($covered[$id][$row->block_id]);
+				$remaining--;
+			}
+			$seen = [];
+			foreach (explode(',', $row->payload) as $entry)
+			{
+				if (!preg_match('/^([0-9A-F]{2,128}):([1-9][0-9]{0,9})$/D', $entry, $m)) return false;
+				if (!isset($allowed[$m[1]]) || isset($seen[$m[1]]) || ($row->block_id != -1 && $m[2] > 1000)) return false;
+				$seen[$m[1]] = true;
+				$code = $allowed[$m[1]];
+				$counts[$id][$code] = ($counts[$id][$code] ?? 0) + (int) $m[2];
+				if ($counts[$id][$code] > $total) return false;
+			}
+		}
+		if ($remaining) return false;
+		foreach ($keys as $id => $key)
+		{
+			$values = [];
+			foreach ($codes as $code)
+			{
+				$n = $counts[$id][$code] ?? 0;
+				if ($n) $values[$code] = (object) ['value' => $code, 'text' => $code, 'found' => is_int($plan[0]->field_id) ? $n : (string) $n];
+			}
+			$rawRows[$key] = $values;
+		}
+		return true;
+	}
+
+
+	private static function isFacetRangeScope($where)
+	{
+		$part = 'fi\.item_id BETWEEN [0-9]+ AND [0-9]+';
+		return preg_match('/^WHERE 1\s+AND \((' . $part . ')(?: OR ' . $part . '){0,15}\)$/D', $where);
+	}
+
+
+	/** Count each item only once per option, even with repeated field values. */
+	private static function countFacetOptions($db, $scope, $keys, $codes, &$rawRows)
+	{
+		$source = ' FROM #__flexicontent_fields_item_relations AS fi ';
+		$from = strpos($scope, $source);
+		if ($from === false) return;
+
+		// Leave sparse lookups and active filter expressions to the existing plan.
+		$compact = self::compactFacetScope($db, $scope);
+		$where = trim(substr($compact, $from + strlen($source)));
+		$bounded = self::isFacetRangeScope($where);
+		// The optional stored counts and lookup index hold up to six short plain codes.
+		$stored = count($codes) <= 6 && !preg_grep('/^[a-zA-Z0-9_-]{1,64}$/D', $codes, PREG_GREP_INVERT);
+		if ($stored && $bounded && self::blockFacetCounts($db, $where, $keys, $codes, $rawRows))
+		{
+			return;
+		}
+
+		if ($stored && ($bounded || $where === 'WHERE 1') && self::hasFacetLookup($db)
+			&& self::indexedFacetCounts($db, $where, $keys, $codes, $rawRows))
+		{
+			return;
+		}
+
+		$columns = [];
+		$literals = [];
+		foreach ($codes as $index => $code)
+		{
+			$literals[] = $literal = $db->quote($code);
+			$columns[] = 'COUNT(DISTINCT IF(CAST(fi.value AS BINARY) = ' . $literal
+				. ', fi.item_id, NULL)) AS n' . $index;
+		}
+
+		// Keys merged by the database collation require the original GROUP BY
+		// value. Never cache a partial result for that field. Every accepted code
+		// is at most 64 characters, so "kinds" counts whole values unless a longer
+		// value exists. Such a value is not a code and is rejected with the others.
+		$sql = 'SELECT fi.field_id, ' . implode(', ', $columns)
+			. ', COUNT(DISTINCT LEFT(fi.value, 64)) AS kinds'
+			. ', MAX(IF(CAST(fi.value AS BINARY) IN (' . implode(',', $literals) . '), 0, 1)) AS other'
+			. substr($compact, $from)
+			. ' AND fi.field_id IN (' . implode(',', array_keys($keys)) . ') GROUP BY fi.field_id';
+		try
+		{
+			$rows = $db->setQuery($sql)->loadObjectList('field_id');
+		}
+		catch (\Exception $e)
+		{
+			return;
+		}
+
+		foreach ($keys as $id => $key)
+		{
+			$row = $rows[$id] ?? null;
+			if (!$row)
+			{
+				$rawRows[$key] = [];
+				continue;
+			}
+			$values = [];
+			foreach ($codes as $index => $code)
+			{
+				$count = $row->{'n' . $index};
+				if ($count) $values[$code] = (object) ['value' => $code, 'text' => $code, 'found' => $count];
+			}
+			if ($row->other)
+			{
+				// Values that are no longer options: read only those, not the whole field again.
+				$missing = (int) $row->kinds - count($values);
+				if ($missing > 0 && $missing <= 50) $partial[$id] = [$values, $missing];
+				continue;
+			}
+			if (count($values) === (int) $row->kinds) $rawRows[$key] = $values;
+		}
+
+		if (!empty($partial))
+		{
+			self::addFacetStrays($db, $compact, $literals, $keys, $partial, $rawRows);
+		}
+	}
+
+
+	/**
+	 * Complete the counts of fields that also hold values outside their option
+	 * list (a renamed or removed option). The option counts are already known,
+	 * so group only the remaining rows. A field is accepted when every value
+	 * group found by the database is accounted for exactly once. Anything else,
+	 * such as two spellings the collation treats as equal, keeps the original query.
+	 */
+	private static function addFacetStrays($db, $compact, $literals, $keys, $partial, &$rawRows)
+	{
+		$sql = 'SELECT fi.field_id AS fc_field, MIN(CAST(fi.value AS BINARY)) AS fc_lo, MAX(CAST(fi.value AS BINARY)) AS fc_hi,'
+			. ' MAX(CHAR_LENGTH(fi.value)) AS fc_len, ' . substr($compact, strlen('SELECT '))
+			. ' AND fi.field_id IN (' . implode(',', array_keys($partial)) . ')'
+			. ' AND IF(CAST(fi.value AS BINARY) IN (' . implode(',', $literals) . '), 0, 1) = 1'
+			. ' GROUP BY fi.field_id, fi.value LIMIT 1001';
+		try
+		{
+			$rows = $db->setQuery($sql)->loadObjectList();
+		}
+		catch (\Exception $e)
+		{
+			return;
+		}
+		if (!is_array($rows) || count($rows) > 1000) return;
+
+		$extra = $reject = [];
+		foreach ($rows as $row)
+		{
+			$id = $row->fc_field ?? null;
+			if ($id === null || !isset($partial[$id])) return;
+			// One exact spelling per group, short enough for the "kinds" count.
+			if (!isset($row->value) || $row->fc_lo !== $row->fc_hi || $row->fc_len > 64
+				|| isset($partial[$id][0][$row->value]) || isset($extra[$id][$row->value]))
+			{
+				$reject[$id] = true;
+				continue;
+			}
+			unset($row->fc_field, $row->fc_lo, $row->fc_hi, $row->fc_len);
+			$extra[$id][$row->value] = $row;
+		}
+
+		foreach ($partial as $id => [$values, $missing])
+		{
+			if (isset($reject[$id]) || count($extra[$id] ?? []) !== $missing) continue;
+			$rawRows[$keys[$id]] = $values + $extra[$id];
+		}
+	}
+
+
+	static function getFilterValues(&$filter, &$view_join, &$view_where, &$filters_where, &$lang_code, $indexed = false)
 	{
 		//echo "<pre>"; debug_print_backtrace(DEBUG_BACKTRACE_IGNORE_ARGS); echo "</pre>";
 		$db = \Joomla\CMS\Factory::getContainer()->get(DatabaseInterface::class);
@@ -4993,12 +5610,35 @@ class FlexicontentFields
 		// FACETED FILTER
 		if ( $faceted_filter > 1 )
 		{
+			$item_id_col = !empty($filter->filter_item_id_col)
+				? $filter->filter_item_id_col
+				: ($filter->iscore || $filter->field_type=='coreprops' ? 'i.id' : 'fi.item_id');
+			$plainOptions = $indexed && $faceted_filter == 2 && $show_matches
+				&& $item_id_col === 'fi.item_id' && !$lang_code && !$having && !$orderby
+				&& $valuesselect === ' fi.value AS value, fi.value AS text'
+				&& $valuesfrom === ' FROM #__flexicontent_fields_item_relations AS fi '
+				&& $valuesjoin === ' ' && $valueswhere === ' AND fi.field_id =' . $filter->id
+				&& $groupby === ' GROUP BY value ';
+
+			// The table name is unique per complete view SQL within this request.
+			static $viewRanges = [];
+			$rangeWhere = '';
+			if ($plainOptions && !empty(self::$facetCandidates[$filter->id]) && !empty($view_where)
+				&& !isset($iids_subquery[$view_n_text]))
+			{
+				if (!isset($viewRanges[$tmp_tbl]))
+				{
+					$viewRanges[$tmp_tbl] = self::directFacetScope($db, $view_join, $view_where);
+				}
+				$rangeWhere = $viewRanges[$tmp_tbl];
+			}
+
 			if ( !isset($iids_subquery[$view_n_text]) && empty($view_where) )
 			{
 				$iids_subquery[$view_n_text] = '';  // current view has not limits in where clause
 			}
 
-			if ( !isset($iids_subquery[$view_n_text]) )
+			if ( $rangeWhere === '' && !isset($iids_subquery[$view_n_text]) )
 			{
 				global $fc_run_times, $fc_jprof, $fc_catview;
 				$start_microtime = microtime(true);
@@ -5027,18 +5667,15 @@ class FlexicontentFields
 			}
 			//if ($filter->id==NN) echo "<br/><br/> FILTER INITIALIZATION - using temporary table: ".$iids_subquery[$view_n_text]." for :".$view_n_text ." <br/><br/>";
 
-			$item_id_col = !empty($filter->filter_item_id_col)
-				? $filter->filter_item_id_col
-				: ($filter->iscore || $filter->field_type=='coreprops' ? 'i.id' : 'fi.item_id');
-
 			$filter_where_curr = preg_replace('/\bi.id\b/', $item_id_col, $filter_where_curr);
-			$query = 'SELECT '. $valuesselect .($faceted_filter && $show_matches ? ', COUNT(DISTINCT '.$item_id_col.') as found ' : '')."\n"
+			$scope = 'SELECT '. $valuesselect .($faceted_filter && $show_matches ? ', COUNT(DISTINCT '.$item_id_col.') as found ' : '')."\n"
 				//.', GROUP_CONCAT('.$item_id_col.' SEPARATOR ",") AS idlist '   // enable FOR DEBUG purposes only
 				. $valuesfrom."\n"
 				. $valuesjoin."\n"
 				. ' WHERE 1 '."\n"
-				. (empty($iids_subquery[$view_n_text]) ? '' : ' AND '.$item_id_col.' IN('.$iids_subquery[$view_n_text].')'."\n")
-				. $filter_where_curr."\n"
+				. ($rangeWhere !== '' ? $rangeWhere."\n" : (empty($iids_subquery[$view_n_text]) ? '' : ' AND '.$item_id_col.' IN('.$iids_subquery[$view_n_text].')'."\n"))
+				. $filter_where_curr."\n";
+			$query = $scope
 				. $valueswhere."\n"
 				. $groupby."\n"
 				. $having."\n"
@@ -5062,10 +5699,27 @@ class FlexicontentFields
 		}
 		//if ( in_array($filter->field_type, array('tags','created','modified')) ) echo nl2br($query);
 
-		$db->setQuery($query);
+		// The final SQL includes the language, view restrictions and active selections.
+		// Cache the raw rows only. Callers modify text and labels during formatting.
+		static $rawRows = [];
+		$key = hash('sha256', (string) $query);
 		try {
-			$results = $db->loadObjectList('value');
-			//if ($filter->id==NN) { echo "<pre>"; print_r($results); echo "</pre>"; }
+			if (!isset($rawRows[$key]) && !empty($plainOptions))
+			{
+				// Only the field ID varies. Preserve every other byte of the individual
+				// SQL as the cache key, including view and active filter conditions.
+				$tail = substr($query, strlen($scope . $valueswhere));
+				self::primeFacetCounts($db, $scope, $tail, $filter->id, $filters_where, $rawRows, $indexed);
+			}
+			if (!isset($rawRows[$key]))
+			{
+				$rows = $db->setQuery($query)->loadObjectList('value');
+				if (count($rows) <= 1000 && count($rawRows) < 32)
+				{
+					$rawRows[$key] = $rows;
+				}
+			}
+			$results = array_map(static function ($row) { return clone $row; }, $rawRows[$key] ?? $rows);
 		}
 		catch (Exception $e) {
 			\Joomla\CMS\Factory::getApplication()->enqueueMessage(__FUNCTION__."() Filter for : ".$filter->label." cannot be displayed, SQL QUERY ERROR:<br />" .nl2br(JDEBUG ? $e->getMessage() . '<br/>' . $query : 'Joomla Debug is OFF'), 'warning');
@@ -5515,6 +6169,8 @@ class FlexicontentFields
 	 * @return object
 	 * @since 1.5
 	 */
+	private static $facetCandidates = [];
+
 	static function renderFilters( &$params, &$filters, $form_name )
 	{
 		// This is typically loaded in frontend and some filters maybe use it without loading it
@@ -5524,6 +6180,21 @@ class FlexicontentFields
 		$jinput = \Joomla\CMS\Factory::getApplication()->getInput();
 
 		$filter_prefix = ($form_name == 'item_form' ? 'iform_' : '') .'filter_';
+
+		// Only plain option fields from this form can share a count. The exact
+		// generated query is checked again after each field plugin has run.
+		$candidates = [];
+		foreach ($filters as $candidate)
+		{
+			if (!$candidate->iscore && in_array($candidate->field_type, ['select', 'selectmultiple', 'checkbox', 'radio'], true)
+				&& (int) $candidate->parameters->get('faceted_filter', 2) === 2
+				&& $candidate->parameters->get('show_matching_items', 1)
+				&& !in_array($candidate->parameters->get('display_filter_as', 0), [2, 3, 8]))
+			{
+				$candidates[(int) $candidate->id] = $candidate->parameters->get('sql_mode', 0)
+					? '' : $candidate->parameters->get('field_elements', '');
+			}
+		}
 
 		$display_label_filter_override = (int) $params->get('show_filter_labels', 0);
 		foreach ($filters as $filter_name => $filter)
@@ -5539,7 +6210,16 @@ class FlexicontentFields
 			$filter->html = '';  // make sure filter HTML display is cleared
 			$field_type = $filter->iscore ? 'core' : $filter->field_type;
 			//$results 	= $dispatcher->trigger('onDisplayFilter', array( &$filter, $filtervalue ));
-			FLEXIUtilities::call_FC_Field_Func($field_type, 'onDisplayFilter', array( &$filter, $filtervalue, $form_name ) );
+			$previous = self::$facetCandidates;
+			self::$facetCandidates = $candidates;
+			try
+			{
+				FLEXIUtilities::call_FC_Field_Func($field_type, 'onDisplayFilter', array( &$filter, $filtervalue, $form_name ) );
+			}
+			finally
+			{
+				self::$facetCandidates = $previous;
+			}
 			$filter->parameters->set('display_label_filter', $display_label_filter_saved);
 		}
 	}
