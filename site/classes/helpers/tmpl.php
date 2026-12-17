@@ -187,9 +187,14 @@ class flexicontent_tmpl
 			foreach($tmpls->items as $tmpl) $tmpl_names[$tmpl->name] = 1;
 			
 			$new_layouts = array();
+			$root = $tmpldir ?: JPATH_ROOT.DS.'components'.DS.'com_flexicontent'.DS.'templates';
 			foreach($folder_names as $folder_name => $i)
 			{
-				if (!isset($tmpl_names[$folder_name]))
+				if (isset($tmpl_names[$folder_name])) continue;
+
+				// Shared code folders never enter the layout cache. Only invalidate it for a layout we can parse.
+				$path = Path::clean($root.DS.$folder_name);
+				if (is_file($path.DS.'item.xml') || is_file($path.DS.'category.xml'))
 				{
 					$new_layouts[] = $folder_name;
 				}
