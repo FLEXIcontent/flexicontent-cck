@@ -57,16 +57,38 @@ $db->rows = false;
 OptionsTest::primeFacetCounts($db,$scope,$tail,14,[1=>'active'],$cache,$codes);
 verifyOptions(str_contains($db->sql,'IN (12,13,14,15,16,17,18,19,20)') && !isset($cache[$key(14)]), 'bounded second batch and SQL fallback');
 $db->rows = [];
+// A list that cannot be compared code by code runs no shared query: each such field keeps its own.
+$before = $cache;
+$db->sql = '';
 OptionsTest::primeFacetCounts($db,$scope.' AND active=1',$tail,2,[],$cache,["a\nb"=>1]);
-verifyOptions(!str_contains($db->sql,"a\nb") && str_contains($db->sql, 'GROUP BY fi.field_id, fi.value'), 'control characters use regular grouping');
+verifyOptions($db->sql === '' && $cache === $before, 'control characters leave each field to its own query');
 OptionsTestLists::$facetCandidates = OptionsTest::$facetCandidates;
 OptionsTestStrays::$facetCandidates = OptionsTest::$facetCandidates;
 $cache = [];
+$db->sql = '';
 OptionsTestLists::primeFacetCounts($db,$scope.' AND active=2',$tail,2,[],$cache,[str_repeat('k', 65)=>1]);
-verifyOptions(str_contains($db->sql, 'GROUP BY fi.field_id, fi.value'), 'a code longer than the compared prefix uses regular grouping');
+verifyOptions($db->sql === '' && $cache === [], 'a code longer than the compared prefix leaves each field to its own query');
 $cache = [];
+$db->sql = '';
 OptionsTestLists::primeFacetCounts($db,$scope.' AND active=3',$tail,2,[],$cache,array_fill_keys(array_map(fn($i) => 'o'.$i, range(1, 33)), 1));
-verifyOptions(str_contains($db->sql, 'GROUP BY fi.field_id, fi.value'), 'more than 32 options use regular grouping');
+verifyOptions($db->sql === '' && $cache === [], 'more than 32 options leave each field to its own query');
+// A long list shown first must not count the short lists of the same form for them:
+// a query over unlike fields can name "red" as "Red", and that option would vanish.
+$mixed = 'OptionsTestMixed';
+eval('class ' . $mixed . ' { public static $facetCandidates = [];'
+	. str_replace('private static function', 'public static function', substr($src, $a, $b-$a)) . '}');
+$long = implode('%% ', array_map(fn($i) => 'c'.$i.'::C'.$i, range(1, 33)));
+$mixed::$facetCandidates = [30=>$long, 31=>'red::Red%% blue::Blue', 32=>'red::Red%% blue::Blue', 33=>''];
+$cache = [];
+$db->sql = '';
+$mixed::primeFacetCounts($db,$scope,$tail,30,[],$cache,array_fill_keys(array_map(fn($i) => 'c'.$i, range(1, 33)), 1));
+$mixed::primeFacetCounts($db,$scope,$tail,33,[],$cache,['red'=>1]);
+verifyOptions($db->sql === '' && $cache === [], 'a long or database-driven list counts no other field');
+$db->rows = [31=>(object)['other'=>0,'kinds'=>1,'n0'=>4,'n1'=>0], 32=>(object)['other'=>0,'kinds'=>2,'n0'=>1,'n1'=>2]];
+$mixed::primeFacetCounts($db,$scope,$tail,31,[],$cache,['red'=>1, 'blue'=>1]);
+verifyOptions(str_contains($db->sql, 'IN (31,32)') && array_keys($cache) === [$key(31), $key(32)] && $cache[$key(31)]['red']->found === 4,
+	'the short lists after it are still counted together, without the long list');
+$db->rows = [];
 $cache = [];
 OptionsTestLists::primeFacetCounts($db,$scope.' AND active=4',$tail,2,[],$cache,array_fill_keys(array_map(fn($i) => 'o'.$i, range(1, 32)), 1));
 verifyOptions(str_contains($db->sql, ' AS n31') && !str_contains($db->sql, 'GROUP BY fi.field_id, fi.value'), '32 options are counted without text ordering');
@@ -115,12 +137,13 @@ verifyOptions(!isset($c[$k(2)]), 'unexpected field discards the attempt');
 $db->rows = []; $db->strays = [];
 $db->ranges = [(object)['lo'=>'4','hi'=>'6'],(object)['lo'=>'8','hi'=>'8']];
 $dense = str_replace('iids_0', 'iids_1', $scope);
+$seen = $db->probes;
 $probe = OptionsTest::compactFacetScope($db, $dense);
 verifyOptions(str_ends_with($probe, ' AND (fi.item_id BETWEEN 4 AND 6 OR fi.item_id BETWEEN 8 AND 8)'), 'preserve hidden item gap');
 verifyOptions(str_contains($db->sql, 'LIMIT 17') && str_contains($db->sql, 'FROM fc_view_iids_1'), 'bounded probe');
-verifyOptions(OptionsTest::compactFacetScope($db, $dense) === $probe && $db->probes === 2, 'one probe per scope');
+verifyOptions(OptionsTest::compactFacetScope($db, $dense) === $probe && $db->probes === $seen + 1, 'one probe per scope');
 $custom = $dense.' AND fi.item_id <> 5';
-verifyOptions(OptionsTest::compactFacetScope($db, $custom) === $custom && $db->probes === 2, 'extra predicates unchanged');
+verifyOptions(OptionsTest::compactFacetScope($db, $custom) === $custom && $db->probes === $seen + 1, 'extra predicates unchanged');
 foreach ([array_fill(0,17,(object)['lo'=>1,'hi'=>2]), false, []] as $i=>$rows) {
 	$db->ranges = $rows;
 	$test = str_replace('iids_0', 'iids_'.($i+2), $scope);
