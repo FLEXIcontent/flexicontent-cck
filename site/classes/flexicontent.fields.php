@@ -5006,7 +5006,10 @@ class FlexicontentFields
 			$offset = intdiv(array_search($fieldId, $ids), 10) * 10;
 			$ids = array_slice($ids, $offset, 10);
 		}
-		if ((!$codes && count($ids) < 2) || count($rawRows) + count($ids) > 32) return;
+		// Only fields that share a usable option list are counted together. Any
+		// other field keeps its own query: a query for several unlike fields could
+		// name a value by another spelling than the field's own query does.
+		if (!$codes || count($rawRows) + count($ids) > 32) return;
 
 		static $attempted = [];
 		$batch = hash('sha256', $scope . implode(',', $ids));
@@ -5018,31 +5021,7 @@ class FlexicontentFields
 		{
 			$keys[$id] = hash('sha256', $scope . ' AND fi.field_id =' . $id . $tail);
 		}
-		if ($codes)
-		{
-			self::countFacetOptions($db, $scope, $keys, $codes, $rawRows);
-			return;
-		}
-
-		$grouped = 'SELECT fi.field_id, ' . substr($scope, strlen('SELECT '))
-			. ' AND fi.field_id IN (' . implode(',', $ids) . ') GROUP BY fi.field_id, fi.value LIMIT 1001';
-		try
-		{
-			$rows = $db->setQuery($grouped)->loadObjectList();
-		}
-		catch (\Exception $e)
-		{
-			// An optional optimization must not suppress an individual filter.
-			return;
-		}
-		if (count($rows) > 1000) return;
-		foreach ($keys as $key) $rawRows[$key] = [];
-		foreach ($rows as $row)
-		{
-			$key = $keys[$row->field_id];
-			unset($row->field_id);
-			$rawRows[$key][$row->value] = $row;
-		}
+		self::countFacetOptions($db, $scope, $keys, $codes, $rawRows);
 	}
 
 	/**
