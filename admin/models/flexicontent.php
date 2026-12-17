@@ -869,45 +869,37 @@ class FlexicontentModelFlexicontent extends \Joomla\CMS\MVC\Model\BaseDatabaseMo
 		if ($return !== NULL) return $return;
 		$return = false;
 
-		$cparams = \Joomla\CMS\Component\ComponentHelper::getParams( 'com_flexicontent' );
-		//$useAssocs = flexicontent_db::useAssociations();
+		// Avoid a locking DELETE when all article associations have a matching article.
+		$orphans = " FROM #__associations AS a LEFT JOIN #__content AS c ON a.id = c.id"
+			. " WHERE a.context = 'com_content.item' AND c.id IS NULL";
 
-		// Clean orphan assosiations
-		$query = 'DELETE e.* FROM #__associations AS e WHERE e.context = "com_content.item" AND e.id IN (SELECT tmp.id FROM (' .
-			'SELECT a.id AS id FROM #__associations AS a ' .
-			'LEFT JOIN #__content AS c ON a.id = c.id ' .
-			'WHERE a.context = "com_content.item" AND c.id IS NULL' .
-		') AS tmp )';
-		try { $this->_db->setQuery($query)->execute(); }
-		catch (Exception $e) {
-			echo '<div class="fcclear"></div><div class="alert alert-warning">' . $e->getMessage() . '<br>' . $query . '</div>';
+		try
+		{
+			if ($this->_db->setQuery('SELECT 1' . $orphans . ' LIMIT 1')->loadResult())
+			{
+				$this->_db->setQuery('DELETE a' . $orphans)->execute();
+			}
+		}
+		catch (Exception $e)
+		{
+			echo '<div class="fcclear"></div><div class="alert alert-warning">' . $e->getMessage() . '</div>';
 		}
 
-		// Check for emtpy language in flexicontent EXT table
-		$query = "SELECT 1"
-			." FROM #__flexicontent_items_ext as ie"
-			." WHERE ie.language='' "
-			." LIMIT 1";
-		$this->_db->setQuery($query);
-		$cnt = $this->_db->loadResult();
-		if ($cnt) return $return = true;
+		// An article can be unbound. Check its language independently of the extension table.
+		if ($this->_db->setQuery("SELECT 1 FROM #__content WHERE language='' LIMIT 1")->loadResult())
+		{
+			return $return = true;
+		}
 
-		$query = "SELECT 1"  // Check for emtpy language in Joomla content EXT table
-			." FROM #__content as i"
-			." WHERE i.language=''"
-			." LIMIT 1";
-		$this->_db->setQuery($query);
-		$cnt = $this->_db->loadResult();
-		if ($cnt) return $return = true;
-
-		$query = "SELECT 1"
-			." FROM #__content as i"
-			." JOIN #__flexicontent_items_ext as ie ON i.id=ie.item_id "
-			." WHERE i.language<>ie.language"
-			." LIMIT 1";
-		$this->_db->setQuery($query);
-		$cnt = $this->_db->loadResult();
-		if ($cnt) return $return = true;
+		// Check both conditions in one pass over the wide table. The LEFT JOIN keeps
+		// empty languages on orphan extension rows visible until the repair runs.
+		$query = "SELECT 1 FROM #__flexicontent_items_ext AS ie"
+			. " LEFT JOIN #__content AS i ON i.id = ie.item_id"
+			. " WHERE ie.language='' OR i.language<>ie.language LIMIT 1";
+		if ($this->_db->setQuery($query)->loadResult())
+		{
+			return $return = true;
+		}
 
 		// Check for not yet transfered language associations
 		$query = "SELECT 1"
@@ -954,19 +946,18 @@ class FlexicontentModelFlexicontent extends \Joomla\CMS\MVC\Model\BaseDatabaseMo
 		if ($return !== NULL) return $return;
 		$return = false;
 
-		// Clear orphan data from the EXTENDED data tables
-		$query = "DELETE d.* FROM #__flexicontent_items_tmp AS d"
-			." LEFT JOIN #__content AS c ON d.id = c.id"
-			." WHERE c.id IS NULL";
-		$this->_db->setQuery($query);
-		$this->_db->execute();
-
-		// Clear orphan data from the TMP data tables
-		$query = "DELETE d.* FROM #__flexicontent_items_ext AS d"
-			." LEFT JOIN #__content AS c ON d.item_id = c.id"
-			." WHERE c.id IS NULL";
-		$this->_db->setQuery($query);
-		$this->_db->execute();
+		// A join DELETE may lock every row even when there is nothing to repair.
+		// Recheck the condition in the DELETE, since content can change after the probe.
+		foreach (array('items_tmp' => 'id', 'items_ext' => 'item_id') as $table => $key)
+		{
+			$probe = 'SELECT 1 FROM #__flexicontent_' . $table . ' AS d'
+				. ' WHERE NOT EXISTS (SELECT 1 FROM #__content AS c WHERE c.id = d.' . $key . ') LIMIT 1';
+			if ($this->_db->setQuery($probe)->loadResult())
+			{
+				$this->_db->setQuery('DELETE d FROM #__flexicontent_' . $table . ' AS d'
+					. ' LEFT JOIN #__content AS c ON d.' . $key . ' = c.id WHERE c.id IS NULL')->execute();
+			}
+		}
 
 		// Find columns cached
 		$cache_tbl = "#__flexicontent_items_tmp";
@@ -2134,11 +2125,16 @@ class FlexicontentModelFlexicontent extends \Joomla\CMS\MVC\Model\BaseDatabaseMo
 
 		try { $db->execute(); } catch (Exception $e) { echo $e->getMessage(); }
 
-		// DELETE bad top-level assets, only root.1 should exist
-		$query = $db->getQuery(true)->delete('#__assets')->where('(parent_id=0 OR level=0) AND name<>' . $db->quote('root.1'));
-		$db->setQuery($query);
-
-		try { $db->execute(); } catch (Exception $e) { echo $e->getMessage(); }
+		// Only root.1 belongs at the top level. Avoid locking healthy assets.
+		$invalid = '(parent_id=0 OR level=0) AND name<>' . $db->quote('root.1');
+		try
+		{
+			if ($db->setQuery('SELECT 1 FROM #__assets WHERE ' . $invalid . ' LIMIT 1')->loadResult())
+			{
+				$db->setQuery($db->getQuery(true)->delete('#__assets')->where($invalid))->execute();
+			}
+		}
+		catch (Exception $e) { echo $e->getMessage(); }
 
 		// SET Access View Level to public (=1) for fields that do not have their Level set
 		$query = $db->getQuery(true)->update('#__flexicontent_fields')->set('access = 1')->where('access = 0');

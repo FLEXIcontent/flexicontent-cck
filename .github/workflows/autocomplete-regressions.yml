@@ -49,6 +49,12 @@ jobs:
           FC_AUTOCOMPLETE_TEST_USER: autocomplete
           FC_AUTOCOMPLETE_TEST_PASSWORD: autocomplete-test
         run: php -d error_reporting=-1 tests/short-search-words-database.php
+      - name: Post-install checks and orphan repair
+        env:
+          FC_AUTOCOMPLETE_TEST_DATABASE: autocomplete_test
+          FC_AUTOCOMPLETE_TEST_USER: autocomplete
+          FC_AUTOCOMPLETE_TEST_PASSWORD: autocomplete-test
+        run: php -d error_reporting=-1 tests/postinstall-integrity-database.php
       - name: File usage count, file indexes and the list of viewable categories
         env:
           FC_AUTOCOMPLETE_TEST_DATABASE: autocomplete_test
@@ -61,3 +67,9 @@ jobs:
           FC_AUTOCOMPLETE_TEST_USER: autocomplete
           FC_AUTOCOMPLETE_TEST_PASSWORD: autocomplete-test
         run: php -d error_reporting=-1 tests/file-list-page-and-users-total-database.php
+      - name: Unbound article counts and repair pages
+        env:
+          FC_AUTOCOMPLETE_TEST_DATABASE: autocomplete_test
+          FC_AUTOCOMPLETE_TEST_USER: autocomplete
+          FC_AUTOCOMPLETE_TEST_PASSWORD: autocomplete-test
+        run: php -d error_reporting=-1 tests/unbound-counts-database.php
