@@ -194,7 +194,7 @@ class FlexicontentModelTags extends \Joomla\CMS\MVC\Model\BaseDatabaseModel
 		$this->_active_limit = strlen($jinput->getString('limit', ''));
 
 		$limit = $this->_active_limit
-			? $jinput->getInt('limit', 0)
+			? flexicontent_html::getRequestLimit($this->_params, $jinput)
 			: $this->_params->get('limit');
 		$this->setState('limit', $limit);
 
@@ -209,21 +209,6 @@ class FlexicontentModelTags extends \Joomla\CMS\MVC\Model\BaseDatabaseModel
 
 		// Query the content items
 		$query = $this->_buildQuery();
-
-		/**
-		 * Check if Text Search / Filters / AI are NOT active and special before FORM SUBMIT (per page) -limit- was configured
-		 * NOTE: this must run AFTER _buildQuery() !
-		 */
-
-		$use_limit_before = $app->getUserState('use_limit_before_search_filt', 0);
-
-		if ($use_limit_before)
-		{
-			$limit_before = (int) $this->_params->get('limit_before_search_filt', 0);
-			$limit = $use_limit_before  ?  $limit_before  :  $limit;
-			$jinput->set('limit', $limit);
-			$this->setState('limit', $limit);
-		}
 
 		// Get limitstart, and in case limit has been changed, adjust it accordingly
 		$limitstart	= $jinput->getInt('limitstart', $jinput->getInt('start', 0));

@@ -378,7 +378,10 @@ class FlexicontentModelCategory extends \Joomla\CMS\MVC\Model\BaseDatabaseModel 
 		// Get limit from http request OR use default category parameters
 		$this->_listall = $app->input->get('listall', 0, 'int');
 		$this->_active_limit = strlen( $app->input->get('limit', '', 'string') );
-		$limit = $this->_active_limit ? $app->input->get('limit', 0, 'int') : $this->_params->get('limit');
+		$exportMax = (int) $this->getState('category.csv_limit', 0);
+		$limit = $this->_active_limit
+			? flexicontent_html::getRequestLimit($this->_params, $app->input, true, $exportMax)
+			: $this->_params->get('limit');
 		$this->setState('limit', $limit);
 
 
@@ -402,11 +405,11 @@ class FlexicontentModelCategory extends \Joomla\CMS\MVC\Model\BaseDatabaseModel 
 
 		// Check if Text Search / Filters / AI are NOT active and special before FORM SUBMIT (per page) -limit- was configured
 		// NOTE: this must run AFTER _buildQuery() !
-		$use_limit_before = $app->getUserState('use_limit_before_search_filt', 0);
+		$use_limit_before = $app->get('flexicontent.use_limit_before_search_filt', 0);
 		if ( $use_limit_before )
 		{
 			$limit_before = (int) $this->_params->get('limit_before_search_filt', 0);
-			$limit = $use_limit_before  ?  $limit_before  :  $limit;
+			$limit = $limit_before;
 			$app->input->set('limit', $limit);
 			$this->setState('limit', $limit);
 		}
@@ -1383,19 +1386,19 @@ class FlexicontentModelCategory extends \Joomla\CMS\MVC\Model\BaseDatabaseModel 
 		// Check if doing a before FORM SUBMIT, "FEATURED ONLY" item list  --  then check if Text Search / Filters / AI are NOT active and LIST-ALL Flag not present
 		$use_limit_before = (int) $this->_params->get('use_limit_before_search_filt', 0);
 
-		$app->setUserState('use_limit_before_search_filt', 0);
+		$app->set('flexicontent.use_limit_before_search_filt', 0);
 		if ( $use_limit_before )
 		{
 			if ( empty($this->_active_filts) && empty($this->_active_search) && empty($this->_active_ai) && empty($this->_listall) )
 			{
-				$app->setUserState('use_limit_before_search_filt', $use_limit_before);
+				$app->set('flexicontent.use_limit_before_search_filt', $use_limit_before);
 				if ($use_limit_before==2) $flag_featured = 2;
 			}
 		}
 
 
 		// Now include featured items according to state calculated above
-		if ( !$app->getUserState('use_limit_before_search_filt', 0) )
+		if ( !$app->get('flexicontent.use_limit_before_search_filt', 0) )
 			switch ($flag_featured)
 			{
 				case 1: $where .= ' AND i.featured=0'; break;   // 1: normal only
