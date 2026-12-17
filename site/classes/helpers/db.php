@@ -2340,13 +2340,27 @@ class flexicontent_db
 
 		// Get associated translations
 		$db = \Joomla\CMS\Factory::getContainer()->get(\Joomla\Database\DatabaseInterface::class);
-		$query = 'SELECT a.id as id, k.id as original_id'
-			. ' FROM #__associations AS a'
-			. ' JOIN #__associations AS k ON a.`key`=k.`key`'
-			. ' JOIN #__content AS i ON i.id = k.id AND i.language = '. $db->Quote(flexicontent_html::getSiteDefaultLang())
-			. ' WHERE a.id IN ('. implode(',', $ids) .') AND a.context = "com_content.item"'
-		;
-		$assoc_keys = $db->setQuery($query)->loadObjectList('id');
+		// Most relation lists on a single-language site have no associations at all.
+		// Still assign each item's own ID below, just as an empty lookup would.
+		static $hasItemAssociations = null;
+		if ($hasItemAssociations === null)
+		{
+			$hasItemAssociations = (bool) $db->setQuery(
+				"SELECT 1 FROM #__associations WHERE context = 'com_content.item' LIMIT 1"
+			)->loadResult();
+		}
+
+		$assoc_keys = array();
+		if ($hasItemAssociations)
+		{
+			$query = 'SELECT a.id as id, k.id as original_id'
+				. ' FROM #__associations AS a'
+				. ' JOIN #__associations AS k ON a.`key`=k.`key`'
+				. ' JOIN #__content AS i ON i.id = k.id AND i.language = '. $db->Quote(flexicontent_html::getSiteDefaultLang())
+				. ' WHERE a.id IN ('. implode(',', $ids) .') AND a.context = "com_content.item"'
+			;
+			$assoc_keys = $db->setQuery($query)->loadObjectList('id');
+		}
 
 		if (!empty($items))
 		{
