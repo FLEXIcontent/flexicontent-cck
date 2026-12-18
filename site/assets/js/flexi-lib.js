@@ -1677,10 +1677,26 @@
 					remoteContainer.addEventListener('input', remoteHandler);
 					remoteContainer.addEventListener('focusin', remoteHandler);
 				}
-				el.addEventListener('fc:relation-options', function() {
+				// Leave unused rows alone. Reopening a dropdown starts a fresh search.
+				var invalidateRemote = function() {
+					clearTimeout(searchTimer);
+					++requestNumber;
+				};
+				el.addEventListener('hideDropdown', function() {
+					if (el.fc_choices_instance !== choicesInstance) return;
+					invalidateRemote();
+					// Discard stale options but keep the user's selected values.
+					choicesInstance.clearChoices();
+				});
+				el.addEventListener('showDropdown', function() {
 					if (el.fc_choices_instance === choicesInstance) fetchRemote(choicesInstance.input?.element.value || '');
 				});
-				fetchRemote('');
+				el.addEventListener('fc:relation-options', function() {
+					if (el.fc_choices_instance !== choicesInstance) return;
+					invalidateRemote();
+					choicesInstance.clearChoices();
+					if (choicesInstance.dropdown?.isActive) fetchRemote(choicesInstance.input?.element.value || '');
+				});
 			}
 
 			// Set initial data if provided
