@@ -123,8 +123,17 @@ class flexicontent_db
 	{
 		$db = \Joomla\CMS\Factory::getContainer()->get(\Joomla\Database\DatabaseInterface::class);
 		$query = 'UPDATE IGNORE #__flexicontent_fields_item_relations'
-			. ' SET value_integer = CAST(value AS SIGNED), value_decimal = CAST(value AS DECIMAL(65,15)), value_datetime = CAST(value AS DATETIME) '
-			. (!$all ? ' WHERE item_id = ' . (int) $obj->item_id . ' AND field_id = ' . (int) $obj->field_id . ' AND valueorder = ' . (int) $obj->valueorder. ' AND suborder = ' . (int) $obj->suborder : '');
+			. ' SET value_integer = CAST(value AS SIGNED), value_decimal = CAST(value AS DECIMAL(65,15)), value_datetime = CAST(value AS DATETIME) ';
+		if (!$all)
+		{
+			if (!$obj) return;
+			$keys = array();
+			foreach (is_array($obj) ? $obj : array($obj) as $record)
+			{
+				$keys[] = sprintf('(%d,%d,%d,%d)', $record->item_id, $record->field_id, $record->valueorder, $record->suborder);
+			}
+			$query .= ' WHERE (item_id,field_id,valueorder,suborder) IN (' . implode(',', $keys) . ')';
+		}
 		$db->setQuery($query);
 		$db->execute();
 	}

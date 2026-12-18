@@ -2731,12 +2731,6 @@ class ParentClassItem extends FCModelAdmin
 				$db->setQuery('DELETE FROM #__flexicontent_items_versions WHERE item_id='.$item->id);
 				$db->execute();
 
-				// Delete data that were bogusly in the past
-				$db->setQuery('DELETE FROM #__flexicontent_fields_item_relations WHERE item_id NOT IN (SELECT id FROM #__content)');
-				$db->execute();
-				$db->setQuery('DELETE FROM #__flexicontent_items_versions WHERE item_id NOT IN (SELECT id FROM #__content)');
-				$db->execute();
-
 				$this->setId(0);
 				$this->setError( $this->getError().' '.\Joomla\CMS\Language\Text::_('FLEXI_NEW_ITEM_NOT_CREATED') );
 			}
@@ -3845,7 +3839,7 @@ class ParentClassItem extends FCModelAdmin
 			}
 
 			// Update values of common data types
-			foreach($rel_update_objs as $obj) flexicontent_db::setValues_commonDataTypes($obj);
+			if ($rel_update_objs) flexicontent_db::setValues_commonDataTypes($rel_update_objs);
 			//echo "<pre>"; print_r($rel_update_objs); exit;
 
 
