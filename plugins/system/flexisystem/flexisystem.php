@@ -2929,6 +2929,7 @@ if ($document !== null && method_exists($document, 'getWebAssetManager')) {
 		if ($table->getTableName() !== '#__categories' || ($table->extension ?? '') !== 'com_content' || empty($table->id)) return;
 
 		$db = Factory::getContainer()->get(\Joomla\Database\DatabaseInterface::class);
+		FlexicontentFinderVisibility::forgetVisibility($table);
 		$this->categoryBeforeStore[$table->id] = $db->setQuery('SELECT parent_id, access, published FROM #__categories WHERE id = '
 			. (int) $table->id)->loadObject();
 	}
@@ -2941,10 +2942,17 @@ if ($document !== null && method_exists($document, 'getWebAssetManager')) {
 		{
 			$previous = $this->categoryBeforeStore[$table->id];
 			unset($this->categoryBeforeStore[$table->id]);
-			if ($event->getArgument('result') && ((int) $previous->parent_id !== (int) $table->parent_id
-				|| (int) $previous->access !== (int) $table->access || (int) $previous->published !== (int) $table->published))
+			if (!$event->getArgument('result')) return;
+
+			$changed = (int) $previous->parent_id !== (int) $table->parent_id
+				|| (int) $previous->access !== (int) $table->access
+				|| (int) $previous->published !== (int) $table->published;
+
+			// Batch stores have no later save event. A failed notification must
+			// leave the model event free to retry the visibility update.
+			if (!$changed || FlexicontentFinderVisibility::notify('onFinderAfterSave', array('com_categories.category', $table, false)))
 			{
-				FlexicontentFinderVisibility::notify('onFinderAfterSave', array('com_categories.category', $table, false));
+				FlexicontentFinderVisibility::rememberVisibility('category', $table, $changed);
 			}
 			return;
 		}

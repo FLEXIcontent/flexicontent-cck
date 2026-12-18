@@ -328,6 +328,12 @@ class FlexicontentModelType extends FCModelAdmin
 	 */
 	protected function _prepareBind($record, & $data)
 	{
+		if (!empty($record->id))
+		{
+			require_once JPATH_ADMINISTRATOR . '/components/com_flexicontent/helpers/findervisibility.php';
+			FlexicontentFinderVisibility::rememberVisibility('type', $record);
+		}
+
 		/**
 		 * Special handling of some FIELDSETs: e.g. 'attribs/params' and optionally for other fieldsets too, like: 'metadata'
 		 * By doing partial merging of these arrays we support having only a sub-set of them inside the form
@@ -398,7 +404,7 @@ class FlexicontentModelType extends FCModelAdmin
 			require_once JPATH_ADMINISTRATOR . '/components/com_flexicontent/helpers/findervisibility.php';
 			if (FlexicontentFinderVisibility::indexingEnabled())
 			{
-				FlexicontentFinderVisibility::refresh('type', [$record->id]);
+				FlexicontentFinderVisibility::refreshSavedType($record);
 			}
 		}
 

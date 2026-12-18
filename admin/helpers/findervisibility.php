@@ -176,6 +176,45 @@ class FlexicontentFinderVisibility
 		}
 	}
 
+	// Compare the actual table object, not just its ID. A request may store it again
+	// or load another copy of the same record. Never suppress an unknown event.
+	private static $savedVisibility;
+
+	private static function signature($scope, $row)
+	{
+		return [$scope, (int) $row->id, (int) ($row->access ?? -1), (int) ($row->published ?? -1),
+			$scope === 'category' ? (int) ($row->parent_id ?? -1) : null];
+	}
+
+	public static function forgetVisibility($row)
+	{
+		if (isset(self::$savedVisibility[$row])) unset(self::$savedVisibility[$row]);
+	}
+
+	public static function rememberVisibility($scope, $row, $changed = false)
+	{
+		self::$savedVisibility ??= new \WeakMap();
+		self::$savedVisibility[$row] = [self::signature($scope, $row), $changed];
+	}
+
+	public static function visibilityUnchanged($scope, $row, $nativeCategory = false)
+	{
+		// Joomla's native category adapter can overwrite access between the
+		// table notification and a com_categories save. Reapply our rules then.
+		if (!isset(self::$savedVisibility[$row])) return false;
+		[$signature, $changed] = self::$savedVisibility[$row];
+		return !($nativeCategory && $changed) && $signature === self::signature($scope, $row);
+	}
+
+	/** The Finder event normally runs before the type model's fallback. */
+	public static function refreshSavedType($row)
+	{
+		if (self::visibilityUnchanged('type', $row)) return;
+
+		self::refresh('type', [$row->id]);
+		self::rememberVisibility('type', $row);
+	}
+
 	/** Run after the native adapter, which also updates its rows directly on incremental events. */
 	public static function afterSave($event)
 	{
@@ -186,9 +225,10 @@ class FlexicontentFinderVisibility
 		if (in_array($context, ['com_content.article', 'com_content.form', 'com_flexicontent.form'], true))
 			self::refresh('article', [$row->id]);
 		elseif ($context === 'com_flexicontent.type')
-			self::refresh('type', [$row->id]);
+			self::refreshSavedType($row);
 		elseif (in_array($context, ['com_categories.category', 'com_flexicontent.category'], true)
-			&& ($row->extension ?? 'com_content') === 'com_content')
+			&& ($row->extension ?? 'com_content') === 'com_content'
+			&& !self::visibilityUnchanged('category', $row, $context === 'com_categories.category'))
 			self::refresh('category', [$row->id]);
 	}
 
@@ -213,6 +253,16 @@ class FlexicontentFinderVisibility
 		$db = Factory::getContainer()->get(DatabaseInterface::class);
 		$core = new Registry(PluginHelper::getPlugin('finder', 'content')->params ?? '');
 		$fc = $scope === 'type' ? new Registry(PluginHelper::getPlugin('finder', 'flexicontent')->params ?? '') : null;
+		// Disabling an adapter leaves its existing links in Finder. A later
+		// type rename must not be needed to hide a newly restricted subtree.
+		if ($scope === 'category' && !PluginHelper::isEnabled('finder', 'flexicontent')
+			&& $db->setQuery("SELECT 1 FROM #__finder_links WHERE url LIKE 'index.php?option=com_flexicontent&view=item&id=%'", 0, 1)->loadResult())
+		{
+			$params = $db->setQuery("SELECT params FROM #__extensions WHERE type = 'plugin' AND folder = 'finder' AND element = 'flexicontent'")->loadResult();
+			$fc = new Registry($params ?: '');
+		}
+
+		$pending = [];
 		foreach (self::items($scope, $ids) as $row)
 		{
 			$access = self::accessLevel($row->access, $row->type_access, $row);
@@ -227,13 +277,90 @@ class FlexicontentFinderVisibility
 			}
 			foreach ($links as $url => $published)
 			{
-				$query = $db->getQuery(true)->update('#__finder_links')
-					->set('access = ' . $access)->set('state = ' . (int) $published)
-					->set('publish_start_date = ' . ((int) $row->publish_up ? $db->quote($row->publish_up) : 'NULL'))
-					->set('publish_end_date = ' . ((int) $row->publish_down ? $db->quote($row->publish_down) : 'NULL'))
-					->where('url = ' . $db->quote($url));
-				$db->setQuery($query)->execute();
+				$pending[$url] = [
+					'access' => (int) $access,
+					'state' => (int) $published,
+					'publish_start_date' => (int) $row->publish_up ? $row->publish_up : null,
+					'publish_end_date' => (int) $row->publish_down ? $row->publish_down : null,
+				];
+				if (count($pending) === 500)
+				{
+					self::writeLinks($db, $pending);
+					$pending = [];
+				}
 			}
+		}
+		if ($pending) self::writeLinks($db, $pending);
+	}
+
+	/** Find older category-specific keys in one lookup per batch, including legacy-only items. */
+	private static function includeLegacyLinks($db, array $links)
+	{
+		$patterns = [];
+		foreach ($links as $url => $values)
+		{
+			if (str_starts_with($url, 'index.php?option=com_flexicontent&view=item&id='))
+			{
+				// Keep the underscore literal so the index can use the whole URL prefix.
+				$patterns[] = 'url LIKE ' . $db->quote(str_replace('_', '!_', $url) . '&cid=%') . " ESCAPE '!'";
+			}
+		}
+		if (!$patterns) return $links;
+
+		$query = 'SELECT url FROM #__finder_links WHERE ' . implode(' OR ', $patterns);
+		foreach ($db->setQuery($query)->loadColumn() as $url)
+		{
+			// Match the complete original key, including the item ID, before copying its values.
+			$base = explode('&cid=', $url, 2)[0];
+			if (isset($links[$base])) $links[$url] = $links[$base];
+		}
+		return $links;
+	}
+
+	/** Update only the specified columns of existing URLs. Never insert missing links. */
+	public static function writeLinks($db, array $links)
+	{
+		foreach (array_chunk($links, 500, true) as $batch)
+		{
+			self::updateLinks($db, self::includeLegacyLinks($db, $batch));
+		}
+	}
+
+	private static function updateLinks($db, array $links)
+	{
+		foreach (array_chunk($links, 500, true) as $batch)
+		{
+			$urls = [];
+			$columns = [];
+			foreach ($batch as $url => $values)
+			{
+				$key = $db->quote($url);
+				$urls[] = $key;
+				foreach ($values as $column => $value)
+				{
+					$columns[$column][$key] = $value === null ? 'NULL' : (is_int($value) ? (string) $value : $db->quote($value));
+				}
+			}
+
+			$query = $db->getQuery(true)->update('#__finder_links');
+			foreach ($columns as $column => $values)
+			{
+				$name = $db->quoteName($column);
+				if (count($values) === count($urls) && count(array_unique($values)) === 1)
+				{
+					$query->set($name . ' = ' . reset($values));
+					continue;
+				}
+
+				$case = 'CASE url';
+				foreach ($values as $url => $value)
+				{
+					$case .= ' WHEN ' . $url . ' THEN ' . $value;
+				}
+				$query->set($name . ' = ' . $case . ' ELSE ' . $name . ' END');
+			}
+			$query->where('url IN (' . implode(',', $urls) . ')');
+			$db->setQuery($query)->execute();
 		}
 	}
 }
