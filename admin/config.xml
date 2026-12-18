@@ -273,6 +273,11 @@
 
 		<field name="" type="separator" default="FLEXI_PERFORMANCE" label="" level="level0" />
 
+			<field name="skip_hidden_field_forms" type="radio" default="0" label="FLEXI_SKIP_HIDDEN_FIELD_FORMS" class="btn-group btn-group-yesno">
+				<option value="0">JNO</option>
+				<option value="1">JYES</option>
+			</field>
+
 			<field name="always_create_fields_display" type="fcradio" default="0" label="FLEXI_ALWAYS_CREATE_FIELDS_DISPLAY" description="FLEXI_ALWAYS_CREATE_FIELDS_DISPLAY_DESC" class="group-fcset fc-cleared">
 				<option value="1">FLEXI_ALWAYS_NOT_RECOMMENDED</option>
 				<option value="0">FLEXI_ONLY_WHEN_NEEDED</option>

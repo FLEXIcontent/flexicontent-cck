@@ -711,8 +711,18 @@ class FlexicontentViewItem extends FlexicontentViewBaseRecord
 		// ***
 
 		if ( $print_logging_info )  $start_microtime = microtime(true);
+		$skipHiddenForms = $cparams->get('skip_hidden_field_forms', 0)
+			&& !is_dir(JPATH_THEMES . '/' . $app->getTemplate() . '/html/com_flexicontent/item');
 		foreach ($fields as $field)
 		{
+			// Keep grouped fields, core controls and plugin-generated hidden inputs available.
+			if ($skipHiddenForms && !$field->iscore && empty($field->ingroup) && !$field->parameters->get('use_ingroup')
+				&& (in_array((int) ($field->formhidden ?? 0), array(3, $isSite ? 1 : 2), true)
+					|| $field->parameters->get($isSite ? 'frontend_hidden' : 'backend_hidden')))
+			{
+				$field->html = null;
+				continue;
+			}
 			FlexicontentFields::getFieldFormDisplay($field, $item, $user);
 		}
 		if ( $print_logging_info ) $fc_run_times['render_field_html'] = round(1000000 * 10 * (microtime(true) - $start_microtime)) / 10;

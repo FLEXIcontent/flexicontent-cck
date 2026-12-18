@@ -2769,6 +2769,11 @@ if ($document !== null && method_exists($document, 'getWebAssetManager')) {
 	 */
 	public function onContentChangeState($context, $pks, $value)
 	{
+		if ($context === 'com_content.category' && is_callable(array('flexicontent_cats', 'resetTreeCache')))
+		{
+			flexicontent_cats::resetTreeCache();
+		}
+
 		if ($context != 'com_content.article' || $this->_isInternalEvent()) {
 			return true;
 		}
@@ -2934,10 +2939,31 @@ if ($document !== null && method_exists($document, 'getWebAssetManager')) {
 			. (int) $table->id)->loadObject();
 	}
 
+	/** Joomla's category manager can publish a whole subtree without storing individual rows. */
+	public function onCategoryChangeState(\Joomla\Event\EventInterface $event)
+	{
+		if (is_callable(array('flexicontent_cats', 'resetTreeCache')))
+		{
+			flexicontent_cats::resetTreeCache();
+		}
+	}
+
+	public function onTableAfterDelete(\Joomla\Event\EventInterface $event)
+	{
+		if ($event->getArgument('subject')->getTableName() === '#__categories' && is_callable(array('flexicontent_cats', 'resetTreeCache')))
+		{
+			flexicontent_cats::resetTreeCache();
+		}
+	}
+
 	/** Batch operations can store tables without emitting the corresponding model save event. */
 	public function onTableAfterStore(\Joomla\Event\EventInterface $event)
 	{
 		$table = $event->getArgument('subject');
+		if ($table->getTableName() === '#__categories' && is_callable(array('flexicontent_cats', 'resetTreeCache')))
+		{
+			flexicontent_cats::resetTreeCache();
+		}
 		if ($table->getTableName() === '#__categories' && isset($this->categoryBeforeStore[$table->id]))
 		{
 			$previous = $this->categoryBeforeStore[$table->id];
@@ -2977,6 +3003,10 @@ if ($document !== null && method_exists($document, 'getWebAssetManager')) {
 	public function onTableAfterReorder(\Joomla\Event\EventInterface $event)
 	{
 		$table = $event->getArgument('subject');
+		if ($table->getTableName() === '#__categories' && is_callable(array('flexicontent_cats', 'resetTreeCache')))
+		{
+			flexicontent_cats::resetTreeCache();
+		}
 		if ($table->getTableName() !== '#__content' || empty($table->catid) || $this->_isInternalEvent())
 		{
 			return;
