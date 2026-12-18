@@ -46,6 +46,27 @@ try {
         }
         $checks += 3;
     }
+    // An image header alone is not evidence that the encoder finished writing.
+    $valid = file_get_contents("$dir/out-jpeg.webp");
+    $damaged = substr($valid, 0, -10);
+    $target = "$dir/preserved.webp";
+    file_put_contents($target, $valid);
+    touch($target, time() - 10);
+    foreach (['truncated' => $damaged, 'mislabelled' => file_get_contents("$dir/source-png.png")] as $case => $bytes) {
+        $bad = "$dir/$case.webp";
+        file_put_contents($bad, $bytes);
+        if (!getimagesize($bad)) throw new RuntimeException("Invalid fixture for $case");
+        if ($generator->generateWebpVariant($bad, "$dir/preserved") || file_get_contents($target) !== $valid) {
+            throw new RuntimeException("Replaced good variant with $case WebP");
+        }
+        if (glob("$dir/preserved.*.webp")) throw new RuntimeException('Temporary file leaked');
+        file_put_contents("$dir/repair.webp", $bytes);
+        if (!$generator->generateWebpVariant("$dir/source-jpeg.jpeg", "$dir/repair")
+            || file_get_contents("$dir/repair.webp") !== $valid) {
+            throw new RuntimeException("Did not repair $case cached variant");
+        }
+        $checks += 3;
+    }
 } finally {
     foreach (glob($dir . '/*') as $file) unlink($file);
     rmdir($dir);

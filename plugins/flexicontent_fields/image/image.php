@@ -2040,75 +2040,98 @@ class plgFlexicontent_fieldsImage extends FCField
 		$webp_path = $dest_no_ext . '.webp';
 		$quality   = max(1, min(100, (int) $quality));
 
+		// The dimensions can be readable even when the encoder stopped partway through the RIFF payload.
+		$isCompleteWebp = static function ($path)
+		{
+			$header = @file_get_contents($path, false, null, 0, 64);
+			if ($header === false || strlen($header) < 12) return false;
+			$size = @getimagesizefromstring($header);
+			return $size && $size[2] === IMAGETYPE_WEBP
+				&& @filesize($path) >= 8 + unpack('V', $header, 4)[1];
+		};
+
 		// Ne pas régénérer si le webp est déjà à jour par rapport à la source
-		if (file_exists($webp_path) && filemtime($webp_path) >= filemtime($src_path) && @getimagesize($webp_path))
+		if (file_exists($webp_path) && filemtime($webp_path) >= filemtime($src_path) && $isCompleteWebp($webp_path))
 		{
 			return true;
 		}
 
 		// --- Méthode 1 : GD natif (PHP >= 5.5 compilé avec --with-webp) ---
-		if (function_exists('imagewebp'))
+		static $failed = array(), $canConvert;
+		$key = serialize(array($src_path, @filemtime($src_path), $webp_path, $quality));
+		if (isset($failed[$key])) return false;
+
+		// Publish only a complete image. Readers may still be using the previous WebP.
+		$temp = $dest_no_ext . '.' . bin2hex(random_bytes(8)) . '.webp';
+		$ok = false;
+		try
 		{
-			$ext = strtolower(pathinfo($src_path, PATHINFO_EXTENSION));
-			$img = null;
-
-			switch ($ext)
+			if (strtolower(pathinfo($src_path, PATHINFO_EXTENSION)) === 'webp')
 			{
-				case 'jpg':
-				case 'jpeg':
-					$img = @imagecreatefromjpeg($src_path);
-					break;
-				case 'png':
-					$img = @imagecreatefrompng($src_path);
-					if ($img)
-					{
-						imagealphablending($img, false);
-						imagesavealpha($img, true);
-					}
-					break;
-				case 'gif':
-					$img = @imagecreatefromgif($src_path);
-					break;
-				case 'webp':
-					// Source déjà en webp : copie directe
-					return @copy($src_path, $webp_path);
-			}
-
-			if ($img)
-			{
-				// GD's WebP encoder requires true-colour images (GIF/indexed PNG are palettes).
-				if (!imageistruecolor($img)) imagepalettetotruecolor($img);
-				$ok = @imagewebp($img, $webp_path, $quality);
-
-				if ($ok && @getimagesize($webp_path))
+				$ok = @copy($src_path, $temp);
+				if ($ok && !$isCompleteWebp($temp))
 				{
-					@chmod($webp_path, 0644);
-					return true;
+					$failed[$key] = true;
+					return false;
 				}
 			}
-		}
-
-		// --- Méthode 2 : ImageMagick via exec() (fallback) ---
-		$disabled_funcs = array_map('trim', explode(',', (string) ini_get('disable_functions')));
-
-		if (function_exists('exec') && !in_array('exec', $disabled_funcs))
-		{
-			$cmd = 'convert '
-				. escapeshellarg($src_path)
-				. ' -quality ' . (int) $quality
-				. ' ' . escapeshellarg($webp_path)
-				. ' 2>&1';
-			exec($cmd, $output, $return_code);
-
-			if ($return_code === 0 && file_exists($webp_path))
+			elseif (function_exists('imagewebp'))
 			{
-				@chmod($webp_path, 0644);
-				return true;
-			}
-		}
+				$ext = strtolower(pathinfo($src_path, PATHINFO_EXTENSION));
+				$img = null;
 
-		// Échec silencieux : la génération WebP ne bloque pas le reste
-		return false;
+				switch ($ext)
+				{
+					case 'jpg':
+					case 'jpeg':
+						$img = @imagecreatefromjpeg($src_path);
+						break;
+					case 'png':
+						$img = @imagecreatefrompng($src_path);
+						if ($img)
+						{
+							imagealphablending($img, false);
+							imagesavealpha($img, true);
+						}
+						break;
+					case 'gif':
+						$img = @imagecreatefromgif($src_path);
+						break;
+				}
+				if ($img)
+				{
+					if (!imageistruecolor($img)) imagepalettetotruecolor($img);
+					$ok = @imagewebp($img, $temp, $quality) && $isCompleteWebp($temp);
+				}
+			}
+
+			if (!$ok && $canConvert === null)
+			{
+				$canConvert = false;
+				if (function_exists('exec'))
+				{
+					exec('convert -version 2>&1', $output, $status);
+					$canConvert = !$status && stripos(implode(' ', $output), 'ImageMagick') !== false;
+				}
+			}
+			if (!$ok && $canConvert)
+			{
+				exec('convert ' . escapeshellarg($src_path) . ' -quality ' . $quality . ' ' . escapeshellarg($temp) . ' 2>&1', $output, $status);
+				clearstatcache(true, $temp);
+				$ok = !$status && $isCompleteWebp($temp);
+			}
+			if ($ok)
+			{
+				@chmod($temp, 0644);
+				if (@rename($temp, $webp_path)) return true;
+			}
+			$failed[$key] = true;
+			return false;
+		}
+		finally
+		{
+			if (is_file($temp)) @unlink($temp);
+		}
 	}
 
 
@@ -2432,7 +2455,7 @@ class plgFlexicontent_fieldsImage extends FCField
 		}
 
 		// Check for original file have been deleted or is not being a file
-		$filesize = is_file($file_path) ? @getimagesize($file_path) : false;
+		$filesize = @getimagesize($file_path);
 		if (!$filesize)
 		{
 			return ($images_processed[$field_index][$file_path] = false);
@@ -2473,7 +2496,7 @@ class plgFlexicontent_fieldsImage extends FCField
 			$thumbname = $size . '_' . ($check_small ? '' : $extra_prefix) . $filename;
 			$path	= Path::clean($dest_path .DS. $thumbname);
 
-			$filesize = is_file($path) ? @getimagesize($path) : false;
+			$filesize = @getimagesize($path);
 			if ($filesize)
 			{
 				$filesize_w = $filesize[0];
@@ -2988,6 +3011,9 @@ class plgFlexicontent_fieldsImage extends FCField
 			'OPTIONS -Indexes -ExecCGI'."\n";
 
 		// write .htaccess file
+		// A folder may have been re-created at the same path during this request.
+		if (@file_get_contents($htaccess_file) === $file_contents) return;
+
 		$fh = @ fopen($htaccess_file, 'w');
 		if (!$fh)
 		{

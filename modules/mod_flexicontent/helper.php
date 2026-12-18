@@ -113,8 +113,7 @@ class modFlexicontentHelper
 			if ($use_webp && !$_src_is_webp) {
 				$webp_fs  = preg_replace('/\.(jpe?g|png|gif)$/i', '.webp', $main_fs);
 				$webp_url = preg_replace('/\.(jpe?g|png|gif)$/i', '.webp', $main_url);
-				if (file_exists($webp_fs)) {
-					$webp_dimensions = @getimagesize($webp_fs);
+				if (($webp_dimensions = @getimagesize($webp_fs)) !== false) {
 					if ($webp_dimensions && $webp_dimensions[0]) {
 						$srcset_webp[(int) $webp_dimensions[0]] = $_srcset_url($webp_url) . ' ' . (int) $webp_dimensions[0] . 'w';
 					}
@@ -145,8 +144,7 @@ class modFlexicontentHelper
 					if ($use_webp && !$_src_is_webp) {
 						$webp_fs  = preg_replace('/\.(jpe?g|png|gif)$/i', '.webp', $s_fs);
 						$webp_url = preg_replace('/\.(jpe?g|png|gif)$/i', '.webp', $s_url);
-						if (file_exists($webp_fs)) {
-							$webp_dimensions = @getimagesize($webp_fs);
+						if (($webp_dimensions = @getimagesize($webp_fs)) !== false) {
 							if ($webp_dimensions && $webp_dimensions[0]) {
 								$srcset_webp[(int) $webp_dimensions[0]] = $_srcset_url($webp_url) . ' ' . (int) $webp_dimensions[0] . 'w';
 							}
@@ -159,8 +157,7 @@ class modFlexicontentHelper
 					if ($use_webp && !$_src_is_webp) {
 						$webp_fs  = preg_replace('/\.(jpe?g|png|gif)$/i', '.webp', $main_fs);
 						$webp_url = preg_replace('/\.(jpe?g|png|gif)$/i', '.webp', $main_url);
-						if (file_exists($webp_fs)) {
-							$webp_dimensions = @getimagesize($webp_fs);
+						if (($webp_dimensions = @getimagesize($webp_fs)) !== false) {
 							if ($webp_dimensions && $webp_dimensions[0]) {
 								$srcset_webp[(int) $webp_dimensions[0]] = $_srcset_url($webp_url) . ' ' . (int) $webp_dimensions[0] . 'w';
 							}
