@@ -14,7 +14,7 @@ namespace {
 	$source = str_replace("\r\n", "\n", file_get_contents(__DIR__ . '/../admin/models/filemanager.php'));
 	$start = strpos($source, 'function countFieldRelationsSingleProp(');
 	$end = strpos($source, "\n\t}", $start);
-	eval('class FileCountFixture { public $_db, $_total; ' . substr($source, $start, $end - $start) . ' } }');
+	eval('class FileCountFixture { public $_db, $_total, $fileValueIndex; ' . substr($source, $start, $end - $start) . ' } }');
 
 	$db = new class {
 		public $calls = [];
@@ -23,6 +23,7 @@ namespace {
 		public function escape($value, $extra = false) { return $value; }
 		public function setQuery($sql) { $this->calls[] = $sql; return $this; }
 		public function loadObjectList($key = '') {
+			if (str_starts_with(end($this->calls), 'SHOW INDEX')) return [(object) []];
 			if (!$key) return $this->other;
 			if (!preg_match('/rel\.value IN \(([^)]+)\)/', end($this->calls), $match)) throw new RuntimeException('Missing text filter');
 			$result = [];
@@ -44,7 +45,7 @@ namespace {
 	foreach (range(1,501) as $id) $rows[$id] = (object) ['id'=>$id];
 	$rows[] = (object) ['id'=>501];
 	$model->countFieldRelationsSingleProp($rows, 'file');
-	if (count($db->calls)!==2 || $rows[2]->assigned_file!==0 || $rows[1]->assigned_file!==3
+	if (count($db->calls)!==3 || $rows[2]->assigned_file!==0 || $rows[1]->assigned_file!==3
 		|| $rows[500]->total_usage!==2 || $rows[501]->item_list['file']!=='30,31' || $rows[502]->assigned_file!==3) {
 		throw new RuntimeException('Chunk boundary, duplicate id or item count');
 	}
@@ -62,19 +63,26 @@ namespace {
 		throw new RuntimeException('Full list should use one join without additional prefix checks');
 	}
 
-	$model->_total = 1000;
-	$model->_db = new class {
-		public $calls = [];
-		public function quote($s) { return "'" . $s . "'"; }
-		public function setQuery($sql) { $this->calls[] = $sql; return $this; }
-		public function loadObjectList($key) {
-			if (str_contains(end($this->calls), ' FORCE INDEX ')) throw new RuntimeException('Missing index', 1176);
-			return [];
-		}
-	};
-	$model->countFieldRelationsSingleProp($rows, 'mediafile');
-	if (count($model->_db->calls)!==3 || str_contains($model->_db->calls[1], 'rel.value IN')) {
-		throw new RuntimeException('Missing index should fall back to the original join');
+	// A missing or disabled text index must use the numeric join on both Joomla drivers.
+	foreach (array(array(), array((object) array('Visible' => 'NO')), array((object) array('Ignored' => 'YES'))) as $keys)
+	{
+		$model = new FileCountFixture;
+		$model->_total = 1000;
+		$model->_db = new class ($keys) {
+			public $calls = [];
+			public function __construct(private $keys) {}
+			public function quote($s) { return "'" . $s . "'"; }
+			public function setQuery($sql) { $this->calls[] = $sql; return $this; }
+			public function loadObjectList($key = null) {
+				$sql = end($this->calls);
+				if (str_starts_with($sql, 'SHOW INDEX')) return $this->keys;
+				if (str_contains($sql, ' FORCE INDEX ') || str_contains($sql, 'rel.value IN')) throw new RuntimeException('Expected ordinary join');
+				return [];
+			}
+		};
+		$model->countFieldRelationsSingleProp($rows, 'mediafile');
+		$model->countFieldRelationsSingleProp($rows, 'file');
+		if (count($model->_db->calls) !== 3) throw new RuntimeException('Check the index once and use one join per field type');
 	}
 
 	$file = static fn($name, $secure=0) => (object) ['filename'=>$name, 'secure'=>$secure];

@@ -88,6 +88,8 @@ class FlexicontentModelFilemanager extends FCModelAdminList
 	var $_total = null;
 	var $_total_pending = null;
 
+	private $fileValueIndex = null;
+
 	/**
 	 * Pagination object
 	 *
@@ -2636,19 +2638,36 @@ class FlexicontentModelFilemanager extends FCModelAdminList
 		$assigned_data = array();
 		// A large complete list gains nothing from hundreds of extra prefix checks.
 		$full_list = count($ids) > 100 && count($ids) === (int) $this->_total;
-		// With a skewed field distribution MySQL may otherwise scan every value of the field for each chunk.
-		$index = $full_list ? '' : ' FORCE INDEX (`value`)';
-		foreach (array_chunk($ids, $full_list ? count($ids) : 500) as $chunk)
+
+		// SHOW INDEX distinguishes an exact key from a prefix such as value_integer.
+		// Check once for both field types. PDO and MySQLi report missing keys differently.
+		if (!$full_list && $this->fileValueIndex === null)
+		{
+			$keys = $this->_db->setQuery("SHOW INDEX FROM #__flexicontent_fields_item_relations"
+				. " WHERE Key_name = 'value' AND Column_name = 'value' AND Seq_in_index = 1 AND Index_type = 'BTREE'")
+				->loadObjectList();
+			$this->fileValueIndex = $keys && ($keys[0]->Visible ?? 'YES') === 'YES' && ($keys[0]->Ignored ?? 'NO') === 'NO';
+		}
+
+		$index = !$full_list && $this->fileValueIndex ? ' FORCE INDEX (`value`)' : '';
+		foreach (array_chunk($ids, $index ? 500 : count($ids)) as $chunk)
 		{
 			$value_filter = '';
 			if ($index)
 			{
-				// Match the text index and retain legacy id:suffix values accepted by the numeric join.
+				// These are index candidates only. The numeric join still rejects 12.5 for file 12.
 				$values = $prefixes = array();
 				foreach ($chunk as $id)
 				{
 					$values[] = $this->_db->quote((string) $id);
 					$prefixes[] = 'rel.value LIKE ' . $this->_db->quote($id . ':%');
+					$prefixes[] = 'rel.value LIKE ' . $this->_db->quote($id . '.%');
+				}
+
+				// Older imports may pad the ID with zeroes, a plus sign or leading whitespace.
+				foreach (array('0', '+', ' ', "\t", "\n", "\r", "\v", "\f") as $prefix)
+				{
+					$prefixes[] = 'rel.value LIKE ' . $this->_db->quote($prefix . '_%');
 				}
 				$value_filter = ' AND (rel.value IN (' . implode(',', $values) . ') OR ' . implode(' OR ', $prefixes) . ')';
 			}
@@ -2660,21 +2679,7 @@ class FlexicontentModelFilemanager extends FCModelAdminList
 				. ' WHERE a.id IN (' . implode(',', $chunk) . ')'
 				. $value_filter
 				. ' GROUP BY a.id';
-			try
-			{
-				$assigned_data += $this->_db->setQuery($query)->loadObjectList('file_id');
-			}
-			catch (\RuntimeException $e)
-			{
-				// A legacy schema may lack the installer's value index (MySQL/MariaDB error 1176).
-				if (!$index || (int) $e->getCode() !== 1176)
-				{
-					throw $e;
-				}
-				$query = str_replace(array($index, $value_filter), '', $query);
-				$index = '';
-				$assigned_data += $this->_db->setQuery($query)->loadObjectList('file_id');
-			}
+			$assigned_data += $this->_db->setQuery($query)->loadObjectList('file_id');
 		}
 
 		foreach ($rows as $row)

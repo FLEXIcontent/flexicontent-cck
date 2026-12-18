@@ -162,9 +162,10 @@ namespace {
 		public static function toInteger($values) { return array_map('intval', (array) $values); }
 	}
 
-	eval('final class FileUsageModel { public $_db; public function getState($name) { return null; } '
+	eval('final class FileUsageModel { public $_db, $_total, $fileValueIndex; public function getState($name) { return null; } '
 		. $method_source($model_source, 'getFieldsUsingDBmode')
 		. $method_source($model_source, '_getFilePropertyRows')
+		. $method_source($model_source, 'countFieldRelationsSingleProp')
 		. $method_source($model_source, 'countFieldRelationsMultiProp')
 		. $method_source($model_source, 'getItemsMultiprop')
 		. $method_source($model_source, 'getItemsSingleprop')
@@ -570,6 +571,34 @@ namespace {
 		$same('10,20,21,22,30,31', flexicontent_security::viewableCategoryIdList($visitor(array(1)), false, true), 'any state and level: all article categories');
 		$same(array('i.access IN (0,1)', '(ty.id IS NULL OR (ty.published = 1 AND ty.access IN (0,1)))', 'i.catid IN (10)'),
 			flexicontent_security::viewableItemConditions($visitor(array(1))), 'conditions of viewable items: the list, not a sub-query per item');
+
+		// Imported file IDs must count the same on indexed pages, complete lists and older schemas.
+		$db->setQuery("INSERT INTO #__flexicontent_fields (id, field_type, name, label, description, positions, attribs)"
+			. " VALUES (20, 'file', 'docs', 'Documents', '', '', '{}'), (21, 'mediafile', 'audio', 'Audio', '', '', '{}')")->execute();
+		$values = array();
+		foreach (array('01', '2.0', ' 3', '4:suffix', '+5', "\t6", '7', '8.5', '91', '0010:old', '11.00') as $i => $value)
+		{
+			$values[] = "(20, " . (201 + $i) . ", 1, 1, " . $db->quote($value) . ")";
+		}
+		$db->setQuery('INSERT INTO #__flexicontent_fields_item_relations (field_id, item_id, valueorder, suborder, value) VALUES '
+			. implode(', ', $values) . ", (21, 212, 1, 1, '012')")->execute();
+
+		$fileCounts = function ($model, $size, $type = 'file') use ($db) {
+			$model->_db = $db;
+			$model->_total = 101;
+			$rows = array_map(static function ($id) { return (object) array('id' => $id); }, range(1, $size));
+			$model->countFieldRelationsSingleProp($rows, $type);
+			return array_slice(array_column($rows, 'assigned_' . $type), 0, 12);
+		};
+		$expected = array(1, 1, 1, 1, 1, 1, 1, 0, 0, 1, 1, 0);
+		$same($expected, $fileCounts($model, 12), 'indexed page keeps padded, decimal, signed and suffixed IDs');
+		$same($expected, $fileCounts($model, 100), 'partial page at the threshold');
+		$same($expected, $fileCounts($model, 101), 'complete list over the threshold');
+		$same(1, $fileCounts($model, 12, 'mediafile')[11], 'legacy media file ID');
+		$db->setQuery('ALTER TABLE #__flexicontent_fields_item_relations DROP INDEX value')->execute();
+		$same($expected, $fileCounts(new FileUsageModel, 12), 'missing text index');
+		$db->setQuery('ALTER TABLE #__flexicontent_fields_item_relations DROP INDEX value_decimal, DROP INDEX value_datetime, DROP INDEX valueorder')->execute();
+		$same($expected, $fileCounts(new FileUsageModel, 12), 'value_integer alone is not the value index');
 
 		echo $checks . ' file usage and category list checks passed on ' . $link->server_info . "\n";
 	}
