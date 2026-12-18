@@ -1858,6 +1858,17 @@ class com_flexicontentInstallerScript
 						}
 					}
 
+					// Reverse relations now look up the derived item ID. Older imports may
+					// have left it empty or stale. Preserve the raw item[:category] value.
+					if ($type === 'update' && $fields_tbl_exists && $fi_rels_tbl_exists && version_compare($this->release_existing, '5.5', '<='))
+					{
+						$queries[] = "UPDATE IGNORE #__flexicontent_fields_item_relations AS r"
+							. " JOIN #__flexicontent_fields AS f ON f.id = r.field_id"
+							. " SET r.value_integer = CAST(SUBSTRING_INDEX(r.value, ':', 1) AS SIGNED)"
+							. " WHERE f.field_type = 'relation'"
+							. " AND NOT (r.value_integer <=> CAST(SUBSTRING_INDEX(r.value, ':', 1) AS SIGNED))";
+					}
+
 			    $version_needs_values_fix = version_compare($this->release_existing, '3.3.6', '<');
 
 					if ($fields_tbl_exists && $version_needs_values_fix)

@@ -6254,7 +6254,8 @@ class FlexicontentFields
 				{
 					$item_list[$row->id] = $row;
 				}
-				$total = !empty($options->count_query)
+				// A short page already contains the exact total. There is no offset here.
+				$total = !empty($options->count_query) && count($rows) >= $options->list_limit
 					? $db->setQuery($options->count_query)->loadResult()
 					: count($rows);
 			}
@@ -6354,8 +6355,28 @@ class FlexicontentFields
 		// Item IDs via reversing a relation field
 		if ($reverse_field_id)
 		{
+			// A partial upgrade or a direct import can leave the derived integer empty.
+			// Check once per source field and retain the original matching rule in that case.
+			static $hasMissingIds = array();
+
+			if (!isset($hasMissingIds[$reverse_field_id]))
+			{
+				$hasMissingIds[$reverse_field_id] = (bool) $db->setQuery(
+					'SELECT 1 FROM #__flexicontent_fields_item_relations WHERE field_id=' . $reverse_field_id
+					. ' AND value_integer IS NULL LIMIT 1'
+				)->loadResult();
+			}
+
+			$id = (int) $item->id;
+			// Imported item[:category] values can disagree with the derived number.
+			// Use both indexes to find candidates, then verify the authoritative raw ID.
+			$target = 'CAST(fi_rel.value AS SIGNED)=' . $id;
+			if (!$hasMissingIds[$reverse_field_id])
+			{
+				$target .= " AND (fi_rel.value_integer=$id OR fi_rel.value='$id' OR fi_rel.value LIKE '$id:%')";
+			}
 			$item_join = ' JOIN #__flexicontent_fields_item_relations AS fi_rel'
-				.'  ON i.id=fi_rel.item_id AND fi_rel.field_id=' . $reverse_field_id . ' AND CAST(fi_rel.value AS SIGNED)=' . (int) $item->id;
+				. ' ON i.id=fi_rel.item_id AND fi_rel.field_id=' . $reverse_field_id . ' AND ' . $target;
 		}
 
 		// Indicate nothing to do, since no related items given
@@ -6544,6 +6565,7 @@ class FlexicontentFields
 
 			// When the list is limited, its total is the number of rows of the same query without the LIMIT
 			// Not SQL_CALC_FOUND_ROWS + FOUND_ROWS(): MySQL 8.0.17+ deprecates them
+			$options->list_limit = $itemcount;
 			$options->count_query = $itemcount
 				? 'SELECT COUNT(*) AS total FROM (SELECT i.id ' . $from_where_group . ') AS fc_list'
 				: null;
