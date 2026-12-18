@@ -2040,8 +2040,18 @@ class plgFlexicontent_fieldsImage extends FCField
 		$webp_path = $dest_no_ext . '.webp';
 		$quality   = max(1, min(100, (int) $quality));
 
+		// The dimensions can be readable even when the encoder stopped partway through the RIFF payload.
+		$isCompleteWebp = static function ($path)
+		{
+			$header = @file_get_contents($path, false, null, 0, 64);
+			if ($header === false || strlen($header) < 12) return false;
+			$size = @getimagesizefromstring($header);
+			return $size && $size[2] === IMAGETYPE_WEBP
+				&& @filesize($path) >= 8 + unpack('V', $header, 4)[1];
+		};
+
 		// Ne pas régénérer si le webp est déjà à jour par rapport à la source
-		if (file_exists($webp_path) && filemtime($webp_path) >= filemtime($src_path) && @getimagesize($webp_path))
+		if (file_exists($webp_path) && filemtime($webp_path) >= filemtime($src_path) && $isCompleteWebp($webp_path))
 		{
 			return true;
 		}
@@ -2059,6 +2069,11 @@ class plgFlexicontent_fieldsImage extends FCField
 			if (strtolower(pathinfo($src_path, PATHINFO_EXTENSION)) === 'webp')
 			{
 				$ok = @copy($src_path, $temp);
+				if ($ok && !$isCompleteWebp($temp))
+				{
+					$failed[$key] = true;
+					return false;
+				}
 			}
 			elseif (function_exists('imagewebp'))
 			{
@@ -2086,7 +2101,7 @@ class plgFlexicontent_fieldsImage extends FCField
 				if ($img)
 				{
 					if (!imageistruecolor($img)) imagepalettetotruecolor($img);
-					$ok = @imagewebp($img, $temp, $quality) && @getimagesize($temp);
+					$ok = @imagewebp($img, $temp, $quality) && $isCompleteWebp($temp);
 				}
 			}
 
@@ -2102,9 +2117,10 @@ class plgFlexicontent_fieldsImage extends FCField
 			if (!$ok && $canConvert)
 			{
 				exec('convert ' . escapeshellarg($src_path) . ' -quality ' . $quality . ' ' . escapeshellarg($temp) . ' 2>&1', $output, $status);
-				$ok = !$status;
+				clearstatcache(true, $temp);
+				$ok = !$status && $isCompleteWebp($temp);
 			}
-			if ($ok && @getimagesize($temp))
+			if ($ok)
 			{
 				@chmod($temp, 0644);
 				if (@rename($temp, $webp_path)) return true;
@@ -2995,13 +3011,8 @@ class plgFlexicontent_fieldsImage extends FCField
 			'OPTIONS -Indexes -ExecCGI'."\n";
 
 		// write .htaccess file
-		static $written = array();
-		if (($written[$htaccess_file] ?? null) === $file_contents) return;
-		if (@file_get_contents($htaccess_file) === $file_contents)
-		{
-			$written[$htaccess_file] = $file_contents;
-			return;
-		}
+		// A folder may have been re-created at the same path during this request.
+		if (@file_get_contents($htaccess_file) === $file_contents) return;
 
 		$fh = @ fopen($htaccess_file, 'w');
 		if (!$fh)
@@ -3010,10 +3021,7 @@ class plgFlexicontent_fieldsImage extends FCField
 		}
 		else
 		{
-			if (fwrite($fh, $file_contents) === strlen($file_contents))
-			{
-				$written[$htaccess_file] = $file_contents;
-			}
+			fwrite($fh, $file_contents);
 			fclose($fh);
 		}
 	}
