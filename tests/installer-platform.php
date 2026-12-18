@@ -7,6 +7,9 @@ namespace Joomla\CMS {
     }
     class Factory {
         public static array $messages = [];
+        public static function getContainer() { return new self; }
+        public function get($id) { return $this; }
+        public function getTableList() { return ['qa_flexicontent_archive']; }
         public static function getApplication() {
             return new class {
                 public function enqueueMessage($message, $type) {
@@ -27,6 +30,10 @@ namespace {
     define('FLEXI_J30GE', true);
     define('FLEXI_J40GE', true);
     require __DIR__ . '/../script.php';
+    if (\com_flexicontentInstallerScript::NEW_INSTALL_ENGINE !== 'InnoDB') {
+        throw new \RuntimeException('A new installation must default to InnoDB');
+    }
+
 
     class FixtureInstaller extends \com_flexicontentInstallerScript {
         public function getExistingManifest($name = 'com_flexicontent', $type = 'component') {
@@ -47,7 +54,8 @@ namespace {
     });
     ob_start();
     try {
-        $result = (new FixtureInstaller)->preflight('install', $parent);
+        $installer = new FixtureInstaller;
+        $result = $installer->preflight('install', $parent);
     } finally {
         ob_end_clean();
         restore_error_handler();
@@ -61,6 +69,22 @@ namespace {
         }
     } elseif ($result === false || \Joomla\CMS\Factory::$messages) {
         throw new \RuntimeException('Supported Joomla preflight was rejected');
+    }
+    if ($result !== false) {
+        require_once __DIR__ . '/../admin/helpers/dbengine.php';
+        $existing = (new ReflectionProperty(\com_flexicontentInstallerScript::class, 'tablesBeforeInstall'))->getValue($installer);
+        $db = new class {
+            public function getPrefix() { return 'qa_'; }
+            public function quote($s, $escape = true) { return $s; }
+            public function escape($s, $extra = false) { return $s; }
+            public function setQuery($sql) { return $this; }
+            public function loadObjectList($key) {
+                return ['qa_flexicontent_archive' => (object) ['engine' => 'MyISAM', 'bytes' => 0]];
+            }
+        };
+        if (FlexicontentDbEngine::convertNext($db, $existing) !== null) {
+            throw new RuntimeException('New install tried to convert a pre-existing table');
+        }
     }
     echo "Installer preflight $version passed; error settings preserved\n";
 }

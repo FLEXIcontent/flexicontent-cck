@@ -31,10 +31,12 @@ if (!defined('FLEXI_J40GE'))   define('FLEXI_J40GE', version_compare( $jversion-
 class com_flexicontentInstallerScript
 {
 	/**
-	 * The storage engine of the DB tables of a NEW installation: 'MyISAM' (as until now) or 'InnoDB'.
+	 * The storage engine of the DB tables of a NEW installation: 'InnoDB' or 'MyISAM'.
 	 * Existing sites are never changed by an upgrade, they have an optional dashboard task for it
 	 */
-	const NEW_INSTALL_ENGINE = 'MyISAM';
+	const NEW_INSTALL_ENGINE = 'InnoDB';
+
+	private $tablesBeforeInstall = array();
 
 	public $release;
 	public $release_existing;
@@ -182,6 +184,12 @@ class com_flexicontentInstallerScript
 
 		// Set a flag about FLEXIcontent being installed (1) or upgraded (0)
 		define('FLEXI_NEW_INSTALL', $type=='install' ? 1 : 0);
+		if (FLEXI_NEW_INSTALL && self::NEW_INSTALL_ENGINE === 'InnoDB')
+		{
+			// CREATE TABLE IF NOT EXISTS leaves old tables in place, including backups with our prefix.
+			$db = \Joomla\CMS\Factory::getContainer()->get(\Joomla\Database\DatabaseInterface::class);
+			$this->tablesBeforeInstall = $db->getTableList();
+		}
 	}
 
 
@@ -1977,7 +1985,7 @@ class com_flexicontentInstallerScript
 			require_once JPATH_ADMINISTRATOR . '/components/com_flexicontent/helpers/dbengine.php';
 
 			try {
-				while (($engine_result = FlexicontentDbEngine::convertNext($db)) && $engine_result[1]);
+				while (($engine_result = FlexicontentDbEngine::convertNext($db, $this->tablesBeforeInstall)) && $engine_result[1]);
 
 				if (!empty($engine_result)) {
 					echo '<span class="badge badge-error">SQL Error</span> ' . htmlspecialchars($engine_result[0] . ': ' . $engine_result[2], ENT_QUOTES, 'UTF-8') . '<br/>';
