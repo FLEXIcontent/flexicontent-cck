@@ -6367,9 +6367,16 @@ class FlexicontentFields
 				)->loadResult();
 			}
 
-			$target = $hasMissingIds[$reverse_field_id] ? 'CAST(fi_rel.value AS SIGNED)' : 'fi_rel.value_integer';
+			$id = (int) $item->id;
+			// Imported item[:category] values can disagree with the derived number.
+			// Use both indexes to find candidates, then verify the authoritative raw ID.
+			$target = 'CAST(fi_rel.value AS SIGNED)=' . $id;
+			if (!$hasMissingIds[$reverse_field_id])
+			{
+				$target .= " AND (fi_rel.value_integer=$id OR fi_rel.value='$id' OR fi_rel.value LIKE '$id:%')";
+			}
 			$item_join = ' JOIN #__flexicontent_fields_item_relations AS fi_rel'
-				. ' ON i.id=fi_rel.item_id AND fi_rel.field_id=' . $reverse_field_id . ' AND ' . $target . '=' . (int) $item->id;
+				. ' ON i.id=fi_rel.item_id AND fi_rel.field_id=' . $reverse_field_id . ' AND ' . $target;
 		}
 
 		// Indicate nothing to do, since no related items given

@@ -39,7 +39,7 @@ namespace {
     };
     $q = static fn($sql) => $db->setQuery($sql)->execute();
     $q("CREATE TEMPORARY TABLE #__flexicontent_fields (id INT PRIMARY KEY, field_type VARCHAR(32))");
-    $q("CREATE TEMPORARY TABLE #__flexicontent_fields_item_relations (field_id INT, item_id INT, value VARCHAR(40), value_integer BIGINT, KEY value_integer(value_integer))");
+    $q("CREATE TEMPORARY TABLE #__flexicontent_fields_item_relations (field_id INT, item_id INT, value MEDIUMTEXT, value_integer BIGINT, KEY value_integer(value_integer), KEY raw_value(value(32)))");
     $q("CREATE TEMPORARY TABLE #__content (id INT PRIMARY KEY, title VARCHAR(30), catid INT, created_by INT)");
     $q("CREATE TEMPORARY TABLE #__flexicontent_items_ext (item_id INT PRIMARY KEY, type_id INT)");
     $q("CREATE TEMPORARY TABLE #__flexicontent_cats_item_relations (itemid INT, catid INT)");
@@ -88,5 +88,15 @@ namespace {
     $check($get(['reverse_field'=>14,'ownedbyuser_view'=>1]) === [[],0,false], 'Ownership');
     $check($get(['reverse_field'=>14]) === [[3],1,false], 'Import with no target ID');
     $check($get([],23) === [[4],1,false], 'Repair a wrong non-null target');
-    echo "Reverse relation migration, list, scope and total tests passed\n";
+
+    // A later import can change the raw ID without updating the old non-null number.
+    // Field 12 has already been queried in this request and contains no nulls.
+    $q("INSERT INTO #__flexicontent_fields_item_relations VALUES
+        (12,3,'24:5',23),(12,1,'24',25),(12,2,'240:5',24),(12,4,'024:7',24)");
+    $check($get([],23) === [[4],1,false], 'Stale number must not add a false link');
+    $check($get([],24) === [[3,4,1],3,false], 'Find raw IDs, suffixed IDs and existing padded IDs without matching a longer ID');
+    $check($get([],25) === [[],0,false], 'Stale integer-only match');
+    $check($get([],240) === [[2],1,false], 'Longer target remains reachable');
+    $check($get(['itemcount'=>2],24,false) === [[3,4],3,true], 'List and count use the same target');
+    echo "Reverse relation migration, list, scope, later imports and total tests passed\n";
 }
