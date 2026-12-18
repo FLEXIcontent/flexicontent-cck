@@ -62,6 +62,7 @@ jobs:
           php -d error_reporting=-1 tests/search-form-id.php
           php -d error_reporting=-1 tests/category-module-items-layout.php
           php -d error_reporting=-1 tests/module-category.php
+          php -d error_reporting=-1 tests/search-snippets.php
           php -d error_reporting=-1 tests/layout-select-keeps-stored-value.php
           php -d error_reporting=-1 tests/layout-list-keeps-stored-names.php
           php -d error_reporting=-1 tests/field-layouts.php

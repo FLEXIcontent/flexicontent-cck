@@ -163,10 +163,19 @@ class FLEXIadvsearchHelper
 			$start_part = StringHelper::substr($text, 0, $length);
 		}
 
+		if ($searchword_arr === []) {
+			return array('' => $start_part);
+		}
+
 		$parts = array();
+		$plain = strip_tags($text);
+		// A capital sigma at a chunk boundary can lowercase differently from the same letter in the full text.
+		$lower = str_contains($plain, "\u{03A3}") ? null : StringHelper::strtolower($plain);
+		$plainLength = StringHelper::strlen($plain);
+		$fallback = null;
 		foreach ($searchword_arr as $searchword) {
 			$wordpos = false;
-			$part = FLEXIadvsearchHelper::_smartSubstr( strip_tags( $text ), $length, $searchword, $wordpos);
+			$part = self::snippetForWord($plain, $length, $searchword, $wordpos, $lower, $plainLength, $fallback);
 			if ($wordpos !== false) {
 				$parts[$searchword] = $part;
 				$positions[$wordpos] = $searchword;
@@ -225,25 +234,30 @@ class FLEXIadvsearchHelper
 	 * @param string The searchword to select around
 	 * @return string
 	 */
-	static function _smartSubstr($text, $length, $searchword, &$wordpos)
+	static function _smartSubstr($text, $length, $searchword, &$wordpos, $lower = null)
 	{
-		$textlen = StringHelper::strlen($text);
+		$fallback = null;
+		return self::snippetForWord($text, $length, $searchword, $wordpos, $lower, StringHelper::strlen($text), $fallback);
+	}
+
+	private static function snippetForWord($text, $length, $searchword, &$wordpos, $lower, $textlen, &$fallback)
+	{
 		// The snippet's text may be shorter after its HTML tags have been stripped.
 		$length = min($length, $textlen);
 		$lsearchword = StringHelper::strtolower($searchword);
 		$wordpos = false;
-		$pos = 0;
+		// Byte offsets only match character offsets on single-byte input.
+		$ascii = strlen($text) === $textlen;
+		// Missing words use the existing leading-text fallback without walking every chunk.
+		$pos = $lower !== null && strpos($lower, $lsearchword) === false ? $textlen : 0;
 		while ($wordpos === false && $pos < $textlen)
 		{
 			// Do not try past the text's length
 			$offset = min($textlen, $pos + $length);
 
-			if (($wordpos = StringHelper::strpos($text, ' ', $offset)) !== false) {
-				$chunk_size = $wordpos - $pos;
-			} else {
-				$chunk_size = $length;
-			}
-			$chunk = StringHelper::substr($text, $pos, $chunk_size);
+			$end = $ascii ? strpos($text, ' ', $offset) : StringHelper::strpos($text, ' ', $offset);
+			$chunk_size = $end === false ? $length : $end - $pos;
+			$chunk = $ascii ? substr($text, $pos, $chunk_size) : StringHelper::substr($text, $pos, $chunk_size);
 			$wordpos = StringHelper::strpos(StringHelper::strtolower($chunk), $lsearchword);
 			if ($wordpos === false) {
 				$pos += $chunk_size + 1;
@@ -252,13 +266,17 @@ class FLEXIadvsearchHelper
 
 		if ($wordpos !== false) {
 			return (($pos > 0) ? '...&nbsp;' : '') . $chunk . '&nbsp;...';
-		} else {
-			if (($wordpos = @StringHelper::strpos($text, ' ', $length)) !== false) {
-				return StringHelper::substr($text, 0, $wordpos) . '&nbsp;...';
-			} else {
-				return StringHelper::substr($text, 0, $length);
-			}
 		}
+
+		// Missing words share a fallback within this result. Its position affects snippet ordering.
+		if ($fallback === null) {
+			$space = @StringHelper::strpos($text, ' ', $length);
+			$fallback = [$space, $space === false
+				? StringHelper::substr($text, 0, $length)
+				: StringHelper::substr($text, 0, $space) . '&nbsp;...'];
+		}
+		$wordpos = $fallback[0];
+		return $fallback[1];
 	}
 
 	static function decideCats(& $params)

@@ -233,7 +233,6 @@ class FlexicontentTasksCore
 	 */
 	public function txtautocomplete()
 	{
-		$this->_callPlugins();
 		global $globalcats;
 
 		$app = $this->_getApp();
@@ -294,6 +293,7 @@ class FlexicontentTasksCore
 
 		if ($usesubs && !empty($cids))
 		{
+			$this->_callPlugins();
 			$subcats = array();
 			foreach ($cids as $_id)
 			{
@@ -583,17 +583,18 @@ class FlexicontentTasksCore
 		$n = 0;
 		$skip = $pageSize * ($pageNum - 1);
 
-		foreach ($words_found as $_w => $i)
+		$candidates = array_keys($words_found);
+		$accepted = array();
+		foreach ($candidates as $index => $_w)
 		{
-			if (StringHelper::strlen($_w) < $min_word_len)
+			if (StringHelper::strlen($_w) < $min_word_len) continue;
+			if (!isset($accepted[$index]))
 			{
-				continue;
+				// Test only a page's worth of candidates, in bounded groups, in their original order.
+				$batch = array_slice($candidates, $index, min(32, $skip + $pageSize - $n), true);
+				$accepted = $this->_findIndexedWords($batch, $tbl, $search_prefix);
 			}
-
-			if ($this->_isStopWord($_w, $tbl, 'search_index', $search_prefix))
-			{
-				continue;
-			}
+			if (!$accepted[$index]) continue;
 
 			if ($skip > 0)
 			{
@@ -1963,25 +1964,18 @@ class FlexicontentTasksCore
 
 
 	// Private & Compatibility Helpers
-	private function _isStopWord($word, $tbl = 'flexicontent_items_ext', $col = 'search_index', $search_prefix = '')
+	private function _findIndexedWords(array $words, $tbl, $search_prefix)
 	{
-		$app = $this->_getApp();
-		$jinput = $app->input;
-		if ($jinput->get('task', '', 'cmd') == __FUNCTION__) die(__FUNCTION__ . ' : direct call not allowed');
-
-		// A word that cannot be found in the index (ignored by the fulltext index) is a stop word or too short
 		$db = $this->_getDbo();
 		class_exists('flexicontent_db', false) || require_once JPATH_SITE . '/components/com_flexicontent/classes/helpers/db.php';
-		$word_parts = flexicontent_db::getBooleanSearchWords(array($search_prefix . $word), $tbl);
-		if (!$word_parts) return true;
-		$quoted_word = $db->escape(implode(' +', $word_parts), true);
-		$query = 'SELECT ' . $col
-			. ' FROM #__' . $tbl
-			. ' WHERE MATCH (' . $col . ') AGAINST ("+' . $quoted_word . '" IN BOOLEAN MODE)'
-			. ' LIMIT 1';
-		$result = $db->setQuery($query)->loadAssocList();
-
-		return empty($result);
+		$checks = array();
+		foreach ($words as $word)
+		{
+			$parts = flexicontent_db::getBooleanSearchWords(array($search_prefix . $word), $tbl);
+			$checks[] = !$parts ? '0' : 'EXISTS (SELECT 1 FROM #__' . $tbl
+				. ' WHERE MATCH (search_index) AGAINST ("+' . $db->escape(implode(' +', $parts), true) . '" IN BOOLEAN MODE))';
+		}
+		return array_combine(array_keys($words), $db->setQuery('SELECT ' . implode(',', $checks))->loadRow());
 	}
 
 

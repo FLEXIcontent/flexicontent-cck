@@ -166,6 +166,10 @@ class plgSearchFlexisearch extends \Joomla\CMS\Plugin\CMSPlugin
 		$searchText = $text;
 		
 		$AllAreas = array_keys( $this->_getAreas() );
+		if (is_array($areas) && !array_intersect($areas, $AllAreas) && !preg_grep('/^FlexisearchType[0-9]+$/D', $areas))
+		{
+			return array();
+		}
 		$AllTypes = array_keys( $this->_getContentTypes() );
 		
 		if (is_array($areas)) {
@@ -312,6 +316,8 @@ class plgSearchFlexisearch extends \Joomla\CMS\Plugin\CMSPlugin
 		{
 			$query	= $db->getQuery(true);
 			$query->clear();
+			$tags = in_array('FlexisearchTags', $searchAreas, true);
+			$fields = in_array('FlexisearchFields', $searchAreas, true);
 			$query->select(''
 				.' i.id as id,'
 				.' i.title AS title, i.state,'
@@ -320,8 +326,8 @@ class plgSearchFlexisearch extends \Joomla\CMS\Plugin\CMSPlugin
 				.' i.metadesc AS metadesc,'
 				.' i.' .$search_result_date_control. ' AS created,'
 				.' c.title AS maincat_title, c.alias AS maincat_alias,'  // Main category data
-				.' t.name AS tagname,'
-				.' fir.value as field,'
+				. ($tags ? ' t.name AS tagname,' : ' NULL AS tagname,')
+				. ($fields ? ' fir.value as field,' : ' NULL AS field,')
 				.' i.access, ie.type_id,'
 				.' CONCAT(i.introtext, i.fulltext) AS text,'
 				.' CONCAT_WS( " / ", c.title, i.title ) AS section,'
@@ -334,12 +340,10 @@ class plgSearchFlexisearch extends \Joomla\CMS\Plugin\CMSPlugin
 				.' JOIN #__categories AS c ON i.catid = c.id'
 				.' JOIN #__flexicontent_items_ext AS ie ON i.id = ie.item_id'
 				.' JOIN #__flexicontent_types AS ty ON ie.type_id = ty.id'
-				// searching into text-like fields
-				.' LEFT JOIN #__flexicontent_fields_item_relations AS fir ON i.id = fir.item_id'
-				.' LEFT JOIN #__flexicontent_fields AS f ON fir.field_id = f.id'
-				// searching into 'tags' field
-				.' LEFT JOIN #__flexicontent_tags_item_relations AS tir ON i.id = tir.itemid'
-				.' LEFT JOIN #__flexicontent_tags AS t ON tir.tid = t.id	'
+				. ($fields ? ' LEFT JOIN #__flexicontent_fields_item_relations AS fir ON i.id = fir.item_id'
+					. ' LEFT JOIN #__flexicontent_fields AS f ON fir.field_id = f.id' : '')
+				. ($tags ? ' LEFT JOIN #__flexicontent_tags_item_relations AS tir ON i.id = tir.itemid'
+					. ' LEFT JOIN #__flexicontent_tags AS t ON tir.tid = t.id' : '')
 				. $joinaccess
 				);
 			$query->where(' ('. $where .') ' 
