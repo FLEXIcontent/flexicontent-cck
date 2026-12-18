@@ -208,6 +208,9 @@ class FLEXIcontentModelSearch extends \Joomla\CMS\MVC\Model\BaseDatabaseModel
 		{
 			// Trigger search event to get the content items
 			$areas = $this->getAreas();
+			// Accept only plugins exposed by the form, even on a URL with hand-written areas.
+			$offered = array_keys($areas['search']);
+			$active = array_intersect(array_filter((array) ($areas['active'] ?? array()), 'is_string'), $offered);
 
 			\Joomla\CMS\Plugin\PluginHelper::importPlugin( 'search');
 			$dispatcher = JEventDispatcher::getInstance();
@@ -217,7 +220,7 @@ class FLEXIcontentModelSearch extends \Joomla\CMS\MVC\Model\BaseDatabaseModel
 				$this->getState('keyword'),
 				$this->getState('match'),
 				$this->getState('ordering'),
-				(!empty($areas['active']) ? $areas['active'] : array_keys($areas['search']))
+				$active ? array_values($active) : $offered
 			);
 
 			$results = FLEXI_J40GE
