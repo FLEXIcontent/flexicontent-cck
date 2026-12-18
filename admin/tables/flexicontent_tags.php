@@ -377,24 +377,9 @@ class flexicontent_tags extends flexicontent_basetable
 
 
 		/**
-		 * Check and fix Joomla Tags table
+		 * Check for misplaced roots and invalid tree bounds once per request.
 		 */
-		static $tags_table_fix_needed = null;
-
-		if ($tags_table_fix_needed === null)
-		{
-			$query = 'SELECT COUNT(*) FROM #__tags WHERE parent_id = 0 AND id <> 1';
-			$tags_table_fix_needed = (bool) $this->_db->setQuery($query)->execute();
-
-			// Fix Joomla tags table
-			if ($tags_table_fix_needed)
-			{
-				$query = 'UPDATE #__tags SET parent_id = 1 WHERE parent_id = 0 AND id <> 1';
-				$this->_db->setQuery($query)->execute();
-
-				$record_ext->rebuild();
-			}
-		}
+		flexicontent_db::checkFixJTagsTable();
 
 
 		/**
