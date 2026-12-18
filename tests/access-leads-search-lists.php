@@ -296,6 +296,7 @@ namespace {
     // Answers the state query of the adapter from the dummy records above
     $finder_db = \Joomla\CMS\Factory::$db;
     $finder_db->answer = static function ($kind, $sql) use (&$types, &$finder_items, &$old_type_access) {
+        if ($kind === 'column' && str_starts_with($sql, 'SELECT url FROM #__finder_links WHERE url LIKE ')) return [];
         if (strpos($sql, 'MIN(CASE WHEN p.published') !== false) {
             preg_match('/c.id = (\d+)$/', $sql, $match);
             $level = (int) $match[1] === 4 ? 2 : null;

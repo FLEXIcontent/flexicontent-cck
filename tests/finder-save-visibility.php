@@ -30,15 +30,25 @@ verifyFinder(Visibility::visibilityUnchanged('category', $row), 'Repeated FLEXIc
 verifyFinder(!Visibility::visibilityUnchanged('category', $row, true), 'Allow final native ACL correction');
 
 $db = new class {
-	public $sql = [], $query;
+	public $sql = [], $query, $connection;
+	function __construct() {
+		$this->connection = new PDO('sqlite::memory:');
+		$this->connection->exec('CREATE TABLE finder_links (url TEXT PRIMARY KEY, access INTEGER, state INTEGER, publish_start_date TEXT)');
+	}
 	function getQuery($new) { return $this; }
 	function quote($v) { return "'" . str_replace("'", "''", $v) . "'"; }
 	function quoteName($name) { return chr(96).$name.chr(96); }
 	function update($table) { $this->query = 'UPDATE '.$table; return $this; }
-	function set($s) { $this->query .= ' '.$s; return $this; }
+	function set($s) { $this->query .= (str_contains($this->query, ' SET ') ? ', ' : ' SET ').$s; return $this; }
 	function where($s) { $this->query .= ' WHERE '.$s; return $this; }
-	function setQuery($q) { return $this; }
-	function execute() { $this->sql[]=$this->query; }
+	function setQuery($q) { if (is_string($q)) $this->query = $q; return $this; }
+	function loadColumn() {
+		return $this->connection->query(str_replace('#__', '', $this->query))->fetchAll(PDO::FETCH_COLUMN);
+	}
+	function execute() {
+		$this->sql[]=$this->query;
+		$this->connection->exec(str_replace('#__', '', $this->query));
+	}
 };
 $links=[];
 Visibility::writeLinks($db, $links);
@@ -47,4 +57,23 @@ Visibility::writeLinks($db, $links);
 verifyFinder(count($db->sql)===2 && !str_contains($db->sql[0], "'item-501'"), '500-link chunks');
 verifyFinder(str_contains($db->sql[0], "WHEN 'item-1' THEN NULL") && str_contains($db->sql[0], "WHEN 'item-2' THEN '2024-01-01 00:00:00'"), 'Start date and null handling');
 verifyFinder(str_contains($db->sql[1], "WHERE url IN ('item-501')"), 'Keep update scoped to its URL');
-echo "Finder visibility changes and write batches passed\n";
+
+// Older releases stored one URL per category. Some indexes contain only the old keys.
+$prefix = 'index.php?option=com_flexicontent&view=item&id=';
+$insert = $db->connection->prepare('INSERT INTO finder_links VALUES (?, 1, 1, NULL)');
+foreach (['1', '1&cid=9', '1&cid=14', '10&cid=9', '2&cid=9', '1&other=9'] as $suffix)
+{
+	$insert->execute([$prefix . $suffix]);
+}
+Visibility::writeLinks($db, [
+	$prefix . '1' => ['access'=>2, 'state'=>0, 'publish_start_date'=>'2024-01-01 00:00:00'],
+	$prefix . '2' => ['access'=>3, 'state'=>1, 'publish_start_date'=>null],
+]);
+$rows = $db->connection->query('SELECT url, access, state, publish_start_date FROM finder_links')->fetchAll(PDO::FETCH_UNIQUE | PDO::FETCH_NUM);
+verifyFinder(count($rows) === 6, 'Missing canonical links must not be inserted');
+foreach (['1', '1&cid=9', '1&cid=14'] as $suffix)
+	verifyFinder($rows[$prefix . $suffix] === [2, 0, '2024-01-01 00:00:00'], 'Wrong visibility on ' . $suffix);
+verifyFinder($rows[$prefix . '2&cid=9'] === [3, 1, null], 'Legacy-only item missed');
+foreach (['10&cid=9', '1&other=9'] as $suffix)
+	verifyFinder($rows[$prefix . $suffix] === [1, 1, null], 'Unrelated URL changed');
+echo "Finder visibility changes, legacy links and write batches passed\n";

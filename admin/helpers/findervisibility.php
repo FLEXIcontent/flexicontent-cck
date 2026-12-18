@@ -293,8 +293,40 @@ class FlexicontentFinderVisibility
 		if ($pending) self::writeLinks($db, $pending);
 	}
 
+	/** Find older category-specific keys in one lookup per batch, including legacy-only items. */
+	private static function includeLegacyLinks($db, array $links)
+	{
+		$patterns = [];
+		foreach ($links as $url => $values)
+		{
+			if (str_starts_with($url, 'index.php?option=com_flexicontent&view=item&id='))
+			{
+				// Keep the underscore literal so the index can use the whole URL prefix.
+				$patterns[] = 'url LIKE ' . $db->quote(str_replace('_', '!_', $url) . '&cid=%') . " ESCAPE '!'";
+			}
+		}
+		if (!$patterns) return $links;
+
+		$query = 'SELECT url FROM #__finder_links WHERE ' . implode(' OR ', $patterns);
+		foreach ($db->setQuery($query)->loadColumn() as $url)
+		{
+			// Match the complete original key, including the item ID, before copying its values.
+			$base = explode('&cid=', $url, 2)[0];
+			if (isset($links[$base])) $links[$url] = $links[$base];
+		}
+		return $links;
+	}
+
 	/** Update only the specified columns of existing URLs. Never insert missing links. */
 	public static function writeLinks($db, array $links)
+	{
+		foreach (array_chunk($links, 500, true) as $batch)
+		{
+			self::updateLinks($db, self::includeLegacyLinks($db, $batch));
+		}
+	}
+
+	private static function updateLinks($db, array $links)
 	{
 		foreach (array_chunk($links, 500, true) as $batch)
 		{
