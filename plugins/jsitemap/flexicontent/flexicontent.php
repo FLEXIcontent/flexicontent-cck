@@ -99,6 +99,7 @@ class JMapFilePluginFLEXIcontent implements JMapFilePlugin {
 		$itemsQuery = "SELECT" .
 					  "\n #__content.id," .
 					  "\n #__content.alias," .
+					  "\n #__content.language," .
 					  "\n #__content.title," .
 					  "\n #__content.catid," .
 					  "\n #__content.modified AS " . $db->quoteName('lastmod') . "," .

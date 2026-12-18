@@ -1592,6 +1592,11 @@ class FlexicontentRouter implements RouterInterface
 		if (!$item && is_callable(array('FlexicontentHelperRoute', 'getKnownItem')))
 		{
 			$item = FlexicontentHelperRoute::getKnownItem($id);
+			// An incomplete row would resolve the menu in the current UI language instead of the article's.
+			if ($item && empty($item->language) && \Joomla\CMS\Language\Multilanguage::isEnabled())
+			{
+				$item = null;
+			}
 		}
 		$numeric = ctype_digit((string) $query['id']);
 		if (!isset($item->catid) || ($numeric && !isset($item->alias)))
