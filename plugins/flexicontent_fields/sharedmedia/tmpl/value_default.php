@@ -95,6 +95,23 @@ foreach ($values as $value)
 	$_width  = ($display_edit_size_form && (int) @ $value['width'])  ? (int)$value['width']  : $width;
 	$_height = ($display_edit_size_form && (int) @ $value['height']) ? (int)$value['height'] : $height;
 
+	// A percentage width in the field configuration fills the container, the size typed for the value is always in pixels
+	$_pct_width = !($display_edit_size_form && (int) @ $value['width'])
+		&& preg_match('/^\s*(\d+)\s*%\s*$/', (string) $field->parameters->get('width', ''), $_matches)
+			? min(100, max(1, (int) $_matches[1]))
+			: 0;
+
+	if ($_pct_width)
+	{
+		// A percentage height has nothing to refer to, keep a 16:9 player then
+		$_box_size = 'width: ' . $_pct_width . '%; '
+			. (strpos((string) $field->parameters->get('height', ''), '%') === false ? 'height: ' . max(1, $_height) . 'px;' : 'aspect-ratio: 16 / 9;');
+	}
+	else
+	{
+		$_box_size = 'width: ' . max(1, $_width) . 'px; max-width: 100%; aspect-ratio: ' . max(1, $_width) . ' / ' . max(1, $_height) . ';';
+	}
+
 	if ($player_html)
 	{
 		$player_html = '
@@ -112,7 +129,7 @@ foreach ($values as $value)
 
 		$player_html = '
 		<div class="fc_sharedmedia_player_outer" id="' . $player_id . '_box"
-			style="width: ' . max(1, $_width) . 'px; max-width: 100%; aspect-ratio: ' . max(1, $_width) . ' / ' . max(1, $_height) . '; position: relative; border: none; overflow:hidden;"
+			style="' . $_box_size . ' position: relative; border: none; overflow:hidden;"
 		>
 			<iframe id="' . $player_id . '"
 				class="fc_sharedmedia_player_frame seamless"

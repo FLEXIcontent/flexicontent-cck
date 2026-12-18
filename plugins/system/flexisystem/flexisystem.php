@@ -1609,7 +1609,11 @@ if ($document !== null && method_exists($document, 'getWebAssetManager')) {
 		$shell_exec_enabled = is_callable('shell_exec') && false === stripos(ini_get('disable_functions'), 'shell_exec');
 		if ($shell_exec_enabled) {
 			//echo $output = shell_exec('php ' . JPATH_ROOT . '/components/com_flexicontent/tasks/estorage.php > /dev/null 2>/dev/null &');
-			$output = shell_exec('php ' . JPATH_ROOT . '/components/com_flexicontent/tasks/estorage.php 2>&1');
+			// Prefer the CLI of the PHP version that serves the site: a plain 'php' is the first one found in PATH,
+			// and an older one there can fail to start Joomla without any output
+			$php = PHP_BINDIR . DIRECTORY_SEPARATOR . 'php' . (DIRECTORY_SEPARATOR === '\\' ? '.exe' : '');
+			$php = @is_executable($php) ? escapeshellarg($php) : 'php';
+			$output = shell_exec($php . ' ' . escapeshellarg(JPATH_ROOT . '/components/com_flexicontent/tasks/estorage.php') . ' 2>&1');
 
 			if ($output) {
 				$log_filename = 'cron_estorage.php';
