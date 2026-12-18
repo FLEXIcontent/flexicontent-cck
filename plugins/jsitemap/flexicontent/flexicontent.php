@@ -99,6 +99,7 @@ class JMapFilePluginFLEXIcontent implements JMapFilePlugin {
 		$itemsQuery = "SELECT" .
 					  "\n #__content.id," .
 					  "\n #__content.alias," .
+					  "\n #__content.language," .
 					  "\n #__content.title," .
 					  "\n #__content.catid," .
 					  "\n #__content.modified AS " . $db->quoteName('lastmod') . "," .
@@ -143,7 +144,7 @@ class JMapFilePluginFLEXIcontent implements JMapFilePlugin {
 		if(count($items)) {
 			$itemsByCats = array();
 			foreach ($items as $item) {
-				$item->link = \Joomla\CMS\Router\Route::_(FlexicontentHelperRoute::getItemRoute($item->id . ':' . $item->alias, $item->catid));
+				$item->link = \Joomla\CMS\Router\Route::_(FlexicontentHelperRoute::getItemRoute($item->id . ':' . $item->alias, $item->catid, 0, $item));
 				// First pass organize items by containing cats
 				$itemsByCats[$item->catid][] = $item;
 			}
