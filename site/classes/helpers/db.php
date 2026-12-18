@@ -2808,7 +2808,8 @@ class flexicontent_db
 
 		$db = \Joomla\CMS\Factory::getContainer()->get(\Joomla\Database\DatabaseInterface::class);
 
-		$query = 'SELECT COUNT(*) FROM #__tags WHERE parent_id = 0 AND id <> 1';
+		// A node must have a positive span even if its parent is correct.
+		$query = 'SELECT 1 FROM #__tags WHERE (parent_id = 0 AND id <> 1) OR lft >= rgt LIMIT 1';
 		$tags_table_fix_needed = (bool) $db->setQuery($query)->loadResult();
 
 		// Fix Joomla tags table

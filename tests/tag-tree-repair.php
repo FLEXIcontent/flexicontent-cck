@@ -15,15 +15,24 @@ namespace {
     class TagStoreFixture {
         public $checks = 0, $updates = 0, $rebuilds = 0;
         public $query, $_db;
-        function __construct(public int $broken) { $this->_db = $this; }
+        public PDO $database;
+        function __construct(string $mode) {
+            $this->_db = $this;
+            $this->database = new PDO('sqlite::memory:');
+            $this->database->exec('CREATE TABLE tags (id INTEGER PRIMARY KEY, parent_id INTEGER, lft INTEGER, rgt INTEGER)');
+            $this->database->exec('INSERT INTO tags VALUES (1,0,0,7),(2,1,1,6),(3,2,2,3),(4,2,4,5)');
+            if ($mode === '--broken') $this->database->exec('UPDATE tags SET parent_id=0 WHERE id=3');
+            if ($mode === '--bounds') $this->database->exec('UPDATE tags SET rgt=lft WHERE id=3');
+            if ($mode === '--reversed') $this->database->exec('UPDATE tags SET rgt=lft-1 WHERE id=3');
+        }
         function get($service) { return $this; }
         function bootComponent($component) { return $this; }
         function getMVCFactory() { return $this; }
         function createTable($name, $client) { return $this; }
-        function setQuery($query) { $this->query = $query; return $this; }
-        function loadResult() { ++$this->checks; return $this->broken; }
+        function setQuery($query) { $this->query = str_replace('#__', '', $query); return $this; }
+        function loadResult() { ++$this->checks; return $this->database->query($this->query)->fetchColumn(); }
         function execute() {
-            if (str_starts_with($this->query, 'UPDATE')) ++$this->updates;
+            $this->updates += $this->database->exec($this->query);
             return true;
         }
         function rebuild() { ++$this->rebuilds; }
@@ -34,12 +43,15 @@ namespace {
     $start = strpos($text, $marker, strpos($text, 'public function store(')) + strlen($marker);
     $end = strpos($text, '$record_ext->$fk_ext =', $start);
     $step = eval('return function () { $record_ext = $this; ' . substr($text, $start, $end - $start) . ' };');
-    $broken = (int) in_array('--broken', $argv, true);
-    $fixture = Joomla\CMS\Factory::$db = new TagStoreFixture($broken);
+    $mode = $argv[1] ?? 'healthy';
+    $broken = (int) ($mode !== 'healthy');
+    $fixture = Joomla\CMS\Factory::$db = new TagStoreFixture($mode);
     $step->call($fixture);
     $step->call($fixture);
-    if ([$fixture->checks, $fixture->updates, $fixture->rebuilds] !== [1, $broken, $broken]) {
+    if ([$fixture->checks, $fixture->updates, $fixture->rebuilds] !== [1, (int) ($mode === '--broken'), $broken]) {
         throw new RuntimeException("Expected one check and $broken repairs across two stores");
     }
-    echo "Tag tree repair passed (broken = $broken)\n";
+    $parents = $fixture->database->query('SELECT parent_id FROM tags ORDER BY id')->fetchAll(PDO::FETCH_COLUMN);
+    if ($parents !== [0, 1, $mode === '--broken' ? 1 : 2, 2]) throw new RuntimeException('Incorrect parent repair');
+    echo "Tag tree repair passed ($mode)\n";
 }

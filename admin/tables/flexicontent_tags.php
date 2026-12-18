@@ -377,7 +377,7 @@ class flexicontent_tags extends flexicontent_basetable
 
 
 		/**
-		 * Repair misplaced roots once per request, only if the count is nonzero.
+		 * Check for misplaced roots and invalid tree bounds once per request.
 		 */
 		flexicontent_db::checkFixJTagsTable();
 
