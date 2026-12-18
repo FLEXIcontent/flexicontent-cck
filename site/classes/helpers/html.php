@@ -3031,7 +3031,8 @@ class flexicontent_html
 
 		// Determine if current user can delete the given item
 		$asset = 'com_content.article.' . $item->id;
-		$has_delete = $user->authorise('core.delete', $asset) || ($item->created_by == $user->get('id') && $user->authorise('core.delete.own', $asset));
+		$has_delete = FlexicontentHelperPerm::itemActionsPossible(['core.delete', 'core.delete.own'], $user)
+			&& ($user->authorise('core.delete', $asset) || ($item->created_by == $user->get('id') && $user->authorise('core.delete.own', $asset)));
 
 		// Create the delete button only if user can delete the give item
 		if (!$has_delete)
@@ -3534,6 +3535,9 @@ class flexicontent_html
 
 		$canChangeState = ($has_edit_state || $has_delete || $has_archive) && !$config->locked;
 
+		// A read-only state is still displayed to signed-in owners in My Items.
+		if (!$isAdmin && !$canChangeState && $user->guest) return '';
+
 		// Some string and flags
 		$nullDate       =Factory::getContainer()->get(DatabaseInterface::class)->getNullDate();
 		$img_path       = \Joomla\CMS\Uri\Uri::root(true) . '/components/com_flexicontent/assets/images/';
@@ -3845,7 +3849,8 @@ class flexicontent_html
 
 		// Determine if current user can edit state of the given item
 		$asset = 'com_content.article.' . $item->id;
-		$has_edit_state = $user->authorise('core.edit.state', $asset) || ($item->created_by == $user->get('id') && $user->authorise('core.edit.state.own', $asset));
+		$has_edit_state = FlexicontentHelperPerm::itemActionsPossible(['core.edit.state', 'core.edit.state.own'], $user)
+			&& ($user->authorise('core.edit.state', $asset) || ($item->created_by == $user->get('id') && $user->authorise('core.edit.state.own', $asset)));
 
 		// Create the approval button only if user cannot edit the item (**note check at top of this method)
 		if ($has_edit_state)
@@ -3919,7 +3924,8 @@ class flexicontent_html
 
 		// Determine if current user can edit the given item
 		$asset = 'com_content.article.' . $item->id;
-		$has_edit_state = $user->authorise('core.edit', $asset) || ($item->created_by == $user->get('id') && $user->authorise('core.edit.own', $asset));
+		$has_edit_state = FlexicontentHelperPerm::itemActionsPossible(['core.edit', 'core.edit.own'], $user)
+			&& ($user->authorise('core.edit', $asset) || ($item->created_by == $user->get('id') && $user->authorise('core.edit.own', $asset)));
 
 		// Create the edit button only if user can edit the give item
 		if (!$has_edit_state)
@@ -4042,7 +4048,8 @@ class flexicontent_html
 		// (a) Given category
 		if ($submit_cat && $submit_cat->id)
 		{
-			$canAdd = $user->authorise('core.create', 'com_content.category.' . $submit_cat->id);
+			$canAdd = FlexicontentHelperPerm::itemActionsPossible(['core.create'], $user)
+				&& $user->authorise('core.create', 'com_content.category.' . $submit_cat->id);
 		}
 
 		// (b) Any category (or to the CATEGORY IDS of given CATEGORY VIEW OBJECT)

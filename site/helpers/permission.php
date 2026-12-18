@@ -7,6 +7,65 @@ defined( '_JEXEC' ) or die( 'Restricted access' );
 
 class FlexicontentHelperPerm
 {
+	/**
+	 * A negative result only rules out impossible guest checks. Any possible
+	 * grant still goes through User::authorise(), including inherited denies.
+	 */
+	public static function itemActionsPossible(array $actions, $user)
+	{
+		if (empty($user->guest) || (int) $user->id !== 0 || !empty($user->username)
+			|| get_class($user) !== \Joomla\CMS\User\User::class)
+		{
+			return true;
+		}
+
+		static $possible = null;
+		if ($possible === null)
+		{
+			// Match Access::check() and the scope of preloadPermissions('com_content').
+			$identities = array_fill_keys(array_merge([0], \Joomla\CMS\Access\Access::getGroupsByUser(0)), true);
+			$db = \Joomla\CMS\Factory::getContainer()->get(\Joomla\Database\DatabaseInterface::class);
+			$query = "SELECT rules FROM #__assets WHERE (parent_id = 0 OR name = 'com_content' OR name LIKE 'com_content.%')"
+				. " AND rules NOT IN ('', '{}', '[]')";
+			$grants = [];
+			foreach ($db->setQuery($query)->getIterator() as $asset)
+			{
+				$rules = json_decode($asset->rules, true);
+				if (!is_array($rules))
+				{
+					$grants = true;
+					break;
+				}
+				foreach ($rules as $action => $entries)
+				{
+					if (!is_array($entries))
+					{
+						$grants = true;
+						break 2;
+					}
+					foreach ($entries as $identity => $allow)
+					{
+						if ($allow && isset($identities[(int) $identity]))
+						{
+							$grants[$action] = true;
+							break;
+						}
+					}
+				}
+			}
+			$possible = $grants;
+		}
+
+		// A Super User grant allows every action.
+		if ($possible === true || isset($possible['core.admin'])) return true;
+		foreach ($actions as $action)
+		{
+			$action = strtolower(preg_replace('#[\s\-]+#', '.', trim($action)));
+			if (isset($possible[$action])) return true;
+		}
+		return false;
+	}
+
 	public static function canWriteTemplates()
 	{
 		$app = \Joomla\CMS\Factory::getApplication();
@@ -218,7 +277,13 @@ class FlexicontentHelperPerm
 	static function getAllowedCats( &$user, $actions_allowed=array('core.create', 'core.edit', 'core.edit.own'), $require_all=true, $check_published = false, $specific_catids=false, $find_first = false )
 	{
 		// Return cached data
-		$user_id = $user ? $user->id : \Joomla\CMS\Factory::getApplication()->getIdentity()->id;
+		$identity = $user ?: \Joomla\CMS\Factory::getApplication()->getIdentity();
+		$user_id = $identity->id;
+		if ($actions_allowed && !self::itemActionsPossible($actions_allowed, $identity)) return [];
+
+		static $memo = [];
+		$key = serialize([$user_id, $actions_allowed, $require_all, $check_published, $specific_catids, $find_first]);
+		if (FLEXI_CACHE && isset($memo[$key])) return $memo[$key];
 		if (FLEXI_CACHE) {
 			$catscache = \Joomla\CMS\Factory::getContainer()->get(\Joomla\CMS\Cache\CacheControllerFactoryInterface::class)->createCacheController('callback', ['defaultgroup' => 'com_flexicontent_cats']);  // Get desired cache group
 			$catscache->setCaching(1); 		              // Force cache ON
@@ -232,6 +297,7 @@ class FlexicontentHelperPerm
 			$allowedCats = FlexicontentHelperPerm::_getAllowedCats($user_id, $actions_allowed, $require_all, $check_published, $specific_catids, $find_first);
 		}
 
+		if (FLEXI_CACHE) $memo[$key] = $allowedCats;
 		return $allowedCats;
 	}
 
@@ -243,7 +309,11 @@ class FlexicontentHelperPerm
 		$usercats = array();
 
 		// -- passing user_id parameter to this function allows to cache per user
-		$user = \Joomla\CMS\Factory::getContainer()->get(\Joomla\CMS\User\UserFactoryInterface::class)->loadUserById((int) $user_id);
+		$user = \Joomla\CMS\Factory::getApplication()->getIdentity();
+		if ((int) $user->id !== (int) $user_id)
+		{
+			$user = \Joomla\CMS\Factory::getContainer()->get(\Joomla\CMS\User\UserFactoryInterface::class)->loadUserById((int) $user_id);
+		}
 
 		$allcats = FlexicontentHelperPerm::returnAllCats ($check_published, $specific_catids);
 
