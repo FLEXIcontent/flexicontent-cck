@@ -181,11 +181,12 @@ class FlexicontentDbEngine
 	/**
 	 * Convert the next pending table (the smallest one). Call again until nothing is pending.
 	 *
+	 * @param   string[]  $exclude  Existing table names to preserve during installation
 	 * @return  array|null  array(table name, true|false, message), or null when no table is pending
 	 */
-	public static function convertNext($db)
+	public static function convertNext($db, array $exclude = array())
 	{
-		$pending = self::getPendingTables($db);
+		$pending = array_diff_key(self::getPendingTables($db), array_flip($exclude));
 
 		if (!$pending)
 		{
