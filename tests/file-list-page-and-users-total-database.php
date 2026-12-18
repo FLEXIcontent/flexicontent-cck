@@ -22,6 +22,7 @@ namespace Joomla\Database {
 
 		public function select($columns) { $this->parts['select'] = array_merge($this->parts['select'], (array) $columns); return $this; }
 		public function from($table) { $this->parts['from'][] = $table; return $this; }
+		public function join($type, $join) { $this->parts['join'][] = $type . ' JOIN ' . $join; return $this; }
 		public function leftJoin($join) { $this->parts['join'][] = 'LEFT JOIN ' . $join; return $this; }
 		public function rightJoin($join) { $this->parts['join'][] = 'RIGHT JOIN ' . $join; return $this; }
 		public function where($conditions) { $this->parts['where'] = array_merge($this->parts['where'], (array) $conditions); return $this; }
@@ -524,7 +525,27 @@ namespace {
 		$same(true, strpos($base_source, "\$count_query = clone \$this->_getListQuery();\n\t\t\$count_query->clear('limit');") !== false, 'record lists: the query for the total is the list query without LIMIT');
 		$same(2, substr_count($base_source, '$this->_getCountQuery()'), 'record lists: the page and the total count the same query');
 
-		echo $checks . ' file list page and users total checks passed on ' . $link->server_info . "\n";
+		// The item picker builds its own query, bypassing the usual ID tie-breaker in the base model.
+		$picker_source = file_get_contents($root . '/admin/models/itemelement.php');
+		eval('final class ItemPickerModel extends RecordListBase {'
+			. ' public $created_by_col = "created_by";'
+			. ' public function _buildHardFiltersWhere($q) { $q->where("c.id = 1"); }'
+			. $method_source($picker_source, '_buildQuery')
+			. '}');
+		$picker = new ItemPickerModel;
+		$picker->_db = $db;
+		foreach (array('a.state', 'a.title', 'type_name', 'c.title', 'a.id') as $order)
+		{
+			foreach (array('ASC', 'DESC') as $dir)
+			{
+				$picker->state = array('filter_order' => $order, 'filter_order_Dir' => $dir);
+				$expected = ' ORDER BY ' . $order . ' ' . $dir . ($order === 'a.id' ? '' : ', a.id');
+				$same(true, str_ends_with((string) $picker->_buildQuery(), $expected), 'stable picker order ' . $expected);
+				$same(false, str_contains((string) $picker->_buildQuery(false, true), ' ORDER BY '), 'picker total stays unsorted');
+			}
+		}
+
+		echo $checks . ' file list, item picker and users total checks passed on ' . $link->server_info . "\n";
 	}
 	finally
 	{

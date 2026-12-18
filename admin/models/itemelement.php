@@ -347,6 +347,12 @@ class FlexicontentModelItemelement extends FCModelAdminList
 			if (!$for_count)
 			{
 				$this->_buildContentOrderBy($query);
+
+				// Equal sort values must keep their order across LIMIT offsets.
+				if ($this->getState('filter_order') !== 'a.id')
+				{
+					$query->order('a.id');
+				}
 			}
 
 			// Add always-active ("hard") filters
