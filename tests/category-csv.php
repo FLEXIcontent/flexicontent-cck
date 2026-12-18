@@ -30,6 +30,13 @@ namespace {
     class ExportFinished extends \RuntimeException {}
     function jexit() { throw new ExportFinished(); }
     class FlexicontentFields {
+        public static $calls = [];
+        public static function getFieldDisplay(&$items, $name, $values, $method) {
+            self::$calls[] = [$name, $method, count($items)];
+            foreach ($items as $i => $item) {
+                $item->onDemandFields[$name] = (object) [$method => 'Rendered ' . $i];
+            }
+        }
         public static function getItemFields(&$items, &$_vars, $view, $aid) {}
         public static function loadFieldConfig($field, $item) {}
     }
@@ -78,13 +85,19 @@ namespace {
             $title = "Title; tab\t comma, quote\" CR\rLF\n中文 and slash\\";
             $fields = ['title' => $field(1, 'title', 'Title' . $separator . 'label', true),
                 'options' => $field(2, 'options', 'Options'), 'private' => $field(3, 'private', 'Private', false, false)];
+            $fields['rendered'] = $field(4, 'rendered', 'Rendered');
+            $fields['rendered']->parameters->set('include_in_csv_export', 2);
+            FlexicontentFields::$calls = [];
             $csvModel = new class ($csvParams, $fields, $title, $values) {
                 public $mergeMenuParams = false;
                 public function __construct(private $params, private $fields, private $title, private $values) {}
                 public function getCategory() { return (object) ['parameters' => $this->params, 'id' => 7]; }
                 public function getState($name) { return $name === 'limit' ? 100 : null; }
                 public function setState($name, $value) {}
-                public function getData() { return [(object) ['fields' => $this->fields, 'title' => $this->title, 'fieldvalues' => [2 => $this->values, 3 => ['SECRET_DO_NOT_EXPORT']]]]; }
+                public function getData() {
+                    $item = (object) ['fields' => $this->fields, 'title' => $this->title, 'fieldvalues' => [2 => $this->values, 3 => ['SECRET_DO_NOT_EXPORT']]];
+                    return [$item, clone $item];
+                }
             };
             $csvApp->allowedAsset = 'com_flexicontent';
             $assert(flexicontent_html::canExportCsv(0), true, 'Component scope without category');
@@ -108,8 +121,10 @@ namespace {
             $stream = fopen('php://temp', 'r+'); fwrite($stream, substr($body, 3)); rewind($stream);
             $header = fgetcsv($stream, 0, $separator, '"', '');
             $row = fgetcsv($stream, 0, $separator, '"', '');
-            $assert($header, ['Title' . $separator . 'label', 'Options', 'Private'], 'Header round-trip');
-            $assert($row, [$title, $expected, ''], 'Values, quoting and denied field');
+            $assert($header, ['Title' . $separator . 'label', 'Options', 'Private', 'Rendered'], 'Header round-trip');
+            $assert($row, [$title, $expected, '', 'Rendered 0'], 'Values, quoting and denied field');
+            $assert(fgetcsv($stream, 0, $separator, '"', ''), [$title, $expected, '', 'Rendered 1'], 'Second rendered row');
+            $assert(FlexicontentFields::$calls, [['rendered', 'csv_export', 2]], 'One display call per field and batch');
             $assert(fgetcsv($stream, 0, $separator, '"', ''), false, 'No diagnostic or extra rows');
             fclose($stream);
         }
