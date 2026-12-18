@@ -20,6 +20,8 @@ namespace {
 		['one two three', 3, ['missing','absent'], ['absent'=>'one&nbsp;...']],
 		['one two three rest', 3, ['three'], ['three'=>'...&nbsp;three&nbsp;...']],
 		['zero 0', 32, ['0'], [0=>'zero 0&nbsp;...']],
+		// Since PHP 8.3, the same capital sigma can lowercase differently at the end of a chunk.
+		['ΚΟΣΜΟΣ', 3, ['ΚΟΣ'], ['ΚΟΣ'=>'ΚΟΣ&nbsp;...']],
 		['a {tag}<script>bad</script> text', 200, ['TEXT'], ['TEXT'=>'a  text&nbsp;...']],
 		['small <b>title</b>', 200, ['other'], [''=>'small <b>title</b>']],
 		['a bcde fghi more', 3, ['de','a','hi'], ['a'=>'a bcde&nbsp;...', 'hi'=>'...&nbsp;fghi&nbsp;...', 'de'=>'a bcde&nbsp;...']],

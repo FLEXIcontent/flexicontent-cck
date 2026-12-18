@@ -169,7 +169,8 @@ class FLEXIadvsearchHelper
 
 		$parts = array();
 		$plain = strip_tags($text);
-		$lower = StringHelper::strtolower($plain);
+		// A capital sigma at a chunk boundary can lowercase differently from the same letter in the full text.
+		$lower = str_contains($plain, "\u{03A3}") ? null : StringHelper::strtolower($plain);
 		$plainLength = StringHelper::strlen($plain);
 		$fallback = null;
 		foreach ($searchword_arr as $searchword) {
