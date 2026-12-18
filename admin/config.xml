@@ -2490,6 +2490,7 @@
 			</field>
 
 			<field name="" type="separator" default="FLEXI_FOLDERS" label="" level="level3" />
+			<field name="filemanager_max_all" type="number" default="1000" min="1" filter="uint" label="FLEXI_FILE_PAGE_LIMIT" description="FLEXI_FILE_PAGE_LIMIT_DESC" />
 			<field name="file_path" type="text" size="50" default="components/com_flexicontent/uploads" label="FLEXI_PATH_TO_FILE_FOLDER" description="FLEXI_TIPFILEFOLDER" class="input-xxlarge" />
 			<field name="media_path" type="text" size="50" default="components/com_flexicontent/medias" label="FLEXI_PATH_TO_MEDIA_FOLDER" description="FLEXI_TIPMEDIAFOLDER" class="input-xxlarge" />
 

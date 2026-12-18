@@ -34,6 +34,7 @@ use Joomla\CMS\Pagination\Pagination;
 class FCPagination extends Pagination
 {
     public $hideEmptyLimitstart = true;
+    public $filePageLimit = 0;
 
     /**
      * Create and return the pagination result set counter string, ie. Results 1-10 of 42
@@ -149,9 +150,21 @@ class FCPagination extends Pagination
         $limits[] = HTMLHelper::_('select.option', '100', Text::_('J100'));
         $limits[] = HTMLHelper::_('select.option', '200', Text::_('J200'));
         $limits[] = HTMLHelper::_('select.option', '500', Text::_('J500'));
-        $limits[] = HTMLHelper::_('select.option', '0', Text::_('JALL'));
-
         $selected = $this->viewall ? 0 : $this->limit;
+        if ($this->filePageLimit) {
+            $limits = array_filter($limits, function ($option) {
+                return (int) $option->value < $this->filePageLimit;
+            });
+        }
+
+        if ($this->filePageLimit && $this->total > $this->filePageLimit) {
+            $limits[] = HTMLHelper::_('select.option', (string) $this->filePageLimit);
+        } else {
+            $limits[] = HTMLHelper::_('select.option', '0', Text::_('JALL'));
+            if ($this->filePageLimit && $this->limit == $this->filePageLimit) {
+                $selected = 0;
+            }
+        }
 
         // Build the select list with modern CSS classes
         return HTMLHelper::_(
