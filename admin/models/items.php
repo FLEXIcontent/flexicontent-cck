@@ -1076,7 +1076,7 @@ class FlexicontentModelItems extends FCModelAdminList
 		// Lets load the records if it was not calculated already via using SQL_CALC_FOUND_ROWS + 'SELECT FOUND_ROWS()'
 		if ($this->_total === null)
 		{
-			$this->_total = (int) $this->_getListCount($this->_buildQuery());
+			$this->_total = (int) $this->_getListCount($this->_buildQuery(false, true));
 		}
 
 		return $this->_total;
@@ -1192,9 +1192,12 @@ class FlexicontentModelItems extends FCModelAdminList
 
 		// Get the WHERE and ORDER BY clauses for the query
 		$extra_joins = '';
+
+		// The page data needs category details. The ID list needs a relation row only to sort by it.
+		$join_rel = $query_ids || (!$for_count && $filter_order === 'catsordering');
 		if (!$query_ids)
 		{
-			$where		= $this->_buildContentJoinsWhere($extra_joins, $tmp_only);
+			$where		= $this->_buildContentJoinsWhere($extra_joins, $tmp_only, $join_rel);
 			$orderby	= $this->_buildContentOrderBy();
 		}
 
@@ -1236,9 +1239,10 @@ class FlexicontentModelItems extends FCModelAdminList
 				? ' LEFT JOIN #__flexicontent_cats_item_relations AS icats ON icats.itemid = a.id'
 				: '')
 
-			// Limit to items according to their assigned categories (left join and not inner join, needed to INCLUDE items do not have records in the multi-cats-items TABLE)
-			. ' LEFT JOIN #__flexicontent_cats_item_relations AS rel ON rel.itemid = a.id'
-			. ($filter_cats && !$filter_subcats ? ' AND rel.catid=' . $filter_cats : '') // Force rel.catid to be of the specific filtered category (rel.catid is used by ordering code)
+			. ($join_rel
+				? ' LEFT JOIN #__flexicontent_cats_item_relations AS rel ON rel.itemid = a.id'
+					. ($filter_cats && !$filter_subcats ? ' AND rel.catid=' . $filter_cats : '')
+				: '')
 
 			// Get type info, (left join and not inner join, needed to INCLUDE items without type !!)
 			. ' LEFT JOIN #__flexicontent_types AS t ON t.id = ' . ($tmp_only ? 'a.' : 'ie.') . 'type_id'
@@ -1278,10 +1282,11 @@ class FlexicontentModelItems extends FCModelAdminList
 				$having[] = ' matched_custom = '.count($customFiltsActive);
 			}
 
-			// We will use GROUP BY to be able to calculate the aggregated column 'matched_custom' (aggregate function COUNT)
+			// Tags, custom fields, versions and category ordering can produce multiple rows per item.
+			$group = $join_rel || $filter_tag || $having || $extra_joins;
 			$query .= ''
 				. $where
-				. ' GROUP BY a.id'
+				. ($group ? ' GROUP BY a.id' : '')
 				. (count($having) ? ' HAVING ' . implode(' AND ', $having) : '')
 				. ($for_count ? '' : $orderby)
 			;
@@ -1357,7 +1362,7 @@ class FlexicontentModelItems extends FCModelAdminList
 	 * @return string
 	 * @since 1.0
 	 */
-	function _buildContentJoinsWhere(& $extra_joins = '', $tmp_only = false)
+	function _buildContentJoinsWhere(& $extra_joins = '', $tmp_only = false, $join_rel = true)
 	{
 		$session = \Joomla\CMS\Factory::getApplication()->getSession();
 		$user    = \Joomla\CMS\Factory::getApplication()->getIdentity();
@@ -1511,9 +1516,9 @@ class FlexicontentModelItems extends FCModelAdminList
 		{
 			// CURRENTLY in main or secondary category.  -TODO-  maybe add limiting by main category, if ... needed
 
-			$cat_type = !$this->getState('filter_order_type') && $this->getState('filter_order') === 'a.ordering'
-				? 'a.catid'
-				: 'rel.catid';
+			$main_only = !$this->getState('filter_order_type') && $this->getState('filter_order') === 'a.ordering';
+			$cat_type = $main_only ? 'a.catid' : 'rel.catid';
+			$use_exists = !$main_only && !$join_rel;
 
 			if ($filter_subcats)
 			{
@@ -1533,17 +1538,20 @@ class FlexicontentModelItems extends FCModelAdminList
 					}
 				}
 
+				$category_ids = implode(', ', $_sub_cids);
 				$where[] = empty($_sub_cids)
 					? ' FALSE '
-					: '(' .
-					$cat_type . ' IN (' . implode(', ', $_sub_cids) . ')' .
-					' OR ' .
-					'c.id IN (' . implode(', ', $_sub_cids) . ')' .
-					')';
+					: '(c.id IN (' . $category_ids . ') OR '
+						. ($use_exists
+							? 'EXISTS (SELECT 1 FROM #__flexicontent_cats_item_relations AS rel WHERE rel.itemid = a.id AND rel.catid IN (' . $category_ids . '))'
+							: $cat_type . ' IN (' . $category_ids . ')')
+						. ')';
 			}
 			else
 			{
-				$where[] = $cat_type.' = ' . $filter_cats;
+				$where[] = $use_exists
+					? 'EXISTS (SELECT 1 FROM #__flexicontent_cats_item_relations AS rel WHERE rel.itemid = a.id AND rel.catid = ' . (int) $filter_cats . ')'
+					: $cat_type . ' = ' . (int) $filter_cats;
 			}
 		}
 
@@ -1557,7 +1565,10 @@ class FlexicontentModelItems extends FCModelAdminList
 
 			if ($filter_catsinstate != 99)  // if not showing items in any category state
 			{
-				$where[] = '(rel.catid IN ( SELECT id FROM #__categories WHERE published='.$filter_catsinstate.' )' .' OR '. 'c.published = '.$filter_catsinstate.')';
+				$where[] = '(c.published = ' . (int) $filter_catsinstate
+					. ' OR EXISTS (SELECT 1 FROM #__flexicontent_cats_item_relations AS secondary_rel'
+					. ' JOIN #__categories AS secondary_cat ON secondary_cat.id = secondary_rel.catid'
+					. ' WHERE secondary_rel.itemid = a.id AND secondary_cat.published = ' . (int) $filter_catsinstate . '))';
 			}
 		}
 
@@ -3728,9 +3739,8 @@ class FlexicontentModelItems extends FCModelAdminList
 	function getAuthorslist ()
 	{
 		$query = 'SELECT a.created_by AS id, ua.name AS name'
-			. ' FROM #__content AS a'
+			. ' FROM (SELECT DISTINCT created_by FROM #__content) AS a'
 			. ' LEFT JOIN #__users AS ua ON ua.id = a.created_by'
-			. ' GROUP BY a.created_by'
 			. ' ORDER BY ua.name'
 		;
 		$this->_db->setQuery($query);

@@ -59,8 +59,7 @@ class JFormFieldFcauthor extends JFormFieldList
 			$query = $db->getQuery(true)
 				->select('u.id AS value, u.name AS text')
 				->from('#__users AS u')
-				->join('INNER', '#__content AS c ON c.created_by = u.id')
-				->group('u.id, u.name')
+				->join('INNER', '(SELECT DISTINCT created_by FROM #__content) AS c ON c.created_by = u.id')
 				->order('u.name');
 
 			// Setup the query

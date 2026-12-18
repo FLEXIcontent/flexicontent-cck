@@ -6222,9 +6222,8 @@ class flexicontent_html
 		$db =Factory::getContainer()->get(DatabaseInterface::class);
 		// One row per uploader, by name. The order was that of the file extension of an unspecified file of each uploader
 		$query = 'SELECT f.uploaded_by AS uid, u.name AS name'
-		. ' FROM #__flexicontent_files AS f'
+		. ' FROM (SELECT DISTINCT uploaded_by FROM #__flexicontent_files) AS f'
 		. ' LEFT JOIN #__users AS u ON u.id = f.uploaded_by'
-		. ' GROUP BY f.uploaded_by, u.name'
 		. ' ORDER BY u.name ASC, f.uploaded_by ASC'
 		;
 		$db->setQuery($query);

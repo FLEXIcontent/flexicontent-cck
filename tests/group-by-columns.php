@@ -27,7 +27,7 @@ $checks = array(
 	array('admin/models/stats.php', 'MIN(i.modified_by) AS id, ua.name, MIN(ua.username) AS username', 'i.modified_by AS id, ua.name, ua.username'),
 	array('admin/models/fields.php', 'MIN(rel.ordering) as typeordering, a.field_type as type, MIN(plg.name) as friendly', "'rel.ordering as typeordering"),
 	array('site/classes/helpers/db.php', "' GROUP BY plg.element, plg.name'", "' GROUP BY plg.element'"),
-	array('site/classes/helpers/html.php', "' GROUP BY f.uploaded_by, u.name'", 'SELECT DISTINCT f.uploaded_by AS uid'),
+	array('site/classes/helpers/html.php', "' FROM (SELECT DISTINCT uploaded_by FROM #__flexicontent_files) AS f'", 'SELECT DISTINCT f.uploaded_by AS uid'),
 	array('admin/models/parentclassitem.php', '." GROUP BY iv.field_id"', '." GROUP BY f.id"'),
 );
 $n = 0;

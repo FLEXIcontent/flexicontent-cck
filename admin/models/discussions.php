@@ -149,6 +149,22 @@ class FlexicontentModelDiscussions extends FCModelAdminList
 	}
 
 
+	/** Count the filtered IDs without display columns, assignment counts or sorting. */
+	protected function _getCountQuery()
+	{
+		$query = parent::_getCountQuery();
+		$query->clear('select')->clear('order')->clear('join')->clear('group')->select('a.id');
+
+		// The inherited author: search uses ua.name and ua.username.
+		if (stripos(trim((string) $this->getState('search')), 'author:') === 0)
+		{
+			$query->leftJoin('#__users AS ua ON ua.id = a.user_id');
+		}
+
+		return $query;
+	}
+
+
 	/**
 	 * Threads view: the threads are sorted by the chosen column of their first comment, inside a thread
 	 * the first comment comes first and the replies follow in the order they were written
