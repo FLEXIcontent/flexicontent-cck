@@ -1127,16 +1127,23 @@ class FlexicontentModelItems extends FCModelAdminList
 			}
 		}
 
-		if ( $query_ids || in_array($filter_order, array('rating_count','rating')) )
-		{
-			$rating_join = null;
-			$ratings_col = ', ' . flexicontent_db::buildRatingOrderingColumn($rating_join, $colname = 'rating', 'a');
-		}
+		// Only the ordered ID query needs sort data. Pagination counts never do.
+		// The detail query fills the enabled columns for the IDs already selected.
+		$skip = (array) $this->getState('items_skip_columns', array());
+		$with_tags = $query_ids && !in_array('tags', $skip, true);
+		$with_score = $query_ids ? !in_array('ratings', $skip, true) : !$for_count && $filter_order === 'rating';
+		$with_rating = $with_score || ($query_ids
+			? !in_array('votes', $skip, true)
+			: !$for_count && $filter_order === 'rating_count');
+		$rating_join = '#__content_rating AS cr ON cr.content_id = a.id';
+		$ratings_col = $with_score
+			? ', ' . flexicontent_db::buildRatingOrderingColumn($rating_join, 'rating', 'a')
+			: ', NULL AS rating';
 
 		if ( !$query_ids )
 		{
 			$query = 'SELECT a.id '
-				. ( in_array($filter_order, array('rating_count','rating')) ?
+				. ( $with_rating ?
 					', cr.rating_count AS rating_count' . $ratings_col : ''
 				)
 				. ( count($customFiltsActive) ?
@@ -1158,11 +1165,11 @@ class FlexicontentModelItems extends FCModelAdminList
 					// One row per item: its main category when that is among the joined categories, else the lowest category id
 					', COALESCE(MAX(CASE WHEN rel.catid = a.catid THEN rel.catid END), MIN(rel.catid)) as rel_catid' : ''
 				)
-				. ', cr.rating_count AS rating_count' . $ratings_col
+				. ($with_rating ? ', cr.rating_count AS rating_count' : ', NULL AS rating_count') . $ratings_col
 				. ', CASE WHEN CHAR_LENGTH(c.alias) THEN CONCAT_WS(\':\', c.id, c.alias) ELSE c.id END as categoryslug'
 				. ', c.title AS maincat_title'
 				. ', GROUP_CONCAT(DISTINCT icats.catid SEPARATOR  ",") AS relcats'
-				. ', GROUP_CONCAT(DISTINCT tg.tid    SEPARATOR  ",") AS taglist'
+				. ($with_tags ? ', GROUP_CONCAT(DISTINCT tg.tid SEPARATOR  ",") AS taglist' : ', NULL AS taglist')
 				. ', CASE WHEN level.title IS NULL THEN CONCAT_WS(\'\', \'deleted:\', a.access) ELSE level.title END AS access_level'
 				. ( in_array($filter_order, array('a.ordering', 'catsordering')) ?
 					', CASE WHEN a.state IN (1,-5) THEN 0 ELSE (CASE WHEN a.state IN (0,-3,-4) THEN 1 ELSE (CASE WHEN a.state IN (2) THEN 2 ELSE (CASE WHEN a.state IN (-2) THEN 3 ELSE 4 END) END) END) END as state_order' : ''
@@ -1218,11 +1225,11 @@ class FlexicontentModelItems extends FCModelAdminList
 
 			// Tags: needed by the item data query (taglist column) and by the tag filter of the list query only.
 			// Joined without a tag filter, every tag of an item multiplies the rows the list query must group.
-			. ($query_ids || !empty($filter_tag)
+			. ($with_tags || (!$query_ids && !empty($filter_tag))
 				? ' LEFT JOIN #__flexicontent_tags_item_relations AS tg ON a.id=tg.itemid'
 				: '')
 
-			. ($query_ids || in_array($filter_order, array('rating_count', 'rating'))
+			. ($with_rating
 				? ' LEFT JOIN ' . $rating_join
 				: '')
 

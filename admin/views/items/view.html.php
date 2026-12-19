@@ -338,6 +338,20 @@ class FlexicontentViewItems extends FlexicontentViewBaseRecords
 
 		$bind_limit = $jinput->get('bind_limit', ($unassociated >= 1000 ? 1000 : 250), 'int');
 
+		// Overrides, extra fields and other consumers can use the full row independently of the visible columns.
+		if ($isAdmin && !$isCtmpl && $layout === 'default' && $this->getLayout() === 'default'
+			&& !$this->tparams->get('items_manager_extra_fields'))
+		{
+			// Joomla also searches the parent template when the child has no override.
+			$template = $app->getTemplate(true);
+			$override = '/html/com_flexicontent/items/default.php';
+			if (!is_file(JPATH_THEMES . '/' . $template->template . $override)
+				&& (empty($template->parent) || !is_file(JPATH_THEMES . '/' . $template->parent . $override)))
+			{
+				$model->setState('items_skip_columns', (array) $this->tparams->get('iman_skip_cols', array()));
+			}
+		}
+
 		$rows        = $model->getItems();
 		$pagination  = $model->getPagination();
 		$types       = $model->getTypeslist();
