@@ -1604,37 +1604,55 @@ if ($document !== null && method_exists($document, 'getWebAssetManager')) {
 	 */
 	function handleFileTranfers()
 	{
-		// EFS Configuration : (External File Server)
-		$cparams = ComponentHelper::getParams('com_flexicontent');
+		// A disabled function is undefined in PHP 8, calling it would break the page.
+		if (!is_callable('shell_exec') || stripos(ini_get('disable_functions'), 'shell_exec') !== false
+			|| !is_callable('escapeshellarg') || !is_callable('is_executable')) {
+			return;
+		}
 
-		// Get last execution time from cache
+		// Store one timestamp without clearing the cache group between reads.
 		$cache = Factory::getContainer()->get(CacheControllerFactoryInterface::class)
-			->createCacheController('callback', ['defaultgroup' => 'plg_' . $this->_name . '_' . __FUNCTION__]);
-		$cache->setCaching(1);      // Force cache ON
-		$cache->setLifeTime(3600);  // Set expire time (default is 1 hour)
-		$last_check_time = $cache->get(array($this, '_getLastCheckTime'), array(__FUNCTION__));
+			->createCacheController('output', ['defaultgroup' => 'plg_' . $this->_name . '_' . __FUNCTION__]);
+		$cache->setCaching(1);
+		$cache->setLifeTime(3600);
+		$last = $cache->get('last_check');
+		if ($last === false) {
+			$cache->store(time(), 'last_check');
+			return;
+		}
+		if (time() - $last < 60) return;
 
-		// Execute every 15 minutes
-		$elapsed_time = time() - $last_check_time;
-		//Factory::getApplication()->enqueueMessage('plg_'.$this->_name.'::'.__FUNCTION__.'() elapsed_time: ' . $elapsed_time . '<br/>');
+		// Match the worker's first query. Negative field IDs are already in progress.
+		$db = Factory::getContainer()->get(\Joomla\Database\DatabaseInterface::class);
+		try {
+			$pending = $db->setQuery('SELECT 1 FROM #__flexicontent_files WHERE estorage_fieldid > 0', 0, 1)->loadResult();
+		} catch (\RuntimeException $e) {
+			$cache->store(time(), 'last_check');
+			$this->logFileTransfer('eStorage could not check the transfer queue: ' . $e->getMessage(), Log::ERROR);
+			return;
+		}
+		if (!$pending) {
+			$cache->store(time(), 'last_check');
+			return;
+		}
 
-		if ($elapsed_time < 1 * 60) return;
-		//Factory::getApplication()->enqueueMessage('EXECUTING: '.'plg_'.$this->_name.'::'.__FUNCTION__.'()<br/>');
+		// Site and administrator requests can see the same pending work. Never wait for another transfer.
+		$lock = $db->quote('fc_estorage_' . md5(Factory::getApplication()->get('db') . ':' . $db->getPrefix()));
+		try {
+			$acquired = $db->setQuery('SELECT GET_LOCK(' . $lock . ', 0)')->loadResult();
+		} catch (\RuntimeException $e) {
+			$acquired = null;
+		}
+		if ((string) $acquired === '0') return;
 
-		// Clear cache and call method again to restart the counter
-		$cache->clean('plg_' . $this->_name . '_' . __FUNCTION__);
-		$last_check_time = $cache->get(array($this, '_getLastCheckTime'), array(__FUNCTION__));
+		try {
+			// Another request may have finished while we were checking the queue.
+			if (time() - $cache->get('last_check') < 60) return;
+			$cache->store(time(), 'last_check');
 
-
-		// Try to allow using longer execution time and more memory
-		//$this->_setExecConfig();
-
-		$shell_exec_enabled = is_callable('shell_exec') && false === stripos(ini_get('disable_functions'), 'shell_exec');
-		if ($shell_exec_enabled) {
-			//echo $output = shell_exec('php ' . JPATH_ROOT . '/components/com_flexicontent/tasks/estorage.php > /dev/null 2>/dev/null &');
-			// A disabled function is undefined in PHP 8, calling it would break the page
-			if (!is_callable('escapeshellarg') || !is_callable('is_executable')) {
-				return;
+			if (!$acquired) {
+				// Some hosts restrict named locks. Keep the existing timer and transfer behaviour.
+				$this->logFileTransfer('eStorage database lock unavailable. Using the 60-second timer only.', Log::WARNING);
 			}
 
 			// PHP_BINDIR may hold several versions and its plain 'php' may be an older one than the site's,
@@ -1664,18 +1682,28 @@ if ($document !== null && method_exists($document, 'getWebAssetManager')) {
 			}
 
 			if ($output) {
-				$log_filename = 'cron_estorage.php';
-				Log::addLogger(
-					array(
-						'text_file' => $log_filename,  // Sets the target log file
-						'text_entry_format' => '{DATE} {TIME} {PRIORITY} {MESSAGE}'  // Sets the format of each line
-					),
-					Log::ALL,  // Sets messages of all log levels to be sent to the file
-					array('com_flexicontent.estorage')  // category of logged messages
-				);
-				Log::add($output, Log::INFO, 'com_flexicontent.estorage');
+				$this->logFileTransfer($output, Log::INFO);
+			}
+		} finally {
+			if ($acquired) {
+				try {
+					$db->setQuery('SELECT RELEASE_LOCK(' . $lock . ')')->loadResult();
+				} catch (\RuntimeException $e) {
+					$this->logFileTransfer('eStorage could not release the database lock: ' . $e->getMessage(), Log::WARNING);
+				}
 			}
 		}
+	}
+
+
+	private function logFileTransfer($message, $priority)
+	{
+		Log::addLogger(
+			['text_file' => 'cron_estorage.php', 'text_entry_format' => '{DATE} {TIME} {PRIORITY} {MESSAGE}'],
+			Log::ALL,
+			['com_flexicontent.estorage']
+		);
+		Log::add($message, $priority, 'com_flexicontent.estorage');
 	}
 
 
