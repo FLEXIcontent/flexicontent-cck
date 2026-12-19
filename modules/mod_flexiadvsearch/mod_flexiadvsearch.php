@@ -20,6 +20,12 @@ use Joomla\CMS\Language\Text;
 use Joomla\CMS\Profiler\Profiler;
 use Joomla\CMS\Uri\Uri;
 
+$flexiparams = ComponentHelper::getParams('com_flexicontent');
+if (!$flexiparams->get('frontend_text_search', 1))
+{
+	return;
+}
+
 if (!defined('DS'))  define('DS',DIRECTORY_SEPARATOR);
 require_once (JPATH_ADMINISTRATOR.DS.'components'.DS.'com_flexicontent'.DS.'defineconstants.php');
 require_once (JPATH_SITE.DS.'components'.DS.'com_flexicontent'.DS.'helpers'.DS.'route.php');
@@ -112,7 +118,6 @@ if ($mod_initialized === null)
 // Initialize various variables
 $document = $app->getDocument();
 $wa = $app->getDocument()->getWebAssetManager();
-$flexiparams = ComponentHelper::getParams('com_flexicontent');
 
 // Include the helper only once
 require_once (dirname(__FILE__).DS.'helper.php');

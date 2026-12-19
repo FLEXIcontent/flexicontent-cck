@@ -93,6 +93,11 @@ class plgSearchFlexiadvsearch extends \Joomla\CMS\Plugin\CMSPlugin
 	*/
 	public function onContentSearchAreas()
 	{
+		if (\Joomla\CMS\Factory::getApplication()->isClient('site') && !\Joomla\CMS\Component\ComponentHelper::getParams('com_flexicontent')->get('frontend_text_search', 1))
+		{
+			return array();
+		}
+
 		static $areas = array
 		(
 			'flexicontent' => 'FLEXICONTENT'
@@ -116,6 +121,11 @@ class plgSearchFlexiadvsearch extends \Joomla\CMS\Plugin\CMSPlugin
 	 */
 	public function onContentSearch($text, $phrase = '', $ordering = '', $areas = null)
 	{
+		if (\Joomla\CMS\Factory::getApplication()->isClient('site') && !\Joomla\CMS\Component\ComponentHelper::getParams('com_flexicontent')->get('frontend_text_search', 1))
+		{
+			return array();
+		}
+
 		// Initialize variables
 		$app      = \Joomla\CMS\Factory::getApplication();
 		$jinput   = \Joomla\CMS\Factory::getApplication()->input;
@@ -165,7 +175,8 @@ class plgSearchFlexiadvsearch extends \Joomla\CMS\Plugin\CMSPlugin
 		$show_txtfields = !$txtmode ? 0 : $show_txtfields;  // disable this flag if using BASIC index for text search
 
 		// Get if filtering according to specific (single) content type
-		$show_filters   = (int) $params->get('show_filters', 1);  // 0: hide, 1: according to content, 2: use custom configuration
+		$allow_filters = \Joomla\CMS\Component\ComponentHelper::getParams('com_flexicontent')->get('frontend_field_filters', 1);
+		$show_filters = $allow_filters ? (int) $params->get('show_filters', 1) : 0;  // 0: hide, 1: according to content, 2: use custom configuration
 
 		// Force single type selection and showing the content type selector
 		$type_based_search = $show_filters === 1 || $show_txtfields === 1;
@@ -349,7 +360,11 @@ class plgSearchFlexiadvsearch extends \Joomla\CMS\Plugin\CMSPlugin
 		 * this is useful to list per content type filters automatically, even when not set or misconfigured
 		 */
 
-		if (empty($filters))
+		if (!$allow_filters)
+		{
+			$filters = array();
+		}
+		elseif (empty($filters))
 		{
 			// If filters are type based and a type was not selected yet, then do not set any filters
 			if ($type_based_search && $canseltypes && !$single_contenttype)

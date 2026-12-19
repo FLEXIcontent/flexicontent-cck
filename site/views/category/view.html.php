@@ -434,7 +434,9 @@ class FlexicontentViewCategory extends \Joomla\CMS\MVC\View\HtmlView
 
 			foreach($jinput->get->get->getArray() as $i => $v)
 			{
-				if (substr($i, 0, 6) !== "filter")
+				if (substr($i, 0, 6) !== "filter"
+					|| ($i === 'filter' && !$params->get('frontend_text_search', 1))
+					|| (preg_match('/^filter_[0-9]+$/', $i) && !$params->get('frontend_field_filters', 1)))
 				{
 					continue;
 				}
@@ -982,7 +984,7 @@ class FlexicontentViewCategory extends \Joomla\CMS\MVC\View\HtmlView
 		//ordering
 		$lists['filter_order']     = $jinput->get('filter_order', 'i.title', 'cmd');
 		$lists['filter_order_Dir'] = $jinput->get('filter_order_Dir', 'ASC', 'cmd');
-		$lists['filter']           = $jinput->get('filter', '', 'string');
+		$lists['filter']           = $params->get('frontend_text_search', 1) ? $jinput->get('filter', '', 'string') : '';
 
 		// The words of the text filter that were not searched as they were typed: missing or too common, too short to be searched,
 		// or searched as the start of a word

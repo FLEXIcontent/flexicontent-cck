@@ -235,7 +235,7 @@ class FlexicontentViewTags extends \Joomla\CMS\MVC\View\HtmlView
 		//ordering
 		$lists['filter_order']     = $jinput->get('filter_order', 'i.title', 'cmd');
 		$lists['filter_order_Dir'] = $jinput->get('filter_order_Dir', 'ASC', 'cmd');
-		$lists['filter']           = $jinput->get('filter', '', 'string');
+		$lists['filter']           = $params->get('frontend_text_search', 1) ? $jinput->get('filter', '', 'string') : '';
 
 
 

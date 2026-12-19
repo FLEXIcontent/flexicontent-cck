@@ -121,6 +121,11 @@ class plgSearchFlexisearch extends \Joomla\CMS\Plugin\CMSPlugin
 	 */
 	function onContentSearchAreas()
 	{
+		if (\Joomla\CMS\Factory::getApplication()->isClient('site') && !\Joomla\CMS\Component\ComponentHelper::getParams('com_flexicontent')->get('frontend_text_search', 1))
+		{
+			return array();
+		}
+
 		static $areas = array();
 		
 		$areas = $this->params->get('search_select_types',	1) ? $this->_getAreas() + $this->_getContentTypes() :  $this->_getAreas();
@@ -145,6 +150,11 @@ class plgSearchFlexisearch extends \Joomla\CMS\Plugin\CMSPlugin
 	 */
 	function onContentSearch( $text, $phrase='', $ordering='', $areas=null )
 	{
+		if (\Joomla\CMS\Factory::getApplication()->isClient('site') && !\Joomla\CMS\Component\ComponentHelper::getParams('com_flexicontent')->get('frontend_text_search', 1))
+		{
+			return array();
+		}
+
 		$db		= \Joomla\CMS\Factory::getContainer()->get(\Joomla\Database\DatabaseInterface::class);
 		$app	= \Joomla\CMS\Factory::getApplication();
 		$user	= $app->getIdentity();

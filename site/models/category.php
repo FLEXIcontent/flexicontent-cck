@@ -311,12 +311,6 @@ class FlexicontentModelCategory extends \Joomla\CMS\MVC\Model\BaseDatabaseModel 
 		// Set filter order variables into state
 		$this->setState('filter_order', $jinput->get('filter_order', 'i.title', 'cmd'));
 		$this->setState('filter_order_Dir', $jinput->get('filter_order_Dir', 'ASC', 'cmd'));
-
-		// Get minimum word search length
-		$min_word_len = flexicontent_db::getMinWordLen();
-		$search_prefix = \Joomla\CMS\Component\ComponentHelper::getParams( 'com_flexicontent' )->get('add_search_prefix') ? 'vvv' : '';   // SEARCH WORD Prefix
-		$min_word_len = !$search_prefix ?  $min_word_len : 1;
-		$app->setUserState($option.'.min_word_len', $min_word_len);
 	}
 
 
@@ -1455,6 +1449,11 @@ class FlexicontentModelCategory extends \Joomla\CMS\MVC\Model\BaseDatabaseModel 
 		 * Create query CLAUSE for Text Search
 		 */
 
+		if (!$this->_params->get('frontend_text_search', 1))
+		{
+			return $text_search;
+		}
+
 		if ($text === null)
 		{
 			$q = $app->input->getString('q', '');
@@ -1465,6 +1464,11 @@ class FlexicontentModelCategory extends \Joomla\CMS\MVC\Model\BaseDatabaseModel 
 
 			// As in the search view: a text filter has a longest length, every word of it is one more condition
 			$text = flexicontent_db::limitSearchText($text);
+		}
+
+		if (trim((string) $text) === '')
+		{
+			return $text_search;
 		}
 
 		// Set _relevant _active_* FLAG
@@ -1661,7 +1665,9 @@ class FlexicontentModelCategory extends \Joomla\CMS\MVC\Model\BaseDatabaseModel 
 
 		// Get filters these are EITHER (a) all filters (to do active only) OR (b) Locked filters
 		// USING all filters here to allow filtering via module, thus category view can be filtered even if 'use_filters' is OFF
-		$shown_filters  = FlexicontentFields::getFilters( 'filters', /*'use_filters'*/ '__ALL_FILTERS__', $this->_params, $check_access=true );
+		$shown_filters = $this->_params->get('frontend_field_filters', 1)
+			? FlexicontentFields::getFilters('filters', '__ALL_FILTERS__', $this->_params, true)
+			: array();
 		$locked_filters = FlexicontentFields::getFilters( 'persistent_filters', 'use_persistent_filters', $this->_params, $check_access=false );
 		$filters = array();
 		if ($shown_filters)  foreach($shown_filters  as $_filter) $filters[$_filter->id] = $_filter;
@@ -2907,7 +2913,21 @@ class FlexicontentModelCategory extends \Joomla\CMS\MVC\Model\BaseDatabaseModel 
 
 		// Set filter values (initial or locked) via configuration parameters
 		if ($params->get('use_persistent_filters')) FlexicontentFields::setFilterValues( $params, 'persistent_filters', $is_persistent=1);
-		FlexicontentFields::setFilterValues( $params, 'initial_filters'   , $is_persistent=0);
+		if ($compParams->get('frontend_field_filters', 1))
+		{
+			FlexicontentFields::setFilterValues($params, 'initial_filters', 0);
+		}
+		else
+		{
+			$params->set('frontend_field_filters', 0);
+			$params->set('use_filters', 0);
+		}
+
+		if (!$compParams->get('frontend_text_search', 1))
+		{
+			$params->set('frontend_text_search', 0);
+			$params->set('use_search', 0);
+		}
 
 		// Bugs of v2.0 RC2
 		if (is_array($orderbycustomfieldid = $params->get('orderbycustomfieldid', 0)))

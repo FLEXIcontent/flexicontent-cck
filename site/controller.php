@@ -181,6 +181,11 @@ class FlexicontentController extends \Joomla\CMS\MVC\Controller\BaseController
 		$layout = $this->input->get('layout', '', 'cmd');
 
 
+		if (strtolower($view) === 'search' && !\Joomla\CMS\Component\ComponentHelper::getParams('com_flexicontent')->get('frontend_text_search', 1))
+		{
+			throw new \RuntimeException(\Joomla\CMS\Language\Text::_('JERROR_PAGE_NOT_FOUND'), 404);
+		}
+
 		$landingCategory = 0;
 		if ($view === 'category' && in_array($layout, ['', 'default'], true) && $this->input->get('format', 'html', 'cmd') === 'html')
 		{

@@ -860,6 +860,11 @@ class flexicontent_db
 	 */
 	static function getListFilterText()
 	{
+		if (!\Joomla\CMS\Component\ComponentHelper::getParams('com_flexicontent')->get('frontend_text_search', 1))
+		{
+			return '';
+		}
+
 		$input = \Joomla\CMS\Factory::getApplication()->input;
 		$q = $input->getString('q', '');
 		$q = $q !== parse_url((string) ($_SERVER['REQUEST_URI'] ?? ''), PHP_URL_PATH) ? $q : '';
