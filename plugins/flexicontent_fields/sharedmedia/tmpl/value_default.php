@@ -131,7 +131,7 @@ foreach ($values as $value)
 		<div class="fc_sharedmedia_player_outer" id="' . $player_id . '_box"
 			style="' . $_box_size . ' position: relative; border: none; overflow:hidden;"
 		>
-			<iframe id="' . $player_id . '"
+			<iframe id="' . $player_id . '"' . (filter_var($autostart, FILTER_VALIDATE_BOOLEAN) ? '' : ' loading="lazy"') . '
 				class="fc_sharedmedia_player_frame seamless"
 				src="' . htmlspecialchars($player_url, ENT_QUOTES, 'UTF-8') . '"
 				style="position: absolute; inset: 0; width: 100%; height: 100%; border: none; overflow:hidden;"

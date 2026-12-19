@@ -60,6 +60,11 @@ abstract class JHtmlFclayoutbuilder
 		$css_prefix  = $config->css_prefix;
 		$layout_name = $config->layout_name;
 
+		$file_name  = preg_replace('/[^A-Za-z0-9_-]/', '', (string) $layout_name) . '_' . (int) $module->id;
+		$less_path  = \Joomla\Filesystem\Path::clean($path . 'less/' . $file_name . '.less');
+		$css_path   = \Joomla\Filesystem\Path::clean($path . 'css/' . $file_name . '.css');
+		if (is_file($less_path) && is_file($css_path)) return;
+
 		flexicontent_html::loadframework('sabberworm');
 		$oCssParser = new \Sabberworm\CSS\Parser($params->get($layout_name . '_css'));
 		$oCssDocument = $oCssParser->parse();
@@ -91,12 +96,8 @@ abstract class JHtmlFclayoutbuilder
 		// Handle rules starting with body rule
 		$css_code  = str_replace($css_prefix . ' body', $css_prefix, $css_code);
 
-		$file_name  = preg_replace('/[^A-Za-z0-9_-]/', '', (string) $layout_name) . '_' . (int) $module->id;
-		$less_path  = \Joomla\Filesystem\Path::clean($path . 'less/' . $file_name . '.less');
-		$css_path   = \Joomla\Filesystem\Path::clean($path . 'css/' . $file_name . '.css');
-
 		// Write the CSS file (again) when the marker file was removed by a module save, the CSS is not compiled
-		if (!file_exists($less_path))
+		if (!is_file($less_path) || !is_file($css_path))
 		{
 			foreach (array(dirname($css_path), dirname($less_path)) as $folder)
 			{
