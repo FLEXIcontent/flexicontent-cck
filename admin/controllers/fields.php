@@ -338,6 +338,19 @@ class FlexicontentControllerFields extends FlexicontentControllerBaseAdmin
 
 		// Also clean this as it contains Joomla frontend view cache of the component)
 		$cache_site->clean('com_flexicontent');
+
+		// Only invalidate page caches for changes to the optional core fields.
+		$form = $this->input->get('jform', array(), 'array');
+		$ids = (array) $this->input->get('cid', array(), 'array');
+		$ids[] = $form['id'] ?? $this->input->getInt('id');
+		if (array_intersect(array(7, 11, 14), array_map('intval', $ids)))
+		{
+			$cache_site->clean('mod_flexicontent');
+			if (\Joomla\CMS\Plugin\PluginHelper::isEnabled('system', 'cache'))
+			{
+				$cache_site->clean('page');
+			}
+		}
 	}
 
 

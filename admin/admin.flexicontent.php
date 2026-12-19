@@ -224,6 +224,8 @@ else
 //echo "$controller -- $task <br/>\n";
 
 
+FlexicontentFields::checkReviewRequest($view, $controller, $task);
+
 // d. Set changes to controller/task variables back to HTTP REQUEST
 $controller_task = $controller && $task  ?  $controller.'.'.$task  :  $task;
 $controller_name = $controller;

@@ -461,19 +461,19 @@ return $html;
 			$disp_field_where = array();
 			if ($display_hits || $display_hits_feat)      $disp_field_where[] = 'field_type="hits"';
 			if ($display_voting || $display_voting_feat)  $disp_field_where[] = 'field_type="voting"';
-			$query .= ' WHERE ' . implode(' OR ', $disp_field_where);
+			$query .= ' WHERE iscore = 1 AND (' . implode(' OR ', $disp_field_where) . ')';
 			$db->setQuery($query);
 			$disp_fields_data = $db->loadObjectList('field_type');
 
 			if ($display_hits || $display_hits_feat) {
-				$hitsfield = $disp_fields_data['hits'];
-				$hitsfield->parameters = new \Joomla\Registry\Registry($hitsfield->attribs);
-				$has_access_hits = in_array($hitsfield->access, $aid_arr);
+				$hitsfield = $disp_fields_data['hits'] ?? null;
+				if ($hitsfield) $hitsfield->parameters = new \Joomla\Registry\Registry($hitsfield->attribs);
+				$has_access_hits = !empty($hitsfield->published) && in_array($hitsfield->access, $aid_arr);
 			}
 			if ($display_voting || $display_voting_feat) {
-				$votingfield = $disp_fields_data['voting'];
-				$votingfield->parameters = new \Joomla\Registry\Registry($votingfield->attribs);
-				$has_access_voting = in_array($votingfield->access, $aid_arr);
+				$votingfield = $disp_fields_data['voting'] ?? null;
+				if ($votingfield) $votingfield->parameters = new \Joomla\Registry\Registry($votingfield->attribs);
+				$has_access_voting = !empty($votingfield->published) && in_array($votingfield->access, $aid_arr);
 			}
 		}
 
@@ -527,7 +527,7 @@ return $html;
 		}
 		foreach ($ordering as $ord)
 		{
-			$items_arr = modFlexicontentHelper::getItems($params, $ord, $totals);
+			$items_arr = modFlexicontentHelper::getItems($params, $ord, $totals, $has_access_voting ?? false);
 			if ( empty($items_arr) ) continue;
 			foreach ($items_arr as $catid => $items)
 			{
@@ -1150,7 +1150,7 @@ return $html;
 		return $lists_arr;
 	}
 
-	public static function getItems($params, $ordering, &$totals=null)
+	public static function getItems($params, $ordering, &$totals=null, $canDisplayVoting=true)
 	{
 		global $dump, $globalcats;
 		global $modfc_jprof, $mod_fc_run_times;
@@ -2420,7 +2420,7 @@ return $html;
 		$display_voting_feat = $params->get('display_voting_feat');
 
 		// Decide to JOIN (or not) with rating TABLE, needed when displaying ratings and/or when ordering by ratings
-		$add_rated = $display_voting_feat || $display_voting || in_array('rated', $ordering);
+		$add_rated = ($canDisplayVoting && ($display_voting_feat || $display_voting)) || in_array('rated', $ordering);
 
 		// Additional select and joins for ratings
 		if ($add_rated)

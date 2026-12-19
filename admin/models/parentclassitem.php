@@ -847,7 +847,8 @@ class ParentClassItem extends FCModelAdmin
 			}
 
 			// Retrieve voting information
-			$votes = $this->getVotes();
+			$editForm = $option === 'com_flexicontent' && $task === 'edit' && $app->isClient('administrator');
+			$votes = !$editForm || FlexicontentFields::optionalCoreFields()['voting'] ? $this->getVotes() : array();
 			$item->vote = isset($votes[$this->_id]) ? $votes[$this->_id] : null;
 
 			// Use configured type if existing item has no type
@@ -1080,9 +1081,11 @@ class ParentClassItem extends FCModelAdmin
 					->from('#__flexicontent_tags_item_relations')
 					->where('itemid = ' . (int) $pk);
 
-				// Skip the query when no item of the site has a tag. The tag ids are also used by the item form,
-				// so they are loaded even if the tags field is unpublished ($check_field = false)
-				$item->tags = FlexicontentFields::_hasItemData('tags', false) ? $db->setQuery($query)->loadColumn() : array();
+				// Only skip unpublished tag IDs on a plain public item page. Forms, versions,
+				// integrations and other views (including tag filters) retain their assignments.
+				$publicItem = $option === 'com_flexicontent' && $view === 'item'
+					&& FlexicontentFields::_isPageView();
+				$item->tags = FlexicontentFields::_hasItemData('tags', $publicItem) ? $db->setQuery($query)->loadColumn() : array();
 				$item->tags = array_reverse($item->tags);
 			}
 

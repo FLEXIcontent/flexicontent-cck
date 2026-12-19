@@ -5580,6 +5580,15 @@ class flexicontent_html
 
 		static $js_and_css_added = false;
 
+		static $review_title_added = false;
+		if (!$review_title_added && $field->parameters->get('allow_reviews', 0))
+		{
+			Factory::getApplication()->getDocument()->addScriptDeclaration('
+				if (typeof window.FC_VOTE_REVIEW_TITLE === "undefined") window.FC_VOTE_REVIEW_TITLE = '.json_encode(\Joomla\CMS\Language\Text::_('FLEXI_VOTE_REVIEW_THIS_ITEM')).';
+			');
+			$review_title_added = true;
+		}
+
 		if (!$js_and_css_added)
 		{
 			$cparams = \Joomla\CMS\Component\ComponentHelper::getParams( 'com_flexicontent' );
@@ -5632,7 +5641,6 @@ class flexicontent_html
 				if (typeof window.jbase_url_fc === "undefined") window.jbase_url_fc = '.json_encode(\Joomla\CMS\Uri\Uri::base()).';
 				if (typeof window.jroot_url_fc === "undefined") window.jroot_url_fc = '.json_encode(\Joomla\CMS\Uri\Uri::root()).';
 				if (typeof window.fc_sef_lang === "undefined") window.fc_sef_lang = '.json_encode((string) $sef_lang_code).';
-				if (typeof window.FC_VOTE_REVIEW_TITLE === "undefined") window.FC_VOTE_REVIEW_TITLE = '.json_encode(\Joomla\CMS\Language\Text::_('FLEXI_VOTE_REVIEW_THIS_ITEM')).';
 			');
 
 			// Star size and colors, via voting field parameters (Viewing -> Basic)

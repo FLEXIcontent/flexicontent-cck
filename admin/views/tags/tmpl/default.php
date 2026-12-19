@@ -310,6 +310,7 @@ if ($js)
 		<?php
 		$canCheckinRecords = $user->authorise('core.admin', 'com_checkin');
 		$canManage = FlexicontentHelperPerm::getPerm()->CanTags;
+		$showTagFilter = FlexicontentFields::optionalCoreFields()['tags'];
 		$items_link = 'index.php?option=com_flexicontent&amp;view=items&amp;filter_catsinstate=99&amp;filter_subcats=0&amp;fcform=1&amp;filter_tag=';
 
 		// Add 1 collapsed row to the empty table to allow border styling to apply
@@ -380,9 +381,13 @@ if ($js)
 			</td>
 
 			<td class="center" data-col="assigned">
-				<a class="<?php echo $this->btn_sm_class; ?> fc-assignments-btn" href="<?php echo $items_link.$row->id; ?>" title="<?php echo \Joomla\CMS\Language\Text::_( 'FLEXI_VIEW_ITEMS' );?>">
-					<?php echo $row->nrassigned ? $row->nrassigned : 0; ?>
-				</a>
+				<?php if ($showTagFilter) : ?>
+					<a class="<?php echo $this->btn_sm_class; ?> fc-assignments-btn" href="<?php echo $items_link.$row->id; ?>" title="<?php echo \Joomla\CMS\Language\Text::_( 'FLEXI_VIEW_ITEMS' );?>">
+						<?php echo $row->nrassigned ? $row->nrassigned : 0; ?>
+					</a>
+				<?php else : ?>
+					<?php echo (int) $row->nrassigned; ?>
+				<?php endif; ?>
 			</td>
 
 			<td class="col_id center hidden-phone hidden-tablet" data-col="id">

@@ -1169,6 +1169,30 @@ if ($document !== null && method_exists($document, 'getWebAssetManager')) {
 	}
 
 
+	/** Omit the Reviews menu item before Joomla renders any administrator menu. */
+	public function onPreprocessMenuItems(\Joomla\Event\EventInterface $event)
+	{
+		if ($event->getArgument('context') !== 'com_menus.administrator.module') return;
+
+		foreach ($event->getArgument('subject', array()) as $entry)
+		{
+			$link = (string) ($entry->link ?? '');
+			if (strpos($link, 'com_flexicontent') === false || strpos($link, 'review') === false) continue;
+
+			parse_str((string) parse_url(html_entity_decode($link), PHP_URL_QUERY), $query);
+			if (($query['option'] ?? '') !== 'com_flexicontent'
+				|| !in_array($query['view'] ?? '', array('reviews', 'review'), true)) continue;
+
+			require_once JPATH_SITE . '/components/com_flexicontent/classes/flexicontent.fields.php';
+			require_once JPATH_SITE . '/components/com_flexicontent/helpers/permission.php';
+			if (!FlexicontentFields::optionalCoreFields()['reviews'] || !FlexicontentHelperPerm::getPerm()->CanReviews)
+			{
+				$entry->getParams()->set('menu_show', 0);
+			}
+		}
+	}
+
+
 	/**
 	 * Before header HTML is created but after modules and component HTML has been created, this is a good place to call any code that needs to add CSS/JS files
 	 *
@@ -1234,7 +1258,6 @@ if ($document !== null && method_exists($document, 'getWebAssetManager')) {
 		if ($wa !== null) {
 			$wa->addInlineScript("
 			document.addEventListener('DOMContentLoaded', function(){
-				" . (!$perms->CanReviews ? 'document.querySelectorAll(\'#menu a[href="index.php?option=com_flexicontent&view=reviews"]\').forEach(function(element) { element.parentNode.remove(); });' : '') . "
 				" . (!$perms->CanCats    ? 'document.querySelectorAll(\'#menu a[href="index.php?option=com_flexicontent&view=categories"]\').forEach(function(element) { element.parentNode.remove(); });' : '') . "
 				" . (!$perms->CanTypes   ? 'document.querySelectorAll(\'#menu a[href="index.php?option=com_flexicontent&view=types"]\').forEach(function(element) { element.parentNode.remove(); });' : '') . "
 				" . (!$perms->CanFields  ? 'document.querySelectorAll(\'#menu a[href="index.php?option=com_flexicontent&view=fields"]\').forEach(function(element) { element.parentNode.remove(); });' : '') . "
