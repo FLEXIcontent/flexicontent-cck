@@ -2047,11 +2047,7 @@ class flexicontent_html
 				$document->addScript('https://cdn.jsdelivr.net/npm/pannellum@2.5.6/build/pannellum.js', array(), array('integrity' => 'sha384-S5+w/JlcNAOymqXGNrvzn2F++XsaHTJdex6KE5VbKryfFgqJiRUJOgOkUqaiOZTf', 'crossorigin' => 'anonymous'));
 				break;
 
-			case 'select2':
-				// Keep the framework name and load setting used by existing layouts.
-				flexicontent_html::loadFramework('flexi-lib');
-				$mobileDetector = flexicontent_html::getMobileDetector();
-				$isMobile = $mobileDetector->isMobile() || $mobileDetector->isTablet();
+			case 'choices-core':
 				$framework_path = \Joomla\CMS\Uri\Uri::root(true) . $lib_path . '/choicesjs';
 				$css_path = \Joomla\CMS\Uri\Uri::root(true) . '/components/com_flexicontent/assets/css';
 				$version = array('version' => '11.1.0');
@@ -2061,6 +2057,19 @@ class flexicontent_html
 				$document->addStyleSheet($css_path . '/flexi_choices.css', array('version' => '2.4'));
 				\Joomla\CMS\Language\Text::script('FLEXI_NO_RESULTS', false);
 				\Joomla\CMS\Language\Text::script('FLEXI_NO_CHOICES', false);
+				break;
+
+			case 'select2':
+				// Keep the framework name and load setting used by existing layouts.
+				flexicontent_html::loadFramework('flexi-lib');
+				$mobileDetector = flexicontent_html::getMobileDetector();
+				$isMobile = $mobileDetector->isMobile() || $mobileDetector->isTablet();
+				if ($isMobile && $app->isClient('site') && $cparams->get('mobile_skip_choices', 0))
+				{
+					$js .= "window.skip_select2_js = 1;\nFlexiForm.ready(function() { fc_attachSelect2(document.body); });\n";
+					break;
+				}
+				self::loadFramework('choices-core');
 
 				// Keep FLEXIcontent's Choices instance if Joomla's fancy-select loads its copy later.
 				$js .= "window.fc_Choices = window.Choices;\n"

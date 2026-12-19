@@ -19,9 +19,35 @@ $menu = \Joomla\CMS\Factory::getApplication()->getMenu()->getActive();
 $cparams = \Joomla\CMS\Component\ComponentHelper::getParams( 'com_flexicontent' );
 // Load tooltips JS
 if ($cparams->get('add_tooltips', 1)) \Joomla\CMS\HTML\HTMLHelper::_('bootstrap.popover', '.hasTooltip', array('trigger' => 'click hover'));
-\Joomla\CMS\Factory::getApplication()->getDocument()->addScript(\Joomla\CMS\Uri\Uri::base(true).'/components/com_flexicontent/assets/js/tabber-minimized.js', array('version' => FLEXI_VHASH));
-\Joomla\CMS\Factory::getApplication()->getDocument()->addStyleSheet(\Joomla\CMS\Uri\Uri::base(true).'/components/com_flexicontent/assets/css/tabber.css', array('version' => FLEXI_VHASH));
-\Joomla\CMS\Factory::getApplication()->getDocument()->addScriptDeclaration(' document.write(\'<style type="text/css">.fctabber{display:none;}<\/style>\'); ');  // temporarily hide the tabbers until javascript runs
+$useTabs = (bool) $cparams->get('load_tabber_always', 1);
+if (!$useTabs)
+{
+	$tabMarkup = array($item->text ?? '', $item->fields['text']->display ?? '', $item->event->afterDisplayTitle ?? '',
+		$item->event->beforeDisplayContent ?? '', $item->event->afterDisplayContent ?? '');
+	foreach (($item->positions ?? array()) as $position => $placedFields)
+	{
+		if (preg_match('/^(subtitle|bottom)_tab([1-9]|1[0-2])$/D', $position))
+		{
+			$useTabs = true;
+			break;
+		}
+		foreach ($placedFields as $placedField) $tabMarkup[] = $placedField->display ?? '';
+	}
+	foreach ($tabMarkup as $markup)
+	{
+		if (is_string($markup) && stripos($markup, 'fctabber') !== false)
+		{
+			$useTabs = true;
+			break;
+		}
+	}
+}
+if ($useTabs)
+{
+	\Joomla\CMS\Factory::getApplication()->getDocument()->addScript(\Joomla\CMS\Uri\Uri::base(true).'/components/com_flexicontent/assets/js/tabber-minimized.js', array('version' => FLEXI_VHASH));
+	\Joomla\CMS\Factory::getApplication()->getDocument()->addStyleSheet(\Joomla\CMS\Uri\Uri::base(true).'/components/com_flexicontent/assets/css/tabber.css', array('version' => FLEXI_VHASH));
+	\Joomla\CMS\Factory::getApplication()->getDocument()->addScriptDeclaration(' document.write(\'<style type="text/css">.fctabber{display:none;}<\/style>\'); ');  // temporarily hide the tabbers until javascript runs
+}
 
 // Prepend toc (Table of contents) before item's description (toc will usually float right)
 // By prepend toc to description we make sure that it get's displayed at an appropriate place

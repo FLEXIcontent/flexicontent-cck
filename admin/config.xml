@@ -290,6 +290,14 @@
 				<option value="1">JYES</option>
 			</field>
 
+			<field name="mobile_skip_choices" type="radio" default="0" label="FLEXI_MOBILE_SKIP_CHOICES" class="btn-group btn-group-yesno">
+				<option value="0">JNO</option>
+				<option value="1">JYES</option>
+			</field>
+			<field name="load_tabber_always" type="radio" default="1" label="FLEXI_LOAD_TABBER_ALWAYS" class="btn-group btn-group-yesno">
+				<option value="0">JNO</option>
+				<option value="1">JYES</option>
+			</field>
 			<field name="always_create_fields_display" type="fcradio" default="0" label="FLEXI_ALWAYS_CREATE_FIELDS_DISPLAY" description="FLEXI_ALWAYS_CREATE_FIELDS_DISPLAY_DESC" class="group-fcset fc-cleared">
 				<option value="1">FLEXI_ALWAYS_NOT_RECOMMENDED</option>
 				<option value="0">FLEXI_ONLY_WHEN_NEEDED</option>
