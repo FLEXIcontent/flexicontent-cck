@@ -86,19 +86,29 @@ namespace
 	});
 
 	define('JPATH_BASE', __DIR__);
+	define('_JEXEC', 1);
+	require_once __DIR__ . '/../site/classes/helpers/favs.php';
 	define('FLEXI_VHASH', 'test');
-	define('FLEXI_J40GE', true);
 
 	final class FavTestDocument
 	{
-		public function addScriptDeclaration($js) {}
-		public function addScript($url, $options = []) {}
+		public static $scripts = [], $inline = [];
+		public function __construct(protected string $_template = '') {}
+		public function getBuffer() { return []; }
+		public function addScriptDeclaration($js) { self::$inline[] = $js; }
+		public function addScript($url, $options = []) { self::$scripts[] = $url; }
 		public function getWebAssetManager() { return $this; }
 		public function useScript($name) { return $this; }
 	}
 
 	final class FavTestApp
 	{
+		public static $listeners = [];
+		public function isClient($name) { return $name === 'site'; }
+		public function getInput() { return $this; }
+		public function getCmd($key, $default) { return $default; }
+		public function getDispatcher() { return $this; }
+		public function addListener($name, $callback) { self::$listeners[$name][] = $callback; }
 		public function getDocument() { return new FavTestDocument; }
 		public function getIdentity() { return (object) ['id' => \Joomla\CMS\Factory::$userId]; }
 	}
@@ -124,10 +134,11 @@ namespace
 	$source = file_get_contents(__DIR__ . '/../site/layouts/flexicontent_fields/favourites/favicon.php');
 
 	// Every render compiles the layout again, so that its static variables start empty for each configuration
-	$render = static function ($userId, array $fieldParams, $favoured) use ($source) {
+	$render = static function ($userId, array $fieldParams, $favoured, $defer = false, $published = 1) use ($source) {
 		\Joomla\CMS\Factory::$userId = $userId;
 		$displayData = [
-			'field'    => (object) ['id' => 12, 'attribs' => $fieldParams],
+			'deferAssets' => $defer,
+			'field'    => (object) ['id' => 12, 'published' => $published, 'attribs' => $fieldParams],
 			'item'     => (object) ['id' => 7, 'title' => 'A & B', 'slug' => '7:a-b', 'categoryslug' => '3:c', 'url' => 'index.php?id=7'],
 			'type'     => 'item',
 			'favoured' => $favoured,
@@ -138,6 +149,48 @@ namespace
 		$dom->loadHTML('<?xml encoding="UTF-8"><div id="root">' . $html . '</div>', LIBXML_NOERROR);
 		return new DOMXPath($dom);
 	};
+
+	// The same guest cookie may still exist after a login while the field was unpublished.
+	$favs = flexicontent_favs::getInstance();
+	$favs->records = (object) ['item' => [7 => 1]];
+	\Joomla\CMS\Factory::$userId = 0;
+	if (flexicontent_favs::guestItems() !== [7 => 1]) throw new RuntimeException('Guest favourite missing');
+	\Joomla\CMS\Factory::$userId = 42;
+	if (flexicontent_favs::guestItems() !== []) throw new RuntimeException('Guest cookie overrode account favourites');
+	if ($favs->getRecords()->item !== [7 => 1]) throw new RuntimeException('Login import lost guest data');
+
+	// Unpublished direct icons and prepared (but unused) fields add no assets.
+	$disabled = $render(42, [], -1, false, 0);
+	if ($disabled->query('//label')->length) throw new RuntimeException('Disabled module still offers removal');
+	$prepared = $render(42, [], 0, true);
+	$render(42, [], 0, true);
+	$event = new class {
+		public $html = '<article>Only the title</article>';
+		public $name = 'onAfterDisplay';
+		public function getName() { return $this->name; }
+		public function getArgument($key, $default = null) {
+			if ($key === 'document') return new FavTestDocument($this->html);
+			return $key === 'source' ? $this->html : (object) ['content' => $this->html];
+		}
+	};
+	if (count(FavTestApp::$listeners['onAfterDisplay'] ?? []) !== 1) throw new RuntimeException('Expected one listener');
+	foreach (['onAfterDisplay', 'onAfterRenderModule', 'onBeforeCompileHead'] as $name)
+	{
+		$event->name = $name;
+		FavTestApp::$listeners[$name][0]($event);
+	}
+	if (FavTestDocument::$scripts || FavTestDocument::$inline) throw new RuntimeException('Unused field loaded assets');
+	// Only the site template prints the field, as when rendering a raw module.
+	$event->html = $prepared->document->saveHTML();
+	$event->name = 'onBeforeCompileHead';
+	FavTestApp::$listeners['onBeforeCompileHead'][0]($event);
+	if (count(FavTestDocument::$scripts) !== 1) throw new RuntimeException('Template heart missing its script');
+	$event->name = 'onAfterRenderModule';
+	FavTestApp::$listeners['onAfterRenderModule'][0]($event);
+	$event->name = 'onAfterDisplay';
+	FavTestApp::$listeners['onAfterDisplay'][0]($event);
+	if (count(FavTestDocument::$scripts) !== 1 || count(FavTestDocument::$inline) !== 1)
+		throw new RuntimeException('Rendered controls need exactly one script and one configuration');
 
 	$tooltips = 0;
 	$checkTooltips = static function (DOMXPath $xpath, $tooltip, $name, $what) use (&$tooltips) {

@@ -8,16 +8,15 @@ $tooltip_class = 'hasTooltip';
 static $tooltip_title, $tooltip_label, $icon_not_fav, $icon_is_fav, $icon_del_fav, $icon_login_fav;  // Reusable Texts / HTML for creating FAVs Icon
 static $allow_guests_favs, $users_counter;  // Favourites field configuration
 
-static $js_and_css_added = false;
-if (!$js_and_css_added)
+static $toggle_style, $status_info, $toggle_info;
+if (!isset($toggle_style))
 {
-	$document = \Joomla\CMS\Factory::getApplication()->getDocument();
-	flexicontent_html::loadFramework('flexi-lib');
 	$cparams  = \Joomla\CMS\Component\ComponentHelper::getParams('com_flexicontent');
 	$use_font = $cparams->get('use_font_icons', 1);
 
 	// Get Favourites field configuration (if FIELD is empty then retrieve it)
 	$favs_field = $field ?: reset(FlexicontentFields::getFieldsByIds(array(12)));
+	if ((int) ($favs_field->published ?? 0) !== 1) return;
 	$favs_field->parameters = new \Joomla\Registry\Registry($favs_field->attribs);
 
 	$toggle_style = (int) $favs_field->parameters->get('toggle_style', $use_font ? 2 : 1);
@@ -67,50 +66,10 @@ if (!$js_and_css_added)
 			$icon_login_fav = '<span class="fcfavs-btn"><span ' . $_attribs . '></span></span>';
 			break;
 	}
-
-	// Load JS / CSS
-	if ($cparams->get('add_tooltips', 1))
-	{
-		\Joomla\CMS\HTML\HTMLHelper::_('bootstrap.tooltip');
-	}
-
-	// fcfav.js is plain JavaScript: it needs neither jQuery nor the other FLEXIcontent scripts,
-	// so its URL globals are set here, if no other FLEXIcontent script has set them (same values as 'flexi_js_common')
-	$site_languages    = FLEXIUtilities::getLanguages();
-	$current_lang_code = flexicontent_html::getUserCurrentLang(false);
-	$default_lang_code = flexicontent_html::getSiteDefaultLang();
-	$lang_code         = isset($site_languages->{$current_lang_code}) ? $current_lang_code : $default_lang_code;
-	$sef_lang_code     = isset($site_languages->{$lang_code}) ? $site_languages->{$lang_code}->sef : '';
-
-	$document->addScriptDeclaration("
-		if (typeof window.jbase_url_fc === 'undefined') window.jbase_url_fc = " . json_encode(\Joomla\CMS\Uri\Uri::base()) . ";
-		if (typeof window.jroot_url_fc === 'undefined') window.jroot_url_fc = " . json_encode(\Joomla\CMS\Uri\Uri::root()) . ";
-		if (!window.fc_sef_lang) window.fc_sef_lang = " . json_encode((string) $sef_lang_code) . ";
-		var fcfav_toggle_style = " . $toggle_style . ";
-		var fcfav_status_info = " . $status_info . ";
-		var fcfav_toggle_info = " . $toggle_info . ";
-	");
-
-	$document->addScript(\Joomla\CMS\Uri\Uri::root(true).'/components/com_flexicontent/assets/js/fcfav.js', array('version' => FLEXI_VHASH));
-	if (FLEXI_J40GE) $document->getWebAssetManager()->useScript('messages');
-
-	// Make the CSRF token available to the JS, via: Joomla.getOptions('csrf.token')
-	\Joomla\CMS\HTML\HTMLHelper::_('form.csrf');
-
-	\Joomla\CMS\Language\Text::script('FLEXI_YOUR_BROWSER_DOES_NOT_SUPPORT_AJAX',true);
-	\Joomla\CMS\Language\Text::script('FLEXI_LOADING',true);
-	\Joomla\CMS\Language\Text::script('FLEXI_ADDED_TO_YOUR_FAVOURITES',true);
-	\Joomla\CMS\Language\Text::script('FLEXI_YOU_NEED_TO_LOGIN',true);
-	\Joomla\CMS\Language\Text::script('FLEXI_REMOVED_FROM_YOUR_FAVOURITES',true);
-	\Joomla\CMS\Language\Text::script('FLEXI_USERS',true);  //5
-	\Joomla\CMS\Language\Text::script('FLEXI_FAVOURE',true);
-	\Joomla\CMS\Language\Text::script('FLEXI_REMOVE_FAVOURITE',true); //7
-	\Joomla\CMS\Language\Text::script('FLEXI_FAVS_YOU_HAVE_SUBSCRIBED',true);
-	\Joomla\CMS\Language\Text::script('FLEXI_FAVS_CLICK_TO_SUBSCRIBE',true);
-	\Joomla\CMS\Language\Text::script('FLEXI_TOTAL',true);
-
-	$js_and_css_added = true;
 }
+
+// Direct icons still request their assets after a deferred field. The helper loads them once.
+flexicontent_favs::buttonAssets($toggle_style, $status_info, $toggle_info, !empty($deferAssets));
 
 $icon_class = 'fcfavs-icon_box';
 

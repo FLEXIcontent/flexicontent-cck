@@ -1512,8 +1512,11 @@ return $html;
 		 * Current user favourites scope, GUEST users have favourites via cookie
 		 */
 
-		// Favourites via cookie
-		$favs = array_keys(flexicontent_favs::getInstance()->getRecords('item'));
+		// Only explicit include/exclude filters need the visitor's favourites.
+		if ($method_curuserfavs === 1 || $method_curuserfavs === 2)
+		{
+			$favs = array_keys(flexicontent_favs::guestItems());
+		}
 
 		// Exclude method
   	if ($method_curuserfavs === 1)
@@ -3010,6 +3013,12 @@ return $html;
 	 */
 	public static function verifyParams($params)
 	{
+		// Hide only the recent favourites section, including its scripts and empty-list placeholder.
+		if ($params->get('display_favlist', 0) && !FlexicontentFields::favouritesEnabled())
+		{
+			$params->set('display_favlist', 0);
+		}
+
 		// Calculate menu itemid for item links
 		$app    = \Joomla\CMS\Factory::getApplication();
 		$jinput = $app->input;

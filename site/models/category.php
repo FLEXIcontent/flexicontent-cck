@@ -1269,7 +1269,7 @@ class FlexicontentModelCategory extends \Joomla\CMS\MVC\Model\BaseDatabaseModel 
 		if ($this->_layout=='favs')
 		{
 			// Favourites via cookie
-			$favs = array_keys(flexicontent_favs::getInstance()->getRecords('item'));
+			$favs = array_keys(flexicontent_favs::guestItems());
 
 			// First thing we need to do is to select only the requested FAVOURED items
 			$where_favs = array();

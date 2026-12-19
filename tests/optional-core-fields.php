@@ -2,14 +2,17 @@
 /** Run the component's review gates for each site setting in an independent request fixture. */
 class Factory
 {
-	public static $fields, $reads = 0;
+	public static $fields, $reads = 0, $db;
+	private $query;
 	public static function getApplication() { return new self; }
 	public function getInput() { return $this; }
 	public function getTemplate() { return 'testing'; }
 	public function set($key, $value) {}
 	public static function getContainer() { return new self; }
 	public function get($class) { return $this; }
-	public function setQuery($query) { ++self::$reads; return $this; }
+	public function setQuery($query) { ++self::$reads; $this->query = str_replace('#__', '', $query); return $this; }
+	public function quote($value) { return self::$db->quote($value); }
+	public function loadAssoc() { return self::$db->query($this->query)->fetch(PDO::FETCH_ASSOC); }
 	public function loadObjectList($key) { return self::$fields; }
 }
 class Registry
@@ -28,10 +31,11 @@ $end = strpos($source, 'static function renderFields(', $start);
 if ($start === false || $end === false) throw new RuntimeException('Missing core field methods');
 $methods = substr($source, $start, $end - $start);
 
-foreach ([[1, 0, 1, 1], [1, 1, 0, 1], [0, 1, 1, 0], [0, 0, 0, 0]] as [$voting, $reviews, $tags, $hits])
+foreach ([[1, 0, 1, 1, 0], [1, 1, 0, 1, 1], [0, 1, 1, 0, 0], [0, 0, 0, 0, 1]] as [$voting, $reviews, $tags, $hits, $favourites])
 {
 	Factory::$reads = 0;
 	Factory::$fields = [
+		'favourites' => (object) ['published' => (string) $favourites],
 		'voting' => (object) ['published' => (string) $voting, 'attribs' => json_encode(['allow_reviews' => $reviews])],
 		'tags' => (object) ['published' => (string) $tags],
 		'hits' => (object) ['published' => (string) $hits],
@@ -39,6 +43,7 @@ foreach ([[1, 0, 1, 1], [1, 1, 0, 1], [0, 1, 1, 0], [0, 0, 0, 0]] as [$voting, $
 	$class = 'Fields' . $voting . $reviews;
 	eval('class ' . $class . ' { ' . $methods . ' }');
 	$core = $class::optionalCoreFields();
+	if ($core['favourites'] !== (bool) $favourites) throw new RuntimeException('Favourites publication mismatch');
 	$enabled = $voting && $reviews;
 	if ($core['tags'] !== (bool) $tags || $core['hits'] !== (bool) $hits || $core['reviews'] !== $enabled)
 	{
@@ -83,6 +88,7 @@ $start = strpos($source, 'static function &renderPositions(');
 $end = strpos($source, 'static function _getCustomValues(', $start);
 if ($start === false || $end === false) throw new RuntimeException('Missing position renderer');
 eval('class FlexicontentFields {
+	public static function _isPageView() { return true; }
 	public static function loadFieldConfig($field, $item) {
 		$field->parameters = new Registry($field->attribs);
 	}
@@ -104,3 +110,29 @@ foreach (['table', 'grid', 'faq', 'items-tabbed'] as $layout)
 	}
 }
 echo "Unplaced Voting and modular review lists passed\n";
+
+// Execute the shared query with an empty table, with a saved item and with the field unpublished.
+// An empty table must still allow favourites from guest cookies.
+Factory::$db = new PDO('sqlite::memory:');
+Factory::$db->exec("CREATE TABLE flexicontent_fields (field_type TEXT, published INT, iscore INT);
+	CREATE TABLE flexicontent_favourites (type INT);
+	CREATE TABLE flexicontent_tags_item_relations (id INT);
+	CREATE TABLE content_rating (id INT);
+	CREATE TABLE flexicontent_items_extravote (id INT);
+	INSERT INTO flexicontent_fields VALUES ('favourites', 1, 1);
+	INSERT INTO flexicontent_favourites VALUES (1);");
+$start = strpos($source, 'static function _hasItemData(');
+$end = strpos($source, '/**', $start);
+$usage = substr($source, $start, $end - $start);
+foreach (['empty', 'saved', 'unpublished'] as $case)
+{
+	if ($case === 'saved') Factory::$db->exec('INSERT INTO flexicontent_favourites VALUES (0)');
+	if ($case === 'unpublished') Factory::$db->exec('UPDATE flexicontent_fields SET published = 0');
+	Factory::$reads = 0;
+	$class = 'Usage' . $case;
+	eval('class ' . $class . ' { ' . $usage . ' }');
+	if ($class::_hasItemData('favourites_field') !== ($case !== 'unpublished')
+		|| $class::_hasItemData('favourites') !== ($case === 'saved') || Factory::$reads !== 1)
+		throw new RuntimeException("Unexpected favourites state or extra query for $case");
+}
+echo "Favourites publication, guest cookie eligibility and shared query passed\n";
