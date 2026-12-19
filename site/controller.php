@@ -265,6 +265,12 @@ class FlexicontentController extends \Joomla\CMS\MVC\Controller\BaseController
 			}
 		}
 
+		// Guest favourites are personal even on a page with a public cache key.
+		if (!$userid && !empty($_COOKIE['fcfavs']) && $_COOKIE['fcfavs'] !== '{}')
+		{
+			$cachable = false;
+		}
+
 
 		// ********************
 		// Handle browser Cache
@@ -334,6 +340,25 @@ class FlexicontentController extends \Joomla\CMS\MVC\Controller\BaseController
 						break;
 					}
 				}
+			}
+		}
+
+		// Fold leading zeros only on numeric paging values. Preserve absent and empty defaults.
+		if ($cachable)
+		{
+			foreach (array('limit', 'limitstart', 'start') as $_varname)
+			{
+				$value = (string) $this->input->get($_varname, '', 'string');
+				if ($value !== '' && preg_match('/^0[0-9]+$/D', $value))
+				{
+					$this->input->set($_varname, ltrim($value, '0') ?: '0');
+				}
+			}
+
+			$_cc = $this->input->get('cc', '', 'string');
+			if ($_cc !== '' && $_cc !== 'p' && $_cc !== \Joomla\CMS\User\UserHelper::getShortHashedUserAgent())
+			{
+				$cachable = false;
 			}
 		}
 
@@ -581,9 +606,13 @@ class FlexicontentController extends \Joomla\CMS\MVC\Controller\BaseController
 				: ($favs && $usercount ? '+' . $favs : 'added');
 		}
 
-		// Item favouring changed clean item-related caches
-		$cache = FLEXIUtilities::getCache($group='', 0);
-		$cache->clean('com_flexicontent');  // Also clean this (as it contains Joomla frontend view cache)
+		// Only a logged-in toggle changes the database, and with it the favoured-user counts shown on cached pages.
+		// A guest toggle changes only the guest's own cookie.
+		if ($user->id)
+		{
+			$cache = FLEXIUtilities::getCache($group='', 0);
+			$cache->clean('com_flexicontent');  // Also clean this (as it contains Joomla frontend view cache)
+		}
 
 		jexit();
 	}
