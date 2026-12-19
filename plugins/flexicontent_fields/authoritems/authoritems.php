@@ -98,12 +98,13 @@ class plgFlexicontent_fieldsAuthoritems extends FCField
 		{
 			try
 			{
-				// Get user
-				$author = \Joomla\CMS\Factory::getContainer()->get(\Joomla\CMS\User\UserFactoryInterface::class)->loadUserById((int) $item->created_by);
+				// Category lists already loaded the author. Other callers may pass a minimal item.
+				$username = $item->cuname
+					?? \Joomla\CMS\Factory::getContainer()->get(\Joomla\CMS\User\UserFactoryInterface::class)->loadUserById((int) $item->created_by)->username;
 
 				// Make sure unicode username can be used in the URL
-				$created_by_username = \Joomla\CMS\Filter\OutputFilter::stringURLUnicodeSlug($author->username);
-				$authorslug = StringHelper::strtolower($created_by_username) !== StringHelper::strtolower($author->username)
+				$created_by_username = \Joomla\CMS\Filter\OutputFilter::stringURLUnicodeSlug($username);
+				$authorslug = StringHelper::strtolower($created_by_username) !== StringHelper::strtolower($username)
 					? $item->created_by
 					: $item->created_by . ':' . $created_by_username;
 			}

@@ -187,28 +187,18 @@ class plgFlexicontent_fieldsFcloadmodule extends FCField
 			}
 
 
-			/**
-			 * Query module data
-			 */
-			$object = $this->_getModuleObject($mymodule);
-
-			if (empty($object))
-			{
-				$field->{$prop} = 'Selected module was not found, e.g. it was deleted';
-				return;
-			}
-			//echo '<pre>'; print_r($object); echo '</pre>';
-
-
-			/**
-			 * Get module object
-			 */
+			// Joomla's list of the modules of this page is already in memory: ask it first.
+			// Only when the module is not in it, look in the table (once per request) to tell a deleted module from one that is not assigned here.
 			$mod = \Joomla\CMS\Helper\ModuleHelper::getModuleById((string) $mymodule);
-			//echo '<pre>'; print_r($mod); echo '</pre>';
 
-			// Check if module is not assigned to current menu item (not assigned to current page), and terminate
-			if (!$mod || empty($mod->id))
+			if (empty($mod->id))
 			{
+				static $exists = array();
+				$exists[$mymodule] ??= (bool) $this->_getModuleObject($mymodule);
+				if (!$exists[$mymodule])
+				{
+					$field->{$prop} = 'Selected module was not found, e.g. it was deleted';
+				}
 				return;
 			}
 

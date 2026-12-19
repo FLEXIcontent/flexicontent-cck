@@ -24,6 +24,8 @@ class plgFlexicontent_fieldsJProfile extends FCField
 	var $task_callable = null;  // Field's methods allowed to be called via AJAX
 
 	static $users = array();
+	protected static $contacts = array();
+	protected static $profilesLoaded = array();
 
 	// ***
 	// *** CONSTRUCTOR
