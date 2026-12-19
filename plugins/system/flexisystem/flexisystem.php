@@ -1610,9 +1610,12 @@ if ($document !== null && method_exists($document, 'getWebAssetManager')) {
 			return;
 		}
 
-		// Store one timestamp without clearing the cache group between reads.
+		// All languages share the same file queue and must share its timer too.
 		$cache = Factory::getContainer()->get(CacheControllerFactoryInterface::class)
-			->createCacheController('output', ['defaultgroup' => 'plg_' . $this->_name . '_' . __FUNCTION__]);
+			->createCacheController('output', [
+				'defaultgroup' => 'plg_' . $this->_name . '_' . __FUNCTION__,
+				'language' => '*',
+			]);
 		$cache->setCaching(1);
 		$cache->setLifeTime(3600);
 		$last = $cache->get('last_check');
@@ -1643,12 +1646,19 @@ if ($document !== null && method_exists($document, 'getWebAssetManager')) {
 		} catch (\RuntimeException $e) {
 			$acquired = null;
 		}
-		if ((string) $acquired === '0') return;
+		if ((string) $acquired === '0') {
+			// A long transfer is still running. Defer the next queue and lock check.
+			$cache->store(time(), 'last_check');
+			return;
+		}
 
 		try {
-			// Another request may have finished while we were checking the queue.
-			if (time() - $cache->get('last_check') < 60) return;
-			$cache->store(time(), 'last_check');
+			// A busy request can refresh last_check before the lock holder gets here.
+			// Check the last launch attempt separately so that the lock holder can still run.
+			$now = time();
+			if ($now - (int) $cache->get('last_launch') < 60) return;
+			$cache->store($now, 'last_launch');
+			$cache->store($now, 'last_check');
 
 			if (!$acquired) {
 				// Some hosts restrict named locks. Keep the existing timer and transfer behaviour.
