@@ -1466,70 +1466,43 @@ if ($document !== null && method_exists($document, 'getWebAssetManager')) {
 		$last_check_time = $cache->get(array($this, '_getLastCheckTime'), array(__FUNCTION__));
 
 		$db  = Factory::getContainer()->get(\Joomla\Database\DatabaseInterface::class);
-		$app = Factory::getApplication();
 
-		$max_checkout_hours = $this->params->get('max_checkout_hours', 24);
-		$max_checkout_secs  = $max_checkout_hours * 3600;
-
-		// Get current seconds
-		$date = Factory::getDate('now');
-		$tz	= new DateTimeZone(Factory::getApplication()->getConfig()->get('offset'));
-		$date->setTimezone($tz);
-		$current_time_secs = $date->toUnix();
-		//echo $date->toFormat()." <br>";
+		// Read all seven tables in one round trip. IDs are only unique within their own table.
+		$tables = ['content', 'categories', 'modules', 'menu', 'flexicontent_files', 'flexicontent_fields', 'flexicontent_types'];
+		$queries = [];
+		foreach ($tables as $index => $table) {
+			$queries[] = 'SELECT ' . $index . ' AS table_id, id, checked_out, checked_out_time'
+				. ' FROM #__' . $table . ' WHERE checked_out > 0';
+		}
+		$records = $db->setQuery(implode(' UNION ALL ', $queries))->loadObjectList();
+		if (!$records) return;
 
 		if ($checkin_on_session_end) {
-			$query = 'SELECT DISTINCT userid FROM #__session WHERE guest=0';
-			$db->setQuery($query);
-			$logged = $db->loadColumn();
-			$logged = array_flip($logged);
+			$logged = array_flip($db->setQuery('SELECT DISTINCT userid FROM #__session WHERE guest=0')->loadColumn());
 		}
-		// echo "Logged users:<br>"; print_r($logged); echo "<br><br>";
 
-		$tablenames = array('content', 'categories', 'modules', 'menu', 'flexicontent_files', 'flexicontent_fields', 'flexicontent_types');
-		foreach ($tablenames as $tablename) {
-			//echo $tablename.":<br>";
-
-			// Get checked out records
-			$query = 'SELECT id, checked_out, checked_out_time FROM #__' . $tablename . ' WHERE checked_out > 0';
-			$db->setQuery($query);
-			$records = $db->loadObjectList();
-
-			if (!count($records)) continue;
-			$tz	= new DateTimeZone(Factory::getApplication()->getConfig()->get('offset'));
-
-			// Identify records that should be checked-in
-			$checkin_records = array();
-			foreach ($records as $record) {
-				// Check user session ended
-				if ($checkin_on_session_end && !isset($logged[$record->checked_out])) {
-					//echo "USER session ended for: ".$record->checked_out." check-in record: ".$tablename.": ".$record->id."<br>";
-					$checkin_records[] = $record->id;
-					continue;
-				}
-
-				// Check maximum checkout time
-				if ($limit_checkout_hours) {
-					$date = Factory::getDate($record->checked_out_time);
-					$date->setTimezone($tz);
-					$checkout_time_secs = $date->toUnix();
-					//echo $date->toFormat()." <br>";
-
-					$checkout_secs = $current_time_secs - $checkout_time_secs;
-					if ($checkout_secs >= $max_checkout_secs) {
-						//echo "Check-in table record: ".$tablename.": ".$record->id.". Check-out time of ".$checkout_secs." secs exceeds maximum of ".$max_checkout_secs." secs, by user: ".$record->checked_out."<br>";
-						$checkin_records[] = $record->id;
-					}
-				}
+		$cutoff = time() - $this->params->get('max_checkout_hours', 24) * 3600;
+		$checkins = [];
+		foreach ($records as $record) {
+			$expired = $checkin_on_session_end && !isset($logged[$record->checked_out]);
+			if (!$expired && $limit_checkout_hours) {
+				$expired = Factory::getDate($record->checked_out_time ?? 'now')->toUnix() <= $cutoff;
 			}
-			$checkin_records = array_unique($checkin_records);
+			if (!$expired) continue;
 
-			// Check-in the records
-			if (count($checkin_records)) {
-				// NOTE in J4 the default is NULL ...
-				$query = 'UPDATE #__' . $tablename . ' SET checked_out = 0 WHERE id IN (' .  implode(",", $checkin_records)  . ')';
-				$db->setQuery($query);
-				$db->execute();
+			// The editor may have changed, or renewed this checkout, since the SELECT.
+			// Compare as text so MySQL strict mode also accepts legacy zero dates.
+			$timestamp = $record->checked_out_time === null
+				? 'checked_out_time IS NULL'
+				: 'CAST(checked_out_time AS CHAR) = ' . $db->quote($record->checked_out_time);
+			$checkins[$record->table_id][] = '(id = ' . (int) $record->id
+				. ' AND checked_out = ' . (int) $record->checked_out . ' AND ' . $timestamp . ')';
+		}
+
+		foreach ($checkins as $index => $conditions) {
+			// Bound the size of each UPDATE when a large number of checkouts expire together.
+			foreach (array_chunk($conditions, 100) as $batch) {
+				$db->setQuery('UPDATE #__' . $tables[$index] . ' SET checked_out = 0 WHERE ' . implode(' OR ', $batch))->execute();
 			}
 		}
 	}
