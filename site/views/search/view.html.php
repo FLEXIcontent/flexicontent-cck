@@ -97,7 +97,8 @@ class FLEXIcontentViewSearch extends \Joomla\CMS\MVC\View\HtmlView
 		$show_txtfields = !$txtmode ? 0 : $show_txtfields;  // disable this flag if using BASIC index for text search
 
 		// Get if filtering according to specific (single) content type
-		$show_filters   = (int) $params->get('show_filters', 1);  // 0: hide, 1: according to content, 2: use custom configuration
+		$allow_filters = \Joomla\CMS\Component\ComponentHelper::getParams('com_flexicontent')->get('frontend_field_filters', 1);
+		$show_filters = $allow_filters ? (int) $params->get('show_filters', 1) : 0;  // 0: hide, 1: according to content, 2: use custom configuration
 
 		// Force single type selection and showing the content type selector
 		$type_based_search = $show_filters === 1 || $show_txtfields === 1;
@@ -411,7 +412,11 @@ class FLEXIcontentViewSearch extends \Joomla\CMS\MVC\View\HtmlView
 		 * this is useful to list per content type filters automatically, even when not set or misconfigured
 		 */
 
-		if (empty($filters))
+		if (!$allow_filters)
+		{
+			$filters = array();
+		}
+		elseif (empty($filters))
 		{
 			// If filters are type based and a type was not selected yet, then do not set any filters
 			if ($type_based_search && $canseltypes && !$single_contenttype)

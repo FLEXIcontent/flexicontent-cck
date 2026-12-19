@@ -542,11 +542,20 @@ class FlexicontentModelTags extends \Joomla\CMS\MVC\Model\BaseDatabaseModel
 		// *** Create WHERE clause part for Text Search
 		// ***
 
+		if (!$this->_params->get('frontend_text_search', 1))
+		{
+			return $where;
+		}
+
 		$q = $jinput->getString('q', '');
 		$q = $q !== parse_url(@$_SERVER["REQUEST_URI"], PHP_URL_PATH) ? $q : '';
 
 		// As in the search view: a text filter has a longest length, every word of it is one more condition
 		$text = flexicontent_db::limitSearchText($jinput->getString('filter', $q));
+		if (trim($text) === '')
+		{
+			return $where;
+		}
 
 		// Check for LIKE %word% search, for languages without spaces
 		$filter_word_like_any = $this->_params->get('filter_word_like_any', 0);
@@ -656,6 +665,12 @@ class FlexicontentModelTags extends \Joomla\CMS\MVC\Model\BaseDatabaseModel
 			{
 				$app->enqueueMessage($module->getError(), 'notice');
 			}
+		}
+
+		if (!$cparams->get('frontend_text_search', 1))
+		{
+			$params->set('frontend_text_search', 0);
+			$params->set('use_search', 0);
 		}
 
 		$this->_params = $params;

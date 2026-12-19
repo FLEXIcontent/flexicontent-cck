@@ -218,7 +218,18 @@ namespace {
 
 	final class FlexicontentFields
 	{
-		public static function getLangHandler($tag, $hasHandlerOnly = false) { return null; }
+		public static $languageCalls = 0;
+		public static $requestedFilters = array();
+
+		public static function getFilters($name, $usage, $params, $checkAccess)
+		{
+			self::$requestedFilters[] = $name;
+			$id = $name === 'persistent_filters' ? 44 : 45;
+
+			return array((object) array('id' => $id, 'parameters' => new ParamsFixture));
+		}
+
+		public static function getLangHandler($tag, $hasHandlerOnly = false) { ++self::$languageCalls; return null; }
 	}
 
 	require $root . '/site/classes/helpers/db.php';
@@ -242,9 +253,6 @@ namespace {
 		$app = \Joomla\CMS\Factory::$app = new AppFixture;
 		$app->request = array('option' => 'com_flexicontent', 'filter' => $text, 'searchphrase' => $phrase);
 
-		// The model's constructor does this: the shortest searchable word, 1 with "Small / common words searchable"
-		$app->state['com_flexicontent.min_word_len'] = empty($params['add_search_prefix']) ? 4 : 1;
-
 		$fixture = new $class;
 		$fixture->_params = new ParamsFixture;
 		$fixture->_params->values = $params;
@@ -252,6 +260,30 @@ namespace {
 
 		return array($sql, $fixture->getIgnoredWords(), $app->request);
 	};
+
+	// No text and disabled text both skip word processing. A literal zero is a real query.
+	$same('', $search('  ', 'all')[0], 'blank text has no condition');
+	$same('', $search('delivery', 'all', array('frontend_text_search' => 0))[0], 'disabled text has no condition');
+	$same(0, FlexicontentFields::$languageCalls, 'no language work for blank or disabled searches');
+	$search('0', 'all');
+	$same(1, FlexicontentFields::$languageCalls, 'zero still goes through search');
+
+	// The module may supply a field even when the category form is hidden. Locked filters always apply.
+	eval('final class CategoryFieldFiltersFixture {
+		public $_params, $_db, $_active_filts;
+		public function getState($name) { return "com_flexicontent"; }
+		public function _getFiltered($filter, $values, $mode) { return $values; }
+		' . methodSource($model, '_buildFiltersWhere') . '
+	}');
+	$fields = new CategoryFieldFiltersFixture;
+	$fields->_params = new ParamsFixture;
+	$fields->_params->values = array('use_filters' => 0);
+	\Joomla\CMS\Factory::$app->request = array('filter_44' => array('locked'), 'filter_45' => array('visitor'));
+	$same(array(45 => array('visitor'), 44 => array('locked')), $fields->_buildFiltersWhere(), 'module and locked filters by default');
+	$fields->_params->values['frontend_field_filters'] = 0;
+	FlexicontentFields::$requestedFilters = array();
+	$same(array(44 => array('locked')), $fields->_buildFiltersWhere(), 'visitor filters disabled');
+	$same(array('persistent_filters'), FlexicontentFields::$requestedFilters, 'no visitor filter lookup');
 
 	// The same for the text search builder of the search plugin: it hands its words to the search form in the request
 	$search_view = function ($text, $phrase, array $params = array()) use ($plugin) {

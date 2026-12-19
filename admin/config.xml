@@ -17,7 +17,19 @@
 
 		<field name="" type="separator" default="FLEXI_TEXT_SEARCH" label="" level="level0" />
 
-			<field name="log_search_queries" type="multilist" subtype="radio" default="0" label="FLEXI_SEARCH_LOG_ENABLE" description="FLEXI_SEARCH_LOG_ENABLE_DESC" class="btn-group btn-group-yesno" >
+			<field name="frontend_text_search" type="multilist" subtype="radio" default="1" label="FLEXI_FRONTEND_TEXT_SEARCH" description="FLEXI_FRONTEND_TEXT_SEARCH_DESC" class="btn-group btn-group-yesno">
+				<option value="0">FLEXI_NO</option>
+				<option value="1">FLEXI_YES</option>
+			</field>
+			<field name="frontend_smart_search" type="multilist" subtype="radio" default="1" label="FLEXI_FRONTEND_SMART_SEARCH" description="FLEXI_FRONTEND_SMART_SEARCH_DESC" class="btn-group btn-group-yesno">
+				<option value="0">FLEXI_NO</option>
+				<option value="1">FLEXI_YES</option>
+			</field>
+			<field name="frontend_field_filters" type="multilist" subtype="radio" default="1" label="FLEXI_FRONTEND_FIELD_FILTERS" description="FLEXI_FRONTEND_FIELD_FILTERS_DESC" class="btn-group btn-group-yesno">
+				<option value="0">FLEXI_NO</option>
+				<option value="1">FLEXI_YES</option>
+			</field>
+			<field name="log_search_queries" showon="frontend_text_search:1" type="multilist" subtype="radio" default="0" label="FLEXI_SEARCH_LOG_ENABLE" description="FLEXI_SEARCH_LOG_ENABLE_DESC" class="btn-group btn-group-yesno" >
 				<option value="0">FLEXI_NO</option>
 				<option value="1">FLEXI_YES</option>
 			</field>
@@ -39,9 +51,9 @@
 				<option value="categories">FLEXI_FILTER_WORD_FIELD_CATEGORIES</option>
 				<option value="tags">FLEXI_FILTER_WORD_FIELD_TAGS</option>
 			</field>
-			<field name="search_autocomplete_scan" type="number" default="300" min="50" max="2000" step="50" label="FLEXI_SEARCH_AUTOCOMPLETE_SCAN" description="FLEXI_SEARCH_AUTOCOMPLETE_SCAN_DESC" />
-			<field name="search_autocomplete_limit" type="number" default="10" min="1" max="30" step="1" label="FLEXI_SEARCH_AUTOCOMPLETE_LIMIT" description="FLEXI_SEARCH_AUTOCOMPLETE_LIMIT_DESC" />
-			<field name="search_autocomplete_sources" type="fcacsources" default="" label="FLEXI_SEARCH_AUTOCOMPLETE_SOURCES" description="FLEXI_SEARCH_AUTOCOMPLETE_SOURCES_DESC" >
+			<field name="search_autocomplete_scan" showon="frontend_text_search:1" type="number" default="300" min="50" max="2000" step="50" label="FLEXI_SEARCH_AUTOCOMPLETE_SCAN" description="FLEXI_SEARCH_AUTOCOMPLETE_SCAN_DESC" />
+			<field name="search_autocomplete_limit" showon="frontend_text_search:1" type="number" default="10" min="1" max="30" step="1" label="FLEXI_SEARCH_AUTOCOMPLETE_LIMIT" description="FLEXI_SEARCH_AUTOCOMPLETE_LIMIT_DESC" />
+			<field name="search_autocomplete_sources" showon="frontend_text_search:1" type="fcacsources" default="" label="FLEXI_SEARCH_AUTOCOMPLETE_SOURCES" description="FLEXI_SEARCH_AUTOCOMPLETE_SOURCES_DESC" >
 				<option value="words">FLEXI_SEARCH_AUTOCOMPLETE_SRC_WORDS</option>
 				<option value="titles">FLEXI_SEARCH_AUTOCOMPLETE_SRC_TITLES</option>
 				<option value="tags">FLEXI_SEARCH_AUTOCOMPLETE_SRC_TAGS</option>
@@ -49,8 +61,8 @@
 				<option value="fields">FLEXI_SEARCH_AUTOCOMPLETE_SRC_FIELDS</option>
 				<option value="metakeys">FLEXI_SEARCH_AUTOCOMPLETE_SRC_METAKEYS</option>
 			</field>
-			<field name="search_autocomplete_titles_limit" type="number" default="5" min="1" max="30" step="1" label="FLEXI_SEARCH_AUTOCOMPLETE_TITLES_LIMIT" description="FLEXI_SEARCH_AUTOCOMPLETE_TITLES_LIMIT_DESC" />
-			<field name="search_autocomplete_fields_limit" type="number" default="3" min="1" max="30" step="1" label="FLEXI_SEARCH_AUTOCOMPLETE_FIELDS_LIMIT" description="FLEXI_SEARCH_AUTOCOMPLETE_FIELDS_LIMIT_DESC" />
+			<field name="search_autocomplete_titles_limit" showon="frontend_text_search:1" type="number" default="5" min="1" max="30" step="1" label="FLEXI_SEARCH_AUTOCOMPLETE_TITLES_LIMIT" description="FLEXI_SEARCH_AUTOCOMPLETE_TITLES_LIMIT_DESC" />
+			<field name="search_autocomplete_fields_limit" showon="frontend_text_search:1" type="number" default="3" min="1" max="30" step="1" label="FLEXI_SEARCH_AUTOCOMPLETE_FIELDS_LIMIT" description="FLEXI_SEARCH_AUTOCOMPLETE_FIELDS_LIMIT_DESC" />
 
 		<field name="" type="separator" default="FLEXI_MULTI_LANGUAGE" label="" level="level0" />
 

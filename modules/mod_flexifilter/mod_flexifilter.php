@@ -12,6 +12,24 @@
 // no direct access
 defined('_JEXEC') or die('Restricted access');
 
+$flexiparams = \Joomla\CMS\Component\ComponentHelper::getParams('com_flexicontent');
+$allow_filters = $flexiparams->get('frontend_field_filters', 1);
+$allow_text = $flexiparams->get('frontend_text_search', 1);
+if (!$allow_text)
+{
+	$params->set('use_search', 0);
+}
+if (!$allow_filters)
+{
+	$params->set('use_filters', 0);
+}
+
+// A switch left this module with nothing to show. Its category selector is navigation, so that alone keeps it.
+if ((!$allow_text || !$allow_filters) && !$params->get('use_search', 1) && !$params->get('use_filters', 0) && !$params->get('display_cat_list', 0))
+{
+	return;
+}
+
 if (!defined('DS'))  define('DS',DIRECTORY_SEPARATOR);
 require_once (JPATH_ADMINISTRATOR.DS.'components'.DS.'com_flexicontent'.DS.'defineconstants.php');
 require_once (JPATH_SITE.DS.'components'.DS.'com_flexicontent'.DS.'helpers'.DS.'route.php');
@@ -104,7 +122,6 @@ if ($mod_initialized === null)
 // Initialize various variables
 $document = $app->getDocument();
 $wa = $app->getDocument()->getWebAssetManager();
-$flexiparams = \Joomla\CMS\Component\ComponentHelper::getParams('com_flexicontent');
 
 // Include the helper only once
 require_once (dirname(__FILE__).DS.'helper.php');
@@ -310,7 +327,11 @@ $view_params = !empty($mcats_menu) ? $menu_params : $cat_params;
 /**
  * Decide which filters to display
  */
-switch ($display_filter_list)
+if (!$allow_filters)
+{
+	$filters = array();
+}
+else switch ($display_filter_list)
 {
 	// ALL filters
 	case 0:
@@ -361,7 +382,10 @@ if ($display_cat_list)
 
 // Set filter values (initial or locked) via configuration parameters
 FlexicontentFields::setFilterValues( $params, 'persistent_filters', $is_persistent=1);
-FlexicontentFields::setFilterValues( $params, 'initial_filters'   , $is_persistent=0);
+if ($allow_filters)
+{
+	FlexicontentFields::setFilterValues($params, 'initial_filters', 0);
+}
 
 // Set if auto-complete will use items from subcategories
 $display_subcats = (int) $view_params->get('display_subcategories_items', 2);   // include subcategory items
@@ -526,6 +550,12 @@ if (!$display_cat_list || !empty($selected_cats))
 
 if ($display_cat_list && !$mcats_selection)
 {
+	// The Filters layout has no Go button when only the category selector is shown.
+	if (!$params->get('use_search', 1) && (!$params->get('use_filters', 0) || empty($filters)))
+	{
+		$autosubmit = 1;
+	}
+
 	$js .= '
 		function update_' . $form_name . '()
 		{

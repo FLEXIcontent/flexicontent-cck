@@ -239,7 +239,17 @@ class FlexicontentTasksCore
 		$jinput  = $app->input;
 		
 		$cparams = \Joomla\CMS\Component\ComponentHelper::getParams($this->option);
-		
+
+		if ($app->isClient('site') && !$cparams->get('frontend_text_search', 1))
+		{
+			header('Content-Type: application/json; charset=utf-8');
+			jexit(json_encode(array('Total' => 0, 'Matches' => array())));
+		}
+
+		// Read this before the index lookups. It starts the session, and Joomla loads the visitor when the session starts.
+		// This entry point does not run the application, so without it there is no user for the access checks below.
+		$session_min_word_len = (int) $app->getUserState($this->option . '.min_word_len', 0);
+
 		$use_tmp = true;
 
 		$type = $jinput->get('type', '', 'cmd');
@@ -252,7 +262,6 @@ class FlexicontentTasksCore
 		$pageNum  = max(1, $jinput->get('pageNum', 1, 'int'));
 		$usesubs  = $jinput->get('usesubs', 1, 'int');
 
-		$min_word_len = $app->getUserState($this->option . '.min_word_len', 0);
 		$filtercat    = $cparams->get('filtercat', 0);
 		$show_noauth  = $cparams->get('show_noauth', 0);
 
@@ -499,6 +508,7 @@ class FlexicontentTasksCore
 		$nullDate  = $db->getNullDate();
 
 		$tbl = ($type == 'basic_index') ? 'flexicontent_basicsearch_index' : 'flexicontent_advsearch_index';
+
 		if ($type == 'basic_index' && count($_words) > 1)
 		{
 			$basic_query = self::basicAutocompleteQuery($db, $_words, $next_word, $_wlevels);
@@ -582,6 +592,13 @@ class FlexicontentTasksCore
 		$options['Matches'] = array();
 		$n = 0;
 		$skip = $pageSize * ($pageNum - 1);
+
+		// Resolve this only for suggestions. A category visit need not inspect the table engine.
+		$min_word_len = $search_prefix || !$words_found ? 1 : flexicontent_db::getMinWordLen($tbl);
+		if ($type !== 'basic_index')
+		{
+			$min_word_len = max($min_word_len, $session_min_word_len);
+		}
 
 		$candidates = array_keys($words_found);
 		$accepted = array();

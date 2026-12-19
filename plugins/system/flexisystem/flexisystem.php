@@ -90,6 +90,17 @@ class plgSystemFlexisystem extends CMSPlugin
 
 		$this->extension = 'com_flexicontent';
 		$this->cparams = ComponentHelper::getParams($this->extension);
+
+		// Joomla owns Finder's index and provider plugins. Only suppress its public entry points.
+		if (Factory::getApplication()->isClient('site') && !$this->cparams->get('frontend_smart_search', 1))
+		{
+			$subject->addListener('onAfterCleanModuleList', static function ($event) {
+				$event->updateModules(array_values(array_filter($event->getModules(), static function ($module) {
+					return $module->module !== 'mod_finder';
+				})));
+			});
+		}
+
 		if (!$this->cparams->get('bootstrap_ver', null)) {
 			$this->cparams->set('bootstrap_ver', (FLEXI_J40GE ? 5 : 2));
 		}
@@ -307,6 +318,13 @@ class plgSystemFlexisystem extends CMSPlugin
 	 */
 	function onAfterRoute()
 	{
+		$app = Factory::getApplication();
+		if ($app->isClient('site') && !$this->cparams->get('frontend_smart_search', 1)
+			&& strtolower($app->input->getCmd('option')) === 'com_finder')
+		{
+			throw new \RuntimeException(Text::_('JERROR_PAGE_NOT_FOUND'), 404);
+		}
+
 		// Detect saving component configuration, e.g. set a flag to indicate cleaning categories cache on next page load
 		// We place this above format check, because maybe, saving will be AJAX based (? format=raw ?)
 		$this->trackSaveConf();
@@ -334,7 +352,6 @@ class plgSystemFlexisystem extends CMSPlugin
 		$format = Factory::getApplication()->input->get('format', 'html', 'cmd');
 		if ($format != 'html') return;
 
-		$app      = Factory::getApplication();
 		$session  = $app->getSession();
 		$document = $app->getDocument();
 
@@ -2083,7 +2100,20 @@ if ($document !== null && method_exists($document, 'getWebAssetManager')) {
 				->select($db->qn('params'))->from($db->qn('#__extensions'))
 				->where($db->qn('extension_id') . ' = ' . (int) $table->extension_id)
 			)->loadResult();
-			$this->previousUpdateChannel = (new Registry($storedParams))->get('update_channel', 'stable');
+			$previous = new Registry($storedParams);
+			$this->previousUpdateChannel = $previous->get('update_channel', 'stable');
+
+			// This option affects the whole site, including content managed outside FLEXIcontent.
+			if ((bool) $previous->get('frontend_smart_search', 1) !== (bool) (new Registry($table->params))->get('frontend_smart_search', 1)
+				&& !$user->authorise('core.options', 'com_finder') && !$user->authorise('core.admin', 'com_finder'))
+			{
+				// Joomla's component options controller may omit the table error from its message.
+				$app->getLanguage()->load('com_flexicontent', JPATH_ADMINISTRATOR);
+				$message = Text::_('FLEXI_FRONTEND_SMART_SEARCH_DENIED');
+				$table->setError($message);
+				$app->enqueueMessage($message, 'error');
+				return false;
+			}
 
 			if (Factory::getApplication()->isClient('administrator')) {
 				$raw_data = Factory::getApplication()->input->post->get('jform', array(), 'array');

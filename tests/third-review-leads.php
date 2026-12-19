@@ -30,6 +30,14 @@ namespace Joomla\Registry {
     }
 }
 
+namespace Joomla\CMS\Component {
+    final class ComponentHelper {
+        public static $textSearch = true;
+        public static function getParams($component) { return new self; }
+        public function get($key, $default = null) { return $key === 'frontend_text_search' ? self::$textSearch : $default; }
+    }
+}
+
 namespace Joomla\CMS\Language {
     class Text
     {
@@ -443,6 +451,11 @@ namespace {
     $check(flexicontent_db::getListFilterText() === 'budget plan', 'teasers: the text of the list filter');
     $app->request = array('option' => 'com_flexicontent', 'q' => 'salary');
     $check(flexicontent_db::getListFilterText() === 'salary', 'teasers: the text of the q parameter');
+    \Joomla\CMS\Component\ComponentHelper::$textSearch = false;
+    $check(flexicontent_db::getListFilterText() === '', 'teasers: disabled text search ignores q');
+    $app->request['filter'] = 'salary';
+    $check(flexicontent_db::getListFilterText() === '', 'teasers: disabled text search ignores filter');
+    \Joomla\CMS\Component\ComponentHelper::$textSearch = true;
     $app->request = array('option' => 'com_flexicontent', 'q' => '/index.php/recipes');
     $check(flexicontent_db::getListFilterText() === '', 'teasers: a q parameter that is the address of the page is no text, as in the models');
     $app->request = array('option' => 'com_flexicontent');
