@@ -22,33 +22,34 @@ if ($ext_installed === null)
 }
 
 
-// Cache contacts and try to minimize number of DB queries
-static $jcontacts = null;
-
+// This template is included once per item. Keep both hits and misses on the plugin.
+$contacts = array();
 if ($link_to_profile === 1)
 {
 	$uids = array();
-
 	foreach ($values as $value)
 	{
-		if (!isset($jcontacts[$value]))
+		$uid = (int) $value;
+		if ($uid && !isset(static::$contacts[$uid]))
 		{
-			$uids[] = (int) $value;
+			$uids[$uid] = $uid;
 		}
 	}
 
 	if ($uids)
 	{
 		$query = 'SELECT * FROM #__contact_details WHERE user_id IN (' . implode(',', $uids) . ')';
-		$contacts = \Joomla\CMS\Factory::getContainer()->get(DatabaseInterface::class)->setQuery($query)->loadObjectList('user_id');
+		$found = \Joomla\CMS\Factory::getContainer()->get(DatabaseInterface::class)->setQuery($query)->loadObjectList('user_id');
 
 		foreach ($uids as $uid)
 		{
-			$jcontacts = isset($contacts[$uid]) ? $contacts[$uid] : false;
+			static::$contacts[$uid] = $found[$uid] ?? false;
 		}
 	}
+	$contacts = static::$contacts;
 }
 
+$load_profile = $field->parameters->get('load_user_profile', 0) || strpos($display_text, '{{user->profile}}') !== false;
 
 $n = 0;
 
@@ -66,17 +67,17 @@ foreach ($values as $value)
 
 	$user_id = $value;
 
-	// Create a new user object if needed
 	if (!isset(static::$users[$user_id]))
 	{
-		$user = new \Joomla\CMS\User\User($user_id);
-		$user->profile = \Joomla\CMS\User\UserHelper::getProfile($user_id);
-
-		static::$users[$user_id] = $user;
+		static::$users[$user_id] = new \Joomla\CMS\User\User($user_id);
 	}
-	else
+	$user = static::$users[$user_id];
+
+	// A second field may opt into profile plugin data after a plain field loaded this user.
+	if ($load_profile && !isset(static::$profilesLoaded[$user_id]))
 	{
-		$user = static::$users[$user_id];
+		$user->profile = \Joomla\CMS\User\UserHelper::getProfile($user_id);
+		static::$profilesLoaded[$user_id] = true;
 	}
 
 	$html = '';

@@ -131,6 +131,10 @@
 			</field>
 			<field name="no_value_msg" type="text" default="" size="42" label="FLEXI_FIELD_NO_VALUE_MSG" depend_class="multivalue-mode" description="FLEXI_FIELD_NO_VALUE_MSG_DESC" />
 
+			<field name="load_user_profile" type="radio" default="0" label="FLEXI_FIELD_JP_LOAD_USER_PROFILE" description="FLEXI_FIELD_JP_LOAD_USER_PROFILE_DESC" class="btn-group btn-group-yesno">
+				<option value="0">JNO</option>
+				<option value="1">JYES</option>
+			</field>
 			<field name="link_to_profile" type="radio" default="1" label="Profile link" description="Profile Link using specific extension" class="btn-group btn-group-yesno">
 				<option value="1">Joomla Contact</option>
 				<option value="2">Community Builder</option>
