@@ -340,10 +340,16 @@ class FlexicontentViewItems extends FlexicontentViewBaseRecords
 
 		// Overrides, extra fields and other consumers can use the full row independently of the visible columns.
 		if ($isAdmin && !$isCtmpl && $layout === 'default' && $this->getLayout() === 'default'
-			&& !$this->tparams->get('items_manager_extra_fields')
-			&& !is_file(JPATH_ADMINISTRATOR . '/templates/' . $app->getTemplate() . '/html/com_flexicontent/items/default.php'))
+			&& !$this->tparams->get('items_manager_extra_fields'))
 		{
-			$model->setState('items_skip_columns', (array) $this->tparams->get('iman_skip_cols', array()));
+			// Joomla also searches the parent template when the child has no override.
+			$template = $app->getTemplate(true);
+			$override = '/html/com_flexicontent/items/default.php';
+			if (!is_file(JPATH_THEMES . '/' . $template->template . $override)
+				&& (empty($template->parent) || !is_file(JPATH_THEMES . '/' . $template->parent . $override)))
+			{
+				$model->setState('items_skip_columns', (array) $this->tparams->get('iman_skip_cols', array()));
+			}
 		}
 
 		$rows        = $model->getItems();

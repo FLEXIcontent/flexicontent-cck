@@ -74,3 +74,45 @@ namespace {
 	}
 	echo "Items manager column and ordering checks passed\n";
 }
+
+// The standard manager may use a child style whose parent supplies the layout.
+namespace {
+	$source = file_get_contents(__DIR__ . '/../admin/views/items/view.html.php');
+	$start = strpos($source, '// Overrides, extra fields');
+	$end = strpos($source, '$rows        = $model->getItems();', $start);
+	if ($start === false || $end === false) throw new RuntimeException('Missing column selection');
+	$select = substr($source, $start, $end - $start);
+	$view = new class {
+		public $tparams, $style, $skipped;
+		public function getTemplate($full = false) { return $full ? $this->style : $this->style->template; }
+		public function getLayout() { return 'default'; }
+		public function get($name) { return $name === 'iman_skip_cols' ? ['tags', 'ratings'] : null; }
+		public function setState($name, $value) { if ($name === 'items_skip_columns') $this->skipped = $value; }
+		public function run($code, $template, $parent) {
+			$isAdmin = true;
+			$isCtmpl = false;
+			$layout = 'default';
+			$app = $model = $this->tparams = $this;
+			$this->style = (object) compact('template', 'parent');
+			$this->skipped = [];
+			eval($code);
+			return $this->skipped;
+		}
+	};
+	define('JPATH_ADMINISTRATOR', sys_get_temp_dir() . '/fc-manager-' . bin2hex(random_bytes(6)));
+	define('JPATH_THEMES', JPATH_ADMINISTRATOR . '/templates');
+	$folder = JPATH_THEMES . '/with_override/html/com_flexicontent/items';
+	mkdir($folder, 0700, true);
+	touch($folder . '/default.php');
+	try {
+		if ($view->run($select, 'child', 'with_override') || $view->run($select, 'with_override', ''))
+			throw new RuntimeException('An override must receive complete rows');
+		if ($view->run($select, 'child', 'atum') !== ['tags', 'ratings'])
+			throw new RuntimeException('A child without overrides should use the standard query');
+	} finally {
+		unlink($folder . '/default.php');
+		rmdir($folder);
+		for ($level = 1; $level <= 5; ++$level) rmdir(dirname($folder, $level));
+	}
+	echo "Items manager template inheritance checks passed\n";
+}
