@@ -52,8 +52,11 @@ class FlexicontentModelFlexicontent extends \Joomla\CMS\MVC\Model\BaseDatabaseMo
 		$query_select_ids = 'SELECT c.id';
 		$query_select_data = 'SELECT c.id, c.title, c.catid, c.created, cr.name as creator, c.created_by, c.modified, c.modified_by, mr.name as modifier, c.checked_out';
 
-		$query_from_join = ''
+		// The ids and the total need no user names: the users joins are left to the query of the listed rows
+		$query_from_ids = ''
 				. ' FROM '.($use_tmp ? '#__flexicontent_items_tmp' : '#__content').' as c'
+				;
+		$query_from_join = $query_from_ids
 				. ' LEFT JOIN #__users AS cr ON cr.id = c.created_by'
 				. ' LEFT JOIN #__users AS mr ON mr.id = c.modified_by'
 				;
@@ -64,7 +67,7 @@ class FlexicontentModelFlexicontent extends \Joomla\CMS\MVC\Model\BaseDatabaseMo
 				. ' ORDER BY c.created DESC, c.id DESC'
 				;
 
-		$query = $query_select_ids . $query_from_join . $query_where_orderby_having;
+		$query = $query_select_ids . $query_from_ids . $query_where_orderby_having;
 		$this->_db->SetQuery($query, 0, 5);
 		$ids = $this->_db->loadColumn();
 
@@ -103,9 +106,12 @@ class FlexicontentModelFlexicontent extends \Joomla\CMS\MVC\Model\BaseDatabaseMo
 		$query_select_data = 'SELECT c.id, c.title, c.catid, c.created, cr.name as creator, c.created_by, c.modified, c.modified_by, mr.name as modifier, c.checked_out'
 			.', c.version, MAX(fv.version_id)';
 
-		$query_from_join = ''
+		// The ids and the total need no user names: the users joins are left to the query of the listed rows
+		$query_from_ids = ''
 				. ' FROM '.($use_tmp ? '#__flexicontent_items_tmp' : '#__content').' as c'
 				. ' LEFT JOIN #__flexicontent_versions AS fv ON c.id=fv.item_id'
+				;
+		$query_from_join = $query_from_ids
 				. ' LEFT JOIN #__users AS cr ON cr.id = c.created_by'
 				. ' LEFT JOIN #__users AS mr ON mr.id = c.modified_by'
 				;
@@ -118,7 +124,7 @@ class FlexicontentModelFlexicontent extends \Joomla\CMS\MVC\Model\BaseDatabaseMo
 				. ' ORDER BY c.modified DESC, c.id DESC'
 				;
 
-		$query = $query_select_ids . $query_from_join . $query_where_orderby_having;
+		$query = $query_select_ids . $query_from_ids . $query_where_orderby_having;
 		$this->_db->SetQuery($query, 0, 5);
 		$ids = $this->_db->loadColumn();
 
@@ -158,8 +164,11 @@ class FlexicontentModelFlexicontent extends \Joomla\CMS\MVC\Model\BaseDatabaseMo
 		$query_select_ids = 'SELECT c.id';
 		$query_select_data = 'SELECT c.id, c.title, c.catid, c.created, cr.name as creator, c.created_by, c.modified, c.modified_by, mr.name as modifier, c.checked_out';
 
-		$query_from_join = ''
+		// The ids and the total need no user names: the users joins are left to the query of the listed rows
+		$query_from_ids = ''
 				. ' FROM '.($use_tmp ? '#__flexicontent_items_tmp' : '#__content').' as c'
+				;
+		$query_from_join = $query_from_ids
 				. ' LEFT JOIN #__users AS cr ON cr.id = c.created_by'
 				. ' LEFT JOIN #__users AS mr ON mr.id = c.modified_by'
 				;
@@ -170,7 +179,7 @@ class FlexicontentModelFlexicontent extends \Joomla\CMS\MVC\Model\BaseDatabaseMo
 				. ' ORDER BY c.created DESC, c.id DESC'
 				;
 
-		$query = $query_select_ids . $query_from_join . $query_where_orderby_having;
+		$query = $query_select_ids . $query_from_ids . $query_where_orderby_having;
 		$this->_db->SetQuery($query, 0, 5);
 		$ids = $this->_db->loadColumn();
 
@@ -208,8 +217,11 @@ class FlexicontentModelFlexicontent extends \Joomla\CMS\MVC\Model\BaseDatabaseMo
 		$query_select_ids = 'SELECT c.id';
 		$query_select_data = 'SELECT c.id, c.title, c.catid, c.created, cr.name as creator, c.created_by, c.modified, c.modified_by, mr.name as modifier, c.checked_out';
 
-		$query_from_join = ''
+		// The ids and the total need no user names: the users joins are left to the query of the listed rows
+		$query_from_ids = ''
 				. ' FROM '.($use_tmp ? '#__flexicontent_items_tmp' : '#__content').' as c'
+				;
+		$query_from_join = $query_from_ids
 				. ' LEFT JOIN #__users AS cr ON cr.id = c.created_by'
 				. ' LEFT JOIN #__users AS mr ON mr.id = c.modified_by'
 				;
@@ -220,7 +232,7 @@ class FlexicontentModelFlexicontent extends \Joomla\CMS\MVC\Model\BaseDatabaseMo
 				. ' ORDER BY c.created DESC, c.id DESC'
 				;
 
-		$query = $query_select_ids . $query_from_join . $query_where_orderby_having;
+		$query = $query_select_ids . $query_from_ids . $query_where_orderby_having;
 		$this->_db->SetQuery($query, 0, 5);
 		$ids = $this->_db->loadColumn();
 
