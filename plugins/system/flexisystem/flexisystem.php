@@ -1634,6 +1634,13 @@ if ($document !== null && method_exists($document, 'getWebAssetManager')) {
 		$option = $app->input->get('option', '', 'cmd');
 		$view   = $app->input->get('view', '', 'cmd');
 
+		// Article tracking is independent of field visibility and of category hits.
+		if ((($option === $this->extension && $view === 'item') || ($option === 'com_content' && $view === 'article'))
+			&& !ComponentHelper::getParams('com_content')->get('record_hits', 1))
+		{
+			return;
+		}
+
 		if ($option == $this->extension && $view == 'item') {
 			$item_id = $app->input->get('id', 0, 'int');
 			if ($item_id && $this->count_new_hit($item_id)) {
@@ -1644,7 +1651,7 @@ if ($document !== null && method_exists($document, 'getWebAssetManager')) {
 				$db->execute();
 			}
 		} else if ($option == 'com_content' && $view == 'article') {
-			// Always increment if non FLEXIcontent view
+			// Mirror the total already updated by com_content.
 			$item_id = $app->input->get('id', 0, 'int');
 			if ($item_id) {
 				$db = Factory::getContainer()->get(\Joomla\Database\DatabaseInterface::class);
