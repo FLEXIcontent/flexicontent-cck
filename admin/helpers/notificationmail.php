@@ -453,12 +453,35 @@ class FlexicontentHelperNotificationMail
 			}
 		}
 
+		// Only share Joomla's result when group membership fully determines access.
+		// Individual view rules, the recovery user and unknown addresses keep their own checks.
+		$ids = array_unique($addresses);
+		$groups = $known = array();
+		if (count($ids) >= 4 && !Factory::getApplication()->get('root_user'))
+		{
+			try
+			{
+				$individual = $db->setQuery("SELECT 1 FROM #__viewlevels WHERE rules LIKE '%-%'", 0, 1)->loadResult();
+				if (!$individual)
+				{
+					$members = $db->setQuery('SELECT user_id, group_id FROM #__user_usergroup_map'
+						. ' WHERE user_id IN (' . implode(',', array_map('intval', $ids)) . ') ORDER BY user_id, group_id')->loadObjectList();
+					foreach ($members as $member) $groups[(int) $member->user_id][] = (int) $member->group_id;
+				}
+			}
+			catch (\Throwable $e)
+			{
+				$groups = array();
+			}
+		}
+
 		$levels = null;
 
 		// One look per user id: all the addresses that are not of a user share the id 0 (guest)
-		foreach (array_unique($addresses) as $user_id)
+		foreach ($ids as $user_id)
 		{
-			$user_levels = array_map('intval', (array) \Joomla\CMS\Access\Access::getAuthorisedViewLevels($user_id));
+			$key = $user_id && !empty($groups[$user_id]) ? 'groups:' . implode(',', $groups[$user_id]) : 'user:' . $user_id;
+			$user_levels = $known[$key] ??= array_map('intval', (array) \Joomla\CMS\Access\Access::getAuthorisedViewLevels($user_id));
 			$levels      = $levels === null ? $user_levels : array_intersect($levels, $user_levels);
 
 			if (!$levels)

@@ -423,6 +423,25 @@ class plgFlexicontentFlexinotify extends \Joomla\CMS\Plugin\CMSPlugin
 		/**
 		 * Disable personalized messages if subscriber limit for personal messages is exceeded
 		 */
+		// Reuse only SMTP mailers that can completely clear envelope and message state.
+		$mailer = null;
+		$nextMailer = static function () use ($mailerFactory, &$mailer) {
+			if ($mailer && !empty($mailer->SMTPKeepAlive))
+			{
+				$mailer->clearAllRecipients();
+				$mailer->clearReplyTos();
+				$mailer->clearAttachments();
+				$mailer->clearCustomHeaders();
+				return $mailer;
+			}
+			$mailer = $mailerFactory->createMailer();
+			if ($mailer instanceof \PHPMailer\PHPMailer\PHPMailer && $mailer->Mailer === 'smtp')
+			{
+				$mailer->SMTPKeepAlive = true;
+			}
+			return $mailer;
+		};
+
 		if ($send_personalized)
 		{
 			$personalized_limit = (int) $params->get('personalized_limit', 50);
@@ -509,7 +528,7 @@ class plgFlexicontentFlexinotify extends \Joomla\CMS\Plugin\CMSPlugin
 				$attachment=null; $replyto=null; $replytoname=null;
 
 				try {
-					$mailer = $mailerFactory->createMailer();
+					$mailer = $nextMailer();
 					$mailer->Encoding = 'base64';
 					$send_result = $mailer->sendMail( $from, $fromname, $recipient, $subject, $_message, $html_mode, $cc, $bcc, $attachment, $replyto, $replytoname );
 				} catch(\Exception $e) {
@@ -549,7 +568,7 @@ class plgFlexicontentFlexinotify extends \Joomla\CMS\Plugin\CMSPlugin
 				$attachment=null; $replyto=null; $replytoname=null;
 
 				try {
-					$mailer = $mailerFactory->createMailer();
+					$mailer = $nextMailer();
 					$mailer->Encoding = 'base64';
 					$send_result = $mailer->sendMail( $from, $fromname, $recipient, $subject, $message, $html_mode, $cc, $bcc, $attachment, $replyto, $replytoname );
 				} catch(\Exception $e) {
@@ -568,6 +587,8 @@ class plgFlexicontentFlexinotify extends \Joomla\CMS\Plugin\CMSPlugin
 		/**
 		 * Finally give some feedback to current editor
 		 */
+		if ($mailer && !empty($mailer->SMTPKeepAlive)) $mailer->smtpClose();
+
 		$msg = $send_result ?
 			\Joomla\CMS\Language\Text::sprintf('FLEXI_NOTIFY_SUCCESS', $count_sent, count($subscribers)) :
 			\Joomla\CMS\Language\Text::sprintf('FLEXI_NOTIFY_FAILURE', count($subscribers));
