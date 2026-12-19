@@ -64,15 +64,9 @@ class PlgSystemFlexisyspro extends CMSPlugin
 		$this->extension = 'com_flexicontent';
 		$this->db        = Factory::getDbo();
 
-		$query = $this->db->getQuery(true)
-			->select($this->db->quoteName(['enabled', 'params']))
-			->from($this->db->quoteName('#__extensions'))
-			->where($this->db->quoteName('element') . ' = ' . $this->db->quote('com_flexicontent'))
-			->where($this->db->quoteName('type') . ' = ' . $this->db->quote('component'));
-		$this->db->setQuery($query);
-		$component = $this->db->loadObject();
-
-		$this->cparams = $component && $component->enabled ? new Registry($component->params) : new Registry();
+		$this->cparams = \Joomla\CMS\Component\ComponentHelper::isEnabled($this->extension)
+			? clone \Joomla\CMS\Component\ComponentHelper::getParams($this->extension)
+			: new Registry();
 	}
 
 
@@ -427,7 +421,11 @@ class PlgSystemFlexisyspro extends CMSPlugin
 					}
 					unset($_str);  // unset loop reference variable
 				}*/
-				$html .= is_array($str) ? implode("", $str) : $str;
+				$piece = is_array($str) ? implode('', $str) : $str;
+				if (stripos((string) $piece, '{flexi_') !== false)
+				{
+					$html .= $piece;
+				}
 			}
 
 			// Unset loop reference variable
@@ -439,7 +437,11 @@ class PlgSystemFlexisyspro extends CMSPlugin
 		{
 			foreach($buffer['component'] as &$str)
 			{
-				$html .= is_array($str) ? implode("", $str) : $str;
+				$piece = is_array($str) ? implode('', $str) : $str;
+				if (stripos((string) $piece, '{flexi_') !== false)
+				{
+					$html .= $piece;
+				}
 			}
 
 			// Unset loop reference variable
@@ -506,6 +508,7 @@ class PlgSystemFlexisyspro extends CMSPlugin
 			$_uniq_fltxts_[$fltxt] = 1;
 
 			$replace_type = $replace_types[$i];
+			if (!$this->params->get('replace_' . strtolower($replace_type) . 's', 1)) continue;
 
 			if (!strcasecmp($replace_type,'field'))
 			{
@@ -624,20 +627,13 @@ class PlgSystemFlexisyspro extends CMSPlugin
 						{
 							case 'user':
 							case 'author_of':
-								$db->setQuery($query);
-								$author_extdata = $db->loadObject();
-								if ($author_extdata)
+								static $authors = array();
+								if (!isset($authors[$query]))
 								{
-									$_author_basicreg = new JRegistry($author_extdata->author_basicparams);
-									$item_ids[$p] = $_author_basicreg->get('authordescr_itemid', 0);
+									$author = $db->setQuery($query)->loadObject();
+									$authors[$query] = $author ? (int) (new Registry($author->author_basicparams))->get('authordescr_itemid', 0) : 0;
 								}
-								$db->setQuery($query);
-								$author_extdata = $db->loadObject();
-								if ($author_extdata)
-								{
-									$_author_basicreg = new JRegistry($author_extdata->author_basicparams);
-									$item_ids[$p] = $_author_basicreg->get('authordescr_itemid', 0);
-								}
+								$item_ids[$p] = $authors[$query];
 								break;
 
 							case 'ilayout':
@@ -782,7 +778,10 @@ class PlgSystemFlexisyspro extends CMSPlugin
 				{
 					if (!$item_id) continue;
 					$ilayout = $item_layouts[$i];
-					$item_html[$item_id][$ilayout] = $fc_html_obj->renderItem($item_id, 'item', $ilayout);
+					if (!array_key_exists($ilayout, $item_html[$item_id] ?? array()))
+					{
+						$item_html[$item_id][$ilayout] = $fc_html_obj->renderItem($item_id, 'item', $ilayout);
+					}
 				}
 			}
 
