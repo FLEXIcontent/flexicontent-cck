@@ -536,6 +536,10 @@ class FlexicontentController extends \Joomla\CMS\MVC\Controller\BaseController
 		// Get Favourites field configuration
 		$favs_fields = FlexicontentFields::getFieldsByIds(array(12));
 		$favs_field = reset($favs_fields);
+		if ((int) ($favs_field->published ?? 0) !== 1)
+		{
+			throw new \RuntimeException(\Joomla\CMS\Language\Text::_('JERROR_PAGE_NOT_FOUND'), 404);
+		}
 		$favs_field->parameters = new \Joomla\Registry\Registry($favs_field->attribs);
 
 		$usercount = (int) $favs_field->parameters->get('display_favoured_usercount', 0);

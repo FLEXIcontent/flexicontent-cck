@@ -211,10 +211,8 @@ namespace {
         public static function directQuery($query) { self::$direct[] = $query; return array((object) array('id' => 5, 'fc_list_total' => 1)); }
     }
     final class flexicontent_html { public static function getUserCurrentLang() { return 'en'; } }
-    final class flexicontent_favs {
-        public static function getInstance() { return new self; }
-        public function getRecords($type) { return array(21 => 1); }
-    }
+    require_once JPATH_ROOT . '/site/classes/helpers/favs.php';
+    flexicontent_favs::getInstance()->records = (object) ['item' => [21 => 1]];
     final class FlexicontentHelperRoute { public static function getItemRoute(...$args) { return 'index.php?option=com_flexicontent&view=item'; } }
     final class FlexicontentFields {
         public static $fields = array();
@@ -594,12 +592,14 @@ namespace {
 
         // Guest
         $sql = $model->sql();
+        if ($name === 'favourites') $check(strpos($sql, 'i.id IN (21)') !== false, 'Guest list includes the cookie favourite');
         $check(strpos($sql, $published) !== false, $name . ': the list requires a published main category path');
         $check(strpos($sql, $accessible) !== false, $name . ': the list requires a viewable main category path');
 
         // A logged user gets the same exception as for the state of the items: the owned items
         $user->id = 42;
         $sql = $model->sql();
+        if ($name === 'favourites') $check(strpos($sql, 'i.id IN (21)') === false && strpos($sql, 'fav.userid = 42') !== false, 'Signed-in list ignores the guest cookie');
         $check(strpos($sql, ' AND ( ( c.published = 1 AND i.catid NOT IN (1,2,3,4,8,9) )  OR i.created_by = 42)') !== false, $name . ': owned items are listed regardless of the category state');
         $check(strpos($sql, $accessible) !== false, $name . ': owned items still need a viewable main category path');
         $user->id = 0;

@@ -8,7 +8,8 @@ $displayData = array(
 	'item' => $item,
 	'favoured' => $favoured,
 	'favourites' => $favourites,
-	'type' => 'item'
+	'type' => 'item',
+	'deferAssets' => true
 );
 
 //ob_start();  include(JPATH_SITE.DS.'components'.DS.'com_flexicontent'.DS.'layouts'.DS.'flexicontent_fields'.DS.'favourites'.DS.'favicon.php');   $favicon  = ob_get_contents();  ob_end_clean();

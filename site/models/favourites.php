@@ -438,7 +438,7 @@ class FlexicontentModelFavourites extends \Joomla\CMS\MVC\Model\BaseDatabaseMode
 		 */
 
 		// Also include favourites via cookie
-		$favs = array_keys(flexicontent_favs::getInstance()->getRecords('item'));
+		$favs = array_keys(flexicontent_favs::guestItems());
 
 		$where_favs = array();
 		$where_favs[] = $user->get('id') ? 'fav.userid = ' . (int)$user->get('id') : '0';

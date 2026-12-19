@@ -2746,22 +2746,28 @@ if ($document !== null && method_exists($document, 'getWebAssetManager')) {
 	// AFTER LOGIN
 	public function onUserAfterLogin($options)
 	{
-		require_once(JPATH_SITE . '/components/com_flexicontent/classes/flexicontent.helper.php');
-
-		$app  = Factory::getApplication();
-		$user = $app->getIdentity();
-		$db   = Factory::getContainer()->get(\Joomla\Database\DatabaseInterface::class);
+		$app = Factory::getApplication();
 		$jcookie = $app->input->cookie;
 
 		// Set id for client-side (browser) caching via unique URLs (logged users)
 		$jcookie->set('fc_uid', UserHelper::getShortHashedUserAgent(), 0);
 
-		// Add favourites via cookie to the DB
+		// Most logins have nothing to import. Leave saved data and cookies alone while unpublished.
+		$cookie = $jcookie->get('fcfavs', '', 'string');
+		if (!$cookie || $cookie === '{}' || $cookie === '[]') return;
+
+		require_once JPATH_SITE . '/components/com_flexicontent/classes/flexicontent.fields.php';
+		if (!FlexicontentFields::optionalCoreFields()['favourites']) return;
+
+		require_once JPATH_SITE . '/components/com_flexicontent/classes/flexicontent.helper.php';
+		$user = $app->getIdentity();
+		$db = Factory::getContainer()->get(\Joomla\Database\DatabaseInterface::class);
 		$fcfavs = flexicontent_favs::getInstance()->getRecords();
 
 		$types = array('item' => 0, 'category' => 1);
 		foreach ($types as $type => $type_id) {
-			$favs = $fcfavs && isset($fcfavs->$type) ? $fcfavs->$type : array();
+			if (empty($fcfavs->$type)) continue;
+			$favs = $fcfavs->$type;
 
 			// Favourites via DB
 			$query 	= 'SELECT DISTINCT itemid, 1 AS fav'

@@ -38,12 +38,13 @@ class FlexicontentFields
 			$db = Factory::getContainer()->get(DatabaseInterface::class);
 			$fields = $db->setQuery(
 				"SELECT field_type, published, attribs FROM #__flexicontent_fields"
-				. " WHERE iscore = 1 AND field_type IN ('hits', 'voting', 'tags')"
+				. " WHERE iscore = 1 AND field_type IN ('hits', 'voting', 'tags', 'favourites')"
 			)->loadObjectList('field_type');
 
 			$voting = (int) ($fields['voting']->published ?? 0) === 1;
 			$attribs = $fields['voting']->attribs ?? '';
 			$state = array(
+				'favourites' => (int) ($fields['favourites']->published ?? 0) === 1,
 				'voting' => $voting,
 				'reviews' => $voting && (int) (new Registry($attribs))->get('allow_reviews', 0) > 0,
 				'voting_attribs' => $attribs,
@@ -436,8 +437,13 @@ class FlexicontentFields
 		{
 			$vars['tags']       = FlexicontentFields::_getTags($items, $view);
 			$vars['cats']       = FlexicontentFields::_getCategories($items, $view);
-			$vars['favourites'] = FlexicontentFields::_getFavourites($items, $view);
-			$vars['favoured']   = FlexicontentFields::_getFavoured($items, $view);
+			// Explicit favourites menus and module filters fetch their own records.
+			$vars['favourites'] = $vars['favoured'] = array();
+			if (self::favouritesEnabled())
+			{
+				$vars['favourites'] = self::_getFavourites($items, $view);
+				$vars['favoured']   = self::_getFavoured($items, $view);
+			}
 			list($vars['authors'], $vars['modifiers']) = FlexicontentFields::_getAuthorsModifiers($items, $view);
 			$vars['typenames']  = FlexicontentFields::_getTypenames($items, $view);
 			$vars['votes']      = FlexicontentFields::_getVotes($items, $view);
@@ -1744,6 +1750,15 @@ class FlexicontentFields
 		return $catlists;
 	}
 
+	/** Reuse the shared page query. Other requests only need the field's publication state. */
+	public static function favouritesEnabled()
+	{
+		return self::_isPageView()
+			? self::_hasItemData('favourites_field')
+			: self::optionalCoreFields()['favourites'];
+	}
+
+
 	/**
 	 * Method to get the nr of favourites
 	 *
@@ -1771,8 +1786,8 @@ class FlexicontentFields
 			$favourites = array();
 		}
 
-		// Also add favourites via cookie (Only current user is considered)
-		$favs = flexicontent_favs::getInstance()->getRecords($_favs_type = 'item');
+		// Also add favourites via cookie for guests
+		$favs = flexicontent_favs::guestItems();
 
 		foreach($favs as $itemid => $f)
 		{
@@ -1813,7 +1828,7 @@ class FlexicontentFields
 		}
 
 		// Also add favourites via cookie
-		$favs = flexicontent_favs::getInstance()->getRecords($_favs_type = 'item');
+		$favs = flexicontent_favs::guestItems();
 
 		foreach($favs as $itemid => $f)
 		{
@@ -2025,11 +2040,13 @@ class FlexicontentFields
 			$db = \Joomla\CMS\Factory::getContainer()->get(DatabaseInterface::class);
 			$query = 'SELECT'
 				. ' EXISTS (SELECT 1 FROM #__flexicontent_tags_item_relations) AS tags'
-				. ', EXISTS (SELECT 1 FROM #__flexicontent_favourites WHERE type = 0) AS favourites'
+				// The scalar subquery returns NULL without probing saved items if the field is unpublished.
+				. ', (SELECT EXISTS (SELECT 1 FROM #__flexicontent_favourites WHERE type = 0)'
+				. ' FROM #__flexicontent_fields WHERE iscore = 1 AND published = 1'
+				. ' AND field_type = ' . $db->Quote('favourites') . ' LIMIT 1) AS favourites'
 				. ', EXISTS (SELECT 1 FROM #__content_rating) AS votes'
 				. ', EXISTS (SELECT 1 FROM #__flexicontent_items_extravote) AS extravotes'
 				. ', EXISTS (SELECT 1 FROM #__flexicontent_fields WHERE iscore = 1 AND published = 1 AND field_type = ' . $db->Quote('tags') . ') AS tags_field'
-				. ', EXISTS (SELECT 1 FROM #__flexicontent_fields WHERE iscore = 1 AND published = 1 AND field_type = ' . $db->Quote('favourites') . ') AS favourites_field'
 				. ', EXISTS (SELECT 1 FROM #__flexicontent_fields WHERE iscore = 1 AND published = 1 AND field_type = ' . $db->Quote('voting') . ') AS voting_field'
 				;
 
@@ -2039,9 +2056,13 @@ class FlexicontentFields
 			}
 			catch (\Exception $e)
 			{
-				// Unknown usage, the queries of every kind of data will be executed
 				$usage = array();
 			}
+
+			// Zero means the field is published with no saved items. Guests may still have cookies.
+			$usage['favourites_field'] = array_key_exists('favourites', $usage)
+				? isset($usage['favourites'])
+				: self::optionalCoreFields()['favourites'];
 		}
 
 		// No item of the site has such data

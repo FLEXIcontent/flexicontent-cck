@@ -9,7 +9,10 @@ namespace {
     set_error_handler(static function ($level, $message, $file, $line) { throw new \ErrorException($message, 0, $level, $file, $line); });
     class EndResponse extends \RuntimeException {}
     function jexit($text = '') { echo $text; throw new EndResponse; }
-    class FlexicontentFields { public static function getFieldsByIds($ids) { return [(object) ['attribs' => '{}']]; } }
+    class FlexicontentFields {
+        public static bool $published = true;
+        public static function getFieldsByIds($ids) { return [(object) ['published' => self::$published, 'attribs' => '{}']]; }
+    }
     class FLEXIUtilities { public static function getCache(...$args) { return new class { public function clean($group) {} }; } }
     class flexicontent_db {
         public static array $saved = [];
@@ -33,7 +36,12 @@ namespace {
         public string $type = 'item';
         public function get($name, $default = null, $filter = null) { return $name === 'id' ? 47 : $this->type; }
     };
-    $request = static function () use ($controller) { ob_start(); try { $controller->ajaxfav(); } catch (EndResponse $end) {} return ob_get_clean(); };
+    $request = static function () use ($controller) {
+        ob_start();
+        try { $controller->ajaxfav(); } catch (EndResponse $end) {}
+        finally { $body = ob_get_clean(); }
+        return $body;
+    };
     foreach (['item' => 0, 'category' => 1] as $type => $index) {
         $controller->input->type = $type;
         if ($request() !== 'added' || !flexicontent_db::getFavoured($index, 47, 10)) throw new \RuntimeException('Favourite was not added to requested type/ID/user');
@@ -45,5 +53,20 @@ namespace {
         if ($request() !== 'JINVALID_TOKEN' || flexicontent_db::getFavoured($index, 47, 10)) throw new \RuntimeException('Token guard failed');
         \Joomla\CMS\Session\Session::$valid = true;
     }
+    FlexicontentFields::$published = false;
+    $before = flexicontent_db::$saved;
+    foreach ([0, 11] as $user) {
+        \Joomla\CMS\Factory::$app->user = $user;
+        foreach (['category', 'item'] as $type) {
+            $controller->input->type = $type;
+            try {
+                $request();
+                throw new \RuntimeException('Unpublished field accepted a toggle');
+            } catch (\RuntimeException $e) {
+                if ($e->getCode() !== 404 || flexicontent_db::$saved !== $before) throw $e;
+            }
+        }
+    }
+    echo "PASS: unpublished field rejects guest and member toggles without losing saved records\n";
     echo "PASS: item/category favourites, model collision, user isolation and token guard\n";
 }
