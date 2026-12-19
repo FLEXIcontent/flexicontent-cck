@@ -116,6 +116,7 @@ jobs:
           php -d error_reporting=-1 tests/item-save-core-index.php
           php -d error_reporting=-1 tests/falang-tab-css.php
           php -d error_reporting=-1 tests/items-stable-order.php
+          php -d error_reporting=-1 tests/items-column-queries.php
           php -d error_reporting=-1 tests/list-order-columns.php
           php -d error_reporting=-1 tests/list-totals.php
           php -d error_reporting=-1 tests/request-page-limits.php

@@ -338,6 +338,14 @@ class FlexicontentViewItems extends FlexicontentViewBaseRecords
 
 		$bind_limit = $jinput->get('bind_limit', ($unassociated >= 1000 ? 1000 : 250), 'int');
 
+		// Overrides, extra fields and other consumers can use the full row independently of the visible columns.
+		if ($isAdmin && !$isCtmpl && $layout === 'default' && $this->getLayout() === 'default'
+			&& !$this->tparams->get('items_manager_extra_fields')
+			&& !is_file(JPATH_ADMINISTRATOR . '/templates/' . $app->getTemplate() . '/html/com_flexicontent/items/default.php'))
+		{
+			$model->setState('items_skip_columns', (array) $this->tparams->get('iman_skip_cols', array()));
+		}
+
 		$rows        = $model->getItems();
 		$pagination  = $model->getPagination();
 		$types       = $model->getTypeslist();
