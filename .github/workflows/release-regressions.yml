@@ -150,6 +150,7 @@ jobs:
           php -d error_reporting=-1 tests/access-leads-search-lists.php
           php -d error_reporting=-1 tests/remote-url-leads.php
           php -d error_reporting=-1 tests/review-vote-accounting.php
+          php -d error_reporting=-1 tests/optional-core-fields.php
           php -d error_reporting=-1 tests/plugin-manifest-files.php
           php -d error_reporting=-1 tests/map-module-query-params.php
           php -d error_reporting=-1 tests/followup-review-fixes.php

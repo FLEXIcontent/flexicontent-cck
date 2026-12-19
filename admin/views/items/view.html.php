@@ -142,6 +142,21 @@ class FlexicontentViewItems extends FlexicontentViewBaseRecords
 		if (strlen($filter_featured)) $count_filters++;
 
 
+		// Publication controls the normal manager. A disabled column alone is only a display preference.
+		$core = $isAdmin && !$isCtmpl && $layout === 'default' && $this->getLayout() === 'default'
+			? FlexicontentFields::optionalCoreFields() : null;
+		$showTagFilter = !$core || $core['tags'];
+
+		if (!$showTagFilter && $model->getState('filter_tag'))
+		{
+			// Clear the session as well, so a hidden filter cannot narrow this list or return on republish.
+			$model->setState('filter_tag', array());
+			$model->setState('limitstart', 0);
+			$app->setUserState($model->ovid . 'filter_tag', array());
+			$app->setUserState($model->ovid . 'limitstart', 0);
+			$jinput->set('limitstart', 0);
+		}
+
 		// Various filters
 		$filter_assockey  = $model->getState('filter_assockey');
 		$filter_tag       = $model->getState('filter_tag');
@@ -222,6 +237,26 @@ class FlexicontentViewItems extends FlexicontentViewBaseRecords
 			$this->single_type = 0;
 			$this->tparams     = new \Joomla\Registry\Registry();
 			$this->tparams->merge($cparams);
+		}
+
+
+		// Apply publication after merging the type settings, leaving stored column choices alone.
+		if ($core)
+		{
+			$skip = (array) $this->tparams->get('iman_skip_cols', array('single_type'));
+
+			if (!$core['tags']) $skip[] = 'tags';
+			if (!$core['hits'] || !\Joomla\CMS\Component\ComponentHelper::getParams('com_content')->get('record_hits', 1))
+			{
+				$skip[] = 'hits';
+			}
+			if (!$core['voting'])
+			{
+				$skip[] = 'votes';
+				$skip[] = 'ratings';
+			}
+
+			$this->tparams->set('iman_skip_cols', array_values(array_unique($skip)));
 		}
 
 
@@ -815,31 +850,34 @@ class FlexicontentViewItems extends FlexicontentViewBaseRecords
 		$lists['order']     = $filter_order;
 
 
-		// Build tags filter
-		$fieldname = 'filter_tag[]';
-		$elementid = 'filter_tag';
-		$value     = $filter_tag;
+		$lists['filter_tag'] = '';
+		if ($showTagFilter)
+		{
+			// Build tags filter
+			$fieldname = 'filter_tag[]';
+			$elementid = 'filter_tag';
+			$value     = $filter_tag;
 
-		$lists[$elementid] = $this->getFilterDisplay(array(
-			'label' => \Joomla\CMS\Language\Text::_('FLEXI_TAG'),
-			'label_extra_class' => ($value ? ' fc-lbl-inverted' : ''),
-			'html' => flexicontent_html::buildtagsselect(
-				$fieldname,
-				array(
-					'class' => $this->select_class,
-					'multiple' => 'multiple',
-					'size' => '3',
-					'onchange' => 'if (!!document.adminForm.limitstart) document.adminForm.limitstart.value=0; Joomla.submitform();',
-					'onblur' => '',
+			$lists[$elementid] = $this->getFilterDisplay(array(
+				'label' => \Joomla\CMS\Language\Text::_('FLEXI_TAG'),
+				'label_extra_class' => ($value ? ' fc-lbl-inverted' : ''),
+				'html' => flexicontent_html::buildtagsselect(
+					$fieldname,
+					array(
+						'class' => $this->select_class,
+						'multiple' => 'multiple',
+						'size' => '3',
+						'onchange' => 'if (!!document.adminForm.limitstart) document.adminForm.limitstart.value=0; Joomla.submitform();',
+						'onblur' => '',
+					),
+					$value,
+					$displaytype = 0,
+					$tagid = null,
+					// Special value -1: items that have no tags
+					$extra_options = array(-1 => \Joomla\CMS\Language\Text::_('FLEXI_ITEMS_WITHOUT_TAGS'))
 				),
-				$value,
-				$displaytype = 0,
-				$tagid = null,
-				// Special value -1: items that have no tags
-				$extra_options = array(-1 => \Joomla\CMS\Language\Text::_('FLEXI_ITEMS_WITHOUT_TAGS'))
-			),
-		));
-
+			));
+		}
 
 		// Build publication state filter
 		$options = array();

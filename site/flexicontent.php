@@ -167,7 +167,8 @@ if ( isset($forced_views[$controller]) )
 // ***
 
 // CASE 1: Use (if it exists) controller named as current view name
-if (($controller === 'reviews' && $task === 'ajaxvote') || (!$controller && in_array($task, array('ajaxfav', 'ajaxvote', 'getreviewsrefresh', 'call_extfunc'), true)))
+if (($controller === 'reviews' && $task === 'ajaxvote') || (!$controller &&
+	(in_array($task, array('ajaxfav', 'ajaxvote', 'call_extfunc'), true) || FlexicontentFields::isReviewTask($task))))
 {
 	// These public tasks live on the base controller, independently of the active menu view.
 	$controller = '';
@@ -205,6 +206,8 @@ else
 
 //echo "$controller -- $task <br/>\n";
 
+
+FlexicontentFields::checkReviewRequest($view, $controller, $task);
 
 // d. Set changes to controller/task variables back to HTTP REQUEST
 $controller_task = $controller && $task  ?  $controller.'.'.$task  :  $task;

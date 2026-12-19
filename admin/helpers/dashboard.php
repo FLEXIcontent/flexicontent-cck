@@ -93,18 +93,7 @@ class FlexicontentDashboard
 			return false;
 		}
 
-		$db    = Factory::getContainer()->get(\Joomla\Database\DatabaseInterface::class);
-		$field = $db->setQuery('SELECT * FROM #__flexicontent_fields WHERE field_type = ' . $db->Quote('voting'))->loadObject();
-
-		if (!$field)
-		{
-			return false;
-		}
-
-		$item = (object) array('type_id' => 0);
-		FlexicontentFields::loadFieldConfig($field, $item);
-
-		return (int) $field->parameters->get('allow_reviews', 0) > 0;
+		return FlexicontentFields::optionalCoreFields()['reviews'];
 	}
 
 
@@ -536,6 +525,8 @@ class FlexicontentDashboard
 
 		foreach ($registry as $key => $def)
 		{
+			if ($key === 'reviews' && empty($def['avail'])) continue;
+
 			$catalog[$key] = array(
 				'title' => $def['title'],
 				'icon'  => $def['icon'],

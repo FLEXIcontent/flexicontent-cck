@@ -733,10 +733,11 @@ class FlexicontentViewItem extends FlexicontentViewBaseRecord
 		// *** Get tags used by the item and quick selection tags
 		// ***
 
-		$usedtagsIds  = $model->getUsedtagsIds();  // NOTE: This will normally return the already set versioned value of tags ($item->tags)
-		$usedtagsdata = $model->getTagsByIds($usedtagsIds, $_indexed = false);
+		$useTags = (int) $page_params->get('usetags' . $CFGsfx, 1);
+		$usedtagsIds  = $useTags ? $model->getUsedtagsIds() : array();  // NOTE: This will normally return the already set versioned value of tags ($item->tags)
+		$usedtagsdata = $usedtagsIds ? $model->getTagsByIds($usedtagsIds, $_indexed = false) : array();
 
-		$quicktagsIds  = $page_params->get('quick_tags', array());
+		$quicktagsIds  = $useTags ? $page_params->get('quick_tags', array()) : array();
 		$quicktagsdata = !empty($quicktagsIds) ? $model->getTagsByIds($quicktagsIds, $_indexed = true) : array();
 
 
@@ -866,7 +867,10 @@ class FlexicontentViewItem extends FlexicontentViewBaseRecord
 		$versions = $model->getVersionList( ($current_page-1)*$versionsperpage, $versionsperpage );
 
 		// Create display of average rating
-		$ratings = $model->getRatingDisplay();
+		$core = FlexicontentFields::optionalCoreFields();
+		$this->showItemHits = $core['hits'] && \Joomla\CMS\Component\ComponentHelper::getParams('com_content')->get('record_hits', 1);
+		$this->showItemVotes = $core['voting'];
+		$ratings = $this->showItemVotes ? $model->getRatingDisplay() : '';
 
 
 

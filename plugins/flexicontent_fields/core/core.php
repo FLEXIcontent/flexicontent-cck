@@ -314,7 +314,7 @@ class plgFlexicontent_fieldsCore extends FCField
 					/**
 					 * Get reviews configuration and data
 					 */
-					$allow_reviews = (int) $field->parameters->get('allow_reviews', 0);
+					$allow_reviews = !empty($field->published) && (int) $field->parameters->get('allow_reviews', 0) > 0;
 
 					if ($allow_reviews)
 					{

@@ -914,19 +914,10 @@ $fc_plgs[$fieldtype] = new $className($dispatcher, array('type'=>'flexicontent_f
 
 			$reviews_path = JPATH_ADMINISTRATOR.DS.'components'.DS.'com_flexicontent'.DS.'views'.DS.'reviews';
 
-			if (file_exists($reviews_path) && $perms->CanReviews)
-			//&& version_compare(FLEXI_VERSION, '3.2.99', '>'
+			if (file_exists($reviews_path) && $perms->CanReviews && FlexicontentFields::optionalCoreFields()['reviews'])
 			{
-				$query = 'SELECT * FROM #__flexicontent_fields WHERE field_type="voting"';
-				$field = $db->setQuery($query)->loadObject();
-				FlexicontentFields::loadFieldConfig($field, $item);
-				$allow_reviews = (int)$field->parameters->get('allow_reviews', 0);
-
-				if ($allow_reviews && $perms->CanReviews)
-				{
-					\Joomla\CMS\Factory::getApplication()->getDocument()->addStyleSheet(\Joomla\CMS\Uri\Uri::base(true).'/components/com_flexicontent/assets/css/fc_icons.css', array('version' => FLEXI_VHASH));
-					call_user_func($addEntry, '<span class="fcsb-icon-reviews icon-fc-review"></span>'.\Joomla\CMS\Language\Text::_( 'FLEXI_REVIEWS' ), 'index.php?option=com_flexicontent&view=reviews', $view=='reviews');
-				}
+				\Joomla\CMS\Factory::getApplication()->getDocument()->addStyleSheet(\Joomla\CMS\Uri\Uri::base(true).'/components/com_flexicontent/assets/css/fc_icons.css', array('version' => FLEXI_VHASH));
+				call_user_func($addEntry, '<span class="fcsb-icon-reviews icon-fc-review"></span>'.\Joomla\CMS\Language\Text::_( 'FLEXI_REVIEWS' ), 'index.php?option=com_flexicontent&view=reviews', $view=='reviews');
 			}
 
 			// Comments / questions of the 'discussion' fields (shown as soon as the field plugin is enabled)

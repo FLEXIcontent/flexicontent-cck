@@ -172,10 +172,14 @@ checkCase('10 footer needs an enabled, non-blank link', function () {
     }
     return true;
 });
-checkCase('11 refresh uses base controller on item home only for the correct task', function () {
+checkCase('11 public review tasks use the base controller on an item home page', function () {
+    eval('class FlexicontentFields {
+        public static function optionalCoreFields() { return ["reviews" => true, "voting" => true]; }
+        ' . section('site/classes/flexicontent.fields.php', 'public static function isReviewTask(', 'static function renderFields(') . '
+    }');
     $format = 'raw';
     $view = 'item';
-    foreach (['getreviewsrefresh'=>'', 'save'=>'items'] as $task=>$expected) {
+    foreach (['getreviewsrefresh'=>'', 'getreviewslist'=>'', 'getreviewform'=>'', 'save'=>'items'] as $task=>$expected) {
         $controller = '';
         eval(section('site/flexicontent.php', '// CASE 1: Use', '// d. Set changes'));
         if ($controller !== $expected) return false;

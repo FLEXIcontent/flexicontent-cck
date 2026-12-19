@@ -1697,19 +1697,18 @@ class flexicontent_db
 	 */
 	static function buildRatingOrderingColumn(& $rating_join = null, $colname = 'votes', $ta = 'i')
 	{
-		$voting_field = reset(FlexicontentFields::getFieldsByIds(array(11)));
-		$voting_field->parameters = new \Joomla\Registry\Registry($voting_field->attribs);
+		$params = new \Joomla\Registry\Registry(FlexicontentFields::optionalCoreFields()['voting_attribs']);
 
-		$rating_resolution = (int) $voting_field->parameters->get('rating_resolution', 5);
+		$rating_resolution = (int) $params->get('rating_resolution', 5);
 		$rating_resolution = $rating_resolution >= 5 ? $rating_resolution : 5;
 		$rating_resolution = $rating_resolution <= 100 ? $rating_resolution : 100;
-		$default_rating    = (int) $voting_field->parameters->get('default_rating', 70);
+		$default_rating    = (int) $params->get('default_rating', 70);
 
 		$_weights = array();
 
 		for ($i = 1; $i <= 9; $i++)
 		{
-			$weight_factor = round(((int) $voting_field->parameters->get('vote_'.$i.'_weight', 100)) / 100, 2);
+			$weight_factor = round(((int) $params->get('vote_'.$i.'_weight', 100)) / 100, 2);
 			//$_weights[] = 'WHEN ' . $i . ' THEN ROUND(' . $weight_factor . ' * cr.rating_sum / cr.rating_count * ' . (100 / $rating_resolution / $rating_resolution) . ') * ' . $rating_resolution;
 			$_weights[] = 'WHEN ' . $i . ' THEN ROUND(' . $weight_factor . ' * cr.rating_sum / cr.rating_count * ' . (100 / $rating_resolution) . ')';
 		}

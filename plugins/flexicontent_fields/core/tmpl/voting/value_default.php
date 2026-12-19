@@ -5,6 +5,7 @@
 
 // List-only mode ($prop = 'display_reviews'): used by the 'getreviewslist' task of the component, to load the list of reviews on demand
 $rv_list_only = ($prop === 'display_reviews');
+$field->display_reviews = '';
 
 // The item and the other items of the page (lists), their data are loaded with the same queries
 $rv_ids = array((int) $item->id);
@@ -36,6 +37,11 @@ if ($allow_reviews)
 	// The full reviews UI is displayed only in the item view, in the other views (lists) only the stars and the (optional) reviews counter are displayed
 	$rv_item_view = $rv_list_only || (isset($view) && $view === 'item');
 
+	if (!$rv_item_view && !(int) $field->parameters->get('reviews_counter_in_lists', 1))
+	{
+		return;
+	}
+
 	// Number of reviews loaded at a time
 	$rv_page_size = max(1, min(50, (int) $field->parameters->get('reviews_page_size', 5)));
 
@@ -62,16 +68,13 @@ if ($allow_reviews)
 	// Small icon of the reviews
 	$rv_icon_bubble = '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" focusable="false" style="flex:none;display:block;"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>';
 
-	$field->display_reviews = '';
-
-
 	/**
 	 * Lists (category, module, ...): only the stars and the reviews counter (it can be disabled in the field configuration)
 	 */
 
 	if (!$rv_item_view)
 	{
-		if ($reviews_total && (int) $field->parameters->get('reviews_counter_in_lists', 1))
+		if ($reviews_total)
 		{
 			$field->{$prop} .= '
 				<div class="fcvote-reviews-trigger-row">

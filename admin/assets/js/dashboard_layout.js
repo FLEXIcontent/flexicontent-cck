@@ -386,7 +386,14 @@
 			}
 			else {
 				body = h('div', {class: 'fc-board-set-inner card-body fc-dash-body'});
-				bl.btns.forEach(function (b) { body.appendChild(renderTile(bl, b)); });
+				bl.btns.forEach(function (b) {
+					// Keep the saved position during drag and drop, without rendering a disabled button.
+					if (b.k === 'reviews' && !catalog[b.k]) {
+						body.appendChild(h('span', {class: 'fc-dash-tile', 'data-tid': tileId(b), style: 'display:none'}));
+						return;
+					}
+					body.appendChild(renderTile(bl, b));
+				});
 				body.appendChild(h('div', {class: 'fc-dash-empty', text: T('FLEXI_DASH_EMPTY_BLOCK')}));
 				body.appendChild(h('button', {
 					type: 'button', class: 'btn btn-sm btn-outline-primary fc-dash-addbtn',

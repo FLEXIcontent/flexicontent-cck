@@ -26,6 +26,64 @@ require_once (JPATH_ADMINISTRATOR.DS.'components'.DS.'com_flexicontent'.DS.'defi
 class FlexicontentFields
 {
 	/**
+	 * The display switches are global. Keep the original field parameters separate
+	 * from the per-item field objects which loadFieldConfig() can modify.
+	 */
+	public static function optionalCoreFields()
+	{
+		static $state;
+
+		if ($state === null)
+		{
+			$db = Factory::getContainer()->get(DatabaseInterface::class);
+			$fields = $db->setQuery(
+				"SELECT field_type, published, attribs FROM #__flexicontent_fields"
+				. " WHERE iscore = 1 AND field_type IN ('hits', 'voting', 'tags')"
+			)->loadObjectList('field_type');
+
+			$voting = (int) ($fields['voting']->published ?? 0) === 1;
+			$attribs = $fields['voting']->attribs ?? '';
+			$state = array(
+				'voting' => $voting,
+				'reviews' => $voting && (int) (new Registry($attribs))->get('allow_reviews', 0) > 0,
+				'voting_attribs' => $attribs,
+				'hits' => (int) ($fields['hits']->published ?? 0) === 1,
+				'tags' => (int) ($fields['tags']->published ?? 0) === 1,
+			);
+		}
+
+		return $state;
+	}
+
+
+	/** Public review tasks belong to the base controller, regardless of the active menu view. */
+	public static function isReviewTask($task)
+	{
+		return in_array(strtolower((string) $task), array(
+			'getreviewform', 'storereviewform', 'deletereviewform', 'getreviewslist',
+			'getreviewtext', 'getreviewsrefresh', 'votereviewuseful', 'getreviewedit',
+			'savereviewedit', 'approvereview', 'trashreview',
+		), true);
+	}
+
+
+	/** Check both controller routes and tasks handled by the site base controller. */
+	public static function checkReviewRequest($view, $controller, $task)
+	{
+		$task = strtolower((string) $task);
+		$review = in_array(strtolower((string) $view), array('review', 'reviews'), true)
+			|| in_array(strtolower((string) $controller), array('review', 'reviews'), true)
+			|| self::isReviewTask($task);
+
+		if (($review && !self::optionalCoreFields()['reviews'])
+			|| (in_array($task, array('vote', 'ajaxvote'), true) && !self::optionalCoreFields()['voting']))
+		{
+			throw new \RuntimeException(Text::_('JERROR_PAGE_NOT_FOUND'), 404);
+		}
+	}
+
+
+	/**
 	 * Function to render the field display variables for the given items
 	 *
 	 * @param 	int 		$item_id
@@ -1290,7 +1348,29 @@ class FlexicontentFields
 		  }
 			// 'core' item fields are IMPLICITLY used by some item layout of some templates (blog), render them
 			else if ($view == FLEXI_ITEMVIEW) {
+				// A position (including renderonly) needs Voting even when Reviews are disabled.
+				// Preserve implicit rendering for custom layouts and explicit render-all modes.
+				$folder = $params->get($layout, 'grid');
+				$renderVoting = !$use_tmpl || $always_create_fields_display
+					|| !in_array($folder, array('grid', 'faq', 'table', 'items-tabbed'), true)
+					|| is_file(JPATH_SITE . '/templates/' . $app->getTemplate()
+						. '/html/com_flexicontent/templates/' . $folder . '/item.php');
+				foreach ($fbypos as $position)
+				{
+					if (in_array('voting', $position->fields, true))
+					{
+						$renderVoting = true;
+						break;
+					}
+				}
 				foreach ($item->fields as $field) {
+					if (!$renderVoting && $field->name === 'voting')
+					{
+						// The modular item layout prints display_reviews independently of the stars.
+						// Respect the effective settings for this type, even without a Voting position.
+						if (empty($field->parameters)) self::loadFieldConfig($field, $item);
+						if (!(int) $field->parameters->get('allow_reviews', 0)) continue;
+					}
 					if ($field->iscore && !isset($_rendered['ALL'][$field->name])) {
 						$_field_name_ = $field->name;
 						FlexicontentFields::renderField($items, $_field_name_, $custom_values, $method='display', $view);
@@ -2231,6 +2311,13 @@ class FlexicontentFields
 					$ts_params = new \Joomla\Registry\Registry($data->attribs);
 					$fdata[$tindex][$field->name]->parameters->merge($ts_params);
 				}
+			}
+
+			// A type override can narrow the global reviews setting, never reopen it.
+			if ($field->field_type === 'voting' && $field->iscore && $fdata[$tindex][$field->name]->parameters->get('allow_reviews', 0)
+				&& (empty($field->published) || !(int) (new Registry($field->attribs))->get('allow_reviews', 0)))
+			{
+				$fdata[$tindex][$field->name]->parameters->set('allow_reviews', 0);
 			}
 		}
 

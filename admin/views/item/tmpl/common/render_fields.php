@@ -915,6 +915,7 @@ if ($typeid && $this->perms['canright'] && $usepublicationdetails === 2) : ob_st
 				<span class="badge badge-info"><?php echo $this->published; ?></span>
 			</td>
 		</tr>
+		<?php if ($this->showItemHits) : ?>
 		<tr>
 			<td class="key">
 				<?php
@@ -933,6 +934,8 @@ if ($typeid && $this->perms['canright'] && $usepublicationdetails === 2) : ob_st
 				</span>
 			</td>
 		</tr>
+		<?php endif; ?>
+		<?php if ($this->showItemVotes) : ?>
 		<tr>
 			<td class="key">
 				<?php
@@ -951,6 +954,7 @@ if ($typeid && $this->perms['canright'] && $usepublicationdetails === 2) : ob_st
 				</span>
 			</td>
 		</tr>
+		<?php endif; ?>
 
 		<tr>
 			<td class="key">
