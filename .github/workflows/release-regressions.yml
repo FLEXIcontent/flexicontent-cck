@@ -68,6 +68,7 @@ jobs:
           php -d error_reporting=-1 tests/layout-list-keeps-stored-names.php
           php -d error_reporting=-1 tests/field-layouts.php
           php -d error_reporting=-1 tests/tag-assignment-removal.php
+          php -d error_reporting=-1 tests/item-form-tags.php
           php -d error_reporting=-1 tests/tag-tree-repair.php
           php -d error_reporting=-1 tests/tag-tree-repair.php --broken
           php -d error_reporting=-1 tests/tag-tree-repair.php --bounds
