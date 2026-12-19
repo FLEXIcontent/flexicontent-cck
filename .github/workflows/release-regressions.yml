@@ -90,6 +90,7 @@ jobs:
           php -d error_reporting=-1 tests/category-landing-item.php
           php -d error_reporting=-1 tests/default-menu-language.php
           php -d error_reporting=-1 tests/site-missing-controller.php
+          php -d error_reporting=-1 tests/authoritems-route.php
           php -d error_reporting=-1 tests/relation-values.php
           php -d error_reporting=-1 tests/relation-associations.php
           php -d error_reporting=-1 tests/relation-no-access-keeps-values.php

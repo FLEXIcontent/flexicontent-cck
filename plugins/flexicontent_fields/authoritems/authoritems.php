@@ -17,6 +17,7 @@ use Joomla\String\StringHelper;
 spl_autoload_register(static function ($class) {
 	$map = array(
 		'FCField' => JPATH_ADMINISTRATOR . '/components/com_flexicontent/helpers/fcfield/parentfield.php',
+		'FlexicontentHelperRoute' => JPATH_SITE . '/components/com_flexicontent/helpers/route.php',
 	);
 	if (isset($map[$class]) && is_file($map[$class])) require_once $map[$class];
 }, true, true);
