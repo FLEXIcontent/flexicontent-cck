@@ -3,6 +3,10 @@
 class Factory
 {
 	public static $fields, $reads = 0;
+	public static function getApplication() { return new self; }
+	public function getInput() { return $this; }
+	public function getTemplate() { return 'testing'; }
+	public function set($key, $value) {}
 	public static function getContainer() { return new self; }
 	public function get($class) { return $this; }
 	public function setQuery($query) { ++self::$reads; return $this; }
@@ -65,3 +69,38 @@ foreach ([[1, 0, 1, 1], [1, 1, 0, 1], [0, 1, 1, 0], [0, 0, 0, 0]] as [$voting, $
 	if (Factory::$reads !== 1) throw new RuntimeException('Expected a single settings lookup');
 }
 echo "Optional field settings and review routes passed\n";
+
+// Exercise the actual item rendering decision. The modular layout consumes
+// display_reviews even if no template position contains the Voting field.
+class_alias(Factory::class, 'Joomla\CMS\Factory');
+define('FLEXI_ITEMVIEW', 'item');
+define('JPATH_SITE', __DIR__ . '/no-site-override');
+class flexicontent_tmpl
+{
+	public static function getFieldsByPositions($folder, $view) { return []; }
+}
+$start = strpos($source, 'static function &renderPositions(');
+$end = strpos($source, 'static function _getCustomValues(', $start);
+if ($start === false || $end === false) throw new RuntimeException('Missing position renderer');
+eval('class FlexicontentFields {
+	public static function loadFieldConfig($field, $item) {
+		$field->parameters = new Registry($field->attribs);
+	}
+	public static function renderField($items, $name, $values, $method, $view) {
+		foreach ($items as $item) $item->fields[$name]->display_reviews = "list";
+	}
+	' . substr($source, $start, $end - $start) . '
+}');
+foreach (['table', 'grid', 'faq', 'items-tabbed'] as $layout)
+{
+	foreach ([0, 1] as $reviews)
+	{
+		$voting = (object) ['name' => 'voting', 'iscore' => 1, 'attribs' => json_encode(['allow_reviews' => $reviews])];
+		$items = [(object) ['fields' => ['voting' => $voting]]];
+		$params = new Registry(json_encode(['ilayout' => $layout]));
+		FlexicontentFields::renderPositions($items, 'item', $params);
+		if (isset($voting->display_reviews) !== (bool) $reviews)
+			throw new RuntimeException("Unplaced Voting in $layout with Reviews set to $reviews");
+	}
+}
+echo "Unplaced Voting and modular review lists passed\n";

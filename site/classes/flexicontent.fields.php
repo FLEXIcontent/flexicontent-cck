@@ -1348,7 +1348,7 @@ class FlexicontentFields
 		  }
 			// 'core' item fields are IMPLICITLY used by some item layout of some templates (blog), render them
 			else if ($view == FLEXI_ITEMVIEW) {
-				// The bundled modular layouts use voting only when placed (including renderonly).
+				// A position (including renderonly) needs Voting even when Reviews are disabled.
 				// Preserve implicit rendering for custom layouts and explicit render-all modes.
 				$folder = $params->get($layout, 'grid');
 				$renderVoting = !$use_tmpl || $always_create_fields_display
@@ -1364,7 +1364,13 @@ class FlexicontentFields
 					}
 				}
 				foreach ($item->fields as $field) {
-					if (!$renderVoting && $field->name === 'voting') continue;
+					if (!$renderVoting && $field->name === 'voting')
+					{
+						// The modular item layout prints display_reviews independently of the stars.
+						// Respect the effective settings for this type, even without a Voting position.
+						if (empty($field->parameters)) self::loadFieldConfig($field, $item);
+						if (!(int) $field->parameters->get('allow_reviews', 0)) continue;
+					}
 					if ($field->iscore && !isset($_rendered['ALL'][$field->name])) {
 						$_field_name_ = $field->name;
 						FlexicontentFields::renderField($items, $_field_name_, $custom_values, $method='display', $view);
