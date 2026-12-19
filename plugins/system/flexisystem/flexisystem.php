@@ -1632,7 +1632,36 @@ if ($document !== null && method_exists($document, 'getWebAssetManager')) {
 		$shell_exec_enabled = is_callable('shell_exec') && false === stripos(ini_get('disable_functions'), 'shell_exec');
 		if ($shell_exec_enabled) {
 			//echo $output = shell_exec('php ' . JPATH_ROOT . '/components/com_flexicontent/tasks/estorage.php > /dev/null 2>/dev/null &');
-			$output = shell_exec('php ' . JPATH_ROOT . '/components/com_flexicontent/tasks/estorage.php 2>&1');
+			// A disabled function is undefined in PHP 8, calling it would break the page
+			if (!is_callable('escapeshellarg') || !is_callable('is_executable')) {
+				return;
+			}
+
+			// PHP_BINDIR may hold several versions and its plain 'php' may be an older one than the site's,
+			// so try the CLI named after the site's version first, and check the version of every candidate
+			$bin      = PHP_BINDIR . DIRECTORY_SEPARATOR . 'php';
+			$ext      = DIRECTORY_SEPARATOR === '\\' ? '.exe' : '';
+			$matching = $bin . PHP_MAJOR_VERSION . '.' . PHP_MINOR_VERSION . $ext;
+			$minimum  = defined('JOOMLA_MINIMUM_PHP') ? JOOMLA_MINIMUM_PHP : '8.1.0';
+
+			$output = 'eStorage skipped. No PHP CLI meeting the minimum version ' . $minimum . ' was found.';
+
+			foreach ([$matching, $bin . $ext, 'php'] as $candidate) {
+				if ($candidate !== 'php' && !@is_executable($candidate)) {
+					continue;
+				}
+
+				$php     = escapeshellarg($candidate);
+				$version = trim((string) shell_exec($php . ' -n -r ' . escapeshellarg('echo PHP_VERSION;') . ' 2>&1'));
+
+				// Not anchored at the end, some builds add a suffix to the version
+				if (!preg_match('/^\d+\.\d+\.\d+/', $version) || version_compare($version, $minimum, '<')) {
+					continue;
+				}
+
+				$output = shell_exec($php . ' ' . escapeshellarg(JPATH_ROOT . '/components/com_flexicontent/tasks/estorage.php') . ' 2>&1');
+				break;
+			}
 
 			if ($output) {
 				$log_filename = 'cron_estorage.php';

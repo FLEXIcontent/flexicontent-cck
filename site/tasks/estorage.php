@@ -75,10 +75,6 @@ class FlexicontentCronTasks
 	{
 		$this->_setExecConfig();
 
-		// Saves the start time and memory usage.
-		//$start_time = microtime(true);
-		//$start_mem  = memory_get_usage();
-
 		require_once JPATH_BASE . '/includes/defines.php';
 		require_once JPATH_BASE . '/includes/framework.php';
 
@@ -438,17 +434,14 @@ class FlexicontentCronTasks
 		}
 
 		//echo $this->_get_system_messages_html();
-
-		$diff = round(1000000 * 10 * (microtime(true) - $start_time)) / 10;
-		//echo sprintf('<div class="alert alert-info">Time: %.3f s</div>', $diff/1000000);
-		//echo sprintf('<div class="alert alert-info">Memory: %.1f MBs</div>', (memory_get_usage() - $start_mem) / (1024 * 1024));
 	}
 
 
 	private function _setExecConfig()
 	{
 		// Display fatal errors, warnings, notices
-		error_reporting(E_ERROR || E_WARNING || E_NOTICE);
+		// Include the errors that stop the script, e.g. the Composer check of the PHP version raises E_USER_ERROR
+		error_reporting(E_ERROR | E_PARSE | E_CORE_ERROR | E_COMPILE_ERROR | E_USER_ERROR | E_RECOVERABLE_ERROR | E_WARNING | E_NOTICE);
 		ini_set('display_errors',1);
 
 		// Try to increment some limits
