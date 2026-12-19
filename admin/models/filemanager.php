@@ -368,20 +368,6 @@ class FlexicontentModelFilemanager extends FCModelAdminList
 				foreach ($itemids_dup as $itemid) $itemids[$itemid] = $n++;
 				$row->itemids = array_flip($itemids);
 			}
-
-			// These can be used by the items manager without need to recalculate
-			if ($this->sess_assignments)
-			{
-				$session = \Joomla\CMS\Factory::getApplication()->getSession();
-
-				$fileid_to_itemids = $session->get('fileid_to_itemids', array(),'flexicontent');
-				foreach ($this->_data as $row)
-				{
-					$fileid_to_itemids[$row->id] = $row->itemids;
-				}
-
-				$session->set('fileid_to_itemids', $fileid_to_itemids, 'flexicontent');
-			}
 		}
 
 		return $this->_data;

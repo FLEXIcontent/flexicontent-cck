@@ -860,20 +860,8 @@ class FlexicontentControllerItems extends FlexicontentControllerBaseAdmin
 		$records_start = $session->get($indexer . '_records_start', 0, 'flexicontent');
 
 
-		// Get query size limit
-		$query = "SHOW VARIABLES LIKE 'max_allowed_packet'";
-		$db->setQuery($query);
-		$_dbvariable = $db->loadObject();
-		$max_allowed_packet = flexicontent_upload::parseByteLimit(@ $_dbvariable->Value);
-		$max_allowed_packet = $max_allowed_packet ? $max_allowed_packet : 256 * 1024;
-		$query_lim          = (int) (3 * $max_allowed_packet / 4);
-
-		// jexit('fail | ' . $query_lim);
-
-		// Get script max
-		$max_execution_time = ini_get("max_execution_time");
-
-		// jexit('fail | ' . $max_execution_time);
+		// Time that one step may take
+		$timeBudget = FLEXIUtilities::indexTimeBudget();
 
 		// Get records models
 		$records_model = $this->getModel($this->record_name_pl);
@@ -996,7 +984,7 @@ class FlexicontentControllerItems extends FlexicontentControllerBaseAdmin
 			$elapsed_microseconds = round(1000000 * 10 * (microtime(true) - $start_microtime)) / 10;
 			$elapsed_seconds = $elapsed_microseconds / 1000000.0;
 
-			if ($elapsed_seconds > $max_execution_time / 3 || $elapsed_seconds > 6)
+			if ($elapsed_seconds > $timeBudget)
 			{
 				break;
 			}
