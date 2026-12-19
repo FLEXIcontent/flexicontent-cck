@@ -120,6 +120,11 @@ class FlexicontentFields
 		$items = $db->loadObjectList();
 		if (empty($items)) return false;
 
+		// Load fields for the entire request before dispatching individual display methods.
+		if ($item_per_field)
+		{
+			self::getFields($items, $view);
+		}
 		foreach ($items as $i => $item) $_item_id_map[$item->id] = & $items[$i];
 
 		$return = array();
