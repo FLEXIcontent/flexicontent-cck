@@ -232,12 +232,17 @@ class flexicontent_db
 	static function getAccessNames($accessid=null)
 	{
 		static $access_names = array();
+		static $loaded = false;
 
 		if ( $accessid!==null && isset($access_names[$accessid]) ) return $access_names[$accessid];
+
+		// The table was read in this request already: serve the map, or the "not found" text, from memory
+		if ( $loaded ) return $accessid ? 'not found access id: '.$accessid : $access_names;
 
 		$db = \Joomla\CMS\Factory::getContainer()->get(\Joomla\Database\DatabaseInterface::class);
 		$db->setQuery('SELECT id, title FROM #__viewlevels');
 		$_arr = $db->loadObjectList();
+		$loaded = true;
 		$access_names = array(0=>'Public');  // zero does not exist in J2.5+ but we set it for compatibility
 		foreach ($_arr as $o) $access_names[$o->id] = \Joomla\CMS\Language\Text::_($o->title);
 
@@ -2307,9 +2312,12 @@ class flexicontent_db
 			$contenttypes_list = implode(',', $contenttypes_list);
 		}
 
-		if (isset($cached[$contenttypes_list]))
+		// The result depends on the state filter too (state 1 from the search view and flexiadvsearch, none from the module)
+		$cache_key = $contenttypes_list . '|' . ($state === null ? '*' : (int) $state);
+
+		if (isset($cached[$cache_key]))
 		{
-			return $cached[$contenttypes_list];
+			return $cached[$cache_key];
 		}
 
 		// Retrieve item's Content Type parameters
@@ -2331,7 +2339,7 @@ class flexicontent_db
 			$type->params = new \Joomla\Registry\Registry($type->attribs);
 		}
 
-		$cached[$contenttypes_list] = $types;
+		$cached[$cache_key] = $types;
 		return $types;
 	}
 
@@ -3158,6 +3166,6 @@ class flexicontent_db
 			. ' JOIN #__user_usergroup_map ugm ON u.id = ugm.user_id AND ugm.group_id IN (' . implode(',', $suGroupIDs) . ')'
 			. ' LIMIT 1';
 
-		return $db->setQuery($query)->loadResult();
+		return $superUserID = $db->setQuery($query)->loadResult();
 	}
 }

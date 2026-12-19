@@ -5,6 +5,9 @@
  * Runs the real methods (controller display(), category model getAuthorName(), the two record lookups of the router)
  * with doubles; no Joomla, no database.
  */
+namespace Joomla\CMS\User {
+    class UserHelper { public static function getShortHashedUserAgent() { return 'test-agent'; } }
+}
 namespace Joomla\CMS {
     class Factory {
         public static $app, $services = array();
@@ -143,7 +146,11 @@ namespace {
     $check($request($category, array(), array('added_by_plugin' => '1'))->cachable === false, 'cache: an unknown variable added during routing is not cached');
 
     // The variables that the views read keep the page in the cache, each value with its own entry
-    $layout_values = array('layout' => 'author', 'format' => 'html', 'lang' => 'en', 'language' => 'en-GB', 'tmpl' => 'component');
+    $check($request($category, [], [], ['cookies' => ['fcfavs' => '{"item":[5]}']])->cachable === false, 'bypass personalized guest page');
+    $check($request($category + ['limit' => '020'])->id === $request($category + ['limit' => '20'])->id, 'fold padded limit');
+    $check($request($category + ['cc' => 'unknown'])->cachable === false, 'bypass unknown cc');
+    $check($request($category + ['cc' => 'test-agent'])->cachable, 'cache visitor cc');
+    $layout_values = array('cc' => 'p', 'layout' => 'author', 'format' => 'html', 'lang' => 'en', 'language' => 'en-GB', 'tmpl' => 'component');
     foreach (array('view', 'cid', 'catid', 'id', 'layout', 'clayout', 'ilayout', 'limit', 'limitstart', 'start', 'letter', 'tagid', 'authorid',
         'lang', 'language', 'Itemid', 'print', 'pop', 'format', 'cids', 'excl_cids', 'rootcat', 'orderby', 'orderby_2nd', 'listall', 'showall', 'tmpl', 'type', 'task', 'cc') as $name) {
         $value = isset($layout_values[$name]) ? $layout_values[$name] : '3';
