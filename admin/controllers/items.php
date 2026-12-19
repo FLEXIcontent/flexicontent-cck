@@ -486,14 +486,12 @@ class FlexicontentControllerItems extends FlexicontentControllerBaseAdmin
 		 * Check for zero tags posted (also considering if tags editing is permitted to current user)
 		 */
 
-		// No permission to change tags or tags were not displayed
-		$tags_shown = $isSite
-			? (int) $params->get('usetags_fe', 1) === 1
-			: true;
+		// Only an editable tag picker can clear assignments. The model accepts both keys.
+		$tags_editable = (int) $params->get($isSite ? 'usetags_fe' : 'usetags_be', 1) === 1;
 
-		if (!$perms->CanUseTags || ! $tags_shown)
+		if (!$perms->CanUseTags || !$tags_editable)
 		{
-			unset($data['tag']);
+			unset($data['tag'], $data['tags']);
 		}
 
 
