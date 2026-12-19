@@ -3,6 +3,13 @@ defined( '_JEXEC' ) or die( 'Restricted access' );
 
 class FLEXIUtilities
 {
+	/** Leave time for final writes and the response, even with PHP's unlimited setting. */
+	public static function indexTimeBudget()
+	{
+		$limit = (int) ini_get('max_execution_time');
+		return $limit > 0 ? min(6, $limit / 3) : 6;
+	}
+
 	/** Fill the new media labels on sites whose installed component pack predates the uploader. */
 	public static function loadMediaLanguage($clientPath)
 	{

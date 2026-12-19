@@ -362,10 +362,8 @@ class FlexicontentControllerSearch extends FlexicontentControllerBaseAdmin
 
 		// jexit('fail | ' . $query_lim);
 
-		// Get script max
-		$max_execution_time = ini_get("max_execution_time");
-
-		// jexit('fail | ' . $max_execution_time);
+		// Time that one step may take
+		$timeBudget = FLEXIUtilities::indexTimeBudget();
 
 		// Get records models
 		$records_model = $this->getModel('items');
@@ -637,7 +635,7 @@ class FlexicontentControllerSearch extends FlexicontentControllerBaseAdmin
 			$elapsed_microseconds = round(1000000 * 10 * (microtime(true) - $start_microtime)) / 10;
 			$elapsed_seconds = $elapsed_microseconds / 1000000.0;
 
-			if ($elapsed_seconds > $max_execution_time / 3 || $elapsed_seconds > 6)
+			if ($elapsed_seconds > $timeBudget)
 			{
 				break;
 			}
