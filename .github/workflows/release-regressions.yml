@@ -75,6 +75,7 @@ jobs:
           php -d error_reporting=-1 tests/tag-tree-repair.php --broken
           php -d error_reporting=-1 tests/tag-tree-repair.php --bounds
           php -d error_reporting=-1 tests/tag-tree-repair.php --reversed
+          php -d error_reporting=-1 tests/featured-articles-redirect.php
           php -d error_reporting=-1 tests/category-parent-state-notice.php
           php -d error_reporting=-1 tests/category-cache.php
           php -d error_reporting=-1 tests/category-lists.php

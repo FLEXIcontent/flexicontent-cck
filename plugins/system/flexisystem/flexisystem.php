@@ -535,8 +535,12 @@ if ($document !== null && method_exists($document, 'getWebAssetManager')) {
 			//--. JA jatypo (editor-xtd plugin button for text style selecting)
 			if ($app->input->get('jatypo', '', 'cmd') && $layout == "edit") return;
 
-			//--. Allow listing featured backend management
-			if ($view == "featured") return;
+			// Joomla 6 redirects the old Featured view to a filtered Articles list.
+			if ($view === 'featured') return;
+			if ($view === 'articles' && !$task && version_compare(JVERSION, '6.0', '>=')) {
+				$filters = $app->input->get('filter', [], 'array');
+				if (in_array($filters['featured'] ?? null, [1, '1'], true)) return;
+			}
 
 			switch ($task) {
 				case 'add':
