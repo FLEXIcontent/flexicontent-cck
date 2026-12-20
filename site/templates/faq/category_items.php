@@ -89,7 +89,7 @@ if ( $user->id ) :
 endif;
 
 // -- Find all categories used by items
-$currcatid = $this->category->id;
+$currcatid = (int) ($this->category->id ?? 0);
 $cat_items[$currcatid] = array();
 $sub_cats[$currcatid] = & $this->category;
 foreach ($this->categories as $subindex => $sub) :
@@ -97,14 +97,18 @@ foreach ($this->categories as $subindex => $sub) :
 	$sub_cats[$sub->id] = & $this->categories[$subindex];
 endforeach;
 
-// -- Group items into categories
-for ($i=0; $i<count($items); $i++) :
-	foreach ($items[$i]->cats as $cat) :
-		if (isset($cat_items[$cat->id])) :
-			$cat_items[$cat->id][] = & $items[$i];
-		endif;
-	endforeach;
-endfor;
+// Author, tag and other category-free lists already contain the selected items.
+if (!$currcatid) :
+	$cat_items[$currcatid] = $items;
+else :
+	for ($i=0; $i<count($items); $i++) :
+		foreach ($items[$i]->cats as $cat) :
+			if (isset($cat_items[$cat->id])) :
+				$cat_items[$cat->id][] = & $items[$i];
+			endif;
+		endforeach;
+	endfor;
+endif;
 
 
 // -- Decide CSS classes
@@ -168,6 +172,7 @@ foreach ($cat_items as $catid => $items) :
 	
 	<section class="group">	
 		
+		<?php if ($catid) : ?>
 		<header class="flexi-cat group">
 
 			<?php if (!empty($sub->image) && $this->params->get(($catid!=$currcatid? 'show_description_image_subcat' : 'show_description_image'), 1)) : ?>
@@ -204,6 +209,7 @@ foreach ($cat_items as $catid => $items) :
 			<?php endif; ?>
 			
 		</header>
+		<?php endif; ?>
 
 
 		<?php if ( $items ) : ?>
