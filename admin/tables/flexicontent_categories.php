@@ -101,6 +101,9 @@ else
 
 class flexicontent_categories extends _flexicontent_categories
 {
+	// The Joomla categories table uses NULL for both checkout columns.
+	protected $_supportNullValue = true;
+
 	/** @var int Primary key */
 	var $id					= null;
 	/** @var int */
