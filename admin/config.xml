@@ -2339,11 +2339,6 @@
 				<option value="1">FLEXI_SHOW</option>
 			</field>
 
-			<field name="show_csvbutton_be" type="fcradio" default="0" label="FLEXI_CSV_EXPORT_BUTTON" description="FLEXI_CSV_EXPORT_BUTTON_DESC" class="btn-group btn-group-yesno">
-				<option value="0">FLEXI_HIDE</option>
-				<option value="1">FLEXI_SHOW</option>
-			</field>
-
 			<field name="backend_filters_style" type="fcradio" default="1" label="FLEXI_BACKEND_FILTERS_STYLE" description="FLEXI_BACKEND_FILTERS_STYLE_DESC" class="btn-group group-fcmethod">
 				<option value="0">FLEXI_BACKEND_FILTERS_CLASSIC</option>
 				<option value="1">FLEXI_BACKEND_FILTERS_MODERN</option>
