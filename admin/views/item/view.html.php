@@ -1831,7 +1831,7 @@ class FlexicontentViewItem extends FlexicontentViewBaseRecord
 					//\Joomla\CMS\Toolbar\ToolbarHelper::save($btn_task);  //\Joomla\CMS\Toolbar\ToolbarHelper::custom( $btn_task, 'save.png', 'save.png', 'JSAVE', false );
 
 					$btn_arr[$btn_name] = flexicontent_html::addToolBarButton(
-						(!$isnew ? 'FLEXI_SAVE_A_PREVIEW' : 'FLEXI_ADD_A_PREVIEW'), $btn_name, $full_js="Joomla.submitbutton('".$btn_task."')", $msg_alert='', $msg_confirm='',
+						(!$isnew ? 'FLEXI_SAVE_A_PREVIEW' : ($app->isClient('administrator') ? 'FLEXI_ADD_A_PREVIEW_BE' : 'FLEXI_ADD_A_PREVIEW')), $btn_name, $full_js="Joomla.submitbutton('".$btn_task."')", $msg_alert='', $msg_confirm='',
 						$btn_task, $extra_js='', $btn_list=false, $btn_menu=true, $btn_confirm=false,
 						$btn_class=(FLEXI_J40GE ? ' _DDI_class_ btn-success ' : '') . ' ' . $this->tooltip_class, $btn_icon="icon-save",
 						'data-placement="'.$tip_place_subbtn.'" title=""', $auto_add = 0, $tag_type='button', $tbname);
