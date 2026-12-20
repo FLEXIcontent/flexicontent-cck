@@ -1067,56 +1067,11 @@ if ($document !== null && method_exists($document, 'getWebAssetManager')) {
 			// Count an item or category hit if appropriate
 			$this->countHit();
 
-			/**
-			 * CSS CLASSES for body TAG
-			 */
-
-			$start_microtime = microtime(true);
-			$css = array();
-
-			$view = $app->input->getCmd('view');
-
-			if ($view === 'item') {
-				if ($id = $app->input->get('id', 0, 'int'))            $css[] = "item-id-" . $id;  // Item's id
-				if ($cid = $app->input->get('cid', 0, 'int'))          $css[] = "item-catid-" . $cid;  // Item's category id
-				if ($id) {
-					$db = Factory::getContainer()->get(\Joomla\Database\DatabaseInterface::class);
-					$query 	= 'SELECT t.id, t.alias'
-						. ' FROM #__flexicontent_items_ext AS e'
-						. ' JOIN #__flexicontent_types AS t ON e.type_id = t.id'
-						. ' WHERE e.item_id=' . (int) $id;
-					$type = $db->setQuery($query)->loadObject();
-					if ($type) {
-						$css[] = "type-id-" . $type->id;        // Type's id
-						$css[] = "type-alias-" . $type->alias;  // Type's alias
-					}
-				}
-			} elseif ($view === 'category') {
-				// Category id
-				if ($cid = $app->input->get('cid', 0, 'int')) {
-					$cid = is_array($cid) ? (int) reset($cid) : (int) $cid;
-
-					if ($cid) {
-						$css[] = 'catid-' . $cid;
-					}
-				} elseif ($cids = $app->input->get('cids', array(), 'array')) {
-					$catids = !is_array($cids)
-						? preg_split("/[\s]*,[\s]*/", $cids)
-						: $cids;
-					$catids = ArrayHelper::toInteger($catids);
-
-					$css[] = 'mcats-' . implode(' mcats-', $catids);
-				}
-
-				if ($authorid = $app->input->get('authorid', 0, 'int'))  $css[] = "authorid-" . $authorid; // Author id
-				if ($tagid = $app->input->get('tagid', 0, 'int'))        $css[] = "tagid-" . $tagid;  // Tag id
-				if ($layout = $app->input->get('layout', '', 'cmd'))     $css[] = "cat-layout-" . $layout;   // Category 'layout': tags, favs, author, myitems, mcats
+			if ($this->params->get('body_classes', 1)) {
+				$start_microtime = microtime(true);
+				$this->addBodyClasses($app, $app->input->getCmd('view'));
+				$body_css_time = round(1000000 * 10 * (microtime(true) - $start_microtime)) / 10;
 			}
-
-			$html = $app->getBody();
-			$html = preg_replace('#<body([^>]*)class="#', '<body\1class="' . implode(' ', $css) . ' ', $html, 1);  // limit to ONCE !!
-			$app->setBody($html);
-			$body_css_time = round(1000000 * 10 * (microtime(true) - $start_microtime)) / 10;
 		}
 
 		/**
@@ -1154,6 +1109,67 @@ if ($document !== null && method_exists($document, 'getWebAssetManager')) {
 		}
 
 		return true;
+	}
+
+
+	/**
+	 * Keep template selectors available without rewriting unrelated HTML pages.
+	 */
+	private function addBodyClasses($app, $view)
+	{
+		$css = array();
+
+		if ($view === 'item') {
+			if ($id = $app->input->get('id', 0, 'int'))            $css[] = "item-id-" . $id;  // Item's id
+			if ($cid = $app->input->get('cid', 0, 'int'))          $css[] = "item-catid-" . $cid;  // Item's category id
+			if ($id) {
+				$type = $app->input->getCmd('option') === 'com_flexicontent'
+					? $app->get('flexicontent.body_type')
+					: null;
+
+				// A template override or a version preview may not supply the current item's type.
+				if (!$type || $type->item_id !== (int) $id) {
+					$db = Factory::getContainer()->get(\Joomla\Database\DatabaseInterface::class);
+					$query 	= 'SELECT t.id, t.alias'
+						. ' FROM #__flexicontent_items_ext AS e'
+						. ' JOIN #__flexicontent_types AS t ON e.type_id = t.id'
+						. ' WHERE e.item_id=' . (int) $id;
+					$type = $db->setQuery($query)->loadObject();
+				}
+				if ($type) {
+					$css[] = "type-id-" . $type->id;        // Type's id
+					$css[] = "type-alias-" . $type->alias;  // Type's alias
+				}
+			}
+		} elseif ($view === 'category') {
+			// Category id
+			if ($cid = $app->input->get('cid', 0, 'int')) {
+				$cid = is_array($cid) ? (int) reset($cid) : (int) $cid;
+
+				if ($cid) {
+					$css[] = 'catid-' . $cid;
+				}
+			} elseif ($cids = $app->input->get('cids', array(), 'array')) {
+				$catids = !is_array($cids)
+					? preg_split("/[\s]*,[\s]*/", $cids)
+					: $cids;
+				$catids = ArrayHelper::toInteger($catids);
+
+				$css[] = 'mcats-' . implode(' mcats-', $catids);
+			}
+
+			if ($authorid = $app->input->get('authorid', 0, 'int'))  $css[] = "authorid-" . $authorid; // Author id
+			if ($tagid = $app->input->get('tagid', 0, 'int'))        $css[] = "tagid-" . $tagid;  // Tag id
+			if ($layout = $app->input->get('layout', '', 'cmd'))     $css[] = "cat-layout-" . $layout;   // Category 'layout': tags, favs, author, myitems, mcats
+		}
+
+		if (!$css) {
+			return;
+		}
+
+		$html = $app->getBody();
+		$html = preg_replace('#<body([^>]*)class="#', '<body\1class="' . implode(' ', $css) . ' ', $html, 1);
+		$app->setBody($html);
 	}
 
 
