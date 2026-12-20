@@ -2155,6 +2155,16 @@ class FlexicontentViewItem extends FlexicontentViewBaseRecord
 		$start_microtime = microtime(true);
 
 		$item = $model->getItem(null, $_check_view_access=2, $_no_cache=$version, $_force_version=$version);  // ZERO version means unversioned data
+		// Reuse the published type only for the item displayed by this request.
+		if (!$preview && !$version && !empty($item->id) && !empty($item->type_id) && isset($item->typealias))
+		{
+			$app->set('flexicontent.body_type', (object) [
+				'item_id' => (int) $item->id,
+				'id'      => (int) $item->type_id,
+				'alias'   => $item->typealias,
+			]);
+		}
+
 		$landingCategory = (int) $app->get('flexicontent.landing_category', 0);
 		// Keep edit forms and version previews attached to the underlying item.
 		if (!$landingCategory && !$version && !$preview && !$jinput->getCmd('task') && !$jinput->getCmd('layout')
