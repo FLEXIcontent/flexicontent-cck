@@ -225,6 +225,8 @@ class plgFlexicontent_fieldsFcloadmodule extends FCField
 				if (!static::isItemModuleParam($param_name)) continue;
 				$custom_mod_params[$param_name] = isset($value[$param_name]) ? static::cleanItemModuleParamValue($value[$param_name]) : null;
 			}
+			// Joomla reuses this module object for other fields and positions on the page.
+			$mod = clone $mod;
 			$_mod_params = new \Joomla\Registry\Registry($mod->params);
 			foreach ($custom_mod_params as $i => $v)
 			{

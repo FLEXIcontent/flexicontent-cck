@@ -56,7 +56,7 @@ namespace {
 		public static function getCategoryRoute($a, $b, $params) { return self::$slugs[] = $params['authorid']; }
 	}
 	class Services {
-		public $input, $contacts = 0, $renders = 0, $lookups = 0, $modules = 0, $query;
+		public $input, $renderedParams, $contacts = 0, $renders = 0, $lookups = 0, $modules = 0, $query;
 		public function __construct() { $this->input = $this; }
 		public function getCmd($key, $default) { return $default; }
 		public function getDocument() { return $this; }
@@ -66,7 +66,7 @@ namespace {
 		public function loadUserById($id) { $this->lookups++; return (object) ['username'=>'fallback']; }
 		public function loadObjectList($key) { $this->contacts++; return [1=>(object)['id'=>123]]; }
 		public function loadObject() { $this->modules++; return str_ends_with($this->query, '2') ? (object)['id'=>2] : null; }
-		public function render($module, $params) { $this->renders++; return 'module'; }
+		public function render($module, $params) { $this->renders++; $this->renderedParams = json_decode($module->params, true); return 'module'; }
 	}
 	function checkList($test, $label) { if (!$test) throw new RuntimeException($label); }
 	$app = Factory::$app = new Services();
@@ -116,5 +116,16 @@ namespace {
 		checkList(($id===2) === ($m->display===null), 'Missing versus unassigned module');
 	}
 	checkList($app->modules===2 && $app->renders===20, 'Unassigned module');
+
+	// A second field can use the same module without an item-specific override.
+	ModuleHelper::$module->params = '{"count":"5"}';
+	$m->parameters = new Registry(['modules'=>1, 'mod_params'=>'Number!!count']);
+	$m->value = [['count'=>'2']];
+	$module->onDisplayFieldValue($m, $item);
+	checkList($app->renderedParams['count'] === '2', 'Apply the item override');
+	$other = (object) ['field_type'=>'fcloadmodule', 'label'=>'Other', 'parameters'=>new Registry(['modules'=>1]), 'id'=>5, 'value'=>[]];
+	$module->onDisplayFieldValue($other, (object) ['id'=>101]);
+	checkList($app->renderedParams['count'] === '5', 'Keep the shared module defaults for the next field');
+
 	echo "20 authors, contact hits and misses, opt-in profile and module lookups passed\n";
 }
