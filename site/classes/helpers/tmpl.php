@@ -174,7 +174,7 @@ class flexicontent_tmpl
 			// Get template XML data from cache
 			$tmplcache = \Joomla\CMS\Factory::getContainer()->get(\Joomla\CMS\Cache\CacheControllerFactoryInterface::class)->createCacheController('callback', ['defaultgroup' => 'com_flexicontent_tmpl']);  // Get Joomla Cache of '...tmpl' Caching Group
 			$tmplcache->setCaching(1); 		              // Force cache ON
-			$tmplcache->setLifeTime(FLEXI_CACHE_TIME); 	// Set expire time (default is 1 hour)
+			$tmplcache->setLifeTime(FLEXI_CACHE_TIME);
 			$tmpls = $tmplcache->get(
 				array('flexicontent_tmpl', 'parseTemplates_checked'),
 				array($tmpldir)
@@ -344,7 +344,7 @@ class flexicontent_tmpl
 		{
 			$tmplcache = \Joomla\CMS\Factory::getContainer()->get(\Joomla\CMS\Cache\CacheControllerFactoryInterface::class)->createCacheController('callback', ['defaultgroup' => 'com_flexicontent_tmpl']);  // Get Joomla Cache of '...tmpl' Caching Group
 			$tmplcache->setCaching(1); 		              // Force cache ON
-			$tmplcache->setLifeTime(FLEXI_CACHE_TIME); 	// Set expire time (default is 1 hour)
+			$tmplcache->setLifeTime(FLEXI_CACHE_TIME);
 			$layout_texts = $tmplcache->get(
 				array('flexicontent_tmpl', '_getLayoutTexts'),
 				array($layout_typename)

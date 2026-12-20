@@ -95,7 +95,7 @@ class FlexicontentHelperPerm
 		if ( FLEXI_CACHE ) {
 			$catscache = \Joomla\CMS\Factory::getContainer()->get(\Joomla\CMS\Cache\CacheControllerFactoryInterface::class)->createCacheController('callback', ['defaultgroup' => 'com_flexicontent_cats']);  // Get desired cache group
 			$catscache->setCaching(1); 		              // Force cache ON
-			$catscache->setLifeTime(FLEXI_CACHE_TIME);  // Set expire time (default is 1 hour)
+			$catscache->setLifeTime(FLEXI_CACHE_TIME);
 
 			$permission = $catscache->get(
 				array('FlexicontentHelperPerm', 'getUserPerms'),
@@ -287,7 +287,7 @@ class FlexicontentHelperPerm
 		if (FLEXI_CACHE) {
 			$catscache = \Joomla\CMS\Factory::getContainer()->get(\Joomla\CMS\Cache\CacheControllerFactoryInterface::class)->createCacheController('callback', ['defaultgroup' => 'com_flexicontent_cats']);  // Get desired cache group
 			$catscache->setCaching(1); 		              // Force cache ON
-			$catscache->setLifeTime(FLEXI_CACHE_TIME);  // set expire time (default is 1 hour)
+			$catscache->setLifeTime(FLEXI_CACHE_TIME);
 
 			$allowedCats = $catscache->get(
 				array('FlexicontentHelperPerm', '_getAllowedCats'),
