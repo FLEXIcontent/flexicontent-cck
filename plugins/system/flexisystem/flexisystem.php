@@ -1565,22 +1565,12 @@ if ($document !== null && method_exists($document, 'getWebAssetManager')) {
 		$clear_publish_down_date = $this->params->get('clear_publish_down_date', 1);
 		$new_state = $archive_on_publish_down == 1 ? 2 : 0;
 
-		$_nowDate = 'UTC_TIMESTAMP()';
-		$nullDate	= $db->getNullDate();
+		// Keep the date range searchable. Compare legacy zero dates as text for MySQL NO_ZERO_DATE.
+		$expired = ' WHERE publish_down <= UTC_TIMESTAMP() AND CAST(publish_down AS CHAR) <> ' . $db->quote($db->getNullDate());
+		$update = ' SET state = ' . $new_state . ($clear_publish_down_date ? ', publish_down = NULL' : '') . $expired;
 
-		$query = 'UPDATE #__content SET state = ' . $new_state .
-			($clear_publish_down_date ? ', publish_down = ' . $db->Quote($nullDate) : '') .
-			' WHERE publish_down IS NOT NULL AND publish_down != ' . $db->Quote($nullDate) . ' AND publish_down <= ' . $_nowDate;
-		//echo $query;
-		$db->setQuery($query);
-		$db->execute();
-
-		$query = 'UPDATE #__flexicontent_items_tmp SET state = ' . $new_state .
-			($clear_publish_down_date ? ', publish_down = ' . $db->Quote($nullDate) : '') .
-			' WHERE publish_down IS NOT NULL AND publish_down != ' . $db->Quote($nullDate) . ' AND publish_down <= ' . $_nowDate;
-		//echo $query;
-		$db->setQuery($query);
-		$db->execute();
+		$db->setQuery('UPDATE #__content' . $update)->execute();
+		$db->setQuery('UPDATE #__flexicontent_items_tmp' . $update)->execute();
 	}
 
 
