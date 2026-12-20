@@ -259,7 +259,7 @@ class plgSystemFlexisystem extends CMSPlugin
 				$catscache = Factory::getContainer()->get(CacheControllerFactoryInterface::class)
 					->createCacheController('callback', ['defaultgroup' => 'com_flexicontent_cats']);
 				$catscache->setCaching(1);                  // Force cache ON
-				$catscache->setLifeTime(FLEXI_CACHE_TIME);  // Set expire time (default is 1 hour)
+				$catscache->setLifeTime(FLEXI_CACHE_TIME);
 				$globalcats = $catscache->get(array($this, 'getCategoriesTree'), array());
 			} else {
 				$globalcats = $this->getCategoriesTree();

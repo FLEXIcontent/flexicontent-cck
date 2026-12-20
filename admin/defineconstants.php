@@ -145,6 +145,7 @@ if(FLEXI_J50GE)
 // Define configuration constants
 if (!defined('FLEXI_ACCESS'))  define('FLEXI_ACCESS'	, 0);  // TO BE REMOVED
 if (!defined('FLEXI_CACHE'))   define('FLEXI_CACHE'		, $params->get('advcache', 1));
+// Joomla cache lifetimes are in minutes.
 if (!defined('FLEXI_CACHE_TIME'))	define('FLEXI_CACHE_TIME'	, $params->get('advcache_time', 3600));
 if (!defined('FLEXI_FALANG'))     define('FLEXI_FALANG'		, (\Joomla\CMS\Plugin\PluginHelper::isEnabled('system', 'falangdriver') ? 1 : 0));
 if (!defined('FLEXI_FISH'))       define('FLEXI_FISH'		  , ($params->get('flexi_fish', 0) && FLEXI_FALANG ? 1 : 0));
