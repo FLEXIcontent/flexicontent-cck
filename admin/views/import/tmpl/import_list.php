@@ -211,8 +211,9 @@ foreach($_levels as $_level) {
 
 <?php
 $previewRows = $this->conf['contents_parsed'];
-$totalRows = count($previewRows);
-$previewLimit = 200;
+$totalRows = $this->conf['rows_count'] ?? count($previewRows);
+require_once dirname(__DIR__, 3) . '/helpers/importrows.php';
+$previewLimit = FlexicontentImportRows::PREVIEW_LIMIT;
 
 if ($totalRows > $previewLimit && \Joomla\CMS\Factory::getApplication()->input->getInt('preview_all') !== 1) :
 	// Preserve the original one-based row numbers. The import uses the full session data.

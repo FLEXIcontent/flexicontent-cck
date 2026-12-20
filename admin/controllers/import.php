@@ -103,11 +103,8 @@ class FlexicontentControllerImport extends FlexicontentControllerBaseAdmin
 			$fc_css = \Joomla\CMS\Uri\Uri::base(true) . '/components/com_flexicontent/assets/css/' . (FLEXI_J40GE ? 'j4x' . $rtl_sfx . '.css' : 'j3x' . $rtl_sfx . '.css');
 			echo '<link rel="stylesheet" href="' . $fc_css . '?' . FLEXI_VHASH . '" />';
 		}
-		else
-		{
-			// Output this before every other output
-			echo 'success||||' . \Joomla\CMS\Session\Session::getFormToken() . '||||';
-		}
+
+		require_once dirname(__DIR__) . '/helpers/importrows.php';
 
 		// Get item model
 		$itemmodel = $this->getModel('item');
@@ -144,6 +141,8 @@ class FlexicontentControllerImport extends FlexicontentControllerBaseAdmin
 			// ***
 
 			case 'clearcsv':
+				FlexicontentImportRows::remove($session->get('csvimport_rows', null, 'flexicontent'));
+				$session->set('csvimport_rows', null, 'flexicontent');
 				$this->clearRetainedCsv($app);
 
 				// Clear any import data from session
@@ -786,7 +785,14 @@ class FlexicontentControllerImport extends FlexicontentControllerBaseAdmin
 
 				if ($task === 'initcsv')
 				{
-					// Set import configuration and file data into session
+					$previousRows = $session->get('csvimport_rows', null, 'flexicontent');
+					if (\Joomla\CMS\Component\ComponentHelper::getParams('com_flexicontent')->get('csvimport_temp_rows', 0)
+						&& !FlexicontentImportRows::save($conf, (int) $app->get('lifetime') * 60))
+					{
+						$app->enqueueMessage(\Joomla\CMS\Language\Text::_('FLEXI_CSV_ROWS_FALLBACK'), 'notice');
+					}
+
+					// Store the row reference only after the file has been written successfully.
 					$session->set('csvimport_config',
 						( $has_zlib ? base64_encode(zlib_encode(serialize($conf), -15)) : base64_encode(serialize($conf)) ),
 						'flexicontent'
@@ -794,10 +800,15 @@ class FlexicontentControllerImport extends FlexicontentControllerBaseAdmin
 
 					$session->set('csvimport_lineno', 0, 'flexicontent');
 
+					$session->set('csvimport_rows', $conf['rows_id'] ?? null, 'flexicontent');
+					FlexicontentImportRows::remove($previousRows);
+					// Test/validation failures need the original upload. A prepared file-backed import does not.
+					if (!empty($conf['rows_id'])) $this->clearRetainedCsv($app);
+
 					// Set a message that import task was prepared and redirect
 					$app->enqueueMessage(
 						'Import task prepared. <br/>' .
-						'File has ' . count($conf['contents_parsed']) . ' records (content items)' .
+						'File has ' . ($conf['rows_count'] ?? count($conf['contents_parsed'])) . ' records (content items)' .
 						' and ' . count($conf['columns']) . ' columns (fields)',
 						'message'
 					);
@@ -839,7 +850,7 @@ class FlexicontentControllerImport extends FlexicontentControllerBaseAdmin
 		}
 
 		$colcount  = count($conf['columns']);
-		$itemcount = count($conf['contents_parsed']);
+		$itemcount = $conf['rows_count'] ?? count($conf['contents_parsed']);
 		$items_per_call = $jinput->get('items_per_call', 0, 'int');
 		$jinput->set('import_media_folder', $conf['media_folder']);
 		$jinput->set('import_docs_folder', $conf['docs_folder']);
@@ -852,6 +863,24 @@ class FlexicontentControllerImport extends FlexicontentControllerBaseAdmin
 
 		// Try to prevent PHP timeouts, item saving can be slow when fields post-process media files
 		@set_time_limit(300);
+
+		if ($task === 'importcsv')
+		{
+			if (!empty($conf['rows_id']) && $lineno <= $linelim)
+			{
+				try
+				{
+					$conf['contents_parsed'] = FlexicontentImportRows::read($conf, $lineno, $linelim);
+				}
+				catch (\RuntimeException $e)
+				{
+					jexit('fail||||' . \Joomla\CMS\Language\Text::sprintf('FLEXI_CSV_ROWS_MISSING', $lineno - 1));
+				}
+			}
+
+			// The browser advances its progress on success. Validate the batch before sending this prefix.
+			echo 'success||||' . \Joomla\CMS\Session\Session::getFormToken() . '||||';
+		}
 
 		for (; $lineno <= $linelim; $lineno++)
 		{
@@ -888,7 +917,6 @@ class FlexicontentControllerImport extends FlexicontentControllerBaseAdmin
 
 					if (!$canImportRow)
 					{
-						$session->set('csvimport_lineno', $lineno, 'flexicontent');
 						$conf['failure_count']++;
 						$msg = 'Item no: ' . $lineno . ' : ' . \Joomla\CMS\Language\Text::_($isUpdate ? 'FLEXI_NO_ACCESS_EDIT' : 'FLEXI_NO_ACCESS_CREATE');
 						\Joomla\CMS\Log\Log::add($msg, \Joomla\CMS\Log\Log::WARNING, 'com_flexicontent.importcsv');
@@ -1095,8 +1123,6 @@ class FlexicontentControllerImport extends FlexicontentControllerBaseAdmin
 				$isNew = $data['id'] == 0;
 				$importId = $isNew && in_array($conf['id_col'], array(1, 2)) ? max(0, $c_item_id) : 0;
 
-				$session->set('csvimport_lineno', $lineno, 'flexicontent');
-
 				// If testing format then output some information
 				if ($task === 'testcsv')
 				{
@@ -1158,6 +1184,11 @@ class FlexicontentControllerImport extends FlexicontentControllerBaseAdmin
 				\Joomla\CMS\Log\Log::add($msg, \Joomla\CMS\Log\Log::WARNING, 'com_flexicontent.importcsv');
 				echo $this->_failedItemMsg($msg);
 			}
+			finally
+			{
+				// Every attempted row counts, including permission failures and caught exceptions.
+				if ($task === 'importcsv') $session->set('csvimport_lineno', $lineno, 'flexicontent');
+			}
 		}
 
 		// fclose($fp);
@@ -1173,6 +1204,8 @@ class FlexicontentControllerImport extends FlexicontentControllerBaseAdmin
 		// When import is finished clean cache (after the loop $lineno is the next line to import)
 		if ($lineno > $itemcount)
 		{
+			FlexicontentImportRows::remove($conf['rows_id'] ?? null);
+			$session->set('csvimport_rows', null, 'flexicontent');
 			$this->clearRetainedCsv($app);
 			// Clean item's cache
 			$cache = FLEXIUtilities::getCache($group = '', 0);
