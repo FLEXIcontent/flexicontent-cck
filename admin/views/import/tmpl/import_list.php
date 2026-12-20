@@ -210,8 +210,19 @@ foreach($_levels as $_level) {
 </div>
 
 <?php
-//echo '<pre>'; print_r($this->conf); exit;
-?>
+$previewRows = $this->conf['contents_parsed'];
+$totalRows = count($previewRows);
+$previewLimit = 200;
+
+if ($totalRows > $previewLimit && \Joomla\CMS\Factory::getApplication()->input->getInt('preview_all') !== 1) :
+	// Preserve the original one-based row numbers. The import uses the full session data.
+	$previewRows = array_slice($previewRows, 0, $previewLimit, true);
+	?>
+	<p class="alert alert-info">
+		<?php echo \Joomla\CMS\Language\Text::sprintf('FLEXI_IMPORT_PREVIEW_FIRST_ROWS', $previewLimit, $totalRows); ?>
+		<a href="index.php?option=com_flexicontent&amp;view=import&amp;preview_all=1"><?php echo \Joomla\CMS\Language\Text::_('FLEXI_SHOW_ALL'); ?></a>
+	</p>
+<?php endif; ?>
 
 
 <table class="adminlist">
@@ -267,7 +278,7 @@ foreach($_levels as $_level) {
 	</thead>
 
 	<tbody>
-	<?php foreach($this->conf['contents_parsed'] as $row_no => $contents_parsed) :?>
+	<?php foreach($previewRows as $row_no => $contents_parsed) :?>
 	<tr>
 		<td class="center"><?php echo $row_no; ?></td>
 		<?php foreach($contents_parsed as $index => $data) :?>
