@@ -860,13 +860,20 @@ class plgSearchFlexiadvsearch extends \Joomla\CMS\Plugin\CMSPlugin
 		try {
 			// Get items, we use direct query because we don't need Joom!Fish or Falang layer at --this-- STEP
 			// which may slow down the query considerably in large sites
-			$query_limited = $query . ' LIMIT '.$search_limit.' OFFSET 0';
-			$rows = flexicontent_db::directQuery($query_limited);
+			$page = $app->get('flexicontent.search_page');
+			$offset = $page ? max(0, $page[0]) : 0;
+			$count = $page ? min($page[1], (int) $search_limit - $offset) : (int) $search_limit;
+			$rows = $count > 0 ? flexicontent_db::directQuery($query . ' LIMIT ' . $count . ' OFFSET ' . $offset) : [];
 			$item_ids = array();
 			foreach ($rows as $row) $item_ids[] = $row->id;
 
 			// Get current items total for pagination: every row of the list carries it
-			$fc_searchview['view_total'] = $rows ? $rows[0]->fc_list_total : 0;
+			$totals = $page && !$rows && $offset > 0 ? flexicontent_db::directQuery($query . ' LIMIT 1') : $rows;
+			$fc_searchview['view_total'] = $totals ? $totals[0]->fc_list_total : 0;
+			if ($page)
+			{
+				$app->set('flexicontent.search_paged_total', min((int) $fc_searchview['view_total'], (int) $search_limit));
+			}
 			$app->setUserState('fc_view_total_'.$view, $fc_searchview['view_total']);
 		}
 
@@ -917,13 +924,13 @@ class plgSearchFlexiadvsearch extends \Joomla\CMS\Plugin\CMSPlugin
 		//echo "<pre>"; print_r($list); echo "</pre>";
 		if( $list )
 		{
-			if ( count($list) >= $search_limit )
+			if (count($list) >= $search_limit || (!empty($page) && $fc_searchview['view_total'] >= $search_limit))
 				$app->setUserState('fc_view_limit_max_'.$view, $search_limit);
 
 			$item_cats = FlexicontentFields::_getCategories($list);
 			foreach($list as $key => $item)
 			{
-				$item->text = preg_replace('/\b'.$search_prefix.'/', '', $item->text);
+				if ($search_prefix !== '') $item->text = preg_replace('/\b'.$search_prefix.'/', '', $item->text);
 				$item->categories = isset($item_cats[$item->id])  ?  $item_cats[$item->id] : array();  // in case of item categories missing
 
 				// If joomla article view is allowed allowed and then search view may optional create Joomla article links

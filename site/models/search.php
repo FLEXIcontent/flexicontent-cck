@@ -223,18 +223,33 @@ class FLEXIcontentModelSearch extends \Joomla\CMS\MVC\Model\BaseDatabaseModel
 				$active ? array_values($active) : $offered
 			);
 
-			$results = FLEXI_J40GE
-				? $app->triggerEvent('onContentSearch', $search_data)
-				: $dispatcher->trigger('onContentSearch', $search_data);
+			$page = $this->getState('limit') > 0 && $search_data[3] === ['flexicontent']
+				? [(int) $this->getState('limitstart'), (int) $this->getState('limit')] : null;
+			$oldPage = $app->get('flexicontent.search_page');
+			$oldTotal = $app->get('flexicontent.search_paged_total');
+			$app->set('flexicontent.search_page', $page);
+			$app->set('flexicontent.search_paged_total', null);
+			try
+			{
+				$results = FLEXI_J40GE
+					? $app->triggerEvent('onContentSearch', $search_data)
+					: $dispatcher->trigger('onContentSearch', $search_data);
+				$pagedTotal = $app->get('flexicontent.search_paged_total');
+			}
+			finally
+			{
+				$app->set('flexicontent.search_page', $oldPage);
+				$app->set('flexicontent.search_paged_total', $oldTotal);
+			}
 
 			$rows = array();
 			foreach($results AS $result) {
 				$rows = array_merge( (array) $rows, (array) $result);
 			}
 
-			$this->_total	= count($rows);
+			$this->_total = $pagedTotal ?? count($rows);
 
-			$this->_data = $this->getState('limit') > 0
+			$this->_data = $pagedTotal === null && $this->getState('limit') > 0
 				? array_splice($rows, $this->getState('limitstart'), $this->getState('limit'))
 				: $rows;
 		}
