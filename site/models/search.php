@@ -223,18 +223,55 @@ class FLEXIcontentModelSearch extends \Joomla\CMS\MVC\Model\BaseDatabaseModel
 				$active ? array_values($active) : $offered
 			);
 
-			$results = FLEXI_J40GE
-				? $app->triggerEvent('onContentSearch', $search_data)
-				: $dispatcher->trigger('onContentSearch', $search_data);
+			// The FLEXIcontent plugin may fetch the shown page only when nothing else can add rows: its area is the only one
+			// asked for, and the listeners are the two search plugins of FLEXIcontent themselves, the paging one exactly once.
+			// Any other listener can answer any area: a plugin of another extension, a plain function, and also a class that
+			// extends one of the two (it may add rows of its own). Then every plugin returns its full list and the page is
+			// taken from all rows together, as before
+			$onlyOwnPlugins = FLEXI_J40GE;
+			$pagingPlugins  = 0;
+			foreach ($onlyOwnPlugins ? $app->getDispatcher()->getListeners('onContentSearch') : array() as $listener)
+			{
+				$owner = $listener instanceof \Closure
+					? (new \ReflectionFunction($listener))->getClosureThis()
+					: (is_array($listener) && is_object($listener[0]) ? $listener[0] : null);
+				$class = is_object($owner) ? strtolower(get_class($owner)) : '';
+
+				if ($class !== 'plgsearchflexiadvsearch' && $class !== 'plgsearchflexisearch')
+				{
+					$onlyOwnPlugins = false;
+					break;
+				}
+				$pagingPlugins += $class === 'plgsearchflexiadvsearch';
+			}
+
+			$page = $onlyOwnPlugins && $pagingPlugins === 1 && $this->getState('limit') > 0 && $search_data[3] === ['flexicontent']
+				? [(int) $this->getState('limitstart'), (int) $this->getState('limit')] : null;
+			$oldPage = $app->get('flexicontent.search_page');
+			$oldTotal = $app->get('flexicontent.search_paged_total');
+			$app->set('flexicontent.search_page', $page);
+			$app->set('flexicontent.search_paged_total', null);
+			try
+			{
+				$results = FLEXI_J40GE
+					? $app->triggerEvent('onContentSearch', $search_data)
+					: $dispatcher->trigger('onContentSearch', $search_data);
+				$pagedTotal = $app->get('flexicontent.search_paged_total');
+			}
+			finally
+			{
+				$app->set('flexicontent.search_page', $oldPage);
+				$app->set('flexicontent.search_paged_total', $oldTotal);
+			}
 
 			$rows = array();
 			foreach($results AS $result) {
 				$rows = array_merge( (array) $rows, (array) $result);
 			}
 
-			$this->_total	= count($rows);
+			$this->_total = $pagedTotal ?? count($rows);
 
-			$this->_data = $this->getState('limit') > 0
+			$this->_data = $pagedTotal === null && $this->getState('limit') > 0
 				? array_splice($rows, $this->getState('limitstart'), $this->getState('limit'))
 				: $rows;
 		}
