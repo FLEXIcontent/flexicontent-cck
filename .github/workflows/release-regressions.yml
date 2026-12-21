@@ -166,6 +166,7 @@ jobs:
           php -d error_reporting=-1 tests/plugin-manifest-files.php
           php -d error_reporting=-1 tests/map-module-query-params.php
           php -d error_reporting=-1 tests/map-locations-batch.php
+          php -d error_reporting=-1 tests/map-default-marker.php
           php -d error_reporting=-1 tests/followup-review-fixes.php
           php -d error_reporting=-1 tests/second-review-fixes.php
           php -d error_reporting=-1 tests/third-review-leads.php
@@ -180,6 +181,7 @@ jobs:
           php -d error_reporting=-1 tests/flexisyspro-split.php
           php -d error_reporting=-1 tests/audit-side-bugs.php
           php -d error_reporting=-1 tests/thumbnail-replacement.php
+          php -d error_reporting=-1 tests/thumbnail-parallel.php
           php -d error_reporting=-1 tests/layout-output-encoding.php
           php -d error_reporting=-1 tests/module-lists-and-builder-css.php
           php -d error_reporting=-1 tests/file-reference-rules.php
@@ -195,6 +197,7 @@ jobs:
           php -d error_reporting=-1 tests/article-order.php
           php -d error_reporting=-1 tests/type-access-rules.php
           php -d error_reporting=-1 tests/task-endpoint-without-referer.php
+          php -d error_reporting=-1 tests/public-task-menu-view.php
           php -d error_reporting=-1 tests/frontend-search-controls.php
           node tests/image-media-clone.cjs
           node tests/relation-choices.cjs

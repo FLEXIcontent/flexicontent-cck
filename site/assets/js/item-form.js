@@ -42,10 +42,16 @@
 				if (value instanceof File) value = value.name ? [value.name, value.size, value.lastModified].join(':') : '';
 				values.push([name, String(value)]);
 			});
-			return JSON.stringify(values);
+			return values;
 		}
 
 		var saved = snapshot();
+		function hasChanges() {
+			var current = snapshot();
+			return current.length !== saved.length || current.some(function (entry, index) {
+				return entry[0] !== saved[index][0] || entry[1] !== saved[index][1];
+			});
+		}
 		// Widgets may finish initializing after DOMContentLoaded. Capture before the first edit.
 		function captureInteraction() {
 			if (!interacted) { saved = snapshot(); interacted = true; }
@@ -66,6 +72,17 @@
 			submitted = null;
 			leaving = false;
 		});
+		// A field plugin can persist one control without submitting the article.
+		// Accept only a unique control and the value confirmed by the server.
+		// Reading the live form here would also accept unrelated or later edits.
+		form.addEventListener('flexicontent:field-saved', function (event) {
+			var field = event.target;
+			var value = event.detail && event.detail.value;
+			if (field.form !== form || !field.name || typeof value !== 'string'
+				|| form.elements.namedItem(field.name) !== field || form.fc_ajax_saving) return;
+			var matches = saved.filter(function (entry) { return entry[0] === field.name; });
+			if (matches.length === 1) matches[0][1] = value;
+		});
 
 		// Cancel is an explicit discard. Validation failures never reach the submit event.
 		if (window.Joomla && typeof Joomla.submitbutton === 'function') {
@@ -77,7 +94,7 @@
 		}
 		window.addEventListener('beforeunload', function (event) {
 			if (navigator.userActivation && !navigator.userActivation.hasBeenActive) return;
-			if (!leaving && (form.fc_ajax_saving || snapshot() !== saved)) {
+			if (!leaving && (form.fc_ajax_saving || hasChanges())) {
 				event.preventDefault();
 				event.returnValue = '';
 			}

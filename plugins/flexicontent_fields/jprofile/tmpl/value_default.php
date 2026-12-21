@@ -26,26 +26,7 @@ if ($ext_installed === null)
 $contacts = array();
 if ($link_to_profile === 1)
 {
-	$uids = array();
-	foreach ($values as $value)
-	{
-		$uid = (int) $value;
-		if ($uid && !isset(static::$contacts[$uid]))
-		{
-			$uids[$uid] = $uid;
-		}
-	}
-
-	if ($uids)
-	{
-		$query = 'SELECT * FROM #__contact_details WHERE user_id IN (' . implode(',', $uids) . ')';
-		$found = \Joomla\CMS\Factory::getContainer()->get(DatabaseInterface::class)->setQuery($query)->loadObjectList('user_id');
-
-		foreach ($uids as $uid)
-		{
-			static::$contacts[$uid] = $found[$uid] ?? false;
-		}
-	}
+	static::loadContacts($values);
 	$contacts = static::$contacts;
 }
 

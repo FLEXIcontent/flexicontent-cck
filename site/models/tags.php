@@ -49,6 +49,7 @@ class FlexicontentModelTags extends \Joomla\CMS\MVC\Model\BaseDatabaseModel
 	 * @var integer
 	 */
 	var $_total = null;
+	private $countOnly = false;
 
 	/**
 	 * Pagination object
@@ -248,10 +249,17 @@ class FlexicontentModelTags extends \Joomla\CMS\MVC\Model\BaseDatabaseModel
 	function getTotal()
 	{
 		// Lets load the total nr if it doesn't already exist
-		if (empty($this->_total))
+		if ($this->_total === null)
 		{
-			$query = $this->_buildQuery();
-			$this->_total = $this->_getListCount($query);
+			$this->countOnly = true;
+			try
+			{
+				$this->_total = (int) $this->_db->setQuery($this->_buildQuery())->loadResult();
+			}
+			finally
+			{
+				$this->countOnly = false;
+			}
 		}
 
 		return $this->_total;
@@ -386,13 +394,7 @@ class FlexicontentModelTags extends \Joomla\CMS\MVC\Model\BaseDatabaseModel
 			$orderby_join .= ' LEFT JOIN #__flexicontent_cats_item_relations AS rel ON rel.itemid = i.id AND rel.catid = i.catid';
 		}
 
-		$query = 'SELECT i.id, i.*, ie.* '
-			. $orderby_col
-			. $select_access
-			. ', c.title AS maincat_title, c.alias AS maincat_alias'  // Main category data
-			. ', CASE WHEN CHAR_LENGTH(i.alias) THEN CONCAT_WS(\':\', i.id, i.alias) ELSE i.id END as slug'
-			. ', CASE WHEN CHAR_LENGTH(c.alias) THEN CONCAT_WS(\':\', c.id, c.alias) ELSE c.id END as categoryslug'
-			. ' FROM #__content AS i'
+		$scope = ' FROM #__content AS i'
 			. ' JOIN #__flexicontent_items_ext AS ie ON ie.item_id = i.id'
 			. ' JOIN #__flexicontent_tags_item_relations AS tag ON tag.itemid = i.id'
 			. ' JOIN #__flexicontent_types AS ty ON ie.type_id = ty.id'
@@ -400,7 +402,16 @@ class FlexicontentModelTags extends \Joomla\CMS\MVC\Model\BaseDatabaseModel
 			. $orderby_join
 			. $joinaccess
 			. $where
-			. $andaccess
+			. $andaccess;
+		if (!empty($this->countOnly)) return 'SELECT COUNT(DISTINCT i.id)' . $scope;
+
+		$query = 'SELECT i.id, i.*, ie.* '
+			. $orderby_col
+			. $select_access
+			. ', c.title AS maincat_title, c.alias AS maincat_alias'  // Main category data
+			. ', CASE WHEN CHAR_LENGTH(i.alias) THEN CONCAT_WS(\':\', i.id, i.alias) ELSE i.id END as slug'
+			. ', CASE WHEN CHAR_LENGTH(c.alias) THEN CONCAT_WS(\':\', c.id, c.alias) ELSE c.id END as categoryslug'
+			. $scope
 			. ' GROUP BY i.id'
 			. $orderby
 			;

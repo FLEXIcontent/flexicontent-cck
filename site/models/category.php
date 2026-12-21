@@ -462,9 +462,15 @@ class FlexicontentModelCategory extends \Joomla\CMS\MVC\Model\BaseDatabaseModel 
 				//$query_ids = $this->_db->loadColumn();
 
 				// 3, get current items total for pagination: every row of the list carries it (COUNT(*) OVER() in _buildQuery())
-				if ($rows)
+				if ($rows && isset($rows[0]->fc_list_total))
 				{
 					$this->_total = $rows[0]->fc_list_total;
+				}
+
+				// The caller reads no total (feeds): getTotal() still counts on demand
+				elseif ($this->getState('list.no_total'))
+				{
+					$this->_total = null;
 				}
 
 				// No row to read it from. A page after the last one (or a limit of zero) still needs the total
@@ -842,9 +848,12 @@ class FlexicontentModelCategory extends \Joomla\CMS\MVC\Model\BaseDatabaseModel 
 			// the list is therefore grouped by the item id instead: the same rows, because every other column
 			// of the list has one value per item
 			$list_total = $count_total && !$this->_getAuthorCaps();
+			// Feeds read no total: keep the grouped list (same rows, same order) and leave out the window
+			$grouped    = $list_total;
+			$list_total = $list_total && !$this->getState('list.no_total');
 
 			$query = 'SELECT '
-				. ($list_total ? '' : ' DISTINCT') . ' i.id '
+				. ($grouped ? '' : ' DISTINCT') . ' i.id '
 				. @ $orderby_col
 				. ($this->_getAuthorCaps() ? ', rel.catid AS lim_catid, (rel.catid <> i.catid) AS lim_notmain' : '')
 				. ($list_total ? ', COUNT(*) OVER() AS fc_list_total' : '')
@@ -906,14 +915,14 @@ class FlexicontentModelCategory extends \Joomla\CMS\MVC\Model\BaseDatabaseModel 
 
 			// A unique last sort key. Without SQL_CALC_FOUND_ROWS the database may stop sorting at the LIMIT,
 			// and rows with equal sort values could then repeat or go missing across pages
-			$id_orderby = $list_total && trim((string) $orderby) !== '' && strpos($orderby, 'i.id') === false
+			$id_orderby = $grouped && trim((string) $orderby) !== '' && strpos($orderby, 'i.id') === false
 				? ', i.id'
 				: '';
 
 			// The list is grouped by item: ordering by category and position (rel.catid, rel.ordering) then needs a definite row
 			// of an item that is in several of the listed categories. As for the author item limits above: the row of its
 			// main category when that category is listed, else the lowest category id
-			if ($list_total && strpos((string) $orderby, 'rel.') !== false)
+			if ($grouped && strpos((string) $orderby, 'rel.') !== false)
 			{
 				$orderby = preg_replace('/\brel\.catid\b/',
 					'COALESCE(MAX(CASE WHEN rel.catid = i.catid THEN rel.catid END), MIN(rel.catid))',
@@ -931,7 +940,7 @@ class FlexicontentModelCategory extends \Joomla\CMS\MVC\Model\BaseDatabaseModel 
 			$query .= ""
 				. @ $orderby_join  // optional
 				. $where . $extra_where
-				. ($list_total ? ' GROUP BY i.id ' : '')
+				. ($grouped ? ' GROUP BY i.id ' : '')
 				. $orderby
 				. $id_orderby
 				. $lim_orderby

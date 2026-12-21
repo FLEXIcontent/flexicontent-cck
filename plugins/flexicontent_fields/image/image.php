@@ -2542,40 +2542,63 @@ class plgFlexicontent_fieldsImage extends FCField
 			$copyorg = $field->parameters->get('copy_original_' . $size, 1);
 			$copy_original = ($copyorg==2) || ($origsize_w == $param_w && $origsize_h == $param_h && !$usewm && $copyorg==1);
 
-			if (!$crop)
+			$geometry = [$crop, $origsize_w, $origsize_h, $param_w, $param_h];
+			if (!self::thumbnailFits($filesize, $geometry))
 			{
-				$check_w = $param_w > $origsize_w ? $origsize_w : $param_w;
-				$check_h = $param_h > $origsize_h ? $origsize_h : $param_h;
-			}
-
-			// Check if size of file is not same as parameters and recreate the thumbnail
-			if (
-				!$thumbnail_exists ||
-				( $crop==0 && (
-						(abs($filesize_w - $check_w)>1 ) &&  // scale width can be larger than it is currently
-						(abs($filesize_h - $check_h)>1 )     // scale height can be larger than it is currently
-					)
-				) ||
-				( $crop==1 && (
-						($param_w <= $origsize_w && abs($filesize_w - $param_w)>1 ) ||  // crop width can be smaller than it is currently
-						($param_h <= $origsize_h && abs($filesize_h - $param_h)>1 )     // crop height can be smaller than it is currently
-					)
-				)
-			)
-			{
-				/*if (Factory::getApplication()->getIdentity()->authorise('core.admin', 'root.1'))
-				{
-					echo "FILENAME: ".$thumbname.", ".($crop ? "CROP" : "SCALE").", ".($thumbnail_exists ? "OLDSIZE(w,h): $filesize_w,$filesize_h" : "")
-						."  NEWSIZE(w,h): $param_w,$param_h <br />"
-						."  ORIGSIZE(w,h): $origsize_w,$origsize_h <br />"
-						;
-				}*/
-				$was_thumbed = $this->create_thumb( $field, $filename, $size, $src_path, $dest_path, $copy_original, ($check_small ? '' : $extra_prefix) );
+				$build = function () use (&$field, $filename, $size, $src_path, $dest_path, $copy_original, $check_small, $extra_prefix) {
+					return $this->create_thumb($field, $filename, $size, $src_path, $dest_path, $copy_original,
+						$check_small ? '' : $extra_prefix);
+				};
+				// Original copies have their own size rules. Only coordinate generated thumbnails.
+				$was_thumbed = $copy_original ? $build() : self::generateThumbnailOnce(
+					$path, Factory::getApplication()->get('tmp_path'), $geometry, $build
+				);
 				$thumbres = $thumbres && $was_thumbed;
 			}
 		}
 
 		return ($images_processed[$field_index][$file_path] = $thumbres);
+	}
+
+	private static function thumbnailFits($size, $geometry)
+	{
+		if (!$size) return false;
+		[$crop, $sourceW, $sourceH, $w, $h] = $geometry;
+		if ($crop == 0)
+		{
+			return abs($size[0] - min($w, $sourceW)) <= 1 || abs($size[1] - min($h, $sourceH)) <= 1;
+		}
+		if ($crop == 1)
+		{
+			return ($w > $sourceW || abs($size[0] - $w) <= 1) && ($h > $sourceH || abs($size[1] - $h) <= 1);
+		}
+		return true;
+	}
+
+	/** Recheck a concurrently published file before repeating the expensive encoder. */
+	private static function generateThumbnailOnce($path, $directory, $geometry, $build)
+	{
+		if (!$directory || !is_dir($directory)) return $build();
+		// A bounded set of persistent lock files avoids unlink/reopen races.
+		$lock = @fopen($directory . '/fc-thumb-' . substr(hash('sha256', $path), 0, 2) . '.lock', 'c');
+		if (!$lock) return $build();
+
+		try
+		{
+			$deadline = microtime(true) + 1;
+			while (!@flock($lock, LOCK_EX | LOCK_NB, $busy))
+			{
+				// Keep rendering possible on storage without locks and after a timeout.
+				if (!$busy || microtime(true) >= $deadline) break;
+				usleep(15000);
+			}
+			clearstatcache(true, $path);
+			return self::thumbnailFits(@getimagesize($path), $geometry) || $build();
+		}
+		finally
+		{
+			fclose($lock);
+		}
 	}
 
 

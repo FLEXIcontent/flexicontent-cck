@@ -530,7 +530,9 @@ class FLEXIUtilities
 $fc_plgs[$fieldtype] = new $className($dispatcher, array('type'=>'flexicontent_fields', 'name'=>$fieldtype, 'params'=> is_object($plg_db_data) ? $plg_db_data->params : ($plg_db_data['params'] ?? '')));		}
 
 		// 3. Execute only if it exists
-		if(in_array($func, get_class_methods($className)))
+		static $methods = [];
+		$methods[$className] ??= array_flip(get_class_methods($className));
+		if (is_string($func) && isset($methods[$className][$func]))
 		{
 			return call_user_func_array(array($fc_plgs[$fieldtype], $func), $args);
 		}
@@ -569,7 +571,9 @@ $fc_plgs[$fieldtype] = new $className($dispatcher, array('type'=>'flexicontent_f
 		}
 
 		// 3. Execute function only if it exists
-		if(in_array($func, get_class_methods($className)))
+		static $methods = [];
+		$methods[$className] ??= array_flip(get_class_methods($className));
+		if (is_string($func) && isset($methods[$className][$func]))
 		{
 			return call_user_func_array(array($content_plgs[$plgname], $func), $args);
 		}
