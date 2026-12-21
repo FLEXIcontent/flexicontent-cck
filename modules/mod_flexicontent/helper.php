@@ -1150,6 +1150,26 @@ return $html;
 		return $lists_arr;
 	}
 
+	/**
+	 * Add the item id as the last sort key. The database may return rows with equal sort values in any order, and it
+	 * may stop sorting at the LIMIT: items with the same title or date could then repeat, go missing or change places
+	 * between two requests, at the limit of the module and across its offsets.
+	 * A random order and an order that already uses the id are left as they are.
+	 *
+	 * @param   string  $orderby  The ORDER BY clause of the item id query, may be empty
+	 *
+	 * @return  string
+	 */
+	public static function stableOrderBy($orderby)
+	{
+		$orderby = (string) $orderby;
+
+		return trim($orderby) === '' || strpos($orderby, 'i.id') !== false || stripos($orderby, 'RAND(') !== false
+			? $orderby
+			: $orderby . ', i.id';
+	}
+
+
 	public static function getItems($params, $ordering, &$totals=null, $canDisplayVoting=true)
 	{
 		global $dump, $globalcats;
@@ -2669,11 +2689,7 @@ return $html;
 			. $idWhere .' '. ($apply_config_per_category ? '__CID_WHERE__' : '')
 			. $where_field_filters
 			. ($single ? '' : ' GROUP BY i.id')
-			. (!$behaviour_items && $method_items == 3 && $items_use_order ? ' ORDER BY FIELD(i.id, '. $items .')' : $orderby
-				// A unique last sort key. Without SQL_CALC_FOUND_ROWS the database may stop sorting at the LIMIT,
-				// and rows with equal sort values could then repeat or go missing across pages
-				. ($totals !== null && trim((string) $orderby) !== '' && strpos($orderby, 'i.id') === false ? ', i.id' : '')
-			)
+			. (!$behaviour_items && $method_items == 3 && $items_use_order ? ' ORDER BY FIELD(i.id, '. $items .')' : self::stableOrderBy($orderby))
 			;
 
 
