@@ -223,7 +223,24 @@ class FLEXIcontentModelSearch extends \Joomla\CMS\MVC\Model\BaseDatabaseModel
 				$active ? array_values($active) : $offered
 			);
 
-			$page = $this->getState('limit') > 0 && $search_data[3] === ['flexicontent']
+			// The FLEXIcontent plugin may fetch the shown page only when nothing else can add rows: its area is the only one
+			// asked for, and no search plugin of another extension listens. Such a plugin can answer any area, so with one
+			// installed every plugin returns its full list and the page is taken from all rows together, as before
+			$onlyOwnPlugins = FLEXI_J40GE;
+			foreach ($onlyOwnPlugins ? $app->getDispatcher()->getListeners('onContentSearch') : array() as $listener)
+			{
+				$owner = $listener instanceof \Closure
+					? (new \ReflectionFunction($listener))->getClosureThis()
+					: (is_array($listener) && is_object($listener[0]) ? $listener[0] : null);
+
+				if (!$owner instanceof \plgSearchFlexiadvsearch && !$owner instanceof \plgSearchFlexisearch)
+				{
+					$onlyOwnPlugins = false;
+					break;
+				}
+			}
+
+			$page = $onlyOwnPlugins && $this->getState('limit') > 0 && $search_data[3] === ['flexicontent']
 				? [(int) $this->getState('limitstart'), (int) $this->getState('limit')] : null;
 			$oldPage = $app->get('flexicontent.search_page');
 			$oldTotal = $app->get('flexicontent.search_paged_total');

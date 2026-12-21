@@ -81,6 +81,7 @@ jobs:
           php -d error_reporting=-1 tests/category-lists.php
           php -d error_reporting=-1 tests/finder-query.php
           php -d error_reporting=-1 tests/search-links.php
+          php -d error_reporting=-1 tests/search-page-providers.php
           php -d error_reporting=-1 tests/finder-native-visibility.php
           php -d error_reporting=-1 tests/finder-save-visibility.php
           php -d error_reporting=-1 tests/finder-parameters.php
