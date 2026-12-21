@@ -49,6 +49,16 @@ class FlexicontentViewFlexicontent extends \Joomla\CMS\MVC\View\HtmlView
 		// Get parameters via model
 		$params  = $model->getParams();
 		
+		// Only the bundled layout can opt out of counts. Overrides can use all three totals.
+		$bundled = __DIR__ . DIRECTORY_SEPARATOR . 'tmpl' . DIRECTORY_SEPARATOR;
+		if (!$tpl && $this->getLayout() === 'default' && $this->getLayoutTemplate() === '_'
+			&& !$params->get('showassignated') && !$params->get('hide_empty_cats') && !$params->get('hide_empty_subcats')
+			&& \Joomla\Filesystem\Path::find($this->_path['template'], 'default.php') === $bundled . 'default.php'
+			&& \Joomla\Filesystem\Path::find($this->_path['template'], 'default_categories.php') === $bundled . 'default_categories.php')
+		{
+			$model->setState('directory.skip_counts', true);
+		}
+
 		// Get various data from the model
 		$categories = $this->get('Data');
 		$total   = $this->get('Total');
