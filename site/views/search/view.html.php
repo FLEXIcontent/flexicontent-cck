@@ -794,6 +794,20 @@ class FLEXIcontentViewSearch extends \Joomla\CMS\MVC\View\HtmlView
 		else
 		{
 			$results	= $this->get('Data' );
+			// Redirect before the template starts rendering. Search plugins may return HTML-escaped links.
+			if ($jinput->getInt('direct') && !empty($results[0]->href))
+			{
+				$href = str_replace('&amp;', '&', $results[0]->href);
+				$target = (string) \Joomla\CMS\Router\Route::_($href, false);
+				$localPath = str_starts_with($target, '/') && !str_starts_with($target, '//') && !str_contains($target, '\\');
+
+				if ($target !== '' && ($localPath || \Joomla\CMS\Uri\Uri::isInternal($target)))
+				{
+					$app->redirect($target);
+					return;
+				}
+			}
+
 			$total		= $this->get('Total');
 			$pageNav  = $this->get('pagination');
 
