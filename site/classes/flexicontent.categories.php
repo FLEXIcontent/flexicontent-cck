@@ -428,9 +428,10 @@ class flexicontent_cats
 			{
 				if (($cat->id ?? 0) > 1 && !isset($globalcats[$cat->id]))
 				{
-					\Joomla\CMS\Factory::getContainer()->get(\Joomla\CMS\Cache\CacheControllerFactoryInterface::class)
-						->createCacheController('callback', ['defaultgroup' => 'com_flexicontent_cats'])
-						->clean('com_flexicontent_cats');
+					$cache = \Joomla\CMS\Factory::getContainer()->get(\Joomla\CMS\Cache\CacheControllerFactoryInterface::class)
+						->createCacheController('callback', ['defaultgroup' => 'com_flexicontent_cats']);
+					$cache->clean('com_flexicontent_cats');
+					$cache->clean('com_flexicontent_tree');
 					$globalcats = plgSystemFlexisystem::getCategoriesTree();
 					break;
 				}

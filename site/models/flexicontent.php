@@ -131,21 +131,26 @@ class FlexicontentModelFlexicontent extends \Joomla\CMS\MVC\Model\BaseDatabaseMo
 	 */
 	function getData()
 	{
-		// Lets load the categories if it doesn't already exist
-		if (empty($this->_data))
+		if ($this->_data !== null)
 		{
-			//get data
-			$this->_data = $this->_getList( $this->_buildQuery(), $this->getState('limitstart'), $this->getState('limit') );
-			
-			//add childs of each category
-			$k = 0;
-			$count = count($this->_data);
-			for($i = 0; $i < $count; $i++)
-			{
-				$category 			=& $this->_data[$i];
-				$category->subcats	= $this->_getsubs( $category->id );
+			return $this->_data;
+		}
 
-				$k = 1 - $k;
+		$this->_data = $this->_getList($this->_buildQuery(), $this->getState('limitstart'), $this->getState('limit'));
+
+		// Keep pagination on the parents. Append each parent's children in the configured query order.
+		$parents = array();
+		foreach ($this->_data as $category)
+		{
+			$category->subcats = array();
+			$parents[$category->id] = $category;
+		}
+
+		foreach (array_chunk(array_keys($parents), 500) as $ids)
+		{
+			foreach ($this->_getsubs($ids) as $child)
+			{
+				$parents[$child->parent_id]->subcats[] = $child;
 			}
 		}
 
@@ -244,13 +249,12 @@ class FlexicontentModelFlexicontent extends \Joomla\CMS\MVC\Model\BaseDatabaseMo
 			$and       .= ' AND  c.access IN (0,'.$aid_list.')';
 		}
 		
-		if ($type=='feed') {
-		}
+		$skipCounts = $type !== 'feed' && $this->getState('directory.skip_counts');
 		$query = 'SELECT c.*,'
 			. (FLEXI_J16GE ? ' u.name as author,' : '')
 			. ' CASE WHEN CHAR_LENGTH( c.alias ) THEN CONCAT_WS( \':\', c.id, c.alias ) ELSE c.id END AS slug,'
 			
-			. ' ('
+			. ($skipCounts ? ' NULL AS assigneditems' : ' ('
 			. ' SELECT COUNT( DISTINCT rel.itemid )'
 			. ' FROM #__flexicontent_cats_item_relations AS rel'
 			. (!$use_tmp ?
@@ -260,7 +264,7 @@ class FlexicontentModelFlexicontent extends \Joomla\CMS\MVC\Model\BaseDatabaseMo
 			. ' JOIN #__flexicontent_types AS ty ON '. (!$use_tmp ? 'ie' : 'i'). '.type_id = ty.id'
 			. ' JOIN #__categories AS cc ON cc.id = rel.catid'
 			. $where
-			. ' ) AS assigneditems'
+			. ' ) AS assigneditems')
 			;
 		
 		$query .= ' FROM #__categories AS c'
@@ -351,8 +355,8 @@ class FlexicontentModelFlexicontent extends \Joomla\CMS\MVC\Model\BaseDatabaseMo
 	/**
 	 * Method to fetch the subcategories
 	 *
-	 * @access private
-	 * @return object
+	 * @param int|int[] $id Parent category ID or a batch of parent IDs
+	 * @return array
 	 */
 	function _getsubs($id)
 	{
@@ -413,10 +417,11 @@ class FlexicontentModelFlexicontent extends \Joomla\CMS\MVC\Model\BaseDatabaseMo
 			$asscat_and.= ' AND sc.access IN (0,'.$aid_list.')';
 		}
 		
+		$skipCounts = $this->getState('directory.skip_counts');
 		$query = 'SELECT c.*,'
 			. ' CASE WHEN CHAR_LENGTH( c.alias ) THEN CONCAT_WS( \':\', c.id, c.alias ) ELSE c.id END AS slug,'
 			
-			. ' ('
+			. ($skipCounts ? ' NULL AS assignedsubitems, NULL AS assignedcats' : ' ('
 			. ' SELECT COUNT( DISTINCT rel.itemid )'
 			. ' FROM #__flexicontent_cats_item_relations AS rel'
 			. (!$use_tmp ?
@@ -434,12 +439,12 @@ class FlexicontentModelFlexicontent extends \Joomla\CMS\MVC\Model\BaseDatabaseMo
 			. ' WHERE c.id = sc.parent_id'
 			. ' AND sc.published = 1'
 			. $asscat_and
-			. ' ) AS assignedcats'
+			. ' ) AS assignedcats')
 			
 			. ' FROM #__categories AS c'
 			. ' WHERE c.published = 1'
 			. (!FLEXI_J16GE ? ' AND c.section = '.FLEXI_SECTION : ' AND c.extension="'.FLEXI_CAT_EXTENSION.'" ' )
-			. ' AND c.parent_id = '.(int)$id
+			. ' AND c.parent_id IN (' . implode(',', array_map('intval', (array) $id)) . ')'
 			. $and
 			. $cat_orderby
 			;
