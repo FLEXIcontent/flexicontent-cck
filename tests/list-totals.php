@@ -43,7 +43,9 @@ foreach ($files as $file)
 	}
 
 	// Without the old flag the database may stop sorting at the LIMIT: the list needs a unique last sort key
-	if (!preg_match('/strpos\(\$orderby, \'i\.id\'\) === false\s*\?\s*\', i\.id\'/', $code))
+	// The items module adds it in its own method, with and without the total (tests/module-stable-order.php)
+	if (!preg_match('/strpos\(\$orderby, \'i\.id\'\) === false\s*\?\s*\', i\.id\'/', $code)
+		&& !preg_match('/: self::stableOrderBy\(\$orderby\)\)/', $code))
 	{
 		throw new RuntimeException($file . ': no unique last sort key');
 	}
