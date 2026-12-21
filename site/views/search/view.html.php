@@ -60,6 +60,18 @@ class FLEXIcontentViewSearch extends \Joomla\CMS\MVC\View\HtmlView
 		$uri      = \Joomla\CMS\Uri\Uri::getInstance();
 		$pathway  = $app->getPathway();
 
+		// Joomla merges menu parameters into the routed input. A category menu used to
+		// route this search should not silently select a category in the search form.
+		$hasExplicitCategory = $jinput->get->exists('cid') || $jinput->post->exists('cid');
+		if (!$hasExplicitCategory
+			&& ($menu->query['option'] ?? '') === 'com_flexicontent'
+			&& ($menu->query['view'] ?? '') === 'category'
+			&& !empty($menu->query['cid'])
+			&& (int) $menu->query['cid'] === $jinput->getInt('cid'))
+		{
+			$jinput->set('cid', 0);
+		}
+
 		// Get view's Model
 		$model  = $this->getModel();
 
@@ -811,6 +823,12 @@ class FLEXIcontentViewSearch extends \Joomla\CMS\MVC\View\HtmlView
 			$total		= $this->get('Total');
 			$pageNav  = $this->get('pagination');
 
+			// Keep the visitor's choice on later pages, even when it matches the menu.
+			if ($hasExplicitCategory)
+			{
+				$pageNav->setAdditionalUrlParam('cid', $jinput->getInt('cid'));
+			}
+
 			// URL-encode filter values
 			$_revert = array('%21'=>'!', '%2A'=>'*', '%27'=>"'", '%28'=>'(', '%29'=>')');
 			foreach($jinput->get->get->getArray() as $i => $v)
@@ -820,7 +838,7 @@ class FLEXIcontentViewSearch extends \Joomla\CMS\MVC\View\HtmlView
 					continue;
 				}
 
-				if (in_array($i, array('start', 'limitstart', 'limit')))
+				if (in_array($i, array('start', 'limitstart', 'limit', 'cid')))
 				{
 					continue;
 				}
