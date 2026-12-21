@@ -2022,6 +2022,45 @@ class FlexicontentModelItems extends FCModelAdminList
 	}
 
 
+	/**
+	 * The field values of a translated copy, one quoted row at a time. A generator: the rows of an item with many
+	 * large values are never all in memory at once, insertCopyRows() sends them as they come.
+	 */
+	private function copyFieldTuples(array $fields, int $newId, $translation): \Generator
+	{
+		foreach ($fields as $field)
+		{
+			if (!strlen($field->value)) continue;
+			if ($translation) $field->value = FlexicontentItemTranslator::fieldValue($translation, $field);
+
+			yield sprintf('(%d,%d,%d,%d,%s)', $field->field_id, $newId, $field->valueorder,
+				$field->suborder, $this->_db->Quote($field->value));
+		}
+	}
+
+
+	/** The rows of version 1 of a copy, one quoted row at a time (see copyFieldTuples). */
+	private function copyVersionTuples(array $curversions, int $newId, array $categories, $translation, $row, array $core_ids): \Generator
+	{
+		foreach ($curversions as $cv)
+		{
+			if ($translation)
+			{
+				$cv->value = FlexicontentItemTranslator::versionValue($translation, $cv, $row, $core_ids);
+			}
+
+			// Keep version 1 in sync with the new item's category assignments.
+			if ((int) $cv->field_id === 13 && (int) $cv->valueorder === 1 && (int) $cv->suborder === 1)
+			{
+				$cv->value = serialize($categories);
+			}
+
+			yield sprintf('(1,%d,%d,%d,%d,%s)', $cv->field_id, $newId, $cv->valueorder,
+				$cv->suborder, $this->_db->Quote($cv->value));
+		}
+	}
+
+
 	/** Keep large text values in their own statement and group smaller rows. */
 	private function insertCopyRows(string $sql, iterable $tuples)
 	{
@@ -2379,16 +2418,8 @@ class FlexicontentModelItems extends FCModelAdminList
 
 						if ($doTranslation)  $this->translateFieldValues( $fields, $row, $lang_from, $lang_to);
 						//foreach ($fields as $field)  if ($field->field_type!='text' && $field->field_type!='textarea') { print_r($field->value); echo "<br><br>"; }
-						$tuples = [];
-						foreach ($fields as $field)
-						{
-							if (!strlen($field->value)) continue;
-							if ($translation) $field->value = FlexicontentItemTranslator::fieldValue($translation, $field);
-							$tuples[] = sprintf('(%d,%d,%d,%d,%s)', $field->field_id, $newId, $field->valueorder,
-								$field->suborder, $this->_db->Quote($field->value));
-						}
-						$this->insertCopyRows($insert . 'VALUES ', $tuples);
-						unset($tuples);
+						$this->insertCopyRows($insert . 'VALUES ', $this->copyFieldTuples($fields, $newId, $translation));
+						unset($fields);
 					}
 					$this->_db->setQuery('UPDATE IGNORE #__flexicontent_fields_item_relations'
 						. ' SET value_integer = CAST(value AS SIGNED), value_decimal = CAST(value AS DECIMAL(65,15)),'
@@ -2426,24 +2457,11 @@ class FlexicontentModelItems extends FCModelAdminList
 						: array();
 
 
-					$versions = [];
-					foreach ($curversions as $cv)
-					{
-						if ($translation)
-						{
-							$cv->value = FlexicontentItemTranslator::versionValue($translation, $cv, $row, $core_ids);
-						}
-
-						// Keep version 1 in sync with the new item's category assignments.
-						if ((int) $cv->field_id === 13 && (int) $cv->valueorder === 1 && (int) $cv->suborder === 1)
-						{
-							$cv->value = serialize($target->categories);
-						}
-						$versions[] = sprintf('(1,%d,%d,%d,%d,%s)', $cv->field_id, $newId, $cv->valueorder,
-							$cv->suborder, $this->_db->Quote($cv->value));
-					}
-					$this->insertCopyRows('INSERT INTO #__flexicontent_items_versions (version,field_id,item_id,valueorder,suborder,value) VALUES ', $versions);
-					unset($versions);
+					$this->insertCopyRows(
+						'INSERT INTO #__flexicontent_items_versions (version,field_id,item_id,valueorder,suborder,value) VALUES ',
+						$this->copyVersionTuples($curversions, $newId, $target->categories, $translation, $row, $core_ids)
+					);
+					unset($curversions);
 					$categoryRows = [];
 					foreach ($target->categories as $cat) $categoryRows[] = sprintf('(%d,%d)', $cat, $newId);
 					$this->insertCopyRows('INSERT INTO #__flexicontent_cats_item_relations (catid,itemid) VALUES ', $categoryRows);

@@ -99,6 +99,7 @@ jobs:
           php -d error_reporting=-1 tests/relation-associations.php
           php -d error_reporting=-1 tests/relation-no-access-keeps-values.php
           php -d error_reporting=-1 tests/batch-values.php
+          php -d error_reporting=-1 tests/batch-copy-memory.php
           php -d error_reporting=-1 tests/item-save-protected-values.php
           php -d error_reporting=-1 tests/item-save-lookups.php
           php -d error_reporting=-1 tests/item-category.php
