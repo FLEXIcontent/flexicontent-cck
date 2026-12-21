@@ -57,6 +57,7 @@ class FlexicontentViewCategory extends \Joomla\CMS\MVC\View\HtmlView
 		// Get data from the model
 		// ***********************
 
+		$this->getModel()->setState('list.no_total', 1);  // JSON prints no total (model state added by PERF-052)
 		$items = $this->get('Data');
 
 		// Get field values
@@ -67,6 +68,7 @@ class FlexicontentViewCategory extends \Joomla\CMS\MVC\View\HtmlView
 		foreach ($items as $item) $item->search_index = '';
 
 		// Keep private account data, internal configuration and inaccessible fields out of public JSON.
+		$field_stubs = array();  // one read-only stub per (type, field): the same values for every item of the type
 		foreach ($items as $item)
 		{
 			foreach (array(
@@ -95,14 +97,19 @@ class FlexicontentViewCategory extends \Joomla\CMS\MVC\View\HtmlView
 					}
 
 					$allowed_field_ids[(string) (int) $field->id] = true;
-					$item->fields[$field_name] = (object) array(
-						'id' => (int) $field->id,
-						'field_type' => $field->field_type,
-						'name' => $field->name,
-						'label' => $field->label,
-						'description' => $field->description,
-						'has_access' => 1,
-					);
+					$stub_key = (int) $item->type_id . ':' . (int) $field->id;
+					if (!isset($field_stubs[$stub_key]))
+					{
+						$field_stubs[$stub_key] = (object) array(
+							'id' => (int) $field->id,
+							'field_type' => $field->field_type,
+							'name' => $field->name,
+							'label' => $field->label,
+							'description' => $field->description,
+							'has_access' => 1,
+						);
+					}
+					$item->fields[$field_name] = $field_stubs[$stub_key];
 				}
 			}
 
