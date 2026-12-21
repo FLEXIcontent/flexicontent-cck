@@ -381,10 +381,10 @@ class FlexicontentController extends \Joomla\CMS\MVC\Controller\BaseController
 
 		// If component is serving different pages for mobile devices, this will avoid
 		// having users seeing the same page regardless of being on desktop or mobile
-		$mobileDetector = flexicontent_html::getMobileDetector();  //$client = \Joomla\CMS\Factory::getApplication()->client; $isMobile = $client->mobile;
-		$isMobile = $mobileDetector->isMobile();
-		$isTablet = $mobileDetector->isTablet();
-		if ( $use_mobile_layouts && $isMobile && (!$isTablet || !$tabletSameAsDesktop) )
+		// The device type is needed only when mobile layouts are served (field init and modules detect on their own)
+		$mobileDetector = $use_mobile_layouts ? flexicontent_html::getMobileDetector() : null;
+		if ( $use_mobile_layouts && $mobileDetector->isMobile()
+			&& (!$mobileDetector->isTablet() || !$tabletSameAsDesktop) )
 		{
 			$this->input->set('__fc_client__', 'Mobile' );
 			$safeurlparams['__fc_client__'] = 'STRING';

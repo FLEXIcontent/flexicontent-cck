@@ -1557,7 +1557,8 @@ class flexicontent_db
 		$visible = self::getVisibleIndexRowCondition($tbl, 'si');
 
 		$_word_clause = $isprefix ? '+%s*' : '+%s';
-		$query = 'SELECT si.'.$col
+		// Existence test only: do not read the (long) index text itself
+		$query = 'SELECT 1'
 			.' FROM #__'.$tbl.' AS si'
 			.' WHERE MATCH (si.'.$col.') AGAINST ("'.$_word_clause.'" IN BOOLEAN MODE)';
 

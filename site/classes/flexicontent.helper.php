@@ -56,7 +56,9 @@ switch ( \Joomla\CMS\Factory::getApplication()->getConfig()->get('error_reportin
 
 // Lazy class loading (was JLoader::register): loaded only if/when actually used.
 spl_autoload_register(static function ($class) {
-	$map = array(
+	static $map = null;
+	// Built once per request (it was rebuilt for every class PHP looked up while this loader is registered)
+	$map = $map ?? array(
 		'flexicontent_html'     => JPATH_SITE.DS.'components'.DS.'com_flexicontent'.DS.'classes'.DS.'helpers'.DS.'html.php',
 		'flexicontent_upload'   => JPATH_SITE.DS.'components'.DS.'com_flexicontent'.DS.'classes'.DS.'helpers'.DS.'upload.php',
 		'flexicontent_tmpl'     => JPATH_SITE.DS.'components'.DS.'com_flexicontent'.DS.'classes'.DS.'helpers'.DS.'tmpl.php',

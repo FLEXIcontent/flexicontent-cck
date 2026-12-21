@@ -51,8 +51,21 @@ abstract class ModFlexiCategoriesHelper
 	 */
 	public static function getList(&$params)
 	{
-		$options               = array();
-		$options['countItems'] = $params->get('numitems', 0);
+		$options = array();
+
+		// The module's own layouts print FLEXIcontent's counts ($globalcats->totalitems). Joomla's count (a dependent
+		// sub-query per category) is asked for only when a layout is overridden in the site template, because such
+		// an override may print $cat->numitems. Same rule as mod_flexicontent.php for legacy scripts
+		$layout   = $params->get('layout', 'default');
+		$themes   = \Joomla\Filesystem\Path::clean(JPATH_THEMES);
+		$override = false;
+
+		foreach (array(\Joomla\CMS\Helper\ModuleHelper::getLayoutPath('mod_flexicategories', $layout), static::getItemsLayoutPath($layout)) as $path)
+		{
+			$override = $override || strpos(\Joomla\Filesystem\Path::clean($path), $themes) === 0;
+		}
+
+		$options['countItems'] = $override ? $params->get('numitems', 0) : 0;
 
 		$categories = \Joomla\CMS\Factory::getApplication()->bootComponent('Content')->getCategory($options);
 		$category   = $categories->get($params->get('parent', 'root'));

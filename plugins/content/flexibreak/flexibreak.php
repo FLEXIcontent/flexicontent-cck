@@ -18,8 +18,6 @@ use Joomla\String\StringHelper;
 if (!defined('DS'))  define('DS',DIRECTORY_SEPARATOR);
 
 require_once (JPATH_ADMINISTRATOR.DS.'components'.DS.'com_flexicontent'.DS.'defineconstants.php');
-require_once (JPATH_SITE.DS.'components'.DS.'com_flexicontent'.DS.'helpers'.DS.'route.php');
-require_once JPATH_ADMINISTRATOR . '/components/com_flexicontent/tables/flexicontent_items.php';
 
 /**
  * Page break plugin
@@ -61,7 +59,6 @@ class plgContentFlexiBreak extends \Joomla\CMS\Plugin\CMSPlugin
 	{
 		parent::__construct($subject, $params);
 		$this->pluginPath = dirname(__FILE__).DS.$this->_name;
-		\Joomla\CMS\Plugin\CMSPlugin::loadLanguage('plg_'.$this->_type.'_'.$this->_name, JPATH_ADMINISTRATOR);
 	}
 
 	/**
@@ -84,10 +81,14 @@ class plgContentFlexiBreak extends \Joomla\CMS\Plugin\CMSPlugin
 		}
 
 		// Simple performance check to determine whether bot should process further.
-		if (StringHelper::strpos($row->text, 'class="system-pagebreak') === false)
+		if (!is_string($row->text) || strpos($row->text, 'class="system-pagebreak') === false)
 		{
 			return true;
 		}
+
+		require_once JPATH_SITE . '/components/com_flexicontent/helpers/route.php';
+		require_once JPATH_ADMINISTRATOR . '/components/com_flexicontent/tables/flexicontent_items.php';
+		$this->loadLanguage('plg_' . $this->_type . '_' . $this->_name, JPATH_ADMINISTRATOR);
 
 		$input = \Joomla\CMS\Factory::getApplication()->input;
 

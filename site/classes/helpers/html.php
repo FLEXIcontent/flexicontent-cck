@@ -310,9 +310,11 @@ class flexicontent_html
 				$_dirty = false;
 				$inc_files = glob($inc_path.'*.{less}', GLOB_BRACE);  //print_r($inc_files);
 				if (!is_array($inc_files) && $debug)Factory::getApplication()->enqueueMessage('Reading LESS folder failed: '.$inc_path, 'notice');
+				// The marker time cannot change inside the loop (the loop ends when the marker is touched): read it once
+				$marker_ts = is_array($inc_files) && $inc_files ? @filemtime($inc_path.'_config_fc_ts') : false;
 				if (is_array($inc_files)) foreach ($inc_files as $confFile) {
 					//echo $confFile . " time: ".filemtime($confFile) ."<br>";
-					if (!file_exists($inc_path.'_config_fc_ts') || filemtime($confFile) > filemtime($inc_path.'_config_fc_ts')) {
+					if ($marker_ts === false || filemtime($confFile) > $marker_ts) {
 						touch($inc_path.'_config_fc_ts');
 						$_dirty = true;
 						break;

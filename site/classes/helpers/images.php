@@ -814,6 +814,12 @@ HTML_PATTERN;
 			{
 				$chunks[$i] = preg_replace_callback($tokens, function ($match) use ($sign_attributes, $sign_css, $style)
 				{
+					// Most tags carry no thumbnail URL: every pattern below needs the marker, so skip them
+					if (stripos($match[0], 'phpThumb.php?') === false)
+					{
+						return $match[0];
+					}
+
 					if (preg_match($style, $match[0], $parts))
 					{
 						return $sign_attributes($parts[1]) . $sign_css($parts[2]) . $parts[3];

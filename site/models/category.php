@@ -2774,9 +2774,10 @@ class FlexicontentModelCategory extends \Joomla\CMS\MVC\Model\BaseDatabaseModel 
 		// b. Retrieve category parameters and create parameter object
 		if ($id)
 		{
-			$query = 'SELECT params FROM #__categories WHERE id = ' . $id;
-			$this->_db->setQuery($query);
-			$catParams = $this->_db->loadResult();
+			// getCategory() has just loaded this row with all its columns
+			$catParams = !empty($this->_category) && (int) $this->_category->id === (int) $id && is_string($this->_category->params)
+				? $this->_category->params
+				: $this->_db->setQuery('SELECT params FROM #__categories WHERE id = ' . $id)->loadResult();
 			$catParams = $this->_new_JRegistry($catParams);
 		}
 		else

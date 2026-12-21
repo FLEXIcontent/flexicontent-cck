@@ -402,7 +402,11 @@ class flexicontent_tmpl
 	static function getLayoutparams($type, $folder, $cfgname, $force = false)
 	{
 		static $layout_params = array();
+		static $loaded = false;
 		if ( !$force && isset($layout_params[$type][$folder][$cfgname]) ) return $layout_params[$type][$folder][$cfgname];
+
+		// The table was read already in this request: a key that is still missing has no row
+		if ( !$force && $loaded ) return $layout_params[$type][$folder][$cfgname] = '';
 		
 		$db = Factory::getContainer()->get(DatabaseInterface::class);
 		$query = 'SELECT template as folder, cfgname, attribs, layout as type'
@@ -413,6 +417,7 @@ class flexicontent_tmpl
 		foreach ($layout_confs as $L) {
 			$layout_params[$L->type][$L->folder][$L->cfgname] = !empty($L->attribs) ? $L->attribs : '';
 		}
+		$loaded = true;
 		
 		if ( !isset($layout_params[$type][$folder][$cfgname]) ) $layout_params[$type][$folder][$cfgname] = '';
 		return $layout_params[$type][$folder][$cfgname];
@@ -450,7 +455,12 @@ class flexicontent_tmpl
 		// Check/Compile LESS files to CSS
 		// *******************************
 		
-		if ( count($checked_layouts) && !$skip_less_compile )
+		// Production sites can turn off the per-request check of template LESS files;
+		// the template manager still compiles on save and the administrator still checks
+		static $check_tmpl_less = null;
+		$check_tmpl_less = $check_tmpl_less ?? (\Joomla\CMS\Factory::getApplication()->isClient('administrator')
+			|| (int) \Joomla\CMS\Component\ComponentHelper::getParams('com_flexicontent')->get('recompile_tmpl_less', 1));
+		if ( count($checked_layouts) && !$skip_less_compile && $check_tmpl_less )
 		{
 			// Compile LESS to CSS, checking if -specific layout(s)- files have been modified
 			if ($print_logging_info) $start_microtime = microtime(true);
