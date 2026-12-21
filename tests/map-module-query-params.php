@@ -83,7 +83,7 @@ namespace {
         public static $field_ids = array();
         public static $field_access = 1;
         public static function getField($fieldId) { self::$field_ids[] = $fieldId; return $fieldId === 12 ? (object) array("id" => 12, "access" => self::$field_access) : false; }
-        public static function getFilteredItemIdsForView() { return null; }
+        public static function getFilteredItemsQueryForView() { return false; }
         public static ' . methodSource($source, '_checkConfiguration') . '
         private static ' . methodSource($source, 'canViewAddressField') . '
         public static ' . methodSource($source, 'getItemsLocations') . '

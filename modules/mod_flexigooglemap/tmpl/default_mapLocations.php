@@ -37,6 +37,21 @@ $renderedMapLocations = (function () use ($params, &$mapItems, $module)
 		$itemsLocations = modFlexigooglemapHelper::getItemsLocations($params);
 		$itemsLocations = $itemsLocations ?: array();
 
+		// Popup templates need field values: load them for all locations in one batch, not per location.
+		// Every location keeps its own item copy with its own field objects
+		if ((int) $params->get('infotextmode', 0) && $itemsLocations)
+		{
+			foreach ($itemsLocations as $k => $itemLocation)
+			{
+				$itemsLocations[$k] = clone $itemLocation;
+			}
+			FlexicontentFields::getFields($itemsLocations);
+			foreach ($itemsLocations as $itemLocation)
+			{
+				$itemLocation->fcmap_fields_loaded = true;
+			}
+		}
+
 		// Items having these markers, to be used by the module layout
 		$mapItems = [];
 

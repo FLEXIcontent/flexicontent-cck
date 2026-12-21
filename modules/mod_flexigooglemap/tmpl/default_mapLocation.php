@@ -151,7 +151,11 @@ defined('_JEXEC') or die('Restricted access');
 		$_options->fieldsOfGroup   = $fieldsOfGroup;
 		$_options->fNamesAllGroups = $fNamesAllGroups;
 		$_options->valueOrder      = $valueOrder;
-		FlexicontentFields::getFields($_item_list);
+		// Loaded in one batch by the locations layout; a custom locations layout without the batch loads here as today
+		if (empty($item->fcmap_fields_loaded))
+		{
+			FlexicontentFields::getFields($_item_list);
+		}
 		$relatedItem_html = FlexicontentFields::createItemsListHTML($_params, $_item_list, false, false, $_itemIDs, $_options);
 	}
 
@@ -281,7 +285,7 @@ defined('_JEXEC') or die('Restricted access');
 		/**
 		 * Marker Size
 		 */
-		list($markerWidth, $markerHeight) = getimagesize($marker_path);
+		list($markerWidth, $markerHeight) = modFlexigooglemapHelper::getMarkerSize($marker_path);
 
 		/**
 		 * Marker Anchor position relative to the marker dimensions

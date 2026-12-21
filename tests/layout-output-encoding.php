@@ -130,6 +130,7 @@ namespace {
         public function addInlineScript($js) { $this->scripts[] = $js; return $this; }
         public function addInlineStyle($css) { return $this; }
         public function registerAndUseStyle($name, $url, $options = array()) { return $this; }
+        public function registerAndUseScript($name, $url, $options = array(), $attributes = array()) { return $this; }
     }
     final class ApplicationStub {
         public $document;
@@ -150,6 +151,7 @@ namespace {
     }
     final class modFlexigooglemapHelper {
         public static function getField($id) { return (object) array('id' => $id, 'parameters' => new ParamsStub(array('custom_marker_path' => 'modules/mod_flexigooglemap/assets/marker'))); }
+        public static function getMarkerSize($path) { return getimagesize($path); }
     }
     final class FlexicontentModelItem {}
 
