@@ -812,23 +812,17 @@ if ($document !== null && method_exists($document, 'getWebAssetManager')) {
 
 		//establish the hierarchy of the categories
 		$children = array();
-		$parents = array();
 
 		//set depth limit
 		$levellimit = 30;
 
 		foreach ($cats as $child) {
-			$parent = $child->parent_id;
-			if ($parent) $parents[] = $parent;
-			$list = @$children[$parent] ? $children[$parent] : array();
-			array_push($list, $child);
-			$children[$parent] = $list;
+			$children[$child->parent_id][] = $child;
 		}
 
-		$parents = array_unique($parents);
-
-		//get list of the items
-		$globalcats = plgSystemFlexisystem::_getCatAncestors($ROOT_CATEGORY_ID, '', array(), $children, true, max(0, $levellimit - 1));
+		// Append to one list throughout the recursion instead of copying the growing tree.
+		$globalcats = array();
+		self::_getCatAncestors($ROOT_CATEGORY_ID, '', $globalcats, $children, true, max(0, $levellimit - 1));
 
 		foreach ($globalcats as $cat) {
 			$cat->ancestorsonlyarray = $cat->ancestors;
@@ -836,8 +830,8 @@ if ($document !== null && method_exists($document, 'getWebAssetManager')) {
 			$cat->ancestors[]        = $cat->id;
 			$cat->ancestorsarray     = $cat->ancestors;
 			$cat->ancestors          = implode(',', $cat->ancestors);
-			$cat->descendantsarray   = plgSystemFlexisystem::_getDescendants($cat);
-			$cat->totalitems         = plgSystemFlexisystem::_getItemCounts($cat);
+			$cat->descendantsarray   = self::_getDescendants($cat, $totalItems);
+			$cat->totalitems         = $totalItems;
 			$cat->descendants        = implode(',', $cat->descendantsarray);
 			$cat->language           = isset($cat->language) ? $cat->language : '';
 		}
@@ -857,9 +851,9 @@ if ($document !== null && method_exists($document, 'getWebAssetManager')) {
 	 * This function is based on the joomla 1.0 treerecurse
 	 *
 	 * @access private
-	 * @return array
+	 * @return void
 	 */
-	static private function _getCatAncestors($parent_id, $indent, $list, &$children, $title, $maxlevel = 9999, $level = 0, $type = 1, $ancestors = null)
+	static private function _getCatAncestors($parent_id, $indent, &$list, &$children, $title, $maxlevel = 9999, $level = 0, $type = 1, $ancestors = null)
 	{
 		$ROOT_CATEGORY_ID = 1;
 		if (!$ancestors) $ancestors = array();
@@ -906,7 +900,7 @@ if ($document !== null && method_exists($document, 'getWebAssetManager')) {
 				$list[$id]->childrenarray = !empty($children[$id]) ? $children[$id] : null;
 
 				$parent_id = $id;
-				$list = plgSystemFlexisystem::_getCatAncestors(
+				self::_getCatAncestors(
 					$parent_id,
 					$indent . $spacer,
 					$list,
@@ -919,20 +913,20 @@ if ($document !== null && method_exists($document, 'getWebAssetManager')) {
 				);
 			}
 		}
-		return $list;
 	}
 
 
 
 	/**
 	 * Utility Function:
-	 * Get the descendants of each category node
+	 * Collect descendant IDs and their active item counts in the same traversal.
 	 *
 	 * @access private
 	 * @return array
 	 */
-	static private function _getDescendants($cat)
+	static private function _getDescendants($cat, &$totalItems)
 	{
+		$totalItems = 0;
 		$descendants = array();
 		$stack = array();
 		$stack[] = $cat;
@@ -940,6 +934,7 @@ if ($document !== null && method_exists($document, 'getWebAssetManager')) {
 		while (count($stack)) {
 			$v = array_pop($stack);
 			$descendants[] = $v->id;
+			$totalItems += $v->numitems;
 
 			if (empty($v->childrenarray)) {
 				continue;
@@ -950,36 +945,6 @@ if ($document !== null && method_exists($document, 'getWebAssetManager')) {
 		}
 
 		return $descendants;
-	}
-
-
-
-	/**
-	 * Utility Function:
-	 * Get the total number of items of each category node
-	 *
-	 * @access private
-	 * @return array
-	 */
-	static private function _getItemCounts($cat)
-	{
-		$totalItems = 0;
-		$stack = array();
-		$stack[] = $cat;
-
-		while (count($stack)) {
-			$v = array_pop($stack);
-			$totalItems += $v->numitems;
-
-			if (empty($v->childrenarray)) {
-				continue;
-			}
-			foreach ($v->childrenarray as $child) {
-				$stack[] = $child;
-			}
-		}
-
-		return $totalItems;
 	}
 
 
