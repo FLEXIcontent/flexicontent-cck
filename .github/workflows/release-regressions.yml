@@ -79,8 +79,10 @@ jobs:
           php -d error_reporting=-1 tests/category-parent-state-notice.php
           php -d error_reporting=-1 tests/category-cache.php
           php -d error_reporting=-1 tests/category-lists.php
+          php -d error_reporting=-1 tests/directory-children.php
           php -d error_reporting=-1 tests/finder-query.php
           php -d error_reporting=-1 tests/search-links.php
+          php -d error_reporting=-1 tests/search-category-scope.php
           php -d error_reporting=-1 tests/finder-native-visibility.php
           php -d error_reporting=-1 tests/finder-save-visibility.php
           php -d error_reporting=-1 tests/finder-parameters.php
@@ -118,6 +120,7 @@ jobs:
           php -d error_reporting=-1 tests/estorage-launcher.php
           php -d error_reporting=-1 tests/cache-invalidation.php
           php -d error_reporting=-1 tests/category-tree-cache.php
+          php -d error_reporting=-1 tests/category-publication-cache.php
           php -d error_reporting=-1 tests/template-cache-folders.php
           php -d error_reporting=-1 tests/extra-votes-without-rating.php
           php -d error_reporting=-1 tests/address-allowed-countries.php
