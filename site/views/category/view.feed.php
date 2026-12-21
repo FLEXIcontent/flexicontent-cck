@@ -72,6 +72,8 @@ class FlexicontentViewCategory extends \Joomla\CMS\MVC\View\HtmlView
 		$params->set('orderbycustomfieldint_2nd', $params->get('feed_orderbycustomfieldint_2nd', 0));
 
 		$model->setState('limit', $params->get('feed_limit', $model->getState('limit')));
+		// The feed reads no total and no pagination: leave the window total out of the list id query
+		$model->setState('list.no_total', true);
 
 
 		// ***********************
