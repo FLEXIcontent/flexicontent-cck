@@ -629,6 +629,8 @@ class plgFlexicontent_fieldsMediafile extends FCField
 	/** Prime the same published file cache used by the normal display path. */
 	public function onPrepareItemsDisplay($field, $items, $view)
 	{
+		if (!$this->rendersInCurrentView($field)) return;
+
 		$ids = [];
 		foreach ($items as $item)
 		{
@@ -1892,7 +1894,7 @@ class plgFlexicontent_fieldsMediafile extends FCField
 		foreach ($file_ids as $file_id)
 		{
 			$f = (int) $file_id;
-			if (!isset($cached_data[$f]) && $f)
+			if ($f && !array_key_exists($f, $cached_data))
 			{
 				$new_ids[] = $f;
 			}
@@ -1918,6 +1920,15 @@ class plgFlexicontent_fieldsMediafile extends FCField
 			if ($new_data) foreach($new_data as $file_id => $file_data)
 			{
 				$cached_data[$file_id] = $file_data;
+			}
+
+			// Remember the ids that were not found too: a list of items with a missing or unpublished file asks once
+			foreach ($new_ids as $file_id)
+			{
+				if (!isset($cached_data[$file_id]))
+				{
+					$cached_data[$file_id] = null;
+				}
 			}
 		}
 

@@ -60,6 +60,8 @@ class plgFlexicontent_fieldsDiscussion extends FCField
 
 	public function onPrepareItemsDisplay($field, $items, $view)
 	{
+		if (!$this->rendersInCurrentView($field)) return;
+
 		if ($view === 'item' || !(int) $field->parameters->get('dc_counter_in_lists', 1)
 			|| Factory::getApplication()->input->get('print', '', 'cmd')) return;
 		$groups = [];

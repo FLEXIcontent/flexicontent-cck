@@ -28,6 +28,8 @@ class plgFlexicontent_fieldsJProfile extends FCField
 
 	public function onPrepareItemsDisplay($field, $items, $view)
 	{
+		if (!$this->rendersInCurrentView($field)) return;
+
 		if ((int) $field->parameters->get('link_to_profile', 1) !== 1 || !in_array($field->parameters->get('viewlayout', ''), ['', 'default'], true)) return;
 		$mode = (int) $field->parameters->get('displayed_user', 1);
 		if ($mode === 3) return;
