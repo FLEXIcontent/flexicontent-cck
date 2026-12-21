@@ -165,6 +165,7 @@ jobs:
           php -d error_reporting=-1 tests/optional-core-fields.php
           php -d error_reporting=-1 tests/plugin-manifest-files.php
           php -d error_reporting=-1 tests/map-module-query-params.php
+          php -d error_reporting=-1 tests/map-default-marker.php
           php -d error_reporting=-1 tests/followup-review-fixes.php
           php -d error_reporting=-1 tests/second-review-fixes.php
           php -d error_reporting=-1 tests/third-review-leads.php
