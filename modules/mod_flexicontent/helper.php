@@ -15,7 +15,6 @@ defined('_JEXEC') or die('Restricted access');
 
 use Joomla\String\StringHelper;
 use Joomla\Database\DatabaseInterface;
-use Joomla\CMS\Cache\CacheControllerFactoryInterface;
 
 class modFlexicontentHelper
 {
@@ -1201,22 +1200,7 @@ return $html;
 		if (empty($globalcats))
 		{
 			\Joomla\CMS\Plugin\PluginHelper::importPlugin('system', 'flexisystem');
-			if (FLEXI_CACHE)
-			{
-				// add the category tree to categories cache
-				$catscache 	= \Joomla\CMS\Factory::getContainer()->get(CacheControllerFactoryInterface::class)
-					->createCacheController('callback', ['defaultgroup' => 'com_flexicontent_cats']);
-				$catscache->setCaching(1); 		//force cache
-				$catscache->setLifeTime(84600); //set expiry to one day
-				$globalcats = $catscache->get(
-					array('plgSystemFlexisystem', 'getCategoriesTree'),
-					array()
-				);
-			}
-			else
-			{
-				$globalcats = plgSystemFlexisystem::getCategoriesTree();
-			}
+			$globalcats = plgSystemFlexisystem::loadCategoriesTree();
 		}
 
 		// Initialize variables

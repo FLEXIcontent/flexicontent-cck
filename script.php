@@ -262,6 +262,7 @@ class com_flexicontentInstallerScript
 		$cache->clean( 'com_flexicontent' );
 		$cache->clean( 'com_flexicontent_tmpl' );
 		$cache->clean( 'com_flexicontent_cats' );
+		$cache->clean( 'com_flexicontent_tree' );
 		$cache->clean( 'com_flexicontent_items' );
 		$cache->clean( 'com_flexicontent_filters' );
 

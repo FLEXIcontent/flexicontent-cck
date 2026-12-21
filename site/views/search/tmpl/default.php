@@ -59,15 +59,7 @@ if ($menu) $page_classes .= ' menuitem'.$menu->id;
 
 	if (!$this->error)
 	{
-		if (Factory::getApplication()->input->getInt('direct', 0) && count($this->results) > 0)
-		{
-			header('Location: '.\Joomla\CMS\Router\Route::_($this->results[0]->href));
-		}
-
-		else
-		{
-			echo $this->loadTemplate('results');
-		}
+		echo $this->loadTemplate('results');
 	}
 
 	else
