@@ -2,6 +2,7 @@
 /**
  * Search view: the FLEXIcontent search plugin returns only the shown page when no other search plugin can add rows.
  * With a search plugin of another extension installed the page is taken from the rows of all plugins together.
+ * The same holds for a plugin that extends one of the two FLEXIcontent classes, and for a second paging plugin.
  *
  * Run: php tests/search-page-providers.php
  */
@@ -16,6 +17,8 @@ namespace {
 	class plgSearchFlexiadvsearch {}
 	class plgSearchFlexisearch {}
 	class OtherSearchPlugin {}
+	class DerivedAdvancedSearch extends plgSearchFlexiadvsearch {}
+	class DerivedBasicSearch extends plgSearchFlexisearch {}
 
 	/** The application: values, the listeners of the event and the event itself */
 	class SearchApp
@@ -82,6 +85,24 @@ namespace {
 		list($rows, $total, $pages) = $run(array($extra), $start);
 		if ($rows !== $expected || $total !== 5 || $pages !== array(null)) $fail('other plugin: page at ' . $start . ' is ' . json_encode($rows) . ' of ' . $total);
 	}
+
+	// 2b. A plugin that extends a FLEXIcontent search class and adds a row of its own counts as another extension
+	foreach (array(new DerivedBasicSearch, new DerivedAdvancedSearch) as $derived)
+	{
+		$extra = array($derived, static function ($areas) { return array(99); });
+		foreach (array(0 => array(1, 2), 2 => array(3, 4), 4 => array(99)) as $start => $expected)
+		{
+			list($rows, $total, $pages) = $run(array($extra), $start);
+			if ($rows !== $expected || $total !== 5 || $pages !== array(null)) $fail(get_class($derived) . ': page at ' . $start . ' is ' . json_encode($rows) . ' of ' . $total);
+		}
+	}
+
+	// 2c. The paging plugin registered twice: both return full lists, the page is taken from all eight rows
+	$app = \Joomla\CMS\Factory::$app = new SearchApp;
+	$app->listeners[] = $listener(new plgSearchFlexiadvsearch, $flexi($app));
+	$app->listeners[] = $listener(new plgSearchFlexiadvsearch, $flexi($app));
+	$model = new SearchPages; $model->state = array('limit' => 2, 'limitstart' => 4, 'keyword' => 'x');
+	if ($model->getData() !== array(1, 2) || $model->_total !== 8 || $app->pages !== array(null, null)) $fail('paging plugin twice');
 
 	// 3. A listener that is not a plugin method (a plain function): not known to be ours, so no page request either
 	$app = \Joomla\CMS\Factory::$app = new SearchApp;

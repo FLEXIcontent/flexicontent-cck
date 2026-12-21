@@ -224,23 +224,28 @@ class FLEXIcontentModelSearch extends \Joomla\CMS\MVC\Model\BaseDatabaseModel
 			);
 
 			// The FLEXIcontent plugin may fetch the shown page only when nothing else can add rows: its area is the only one
-			// asked for, and no search plugin of another extension listens. Such a plugin can answer any area, so with one
-			// installed every plugin returns its full list and the page is taken from all rows together, as before
+			// asked for, and the listeners are the two search plugins of FLEXIcontent themselves, the paging one exactly once.
+			// Any other listener can answer any area: a plugin of another extension, a plain function, and also a class that
+			// extends one of the two (it may add rows of its own). Then every plugin returns its full list and the page is
+			// taken from all rows together, as before
 			$onlyOwnPlugins = FLEXI_J40GE;
+			$pagingPlugins  = 0;
 			foreach ($onlyOwnPlugins ? $app->getDispatcher()->getListeners('onContentSearch') : array() as $listener)
 			{
 				$owner = $listener instanceof \Closure
 					? (new \ReflectionFunction($listener))->getClosureThis()
 					: (is_array($listener) && is_object($listener[0]) ? $listener[0] : null);
+				$class = is_object($owner) ? strtolower(get_class($owner)) : '';
 
-				if (!$owner instanceof \plgSearchFlexiadvsearch && !$owner instanceof \plgSearchFlexisearch)
+				if ($class !== 'plgsearchflexiadvsearch' && $class !== 'plgsearchflexisearch')
 				{
 					$onlyOwnPlugins = false;
 					break;
 				}
+				$pagingPlugins += $class === 'plgsearchflexiadvsearch';
 			}
 
-			$page = $onlyOwnPlugins && $this->getState('limit') > 0 && $search_data[3] === ['flexicontent']
+			$page = $onlyOwnPlugins && $pagingPlugins === 1 && $this->getState('limit') > 0 && $search_data[3] === ['flexicontent']
 				? [(int) $this->getState('limitstart'), (int) $this->getState('limit')] : null;
 			$oldPage = $app->get('flexicontent.search_page');
 			$oldTotal = $app->get('flexicontent.search_paged_total');
