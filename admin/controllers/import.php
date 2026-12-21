@@ -730,13 +730,6 @@ class FlexicontentControllerImport extends FlexicontentControllerBaseAdmin
 					}
 				}
 
-				// Trim item's data
-				foreach ($contents as $fields)
-				{
-					$fields = flexicontent_html::arrayTrim($fields);
-				}
-
-				// Set csvfile contens and columns information
 				$conf['contents']   = & $contents;
 
 				// ***
@@ -787,6 +780,9 @@ class FlexicontentControllerImport extends FlexicontentControllerBaseAdmin
 				 */
 				$this->checkfiles($conf, $parse_log, $task);
 				$this->parsevalues($conf, $parse_log, $task);
+
+				// The preview and all import steps use contents_parsed only.
+				unset($conf['contents'], $contents);
 
 				if ($task === 'initcsv')
 				{
