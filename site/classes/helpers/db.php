@@ -1465,6 +1465,13 @@ class flexicontent_db
 	 */
 	static function getBooleanSearchWords($words, $tbl = 'flexicontent_items_ext', $col = 'search_index', $required_words = false)
 	{
+		// preg_split() with the u modifier returns false for text that is not valid UTF-8 (for example a link
+		// pasted into the search box and cut in the middle of an encoded character): there is nothing to search for
+		if (!is_array($words))
+		{
+			return array();
+		}
+
 		if (self::getTableEngine($tbl) !== 'innodb')
 		{
 			return $words;
