@@ -678,7 +678,7 @@ class FlexicontentModelCategory extends \Joomla\CMS\MVC\Model\BaseDatabaseModel 
 		$counting = true;
 		$extra_where = '';
 
-		if ($query_ids == -1)
+		if ($query_ids == -1 || $query_ids == -2)
 		{
 			// Get FROM and JOIN SQL CLAUSES
 			$fromjoin = $this->_buildItemFromJoin($counting);
@@ -836,6 +836,11 @@ class FlexicontentModelCategory extends \Joomla\CMS\MVC\Model\BaseDatabaseModel 
 				;
 		}
 
+		elseif ($query_ids == -2)
+		{
+			$query = ' SELECT i.id ';  // the id set of the list, for a sub-query: no order, no total, no limit
+		}
+
 		elseif (!$query_ids)
 		{
 			// The total of the list is a column of the list: COUNT(*) OVER(), one statement instead of SQL_CALC_FOUND_ROWS
@@ -892,7 +897,7 @@ class FlexicontentModelCategory extends \Joomla\CMS\MVC\Model\BaseDatabaseModel 
 
 		$query .= $fromjoin;
 
-		if ($query_ids == -1)
+		if ($query_ids == -1 || $query_ids == -2)
 		{
 			$query .= ""
 				. $where . $extra_where

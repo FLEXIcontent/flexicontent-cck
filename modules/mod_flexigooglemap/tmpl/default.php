@@ -30,9 +30,6 @@ $wa = $document->getWebAssetManager();
 $modified = filemtime(__DIR__ . '/../assets/css/style.css');
 $wa->registerAndUseStyle('mod_flexigooglemap.style', Uri::root(true) . '/modules/mod_flexigooglemap/assets/css/style.css?v=' . $modified);
 
-$itemmodel_name = 'FlexicontentModelItem';
-$itemmodel = new $itemmodel_name();
-
 Text::script('MOD_FLEXIGOOGLEMAP_GEOLOCATION_NOT_SUPPORTED');
 Text::script('MOD_FLEXIGOOGLEMAP_SEARCHING_TXT');
 Text::script('MOD_FLEXIGOOGLEMAP_GEOLOCATION_UNABLE');
@@ -471,9 +468,13 @@ CSS;
 
 
 <?php if ($mapapi === 'googlemap') : ?>
-
-
-	<script src="modules/mod_flexigooglemap/assets/js/markerclusterer.js"></script>
+<?php
+	// Once per page (same asset name for every instance), from the site root, deferred: the map starts on DOMContentLoaded
+	if ($clustermode)
+	{
+		$wa->registerAndUseScript('mod_flexigooglemap.markerclusterer', Uri::root(true) . '/modules/mod_flexigooglemap/assets/js/markerclusterer.js?v=' . filemtime(__DIR__ . '/../assets/js/markerclusterer.js'), array(), array('defer' => true));
+	}
+?>
 	<script>
 		// Global reference to map
 		var module_map_<?= $module->id; ?>;

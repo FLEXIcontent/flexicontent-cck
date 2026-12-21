@@ -157,11 +157,12 @@ class modFlexigooglemapHelper
 		 * Intersect with the item IDs of the current view's filtered item list,
 		 * so that markers follow the currently applied filters
 		 */
-		$filtered_ids = static::getFilteredItemIdsForView();
-		if (is_array($filtered_ids))
+		// The current category view's filtered list as a sub-query: the database matches the few items
+		// that have a location against it, instead of returning every listed id to PHP
+		$filtered_query = static::getFilteredItemsQueryForView();   // string, or false outside a category view
+		if ($filtered_query !== false)
 		{
-			if (empty($filtered_ids)) return [];
-			$queryLoc .= ' AND a.id IN (' . implode(',', $filtered_ids) . ')';
+			$queryLoc .= ' AND a.id IN (' . $filtered_query . ')';
 		}
 
 		$queryLoc .= ' GROUP BY a.id, b.field_id, b.value, b.valueorder, c.id, ext.type_id'
@@ -171,6 +172,71 @@ class modFlexigooglemapHelper
 		return $itemsLoc;
 	}
 
+
+	/**
+	 * The parts of a stored address value, when it can be shown on the map: it must have a latitude and a longitude
+	 *
+	 * @param   mixed  $value  The stored value of the address field (serialized), or its parts
+	 *
+	 * @return  array|false  The parts of the address, false for a value without usable coordinates
+	 */
+	public static function getUsableCoordinates($value)
+	{
+		$coords = flexicontent_db::unserialize_array($value, false, false);
+
+		if (!$coords || !isset($coords['lat']) || !isset($coords['lon'])) return false;
+		if (!is_scalar($coords['lat']) || !is_scalar($coords['lon'])) return false;
+		if (!strlen((string) $coords['lat']) || !strlen((string) $coords['lon'])) return false;
+
+		return $coords;
+	}
+
+
+	/**
+	 * Size of a custom marker image. Many locations share a few marker files: every file is read once per request
+	 *
+	 * @param   string  $marker_path  Absolute path of the image
+	 *
+	 * @return  array|false  What getimagesize() returns
+	 */
+	public static function getMarkerSize($marker_path)
+	{
+		static $sizes = array();
+
+		if (!array_key_exists($marker_path, $sizes))
+		{
+			$sizes[$marker_path] = getimagesize($marker_path);
+		}
+
+		return $sizes[$marker_path];
+	}
+
+
+	/** As getFilteredItemIdsForView(), but returns the id-set statement instead of the ids */
+	public static function getFilteredItemsQueryForView()
+	{
+		static $filtered_query = null;
+		if ($filtered_query !== null) return $filtered_query;
+
+		$jinput = \Joomla\CMS\Factory::getApplication()->input;
+		if ($jinput->get('option', '', 'cmd') !== 'com_flexicontent' || $jinput->get('view', '', 'cmd') !== 'category')
+		{
+			return $filtered_query = false;
+		}
+
+		try
+		{
+			$cat_model = new FlexicontentModelCategory();
+			$cat_model->getCategory(null, $raiseErrors=false, $checkAccess=false);
+			$filtered_query = $cat_model->_buildQuery(-2);
+		}
+		catch (Exception $e)
+		{
+			$filtered_query = false;
+		}
+
+		return $filtered_query;
+	}
 
 	/**
 	 * Get the item IDs of the current view's filtered item list (all results, not limited by pagination)
