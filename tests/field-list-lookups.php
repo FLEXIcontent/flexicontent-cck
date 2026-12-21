@@ -93,6 +93,8 @@ namespace {
 	$a = (object) ['field_type'=>'authoritems', 'label'=>'Author', 'parameters'=>new Registry()];
 	$m = (object) ['field_type'=>'fcloadmodule', 'label'=>'Module', 'parameters'=>new Registry(['modules'=>1]), 'id'=>4, 'value'=>[]];
 	$j = (object) ['parameters'=>new Registry(['display_text'=>'{{user->name}} __profile_url__'])];
+	$profile->onPrepareItemsDisplay($j, array_map(static function ($id) { return (object) ['created_by' => $id]; }, range(1,20)), 'category');
+	checkList($app->contacts === 1 && str_contains($app->query, '19,20)'), 'One contact query for the entire list');
 	foreach (range(1,20) as $id) {
 		$item = (object) ['created_by'=>$id, 'cuname'=>'user'.$id];
 		$author->onDisplayFieldValue($a, $item);
@@ -104,11 +106,11 @@ namespace {
 	$author->onDisplayFieldValue($a, (object)['created_by'=>99]);
 	checkList($app->lookups===1 && end(FlexicontentHelperRoute::$slugs)==='99:fallback', 'Fallback author');
 	$html = $profile->listing($j, range(1,20));
-	checkList(str_contains($html[0], 'id=123') && str_contains($html[19], 'user20') && $app->contacts===20 && UserHelper::$loads===0, 'Cache contact hits and misses');
+	checkList(str_contains($html[0], 'id=123') && str_contains($html[19], 'user20') && $app->contacts===1 && UserHelper::$loads===0, 'Cache contact hits and misses');
 	$j->parameters->set('load_user_profile', 1);
 	$profile->listing($j, range(1,20));
 	$profile->listing($j, range(1,20));
-	checkList(UserHelper::$loads===20 && $app->contacts===20, 'Opt-in profile loads once per user');
+	checkList(UserHelper::$loads===20 && $app->contacts===1, 'Opt-in profile loads once per user');
 	foreach ([2,3] as $id) {
 		$m->parameters->set('modules',$id);
 		$m->display = null;

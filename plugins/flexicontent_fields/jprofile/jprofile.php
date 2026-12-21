@@ -25,6 +25,38 @@ class plgFlexicontent_fieldsJProfile extends FCField
 
 	static $users = array();
 	protected static $contacts = array();
+
+	public function onPrepareItemsDisplay($field, $items, $view)
+	{
+		if ((int) $field->parameters->get('link_to_profile', 1) !== 1 || !in_array($field->parameters->get('viewlayout', ''), ['', 'default'], true)) return;
+		$mode = (int) $field->parameters->get('displayed_user', 1);
+		if ($mode === 3) return;
+
+		$values = [];
+		foreach ($items as $item)
+		{
+			$ids = $mode === 2 ? ($item->fieldvalues[$field->id] ?? []) : [$item->created_by ?? 0];
+			foreach ((array) $ids as $id) $values[(int) $id] = (int) $id;
+		}
+		static::loadContacts($values);
+	}
+
+	protected static function loadContacts($values)
+	{
+		$uids = [];
+		foreach ($values as $value)
+		{
+			$uid = (int) $value;
+			if ($uid && !isset(static::$contacts[$uid])) $uids[$uid] = $uid;
+		}
+		foreach (array_chunk($uids, 500) as $chunk)
+		{
+			$query = 'SELECT * FROM #__contact_details WHERE user_id IN (' . implode(',', $chunk) . ')';
+			$found = \Joomla\CMS\Factory::getContainer()->get(\Joomla\Database\DatabaseInterface::class)->setQuery($query)->loadObjectList('user_id');
+			foreach ($chunk as $uid) static::$contacts[$uid] = $found[$uid] ?? false;
+		}
+	}
+
 	protected static $profilesLoaded = array();
 
 	// ***

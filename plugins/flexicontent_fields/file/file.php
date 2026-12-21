@@ -600,6 +600,20 @@ class plgFlexicontent_fieldsFile extends FCField
 	}
 
 
+	/** Prime the same published file cache used by the normal display path. */
+	public function onPrepareItemsDisplay($field, $items, $view)
+	{
+		$ids = [];
+		foreach ($items as $item)
+		{
+			foreach ((array) ($item->fieldvalues[$field->id] ?? []) as $value)
+			{
+				if (is_numeric($value) && (int) $value > 0) $ids[(int) $value] = (int) $value;
+			}
+		}
+		foreach (array_chunk($ids, 500) as $batch) $this->getFileData($batch, true);
+	}
+
 	// Method to create field's HTML display for frontend views
 	public function onDisplayFieldValue(&$field, $item, $values = null, $prop = 'display')
 	{
@@ -1670,7 +1684,10 @@ class plgFlexicontent_fieldsFile extends FCField
 	function getFileData($fid, $published = 1, $extra_select = '')
 	{
 		// Find which file data are already cached, and if no new file ids to query, then return cached only data
-		static $cached_data = array();
+		static $groups = [];
+		$key = (int) (bool) $published . '|' . $extra_select;
+		$groups[$key] ??= [];
+		$cached_data = & $groups[$key];
 
 		$return_data = array();
 		$new_ids = array();
