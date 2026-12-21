@@ -1342,7 +1342,8 @@ return $html;
 		// *** Filter by publication state, (except for item state which is a special scope, below)
 		// ***
 
-		$where  = ' WHERE c.published = 1 AND i.catid IN (' . flexicontent_security::viewableCategoryIdList($user, true, (bool) $show_noauth) . ')';
+		$categoryCondition = 'c.published = 1';
+		$where  = ' WHERE i.catid IN (' . flexicontent_security::viewableCategoryIdList($user, true, (bool) $show_noauth) . ')';
 		$where .= FLEXI_J16GE ? '' : ' AND i.sectionid = ' . FLEXI_SECTION;
 
 		$ignore_up_down_dates = $params->get('ignore_up_down_dates', 0);  // 1: ignore publish_up, 2: ignore publish_donw, 3: ignore both
@@ -1671,7 +1672,7 @@ return $html;
 						</div>';
 					return;
 				}
-				$where .= ' AND c.id NOT IN (' . implode(',', $catids_arr) . ')';
+				$categoryCondition .= ' AND c.id NOT IN (' . implode(',', $catids_arr) . ')';
 			}
 
 			// Include method
@@ -1690,7 +1691,7 @@ return $html;
 					}
 					else
 					{
-						$where .= ' AND c.id IN (' . implode(',', $catids_arr) . ')';
+						$categoryCondition .= ' AND c.id IN (' . implode(',', $catids_arr) . ')';
 					}
 				}
 
@@ -1725,29 +1726,11 @@ return $html;
 			{
 				// IF $cid is not set then use the main category id of the (current) item
 				$cid = $cid ? $cid : $curitem->catid;
-
-				// Retrieve extra categories, such children or parent categories
-				$catids_arr = flexicontent_cats::getExtraCats(array($cid), $treeinclude, $curritemcats);
 			}
 
 			elseif ($isflexi_catview)
 			{
 				$cid = $jinput->get(($option == 'com_content' ? 'id' : 'cid'), 0, 'int');   // current category ID or category ID of current item
-				if (!$cid)
-				{
-					$_cids = $jinput->get('cids', '', 'string');
-					if ( !is_array($_cids) )
-					{
-						$_cids = preg_replace( '/[^0-9,]/i', '', (string) $_cids );
-						$_cids = explode(',', $_cids);
-					}
-					// make sure given data are integers ... !!
-					$cids = array();
-					foreach ($_cids as $i => $_id)  if ((int) $_id) $cids[] = (int) $_id;
-
-					// Retrieve extra categories, such children or parent categories
-					$catids_arr = flexicontent_cats::getExtraCats(array($cid), $treeinclude, array());
-				}
 			}
 
 			// Nothing to display
@@ -1775,7 +1758,7 @@ return $html;
 			{
 				if (!$apply_config_per_category)
 				{
-					$where .= ' AND c.id IN (' . implode(',', $catids_arr) . ')';
+					$categoryCondition .= ' AND c.id IN (' . implode(',', $catids_arr) . ')';
 				}
 
 				// Applying configuration per category
@@ -1794,7 +1777,7 @@ return $html;
 
 			else
 			{
-				$where .= ' AND c.id NOT IN (' . implode(',', $catids_arr) . ')';
+				$categoryCondition .= ' AND c.id NOT IN (' . implode(',', $catids_arr) . ')';
 			}
 		}
 
@@ -2655,6 +2638,17 @@ return $html;
 
 		// With "show found items" the total of the list is a column of the list: COUNT(*) OVER(), counted after GROUP BY.
 		// One statement instead of SQL_CALC_FOUND_ROWS + FOUND_ROWS(), which MySQL 8.0.17+ deprecates
+		// An item with several published categories still contributes one ID.
+		// Retain the joins for per-category results, custom joins and category ordering.
+		$single = !$apply_config_per_category && !$joinaccess && !$join_favs && !$join_date
+			&& !$orderby_join && !$join_field_filters && !in_array('commented', $ordering)
+			&& !in_array('rated', $ordering) && !preg_match('/\b(?:rel|c)\./i', $orderby . $where . $where_field_filters);
+		$categoryJoin = ' JOIN #__categories AS c ON c.id = rel.catid';
+		$idWhere = $where . ($single
+			? ' AND EXISTS (SELECT 1 FROM #__flexicontent_cats_item_relations AS rel'
+				. $categoryJoin . ' WHERE rel.itemid = i.id AND ' . $categoryCondition . ')'
+			: ' AND ' . $categoryCondition);
+
 		$items_query 	= 'SELECT '
 			. ' i.id '
 			. (in_array('commented', $ordering) ? $select_comments : '')
@@ -2663,8 +2657,7 @@ return $html;
 			. ' FROM #__flexicontent_items_tmp AS i'
 			. ' JOIN #__flexicontent_items_ext AS ie on ie.item_id = i.id'
 			. ' JOIN #__flexicontent_types AS ty on ie.type_id = ty.id'
-			. ' JOIN #__flexicontent_cats_item_relations AS rel ON rel.itemid = i.id'
-			. ' JOIN #__categories AS  c ON  c.id = rel.catid'
+			. ($single ? '' : ' JOIN #__flexicontent_cats_item_relations AS rel ON rel.itemid = i.id' . $categoryJoin)
 			. ' JOIN #__categories AS mc ON mc.id = i.catid'
 			. $joinaccess
 			. $join_favs
@@ -2673,9 +2666,9 @@ return $html;
 			. (in_array('rated', $ordering) ? $join_rated : '')
 			. $orderby_join
 			. $join_field_filters
-			. $where .' '. ($apply_config_per_category ? '__CID_WHERE__' : '')
+			. $idWhere .' '. ($apply_config_per_category ? '__CID_WHERE__' : '')
 			. $where_field_filters
-			. ' GROUP BY i.id'
+			. ($single ? '' : ' GROUP BY i.id')
 			. (!$behaviour_items && $method_items == 3 && $items_use_order ? ' ORDER BY FIELD(i.id, '. $items .')' : $orderby
 				// A unique last sort key. Without SQL_CALC_FOUND_ROWS the database may stop sorting at the LIMIT,
 				// and rows with equal sort values could then repeat or go missing across pages
@@ -2743,6 +2736,10 @@ return $html;
 			$multiquery_cats = array(0 => '');
 		}
 
+		// The same item can appear in multiple categories. Load its details once, then
+		// clone before applying each category's link choice and layout preparation.
+		$idsByCategory = [];
+		$unique = [];
 		foreach ($multiquery_cats as $catid => $cat_where)
 		{
 			$_microtime = microtime(1);
@@ -2773,25 +2770,29 @@ return $html;
 			@ $mod_fc_run_times['query_items'] += microtime(1) - $_microtime;
 
 			// Check for no content found for given category
-			if (empty($content))
-			{
-				$cat_items_arr[$catid] = array();
-				continue;
-			}
+			$idsByCategory[$catid] = $content;
+			foreach ($content as $id) $unique[$id] = (int) $id;
+		}
 
-			$_microtime = microtime(1);
-			// Get content list data per given category
-			$per_cat_query = str_replace('__content__', implode(',',$content), $items_query_data);
-			$db->setQuery($per_cat_query, 0, $count);
-			$_rows = $db->loadObjectList('item_id');
-			@ $mod_fc_run_times['query_items_sec'] += microtime(1) - $_microtime;
+		$_microtime = microtime(1);
+		$_rows = [];
+		foreach (array_chunk($unique, 500) as $batch)
+		{
+			$sql = str_replace('__content__', implode(',', $batch), $items_query_data);
+			$_rows += $db->setQuery($sql)->loadObjectList('item_id');
+		}
+		if ($_rows) flexicontent_db::getOriginalContentItemids($_rows);
+		@ $mod_fc_run_times['query_items_sec'] += microtime(1) - $_microtime;
 
-			// Secondary content list ordering and assign content list per category
+		$cat_items_arr = [];
+		foreach ($idsByCategory as $catid => $content)
+		{
 			$rows = array();
 
 			foreach ($content as $_id)
 			{
-				$row = $_rows[$_id];
+				if (!isset($_rows[$_id])) continue;
+				$row = count($idsByCategory) > 1 ? clone $_rows[$_id] : $_rows[$_id];
 				if ($linkCats)
 				{
 					// Prefer the current block, an in-scope main category, the forced menu
@@ -2806,15 +2807,8 @@ return $html;
 			}
 
 			$cat_items_arr[$catid] = $rows;
-
-			// Get Original content ids for creating some untranslatable fields that have share data (like shared folders)
-			flexicontent_db::getOriginalContentItemids($cat_items_arr[$catid]);
 		}
 
-
-		/**
-		 * Return items indexed per category id OR via empty string if not apply configuration per category
-		 */
 		return $cat_items_arr;
 	}
 
