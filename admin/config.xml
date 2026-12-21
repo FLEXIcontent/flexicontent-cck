@@ -2607,6 +2607,7 @@
 			</field>
 
 			<field name="" type="separator" default="FLEXI_DL_LIMIT_TAB" icon_class="icon-download" level="tab_open" box_type="1" remove_boxes="2" />
+			<field name="multi_download_max_files" type="number" default="0" min="0" label="FLEXI_MULTI_DOWNLOAD_MAX" description="FLEXI_MULTI_DOWNLOAD_MAX_DESC" />
 			<field name="dl_limit_enable" type="radio" default="0" label="FLEXI_DL_LIMIT_ENABLE" description="FLEXI_DL_LIMIT_ENABLE_DESC" class="btn-group btn-group-yesno">
 				<option value="0">FLEXI_NO</option>
 				<option value="1">FLEXI_YES</option>
