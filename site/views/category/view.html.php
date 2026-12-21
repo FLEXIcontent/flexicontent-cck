@@ -583,9 +583,7 @@ class FlexicontentViewCategory extends \Joomla\CMS\MVC\View\HtmlView
 				$type_params[$item->type_id] = new \Joomla\Registry\Registry($type_attribs[$item->type_id]);
 			}
 			$item->params = clone($type_params[$item->type_id]);
-			$item->params->merge( isset($item->parameters) && $item->parameters instanceof \Joomla\Registry\Registry
-				? $item->parameters                                  // decoded by FlexicontentFields::getItemFields()
-				: new \Joomla\Registry\Registry($item->attribs) );
+			$item->params->merge( new \Joomla\Registry\Registry($item->attribs) );
 
 			// We must check if the current category is in the categories of the item ..
 			$item_in_category=false;
