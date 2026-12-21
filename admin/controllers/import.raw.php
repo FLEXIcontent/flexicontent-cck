@@ -66,7 +66,7 @@ class FlexicontentControllerImport extends FlexicontentControllerBaseAdmin
 
 		if (!empty($conf))
 		{
-			$parsed_count = count($conf['contents_parsed'] ?? []);
+			$parsed_count = $conf['rows_count'] ?? count($conf['contents_parsed'] ?? []);
 			echo 'success|' . $parsed_count . '|' . $lineno . '|' . \Joomla\CMS\Session\Session::getFormToken();
 		}
 		else

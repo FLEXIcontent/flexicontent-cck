@@ -5,7 +5,7 @@
  *
  * @author          Emmanuel Danan, Georgios Papadakis, Yannick Berges, others, see contributor page
  * @link            https://flexicontent.org
- * @copyright       Copyright © 2018, FLEXIcontent team, All Rights Reserved
+ * @copyright       Copyright Â© 2018, FLEXIcontent team, All Rights Reserved
  * @license         http://www.gnu.org/licenses/gpl-2.0.html GNU/GPL
  */
 
@@ -27,6 +27,8 @@ spl_autoload_register(static function ($class) {
  */
 class FlexicontentViewImport extends FlexicontentViewBaseRecords
 {
+	private $rowsMissing = false;
+
 	public function display($tpl = null)
 	{
 		/**
@@ -69,6 +71,31 @@ class FlexicontentViewImport extends FlexicontentViewBaseRecords
 		$this->conf   = $session->get('csvimport_config', "", 'flexicontent');
 		$this->conf   = unserialize($this->conf ? ($has_zlib ? zlib_decode(base64_decode($this->conf)) : base64_decode($this->conf)) : '');
 		$this->lineno = $session->get('csvimport_lineno', 999999, 'flexicontent');
+
+		if (!empty($this->conf['rows_id']))
+		{
+			require_once dirname(__DIR__, 2) . '/helpers/importrows.php';
+			$total = $this->conf['rows_count'];
+			if ($this->lineno >= $total)
+			{
+				// The final import step has already released the temporary file.
+				$this->conf = null;
+			}
+			elseif ($task !== 'processcsv')
+			{
+				$end = $jinput->getInt('preview_all') === 1 ? $total : min($total, FlexicontentImportRows::PREVIEW_LIMIT);
+				try
+				{
+					$this->conf['contents_parsed'] = FlexicontentImportRows::read($this->conf, 1, $end);
+				}
+				catch (\RuntimeException $e)
+				{
+					// Keep the cursor intact for a retry on the original host.
+					$this->rowsMissing = true;
+					$this->conf = null;
+				}
+			}
+		}
 
 		// This is the flag if CSV file has been parsed (import form already submitted), thus to display the imported data
 		$session->set('csvimport_parse_log', null, 'flexicontent');
@@ -129,6 +156,14 @@ class FlexicontentViewImport extends FlexicontentViewBaseRecords
 
 		// Create the toolbar
 		$this->setToolbar();
+
+		if ($this->rowsMissing)
+		{
+			// Reset must not trigger validation of a new upload, content type or category.
+			$this->setLayout('import');
+			parent::display('missing');
+			return;
+		}
 
 
 		// Get types
@@ -425,9 +460,9 @@ class FlexicontentViewImport extends FlexicontentViewBaseRecords
 
 		$loading_msg = flexicontent_html::encodeHTML(\Joomla\CMS\Language\Text::_('FLEXI_LOADING') .' ... '. \Joomla\CMS\Language\Text::_('FLEXI_PLEASE_WAIT'), 2);
 
-		if (!empty($this->conf))
+		if (!empty($this->conf) || $this->rowsMissing)
 		{
-			if ($task !== 'processcsv')
+			if (!$this->rowsMissing && $task !== 'processcsv')
 			{
 				$btn_task  = $contrl . 'processcsv';
 				$btn_title = empty($this->lineno)
