@@ -2019,24 +2019,7 @@ class FlexicontentTasksCore
 		$plg = new $className($dispatcher, array('type' => $extfolder, 'name' => $extname, 'params' => isset($plg_db_data->params) ? $plg_db_data->params : ''));
 
 		global $globalcats;
-		$cache_enabled = defined('FLEXI_CACHE') && FLEXI_CACHE;
-		$cache_time    = defined('FLEXI_CACHE_TIME') ? FLEXI_CACHE_TIME : 3600;
-
-		if ($cache_enabled && isset($plg))
-		{
-			$catscache = \Joomla\CMS\Factory::getContainer()->get(\Joomla\CMS\Cache\CacheControllerFactoryInterface::class)->createCacheController('callback', ['defaultgroup' => 'com_flexicontent_cats']);
-
-			$catscache->setCaching(1);
-			$catscache->setLifeTime($cache_time);
-			$globalcats = $catscache->get(
-				array($plg, 'getCategoriesTree'),
-				array()
-			);
-		}
-		elseif (isset($plg) && method_exists($plg, 'getCategoriesTree'))
-		{
-			$globalcats = $plg->getCategoriesTree();
-		}
+		$globalcats = $plg->loadCategoriesTree();
 	}
 
 

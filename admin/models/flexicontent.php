@@ -2530,6 +2530,8 @@ class FlexicontentModelFlexicontent extends \Joomla\CMS\MVC\Model\BaseDatabaseMo
 		$this->cleanCache(null, $client = 1);
 		$this->cleanCache($group = 'com_flexicontent_cats', $client = 0);
 		$this->cleanCache($group = 'com_flexicontent_cats', $client = 1);
+		$this->cleanCache('com_flexicontent_tree', 0);
+		$this->cleanCache('com_flexicontent_tree', 1);
 
 		// Indicate to our system plugin that its category cache needs to be cleaned
 		Factory::getApplication()->getSession()->set('clear_cats_cache', 1, 'flexicontent');
