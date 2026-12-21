@@ -299,10 +299,13 @@ class modFlexigooglemapHelper
 		$markerMode  = (int) $params->get('markermode', $params->get('lettermarkermode', 0));
 		$markerImage = $params->get('markerimage', '');
 
+		// The file of the image, the image picker of Joomla adds its own details after a '#'
+		$markerFile = JPATH_SITE . '/' . explode('#', (string) $markerImage, 2)[0];
+
 		/**
-		 * Fall-back to the default marker icon if custom image not set
+		 * Fall-back to the default marker icon if custom image not set, or if its file no longer exists
 		 */
-		$markerMode = $markerMode === 1 && !$markerImage
+		$markerMode = ($markerMode === 1 && !$markerImage) || ($markerMode === 0 && !is_file($markerFile))
 			? -1   // Default marker icon
 			: $markerMode;
 
@@ -328,7 +331,7 @@ class modFlexigooglemapHelper
 			 * 'Local image file' mode
 			 */
 			case 0:
-				$defaultMarker_path = JPATH_SITE . '/' . $markerImage;
+				$defaultMarker_path = $markerFile;
 				$defaultMarker_url  = Uri::root(true) . '/' . $markerImage;
 				break;
 
