@@ -2022,6 +2022,25 @@ class FlexicontentModelItems extends FCModelAdminList
 	}
 
 
+	/** Keep large text values in their own statement and group smaller rows. */
+	private function insertCopyRows(string $sql, iterable $tuples)
+	{
+		$part = [];
+		$size = 0;
+		foreach ($tuples as $tuple)
+		{
+			if ($part && ($size + strlen($tuple) > 524288 || count($part) >= 100))
+			{
+				$this->_db->setQuery($sql . implode(',', $part))->execute();
+				$part = [];
+				$size = 0;
+			}
+			$part[] = $tuple;
+			$size += strlen($tuple) + 1;
+		}
+		if ($part) $this->_db->setQuery($sql . implode(',', $part))->execute();
+	}
+
 	/**
 	 * Machine translation of the items copied by copyitems(): source item id => language => result of
 	 * FlexicontentItemTranslator::translate(), null for plain copies
@@ -2339,38 +2358,42 @@ class FlexicontentModelItems extends FCModelAdminList
 					 */
 
 					$doTranslation = $translate_method == 3 || $translate_method == 4;
-					$query 	= 'SELECT fir.*, f.* '
-						. ' FROM #__flexicontent_fields_item_relations as fir'
-						. ' LEFT JOIN #__flexicontent_fields as f ON f.id=fir.field_id'
-						. ' WHERE item_id = '. $sourceid
-					;
-					$this->_db->setQuery($query);
-					$fields = $this->_db->loadObjectList();
-					//echo "<pre>"; print_r($fields); exit;
-
-					if ($doTranslation)  $this->translateFieldValues( $fields, $row, $lang_from, $lang_to);
-					//foreach ($fields as $field)  if ($field->field_type!='text' && $field->field_type!='textarea') { print_r($field->value); echo "<br><br>"; }
-
-					foreach($fields as $field)
+					$newId = (int) $row->id;
+					$insert = 'INSERT INTO #__flexicontent_fields_item_relations (field_id,item_id,valueorder,suborder,value) ';
+					if (!$doTranslation && !$translation)
 					{
-						if (strlen($field->value))
-						{
-							if ($translation)
-							{
-								$field->value = FlexicontentItemTranslator::fieldValue($translation, $field);
-							}
-
-							$field->item_id = $row->id;
-							$query 	= 'INSERT INTO #__flexicontent_fields_item_relations (`field_id`, `item_id`, `valueorder`, `suborder`, `value`)'
-								. ' VALUES(' . $field->field_id . ', ' . $field->item_id . ', ' . $field->valueorder . ', ' . $field->suborder . ', ' . $this->_db->Quote($field->value)
-								. ')'
-							;
-							$this->_db->setQuery($query)->execute();
-							flexicontent_db::setValues_commonDataTypes($field);
-						}
+						$this->_db->setQuery($insert . 'SELECT field_id,' . $newId . ',valueorder,suborder,value'
+							. ' FROM #__flexicontent_fields_item_relations WHERE item_id = ' . (int) $sourceid
+							. ' AND CHAR_LENGTH(value) > 0')->execute();
 					}
+					else
+					{
+						$query 	= 'SELECT fir.*, f.* '
+							. ' FROM #__flexicontent_fields_item_relations as fir'
+							. ' LEFT JOIN #__flexicontent_fields as f ON f.id=fir.field_id'
+							. ' WHERE item_id = '. $sourceid
+						;
+						$this->_db->setQuery($query);
+						$fields = $this->_db->loadObjectList();
+						//echo "<pre>"; print_r($fields); exit;
 
-					// The merged basic index was copied with the item row, copy the field-attributed rows too (word suggestions)
+						if ($doTranslation)  $this->translateFieldValues( $fields, $row, $lang_from, $lang_to);
+						//foreach ($fields as $field)  if ($field->field_type!='text' && $field->field_type!='textarea') { print_r($field->value); echo "<br><br>"; }
+						$tuples = [];
+						foreach ($fields as $field)
+						{
+							if (!strlen($field->value)) continue;
+							if ($translation) $field->value = FlexicontentItemTranslator::fieldValue($translation, $field);
+							$tuples[] = sprintf('(%d,%d,%d,%d,%s)', $field->field_id, $newId, $field->valueorder,
+								$field->suborder, $this->_db->Quote($field->value));
+						}
+						$this->insertCopyRows($insert . 'VALUES ', $tuples);
+						unset($tuples);
+					}
+					$this->_db->setQuery('UPDATE IGNORE #__flexicontent_fields_item_relations'
+						. ' SET value_integer = CAST(value AS SIGNED), value_decimal = CAST(value AS DECIMAL(65,15)),'
+						. ' value_datetime = CAST(value AS DATETIME) WHERE item_id = ' . $newId)->execute();
+
 					$this->_db->setQuery('INSERT IGNORE INTO #__flexicontent_basicsearch_index (item_id, field_id, search_index)'
 						. ' SELECT ' . (int) $row->id . ', field_id, search_index'
 						. ' FROM #__flexicontent_basicsearch_index'
@@ -2402,6 +2425,8 @@ class FlexicontentModelItems extends FCModelAdminList
 						? $this->_db->setQuery('SELECT name, id FROM #__flexicontent_fields WHERE iscore = 1 AND name IN (' . $this->_db->Quote('title') . ', ' . $this->_db->Quote('text') . ')')->loadAssocList('name', 'id')
 						: array();
 
+
+					$versions = [];
 					foreach ($curversions as $cv)
 					{
 						if ($translation)
@@ -2414,26 +2439,15 @@ class FlexicontentModelItems extends FCModelAdminList
 						{
 							$cv->value = serialize($target->categories);
 						}
-						$query 	= 'INSERT INTO #__flexicontent_items_versions (`version`, `field_id`, `item_id`, `valueorder`, `suborder`, `value`)'
-							. ' VALUES(1 ,'  . $cv->field_id . ', ' . $row->id . ', ' . $cv->valueorder . ', ' . $cv->suborder . ', ' . $this->_db->Quote($cv->value)
-							. ')'
-						;
-						$this->_db->setQuery($query)->execute();
+						$versions[] = sprintf('(1,%d,%d,%d,%d,%s)', $cv->field_id, $newId, $cv->valueorder,
+							$cv->suborder, $this->_db->Quote($cv->value));
 					}
+					$this->insertCopyRows('INSERT INTO #__flexicontent_items_versions (version,field_id,item_id,valueorder,suborder,value) VALUES ', $versions);
+					unset($versions);
+					$categoryRows = [];
+					foreach ($target->categories as $cat) $categoryRows[] = sprintf('(%d,%d)', $cat, $newId);
+					$this->insertCopyRows('INSERT INTO #__flexicontent_cats_item_relations (catid,itemid) VALUES ', $categoryRows);
 
-					foreach ($target->categories as $cat)
-					{
-						$query 	= 'INSERT INTO #__flexicontent_cats_item_relations (`catid`, `itemid`)'
-							.' VALUES(' . $cat . ',' . $row->id . ')'
-						;
-						$this->_db->setQuery($query)->execute();
-					}
-
-					// Collect tags: existing ones if keeping, plus user selection
-					// keeptags values:
-					// 0 = Do not copy tags from source, use only new tags (or empty if no new tags)
-					// 1 = Do not copy tags from source, use only new tags (or empty if no new tags)
-					// 2 = Copy tags from source and add new tags (skip duplicates)
 					$tags_source = array();
 
 					if ($keeptags === 2)
@@ -2477,12 +2491,9 @@ class FlexicontentModelItems extends FCModelAdminList
 
 					if (!empty($tags_final))
 					{
-						foreach($tags_final as $tag)
-						{
-							$query 	= 'INSERT INTO #__flexicontent_tags_item_relations (`tid`, `itemid`)'
-								.' VALUES(' . (int) $tag . ',' . (int) $row->id . ')';
-							$this->_db->setQuery($query)->execute();
-						}
+						$tagRows = [];
+						foreach ($tags_final as $tag) $tagRows[] = sprintf('(%d,%d)', $tag, $newId);
+						$this->insertCopyRows('INSERT INTO #__flexicontent_tags_item_relations (tid,itemid) VALUES ', $tagRows);
 					}
 
 					/**
