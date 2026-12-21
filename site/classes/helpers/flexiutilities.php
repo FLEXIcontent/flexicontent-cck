@@ -107,7 +107,11 @@ class FLEXIUtilities
 
 		// Final use joomla's API to load our template's language files -- (load english template language file then override with current language file)
 		\Joomla\CMS\Factory::getApplication()->getLanguage()->load($extension, $base_dir, 'en-GB', $reload=true);        // Fallback to english language template file
-		\Joomla\CMS\Factory::getApplication()->getLanguage()->load($extension, $base_dir, $language_tag, $reload=true);  // User's current language template file
+		// On English pages this is the file loaded just above
+		if ($language_tag !== 'en-GB')
+		{
+			\Joomla\CMS\Factory::getApplication()->getLanguage()->load($extension, $base_dir, $language_tag, $reload=true);  // User's current language template file
+		}
 
 		if ($print_logging_info) $fc_run_times['templates_parsing_ini'] += round(1000000 * 10 * (microtime(true) - $start_microtime)) / 10;
 	}

@@ -849,13 +849,12 @@ class plgFlexicontent_fieldsFile extends FCField
 			}
 			else
 			{
-				$uri  = \Joomla\CMS\Uri\Uri::getInstance();
-
-				$return   = strtr(base64_encode($uri->toString()), '+/=', '-_,');          // Current URL as return URL (but we will for id / cid)
-				$fcreturn = serialize( array('id' => $app->input->getInt('id'), 'cid' => $app->input->getInt('cid')) );  // a special url parameter, used by some SEF code
-				$noaccess_url = ComponentHelper::getParams( 'com_flexicontent' )->get('login_page', 'index.php?option=com_users&view=login')
-					. '&return='.$return
-					. '&fcreturn='.base64_encode($fcreturn);
+				// The same for every item of the request: current URL, id and cid
+				static $guest_login_url = null;
+				$guest_login_url ??= ComponentHelper::getParams('com_flexicontent')->get('login_page', 'index.php?option=com_users&view=login')
+					. '&return=' . strtr(base64_encode(\Joomla\CMS\Uri\Uri::getInstance()->toString()), '+/=', '-_,')
+					. '&fcreturn=' . base64_encode(serialize(array('id' => $app->input->getInt('id'), 'cid' => $app->input->getInt('cid'))));
+				$noaccess_url = $guest_login_url;
 			}
 
 			$noaccess_msg = $noaccess_msg_unlogged;
@@ -901,7 +900,8 @@ class plgFlexicontent_fieldsFile extends FCField
 
 		// Get user access level (these are multiple for J2.5)
 		$user = Factory::getApplication()->getIdentity();
-		$aid_arr = \Joomla\CMS\Access\Access::getAuthorisedViewLevels($user->id);
+		static $aid_by_user = array();
+		$aid_arr = $aid_by_user[$user->id] ??= \Joomla\CMS\Access\Access::getAuthorisedViewLevels($user->id);
 
 		$n = 0;
 

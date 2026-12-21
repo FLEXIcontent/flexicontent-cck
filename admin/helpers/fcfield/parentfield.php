@@ -70,8 +70,14 @@ class FCField extends \Joomla\CMS\Plugin\CMSPlugin
 			 * we load the ENGLISH language file (without forcing it, to avoid overwriting site-default), and then current language file
 			 */
 			$extension_name = 'plg_flexicontent_fields_' . $ft;
-			\Joomla\CMS\Factory::getApplication()->getLanguage()->load($extension_name, JPATH_ADMINISTRATOR, 'en-GB', $force_reload = false, $load_default = true);  // force_reload OFF
-			\Joomla\CMS\Factory::getApplication()->getLanguage()->load($extension_name, JPATH_ADMINISTRATOR, null, $force_reload = true, $load_default = true);  // force_reload ON
+			$lang = \Joomla\CMS\Factory::getApplication()->getLanguage();
+			$lang->load($extension_name, JPATH_ADMINISTRATOR, 'en-GB', $force_reload = false, $load_default = true);  // force_reload OFF
+
+			// On English pages the call above has loaded this file already
+			if ($lang->getTag() !== 'en-GB')
+			{
+				$lang->load($extension_name, JPATH_ADMINISTRATOR, null, $force_reload = true, $load_default = true);  // force_reload ON
+			}
 
 			// Import field type if not already imported
 			$class_name = 'plgFlexicontent_fields' . ucfirst($ft);
@@ -291,7 +297,7 @@ class FCField extends \Joomla\CMS\Plugin\CMSPlugin
 		}
 
 		// Current view variable
-		$view = $app->input->getCmd('flexi_callview', ($realview ?: 'item'));
+		$view = $app->getInput()->getCmd('flexi_callview', ($realview ?: 'item'));
 		$sfx = $view === 'item' ? '' : '_cat';
 
 		// Check if field should be rendered according to configuration
@@ -626,8 +632,9 @@ class FCField extends \Joomla\CMS\Plugin\CMSPlugin
 
 		// Current view variable
 		$app      = \Joomla\CMS\Factory::getApplication();
-		$realview = $app->input->getCmd('view', '');
-		$view     = \Joomla\CMS\Factory::getApplication()->input->getCmd('flexi_callview', ($realview ?: 'item'));
+		$input    = $app->getInput();   // $app->input is deprecated on Joomla 6: each read raises a deprecation
+		$realview = $input->getCmd('view', '');
+		$view     = $input->getCmd('flexi_callview', ($realview ?: 'item'));
 
 		/**
 		 * Get common parameters like: itemprop, value's prefix (pretext), suffix (posttext), separator, value list open/close text (opentag, closetag)
@@ -773,10 +780,14 @@ class FCField extends \Joomla\CMS\Plugin\CMSPlugin
 
 		// Value Prefix - Suffix, Value List Open Text - Close Text, replacing other field values, and item properties
 		$arr = array();
-		$arr['pretext']  = FlexicontentFields::replaceFieldValue($this->field, $this->item, \Joomla\CMS\Language\Text::_($this->field->parameters->get('pretext', '')), 'pretext');
-		$arr['posttext'] = FlexicontentFields::replaceFieldValue($this->field, $this->item, \Joomla\CMS\Language\Text::_($this->field->parameters->get('posttext', '')), 'posttext');
-		$arr['opentag']  = FlexicontentFields::replaceFieldValue($this->field, $this->item, \Joomla\CMS\Language\Text::_($this->field->parameters->get('opentag', '')), 'opentag');
-		$arr['closetag'] = FlexicontentFields::replaceFieldValue($this->field, $this->item, \Joomla\CMS\Language\Text::_($this->field->parameters->get('closetag', '')), 'closetag');
+		foreach (['pretext', 'posttext', 'opentag', 'closetag'] as $key)
+		{
+			$text = $this->field->parameters->get($key, '');
+			// An empty wrapper has no translation or item tokens to expand. Keep "0".
+			$arr[$key] = $text === '' || $text === null
+				? ''
+				: FlexicontentFields::replaceFieldValue($this->field, $this->item, \Joomla\CMS\Language\Text::_($text), $key);
+		}
 
 		// Add spaces to Value Prefix - Suffix texts
 		$arr['remove_space'] = $this->field->parameters->get('remove_space', 0);

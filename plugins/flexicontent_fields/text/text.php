@@ -398,7 +398,7 @@ class plgFlexicontent_fieldsText extends FCField
 		}
 
 		// Current view variable
-		$view = $app->input->getCmd('flexi_callview', ($realview ?: 'item'));
+		$view = $app->getInput()->getCmd('flexi_callview', ($realview ?: 'item'));
 		$sfx = $view === 'item' ? '' : '_cat';
 
 		// Check if field should be rendered according to configuration

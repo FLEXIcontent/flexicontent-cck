@@ -1124,9 +1124,14 @@ class FlexicontentFields
 			// ***********************************************************************
 			// We use a custom Dispatcher to allow selective Content Plugin triggering
 			// ***********************************************************************
-			require_once (JPATH_SITE.DS.'components'.DS.'com_flexicontent'.DS.'helpers'.DS.'dispatcher.php');
 			$dispatcher = \Joomla\CMS\Factory::getApplication()->getDispatcher();
-			$fcdispatcher = FCDispatcher::getInstance_FC($debug);
+
+			// Joomla 4+ triggers content plugins through the application (1213): the FC dispatcher is Joomla 3 only
+			if (!FLEXI_J40GE)
+			{
+				require_once (JPATH_SITE.DS.'components'.DS.'com_flexicontent'.DS.'helpers'.DS.'dispatcher.php');
+				$fcdispatcher = FCDispatcher::getInstance_FC($debug);
+			}
 		}
 		// Use limitstart only for maintext core field
 		$is_maintext = $field->iscore && $field->field_type === 'maintext';
@@ -2274,6 +2279,8 @@ class FlexicontentFields
 		$typename   = $type_data_exist  ?  $tinfo[$type_id]['typename']    :  '';
 		$typealias  = $type_data_exist  ?  $tinfo[$type_id]['typealias']   :  '';
 		$tindex     = $type_data_exist  ?  $typename.'_'.$typealias        :  'no_type';
+		// Custom field parameters do not depend on the content type (2180-2189): share them across types
+		if (!$field->iscore) $tindex = 'custom';
 		if ($type_data_exist)  $typeparams = & $tparams[$type_id];  else  $typeparams = & $no_typeparams;
 
 
@@ -2350,8 +2357,9 @@ class FlexicontentFields
 		// Set custom label, description or maintain default
 		$field->label       =  isset($fdata[$tindex][$field->name]->label)        ?  $fdata[$tindex][$field->name]->label        :  $field->label;
 		$field->description =  isset($fdata[$tindex][$field->name]->description)  ?  $fdata[$tindex][$field->name]->description  :  $field->description;
-		$field->label       = \Joomla\CMS\Language\Text::_($field->label);
-		$field->description = \Joomla\CMS\Language\Text::_($field->description);
+		// Resolve non-empty text on every call. Plugins can load language files between items.
+		$field->label = ($field->label ?? '') === '' ? '' : \Joomla\CMS\Language\Text::_($field->label);
+		$field->description = ($field->description ?? '') === '' ? '' : \Joomla\CMS\Language\Text::_($field->description);
 
 		// Finally set field's parameters, but to clone ... or not to clone, better clone to allow customizations for individual item fields ...
 		$field->parameters = clone($fdata[$tindex][$field->name]->parameters);
@@ -6210,7 +6218,10 @@ class FlexicontentFields
 			. $and_scope
 			. ' ORDER BY fi.ordering, fi.name';
 
-		$filters = $db->setQuery($query)->loadObjectList('id');
+		// Share only identical filters, including access and scope. Each caller receives fresh rows.
+		static $lists = [];
+		$lists[$query] ??= $db->setQuery($query)->loadObjectList('id');
+		$filters = array_map(static function ($row) { return clone $row; }, $lists[$query]);
 
 		if (!$filters)
 		{
