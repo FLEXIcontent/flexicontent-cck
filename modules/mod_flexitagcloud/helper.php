@@ -170,7 +170,7 @@ class modFlexiTagCloudHelper
 			. $joinaccess
 			. $where
 			. ' GROUP BY rel.tid'
-			. ' ORDER BY no DESC'
+			. ' ORDER BY no DESC, rel.tid ASC'  // tags used equally often: always the same ones, oldest first
 			;
 		$tag_counts = $db->setQuery($query, 0, $limit)->loadObjectList('id');
 
@@ -201,6 +201,7 @@ class modFlexiTagCloudHelper
 			->from('#__flexicontent_tags AS tag')
 			->leftjoin('#__tags AS jt ON jt.id = tag.jtag_id')
 			->where('tag.id IN (' . implode(', ', array_keys($tag_counts)) . ')')
+			->order('tag.id ASC')
 			;
 		$rows = $db->setQuery($query)->loadObjectList('_id');
 
