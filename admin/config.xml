@@ -2215,6 +2215,13 @@
 		<field name="" type="separator" default="FLEXI_WORKFLOW_CONF" level="tabset_close" box_type="1" remove_boxes="2" />
 	</fieldset>
 
+	<fieldset name="csv_import_fset" label="FLEXI_CSV_IMPORT_OPTIONS">
+		<field name="csvimport_temp_rows" type="fcradio" default="0" label="FLEXI_CSV_TEMP_ROWS" description="FLEXI_CSV_TEMP_ROWS_DESC" class="btn-group btn-group-yesno">
+			<option value="0">JNO</option>
+			<option value="1">JYES</option>
+		</field>
+	</fieldset>
+
 	<fieldset name="csv_export_fset" label="FLEXI_CSV_EXPORT" description="" >
 
 		<field name="" type="separator" default="FLEXI_FRONTEND" label="" level="level1" />
