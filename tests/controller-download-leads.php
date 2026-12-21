@@ -360,7 +360,7 @@ namespace {
     $source = file_get_contents(JPATH_ROOT . '/site/controller.php');
     $methods = '';
     foreach (array('display', 'download', 'weblink', 'releaseDownloadBuffers', '_createFieldItemAccessClause', '_getSafeDownloadPath', '_isDownloadPathInside',
-        '_checkDirectFileAccess', '_canViewItemState', '_canViewAssignedItem', '_getFileAssignment') as $name) {
+        '_checkDirectFileAccess', '_canViewItemState', '_canViewAssignedItem', '_getFileAssignment', '_archiveEntryName') as $name) {
         // A method that does not exist yet (older source) is left out, its callers then fail their checks
         if (strpos($source, 'function ' . $name . '(') !== false) $methods .= 'public ' . methodSource($source, $name) . "\n";
     }

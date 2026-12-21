@@ -3037,15 +3037,7 @@ class FlexicontentController extends \Joomla\CMS\MVC\Controller\BaseController
 			// Add target path (with target filename) for case we were not provide a custom name like when using download_tree task
 			if ($task !== 'download_tree' && !empty($file))
 			{
-				$basename = basename($file->filename);
-				$original = $basename;
-				$number = 0;
-				while (isset($used_names[strtolower($basename)]))
-				{
-					$basename = $file->id . '_' . ($number++ ? $number . '_' : '') . $original;
-				}
-				$used_names[strtolower($basename)] = true;
-				$file_node->targetpath = $targetpath . DS . $basename;
+				$file_node->targetpath = $targetpath . DS . $this->_archiveEntryName(basename($file->filename), (int) $file->id, $used_names);
 			}
 			//echo "<pre>". print_r($file, true) ."</pre>"; exit;
 
@@ -4529,6 +4521,50 @@ class FlexicontentController extends \Joomla\CMS\MVC\Controller\BaseController
 		}
 
 		return $path === $root || strpos($path, $root . DS) === 0;
+	}
+
+
+	/**
+	 * Name of a file inside a multi-file archive. A name that is already taken (letter case ignored) gets the file id
+	 * in front: "<id>_<name>", then "<id>_2_<name>", and so on. Such a name is shortened to what a file system accepts
+	 * (255 bytes): the end of the name before the extension is cut, on a character boundary.
+	 *
+	 * @param   string  $basename    The file name, without a folder
+	 * @param   int     $id          The file id
+	 * @param   array   $used_names  The names given out so far, in lower case, as keys. The new name is added.
+	 *
+	 * @return  string
+	 */
+	protected function _archiveEntryName($basename, $id, array &$used_names)
+	{
+		$name   = $basename;
+		$number = 0;
+
+		while (isset($used_names[strtolower($name)]))
+		{
+			$prefix = $id . '_' . ($number++ ? $number . '_' : '');
+			$name   = $prefix . $basename;
+
+			if (strlen($name) > 255)
+			{
+				// Keep a usual extension, cut the rest
+				$dot  = strrpos($basename, '.');
+				$ext  = $dot && strlen($basename) - $dot <= 32 ? substr($basename, $dot) : '';
+				$stem = substr($basename, 0, strlen($basename) - strlen($ext));
+				$utf8 = (bool) preg_match('//u', $stem);
+				$stem = substr($stem, 0, 255 - strlen($prefix) - strlen($ext));
+
+				// Do not leave a part of a multi-byte character at the end
+				while ($utf8 && $stem !== '' && !preg_match('//u', $stem))
+				{
+					$stem = substr($stem, 0, -1);
+				}
+				$name = $prefix . $stem . $ext;
+			}
+		}
+		$used_names[strtolower($name)] = true;
+
+		return $name;
 	}
 
 
