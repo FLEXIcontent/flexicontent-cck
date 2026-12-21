@@ -1405,6 +1405,11 @@ class FlexicontentFields
 				$item = reset($items);
 				$field = @ $item->fields[$f];
 
+				if (!$field || !$field->iscore)
+				{
+					self::preparePosition($items, $f, $view, $_rendered);
+				}
+
 				if ($field && $field->iscore)
 				{
 					// Check if already rendered
@@ -1465,6 +1470,28 @@ class FlexicontentFields
 		return $items;
 	}
 
+
+	/** Allow display plugins to populate their request caches before the per-item loop. */
+	private static function preparePosition($items, $name, $view, $rendered)
+	{
+		if (count($items) < 2 || isset($rendered['ALL'][$name])) return;
+
+		$groups = [];
+		foreach ($items as $item)
+		{
+			$field = $item->fields[$name] ?? null;
+			if (!$field || $field->iscore || empty($field->has_access) || empty($item->id) || isset($rendered[$item->id][$name])) continue;
+			$groups[$field->id][] = $item;
+		}
+		foreach ($groups as $group)
+		{
+			if (count($group) < 2) continue;
+			$field = clone $group[0]->fields[$name];
+			if (empty($field->parameters)) self::loadFieldConfig($field, $group[0]);
+			else $field->parameters = clone $field->parameters;
+			FLEXIUtilities::call_FC_Field_Func($field->field_type, 'onPrepareItemsDisplay', [$field, $group, $view]);
+		}
+	}
 
 	/**
 	 * Method to get the values of the fields for multiple items at once

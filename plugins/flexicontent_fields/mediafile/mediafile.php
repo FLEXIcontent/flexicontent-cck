@@ -626,6 +626,22 @@ class plgFlexicontent_fieldsMediafile extends FCField
 	}
 
 
+	/** Prime the same published file cache used by the normal display path. */
+	public function onPrepareItemsDisplay($field, $items, $view)
+	{
+		if (!$this->rendersInCurrentView($field)) return;
+
+		$ids = [];
+		foreach ($items as $item)
+		{
+			foreach ((array) ($item->fieldvalues[$field->id] ?? []) as $value)
+			{
+				if (is_numeric($value) && (int) $value > 0) $ids[(int) $value] = (int) $value;
+			}
+		}
+		foreach (array_chunk($ids, 500) as $batch) $this->getFileData($batch, true);
+	}
+
 	// Method to create field's HTML display for frontend views
 	public function onDisplayFieldValue(&$field, $item, $values = null, $prop = 'display')
 	{
@@ -1866,7 +1882,10 @@ class plgFlexicontent_fieldsMediafile extends FCField
 	function getFileData($fid, $published = 1, $extra_select = '')
 	{
 		// Find which file data are already cached, and if no new file ids to query, then return cached only data
-		static $cached_data = array();
+		static $groups = [];
+		$key = (int) (bool) $published . '|' . $extra_select;
+		$groups[$key] ??= [];
+		$cached_data = & $groups[$key];
 
 		$return_data = array();
 		$new_ids = array();
@@ -1875,7 +1894,7 @@ class plgFlexicontent_fieldsMediafile extends FCField
 		foreach ($file_ids as $file_id)
 		{
 			$f = (int) $file_id;
-			if (!isset($cached_data[$f]) && $f)
+			if ($f && !array_key_exists($f, $cached_data))
 			{
 				$new_ids[] = $f;
 			}
@@ -1901,6 +1920,15 @@ class plgFlexicontent_fieldsMediafile extends FCField
 			if ($new_data) foreach($new_data as $file_id => $file_data)
 			{
 				$cached_data[$file_id] = $file_data;
+			}
+
+			// Remember the ids that were not found too: a list of items with a missing or unpublished file asks once
+			foreach ($new_ids as $file_id)
+			{
+				if (!isset($cached_data[$file_id]))
+				{
+					$cached_data[$file_id] = null;
+				}
 			}
 		}
 

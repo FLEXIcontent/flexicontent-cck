@@ -156,6 +156,21 @@ class FCField extends \Joomla\CMS\Plugin\CMSPlugin
 
 
 	/**
+	 * Will onDisplayFieldValue() render the field in the current view and for the current device? For work that is
+	 * done before the items are displayed one by one (see onPrepareItemsDisplay): a field that is not shown needs none
+	 */
+	protected function rendersInCurrentView($field)
+	{
+		$input = \Joomla\CMS\Factory::getApplication()->input;
+		$view  = $input->getCmd('flexi_callview', ($input->getCmd('view', '') ?: 'item'));
+
+		$this->setField($field);
+
+		return $this->checkRenderConds('display', $view);
+	}
+
+
+	/**
 	 * Method to decide and return the field value separator
 	 *
 	 * @param		string      $opentag      Needed only when using $closetag + $opentag as separator

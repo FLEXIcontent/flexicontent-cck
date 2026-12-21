@@ -49,6 +49,8 @@ namespace {
 		public function setField($field) {}
 		public function setItem($item) {}
 		public function checkRenderConds($prop, $view) { return true; }
+		public static $shown = true;
+		public function rendersInCurrentView($field) { return self::$shown; }
 		public static function getViewPath($type, $layout) { return __DIR__ . '/../plugins/flexicontent_fields/authoritems/tmpl/value_default.php'; }
 	}
 	class FlexicontentHelperRoute {
@@ -90,9 +92,39 @@ namespace {
 			return $field->display;
 		}
 	};
+	// File and media file: one statement for the files of a list, none for a hidden field, and ids that are not found are asked once
+	foreach (['file', 'mediafile'] as $type) {
+		// The two methods of the plugin, in a class of their own: the plugin file needs the installed site
+		$source = file_get_contents(__DIR__ . '/../plugins/flexicontent_fields/' . $type . '/' . $type . '.php');
+		checkList(preg_match('/\n\tpublic function onPrepareItemsDisplay\(.*?\n\t}\n/s', $source, $prepare)
+			&& preg_match('/\n\tfunction getFileData\(.*?\n\t}\n/s', $source, $lookup), $type . ': methods found');
+		eval('use Joomla\CMS\Factory; class FileLookups' . $type . ' extends FCField {' . $prepare[0] . $lookup[0] . '}');
+		$files = new ('FileLookups' . $type)();
+		$f = (object) ['id' => 7, 'parameters' => new Registry()];
+		$list = array_map(static function ($id) { return (object) ['fieldvalues' => [7 => [$id]]]; }, range(1, 20));
+		$before = $app->contacts;
+		FCField::$shown = false;
+		$files->onPrepareItemsDisplay($f, $list, 'category');
+		checkList($app->contacts === $before, $type . ': no file query for a field that the view does not show');
+		FCField::$shown = true;
+		$files->onPrepareItemsDisplay($f, $list, 'category');
+		foreach (range(1, 20) as $id) $found = $files->getFileData($id, true);
+		checkList($app->contacts === $before + 1, $type . ': one file query for the list, files that are missing included');
+		checkList(is_object($files->getFileData(1, true)) && $files->getFileData(2, true) === null && $files->getFileData([1, 2], true) === [1 => $files->getFileData(1, true)], $type . ': only found files are returned');
+		$files->getFileData(2, false);
+		checkList($app->contacts === $before + 2, $type . ': the lookup that includes unpublished files asks on its own');
+	}
 	$a = (object) ['field_type'=>'authoritems', 'label'=>'Author', 'parameters'=>new Registry()];
 	$m = (object) ['field_type'=>'fcloadmodule', 'label'=>'Module', 'parameters'=>new Registry(['modules'=>1]), 'id'=>4, 'value'=>[]];
 	$j = (object) ['parameters'=>new Registry(['display_text'=>'{{user->name}} __profile_url__'])];
+	$authors = array_map(static function ($id) { return (object) ['created_by' => $id]; }, range(1,20));
+	$app->contacts = 0;
+	FCField::$shown = false;
+	$profile->onPrepareItemsDisplay($j, $authors, 'category');
+	checkList($app->contacts === 0, 'No contact query for a field that the view does not show');
+	FCField::$shown = true;
+	$profile->onPrepareItemsDisplay($j, array_map(static function ($id) { return (object) ['created_by' => $id]; }, range(1,20)), 'category');
+	checkList($app->contacts === 1 && str_contains($app->query, '19,20)'), 'One contact query for the entire list');
 	foreach (range(1,20) as $id) {
 		$item = (object) ['created_by'=>$id, 'cuname'=>'user'.$id];
 		$author->onDisplayFieldValue($a, $item);
@@ -104,11 +136,11 @@ namespace {
 	$author->onDisplayFieldValue($a, (object)['created_by'=>99]);
 	checkList($app->lookups===1 && end(FlexicontentHelperRoute::$slugs)==='99:fallback', 'Fallback author');
 	$html = $profile->listing($j, range(1,20));
-	checkList(str_contains($html[0], 'id=123') && str_contains($html[19], 'user20') && $app->contacts===20 && UserHelper::$loads===0, 'Cache contact hits and misses');
+	checkList(str_contains($html[0], 'id=123') && str_contains($html[19], 'user20') && $app->contacts===1 && UserHelper::$loads===0, 'Cache contact hits and misses');
 	$j->parameters->set('load_user_profile', 1);
 	$profile->listing($j, range(1,20));
 	$profile->listing($j, range(1,20));
-	checkList(UserHelper::$loads===20 && $app->contacts===20, 'Opt-in profile loads once per user');
+	checkList(UserHelper::$loads===20 && $app->contacts===1, 'Opt-in profile loads once per user');
 	foreach ([2,3] as $id) {
 		$m->parameters->set('modules',$id);
 		$m->display = null;

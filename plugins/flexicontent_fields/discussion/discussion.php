@@ -58,6 +58,20 @@ class plgFlexicontent_fieldsDiscussion extends FCField
 	}
 
 
+	public function onPrepareItemsDisplay($field, $items, $view)
+	{
+		if (!$this->rendersInCurrentView($field)) return;
+
+		if ($view === 'item' || !(int) $field->parameters->get('dc_counter_in_lists', 1)
+			|| Factory::getApplication()->input->get('print', '', 'cmd')) return;
+		$groups = [];
+		foreach ($items as $item) $groups[FlexicontentDiscussion::pageLanguage($item)][] = (int) $item->id;
+		foreach ($groups as $language => $ids)
+		{
+			foreach (array_chunk($ids, 500) as $batch) FlexicontentDiscussion::counts($field, $batch, $language);
+		}
+	}
+
 	/**
 	 * The counter button, and the comments box (inline placement) or the modal window (modal placement)
 	 */
@@ -80,6 +94,8 @@ class plgFlexicontent_fieldsDiscussion extends FCField
 		{
 			return;
 		}
+
+		if ($view !== 'item' && !(int) $field->parameters->get('dc_counter_in_lists', 1)) return;
 
 		$renderer = new FlexicontentDiscussionRenderer($field, $item);
 		$ctx      = $renderer->context();
