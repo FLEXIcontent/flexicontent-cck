@@ -492,6 +492,7 @@ class FlexicontentController extends \Joomla\CMS\MVC\Controller\BaseController
 		$result = array();
 		$cache  = array();
 		$infos  = array();
+		$states = array();   // quota state per settings hash: it depends on the settings and the visitor only
 
 		foreach ($pairs as $pair)
 		{
@@ -506,10 +507,17 @@ class FlexicontentController extends \Joomla\CMS\MVC\Controller\BaseController
 			if (!isset($cache[$ckey]))
 			{
 				$settings = flexicontent_downloadlimit::getFieldSettings($fieldId, $itemId);
-				$cache[$ckey] = array($settings, $settings ? flexicontent_downloadlimit::getState($settings, $user) : null);
+				$shash    = $settings ? md5(serialize($settings)) : '';
+
+				if ($settings && !isset($states[$shash]))
+				{
+					$states[$shash] = flexicontent_downloadlimit::getState($settings, $user);
+				}
+
+				$cache[$ckey] = array($settings, $settings ? $states[$shash] : null, $shash);
 			}
 
-			list($settings, $state) = $cache[$ckey];
+			list($settings, $state, $shash) = $cache[$ckey];
 
 			$result[$pair] = array(
 				'blocked' => $settings && !flexicontent_downloadlimit::canDownloadFile($settings, $state, (int) $fileId),
@@ -519,14 +527,14 @@ class FlexicontentController extends \Joomla\CMS\MVC\Controller\BaseController
 			// Only blocked buttons need the text, with the time until the limit resets filled in
 			if ($result[$pair]['blocked'])
 			{
-				if (!isset($infos[$ckey]))
+				if (!isset($infos[$shash]))
 				{
-					$infos[$ckey] = flexicontent_downloadlimit::getResetInfo($settings, $user);
+					$infos[$shash] = flexicontent_downloadlimit::getResetInfo($settings, $user);
 				}
 
 				$html = trim($settings['modal_html']) !== '' ? $settings['modal_html'] : \Joomla\CMS\Language\Text::_('FLEXI_DL_LIMIT_DEFAULT_MODAL');
-				$result[$pair]['html'] = flexicontent_downloadlimit::replacePlaceholders($html, $infos[$ckey]);
-				$result[$pair]['reset_in'] = (int) $infos[$ckey]['reset_in'];  // seconds until a download is possible again
+				$result[$pair]['html'] = flexicontent_downloadlimit::replacePlaceholders($html, $infos[$shash]);
+				$result[$pair]['reset_in'] = (int) $infos[$shash]['reset_in'];  // seconds until a download is possible again
 			}
 		}
 
@@ -2864,7 +2872,12 @@ class FlexicontentController extends \Joomla\CMS\MVC\Controller\BaseController
 			{
 				$fileids = $this->input->get('id', '', 'string');
 				$fileids = explode(',', $fileids);
-				$fileids = array_map('intval', $fileids);
+				$fileids = array_unique(array_filter(array_map('intval', $fileids)));
+				$maxFiles = (int) $cparams->get('multi_download_max_files', 0);
+				if ($maxFiles > 0 && count($fileids) > $maxFiles)
+				{
+					throw new \RuntimeException(\Joomla\CMS\Language\Text::sprintf('FLEXI_MULTI_DOWNLOAD_LIMIT', $maxFiles), 400);
+				}
 				foreach ($fileids as $fileid)
 				{
 					if (!$fileid) continue;
@@ -2918,6 +2931,7 @@ class FlexicontentController extends \Joomla\CMS\MVC\Controller\BaseController
 		$valid_files  = array();
 		$email_recipients = array();
 
+		$used_names = [];
 		foreach ($tree_files as $file_node)
 		{
 			// Get file variable shortcuts (reforce being int)
@@ -3021,15 +3035,9 @@ class FlexicontentController extends \Joomla\CMS\MVC\Controller\BaseController
 			}
 
 			// Add target path (with target filename) for case we were not provide a custom name like when using download_tree task
-			static $used_names = array();
 			if ($task !== 'download_tree' && !empty($file))
 			{
-				$basename = basename($file->filename);
-				if (isset($used_names[$basename]))
-				{
-					$basename = $file->id . '_' . $basename;
-				}
-				$file_node->targetpath = $targetpath . DS . $basename;
+				$file_node->targetpath = $targetpath . DS . $this->_archiveEntryName(basename($file->filename), (int) $file->id, $used_names);
 			}
 			//echo "<pre>". print_r($file, true) ."</pre>"; exit;
 
@@ -4513,6 +4521,50 @@ class FlexicontentController extends \Joomla\CMS\MVC\Controller\BaseController
 		}
 
 		return $path === $root || strpos($path, $root . DS) === 0;
+	}
+
+
+	/**
+	 * Name of a file inside a multi-file archive. A name that is already taken (letter case ignored) gets the file id
+	 * in front: "<id>_<name>", then "<id>_2_<name>", and so on. Such a name is shortened to what a file system accepts
+	 * (255 bytes): the end of the name before the extension is cut, on a character boundary.
+	 *
+	 * @param   string  $basename    The file name, without a folder
+	 * @param   int     $id          The file id
+	 * @param   array   $used_names  The names given out so far, in lower case, as keys. The new name is added.
+	 *
+	 * @return  string
+	 */
+	protected function _archiveEntryName($basename, $id, array &$used_names)
+	{
+		$name   = $basename;
+		$number = 0;
+
+		while (isset($used_names[strtolower($name)]))
+		{
+			$prefix = $id . '_' . ($number++ ? $number . '_' : '');
+			$name   = $prefix . $basename;
+
+			if (strlen($name) > 255)
+			{
+				// Keep a usual extension, cut the rest
+				$dot  = strrpos($basename, '.');
+				$ext  = $dot && strlen($basename) - $dot <= 32 ? substr($basename, $dot) : '';
+				$stem = substr($basename, 0, strlen($basename) - strlen($ext));
+				$utf8 = (bool) preg_match('//u', $stem);
+				$stem = substr($stem, 0, 255 - strlen($prefix) - strlen($ext));
+
+				// Do not leave a part of a multi-byte character at the end
+				while ($utf8 && $stem !== '' && !preg_match('//u', $stem))
+				{
+					$stem = substr($stem, 0, -1);
+				}
+				$name = $prefix . $stem . $ext;
+			}
+		}
+		$used_names[strtolower($name)] = true;
+
+		return $name;
 	}
 
 
