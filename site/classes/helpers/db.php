@@ -1480,6 +1480,13 @@ class flexicontent_db
 		{
 			$parts = preg_split('/[^\p{L}\p{N}\p{M}_]+/u', (string) $word, -1, PREG_SPLIT_NO_EMPTY);
 
+			// false: the word is not valid UTF-8 (a link pasted into the search box and cut in the middle of a
+			// character, such as "%D0%"), it cannot match anything in the index
+			if ($parts === false)
+			{
+				continue;
+			}
+
 			if ($parts === array((string) $word))
 			{
 				if (!$required_words || $n === $last_word || $is_indexed($word))
