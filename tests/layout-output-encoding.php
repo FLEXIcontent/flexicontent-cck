@@ -152,6 +152,13 @@ namespace {
     final class modFlexigooglemapHelper {
         public static function getField($id) { return (object) array('id' => $id, 'parameters' => new ParamsStub(array('custom_marker_path' => 'modules/mod_flexigooglemap/assets/marker'))); }
         public static function getMarkerSize($path) { return getimagesize($path); }
+        public static function getUsableCoordinates($value)
+        {
+            $coords = flexicontent_db::unserialize_array($value, false, false);
+
+            return $coords && isset($coords['lat'], $coords['lon']) && is_scalar($coords['lat']) && is_scalar($coords['lon'])
+                && strlen((string) $coords['lat']) && strlen((string) $coords['lon']) ? $coords : false;
+        }
     }
     final class FlexicontentModelItem {}
 

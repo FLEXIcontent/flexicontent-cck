@@ -31,16 +31,13 @@ defined('_JEXEC') or die('Restricted access');
 	/**
 	 * Get the location coordinates
 	 */
-	$locationCoords = flexicontent_db::unserialize_array($locationCoords, false, false);
+	$locationCoords = modFlexigooglemapHelper::getUsableCoordinates($locationCoords);
 
 	/**
 	 * Skip current item if address field value has empty either of the coordinates:
 	 * - latitude or longitude
 	 */
 	if (!$locationCoords) return;
-	if (!isset($locationCoords['lat']) || !isset($locationCoords['lon'])) return;
-	if (!is_scalar($locationCoords['lat']) || !is_scalar($locationCoords['lon'])) return;
-	if (!strlen($locationCoords['lat']) || !strlen($locationCoords['lon'])) return;
 
 
 	/**

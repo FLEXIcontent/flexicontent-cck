@@ -174,6 +174,25 @@ class modFlexigooglemapHelper
 
 
 	/**
+	 * The parts of a stored address value, when it can be shown on the map: it must have a latitude and a longitude
+	 *
+	 * @param   mixed  $value  The stored value of the address field (serialized), or its parts
+	 *
+	 * @return  array|false  The parts of the address, false for a value without usable coordinates
+	 */
+	public static function getUsableCoordinates($value)
+	{
+		$coords = flexicontent_db::unserialize_array($value, false, false);
+
+		if (!$coords || !isset($coords['lat']) || !isset($coords['lon'])) return false;
+		if (!is_scalar($coords['lat']) || !is_scalar($coords['lon'])) return false;
+		if (!strlen((string) $coords['lat']) || !strlen((string) $coords['lon'])) return false;
+
+		return $coords;
+	}
+
+
+	/**
 	 * Size of a custom marker image. Many locations share a few marker files: every file is read once per request
 	 *
 	 * @param   string  $marker_path  Absolute path of the image

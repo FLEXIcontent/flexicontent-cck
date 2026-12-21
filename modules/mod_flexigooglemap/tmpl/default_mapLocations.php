@@ -38,15 +38,21 @@ $renderedMapLocations = (function () use ($params, &$mapItems, $module)
 		$itemsLocations = $itemsLocations ?: array();
 
 		// Popup templates need field values: load them for all locations in one batch, not per location.
-		// Every location keeps its own item copy with its own field objects
+		// Every location keeps its own item copy with its own field objects.
+		// Only for locations that get a marker: a value without coordinates is skipped by the location layout
 		if ((int) $params->get('infotextmode', 0) && $itemsLocations)
 		{
+			$withMarker = [];
 			foreach ($itemsLocations as $k => $itemLocation)
 			{
-				$itemsLocations[$k] = clone $itemLocation;
+				if (empty($itemLocation->value) || !modFlexigooglemapHelper::getUsableCoordinates($itemLocation->value)) continue;
+				$itemsLocations[$k] = $withMarker[] = clone $itemLocation;
 			}
-			FlexicontentFields::getFields($itemsLocations);
-			foreach ($itemsLocations as $itemLocation)
+			if ($withMarker)
+			{
+				FlexicontentFields::getFields($withMarker);
+			}
+			foreach ($withMarker as $itemLocation)
 			{
 				$itemLocation->fcmap_fields_loaded = true;
 			}
