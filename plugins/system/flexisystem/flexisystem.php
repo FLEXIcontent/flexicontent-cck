@@ -244,28 +244,18 @@ class plgSystemFlexisystem extends CMSPlugin
 
 			$cache = $this->getCache($group = '', 0);
 			$cache->clean('com_flexicontent_cats');
+			$cache->clean('com_flexicontent_tree');
 
 			$cache = $this->getCache($group = '', 1);
 			$cache->clean('com_flexicontent_cats');
+			$cache->clean('com_flexicontent_tree');
 
 			//Factory::getApplication()->enqueueMessage( "Cleaned CACHE groups: <b>com_flexicontent</b>, <b>com_flexicontent_cats</b>", 'message');
 		}
 
 		if (FLEXI_SECTION || FLEXI_CAT_EXTENSION) {
 			global $globalcats;
-			$start_microtime = microtime(true);
-			if (FLEXI_CACHE) {
-				// Add the category tree to categories cache
-				$catscache = Factory::getContainer()->get(CacheControllerFactoryInterface::class)
-					->createCacheController('callback', ['defaultgroup' => 'com_flexicontent_cats']);
-				$catscache->setCaching(1);                  // Force cache ON
-				$catscache->setLifeTime(FLEXI_CACHE_TIME);
-				$globalcats = $catscache->get(array($this, 'getCategoriesTree'), array());
-			} else {
-				$globalcats = $this->getCategoriesTree();
-			}
-			$time_passed = round(1000000 * 10 * (microtime(true) - $start_microtime)) / 10;
-			//Factory::getApplication()->enqueueMessage( "recalculated categories data, execution time: ". sprintf('%.2f s', $time_passed/1000000), 'message');
+			$globalcats = self::loadCategoriesTree();
 		}
 
 		// REMEMBER last value of the fcdebug parameter, and use it to enable statistics display
@@ -772,14 +762,56 @@ if ($document !== null && method_exists($document, 'getWebAssetManager')) {
 
 
 
+	private static function categoryTreeCache()
+	{
+		return Factory::getContainer()->get(CacheControllerFactoryInterface::class)
+			->createCacheController('callback', [
+				'defaultgroup' => 'com_flexicontent_tree',
+				'caching'      => true,
+				'lifetime'     => FLEXI_CACHE_TIME,
+			]);
+	}
+
 	/**
-	 * Utility Function:
-	 * Create the globalcats category tree, the result of this function is cached
-	 *
-	 * @access private
-	 * @return array
+	 * Share the global tree between the system plugin and the module fallback.
+	 * The configured lifetime is an upper bound. Publication dates can change
+	 * the counts sooner, without a save event to invalidate the cache.
 	 */
-	static function getCategoriesTree()
+	public static function loadCategoriesTree()
+	{
+		if (!defined('FLEXI_CACHE') || !FLEXI_CACHE) {
+			return self::getCategoriesTree();
+		}
+
+		$cache = self::categoryTreeCache();
+
+		// Keep separate trees for different category extensions and root boundaries.
+		$id = 'globalcats.v2.' . FLEXI_CAT_EXTENSION . '.' . FLEXI_LFT_CATEGORY . '.' . FLEXI_RGT_CATEGORY;
+		$build = static function () {
+			return self::buildCategoriesTree(true);
+		};
+		$entry = $cache->get($build, [], $id);
+
+		if ($entry['nextChange'] !== null && time() >= $entry['nextChange']) {
+			if (!$cache->remove($id)) {
+				return self::getCategoriesTree();
+			}
+
+			$entry = $cache->get($build, [], $id);
+		}
+
+		return $entry['tree'];
+	}
+
+	/**
+	 * Build a fresh tree for callers that explicitly bypass the cache.
+	 */
+	public static function getCategoriesTree()
+	{
+		return self::buildCategoriesTree(false)['tree'];
+	}
+
+	private static function buildCategoriesTree($trackSchedule)
 	{
 		global $globalcats;
 		$db = Factory::getContainer()->get(\Joomla\Database\DatabaseInterface::class);
@@ -795,19 +827,37 @@ if ($document !== null && method_exists($document, 'getWebAssetManager')) {
 			. ' ORDER BY c.parent_id, c.lft';
 		$cats = $db->setQuery($query)->loadObjectList('id');
 
-		// Get total active items for every category
-		$query	= 'SELECT c.id, COUNT(rel.itemid) AS numitems'
+		// When caching, keep future rows in the aggregate to find the next change
+		// in the same query. Only items that have started contribute to numitems.
+		$started = '( i.publish_up IS NULL OR i.publish_up = ' . $db->Quote($nullDate) . ' OR i.publish_up <= ' . $_nowDate . ' )';
+		$totals = 'COUNT(rel.itemid) AS numitems';
+		$nextChange = null;
+
+		if ($trackSchedule) {
+			// publish_down is inclusive. Compute UTC seconds without the SQL session time zone.
+			$totals = 'COUNT(CASE WHEN ' . $started . ' THEN rel.itemid END) AS numitems,'
+				. ' MIN(CASE WHEN i.publish_up > ' . $_nowDate
+				. " THEN TIMESTAMPDIFF(SECOND, '1970-01-01', i.publish_up)"
+				. ' WHEN i.publish_down >= ' . $_nowDate
+				. " THEN TIMESTAMPDIFF(SECOND, '1970-01-01', i.publish_down) + 1 END) AS next_change";
+		}
+
+		$query	= 'SELECT c.id, ' . $totals
 			. ' FROM #__categories as c'
 			. ' JOIN #__flexicontent_cats_item_relations AS rel ON c.id=rel.catid'
 			. ' JOIN #__content AS i ON rel.itemid=i.id '
 			. '  AND i.state IN (1,-5) '
-			. '  AND ( i.publish_up IS NULL OR i.publish_up = ' . $db->Quote($nullDate) . ' OR i.publish_up <= ' . $_nowDate . ' )'
+			. ($trackSchedule ? '' : '  AND ' . $started)
 			. '  AND ( i.publish_down IS NULL OR i.publish_down = ' . $db->Quote($nullDate) . ' OR i.publish_down >= ' . $_nowDate . ' )'
 			. ' WHERE c.extension=' . $db->Quote(FLEXI_CAT_EXTENSION) . ' AND c.lft > ' . $db->Quote(FLEXI_LFT_CATEGORY) . ' AND c.rgt < ' . $db->Quote(FLEXI_RGT_CATEGORY)
 			. ' GROUP BY c.id';
 		$cat_totals = $db->setQuery($query)->loadObjectList('id');
 		foreach ($cat_totals as $cat_id => $cat_total) {
 			$cats[$cat_id]->numitems = $cat_total->numitems;
+
+			if (isset($cat_total->next_change) && ($nextChange === null || $cat_total->next_change < $nextChange)) {
+				$nextChange = (int) $cat_total->next_change;
+			}
 		}
 
 		//establish the hierarchy of the categories
@@ -836,7 +886,7 @@ if ($document !== null && method_exists($document, 'getWebAssetManager')) {
 			$cat->language           = isset($cat->language) ? $cat->language : '';
 		}
 
-		return $globalcats;
+		return ['tree' => $globalcats, 'nextChange' => $nextChange];
 	}
 
 
@@ -3672,7 +3722,17 @@ if ($document !== null && method_exists($document, 'getWebAssetManager')) {
 		 */
 		$this->_updateFileUsage_FcFileBtn_DownloadLinks($context, $item, $isNew, $data);
 
-		if (($context !== 'com_content.article' && $context !== 'com_content.form') || $this->_isInternalEvent()) {
+		if ($context !== 'com_content.article' && $context !== 'com_content.form') {
+			return true;
+		}
+
+		// An article save can add, move or clear a publication date after the tree was cached.
+		// Clear just the tree group across languages, including for FLEXIcontent saves.
+		if (defined('FLEXI_CACHE') && FLEXI_CACHE) {
+			self::categoryTreeCache()->clean();
+		}
+
+		if ($this->_isInternalEvent()) {
 			return true;
 		}
 

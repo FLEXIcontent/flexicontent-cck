@@ -20,7 +20,7 @@ namespace {
     $list = [(object) ['id' => 2], (object) ['id' => 3]];
     eval($code);
     eval($code);
-    if (!isset($globalcats[2], $globalcats[3]) || Joomla\CMS\Factory::$cleaned !== ['com_flexicontent_cats']) {
+    if (!isset($globalcats[2], $globalcats[3]) || Joomla\CMS\Factory::$cleaned !== ['com_flexicontent_cats', 'com_flexicontent_tree']) {
         throw new RuntimeException('Refresh the stale tree once and reuse it for the second selector');
     }
 }
