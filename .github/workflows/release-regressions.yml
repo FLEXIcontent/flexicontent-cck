@@ -195,6 +195,7 @@ jobs:
           php -d error_reporting=-1 tests/article-order.php
           php -d error_reporting=-1 tests/type-access-rules.php
           php -d error_reporting=-1 tests/task-endpoint-without-referer.php
+          php -d error_reporting=-1 tests/public-task-menu-view.php
           php -d error_reporting=-1 tests/frontend-search-controls.php
           node tests/image-media-clone.cjs
           node tests/relation-choices.cjs
