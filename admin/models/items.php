@@ -3476,6 +3476,19 @@ class FlexicontentModelItems extends FCModelAdminList
 		}
 
 		$this->_db->setQuery('DELETE FROM #__flexicontent_basicsearch_index WHERE item_id IN (' . $cid_list . ')')->execute();
+		$this->_db->setQuery('DELETE FROM #__flexicontent_advsearch_index WHERE item_id IN (' . $cid_list . ')')->execute();
+
+		// Only some fields have an index table. Include existing tables for fields no longer filterable.
+		$prefix = $this->_db->getPrefix() . 'flexicontent_advsearch_index_field_';
+		foreach ($this->_db->getTableList() as $tableName)
+		{
+			if (strpos($tableName, $prefix) !== 0 || !ctype_digit(substr($tableName, strlen($prefix))))
+			{
+				continue;
+			}
+
+			$this->_db->setQuery('DELETE FROM ' . $this->_db->quoteName($tableName) . ' WHERE item_id IN (' . $cid_list . ')')->execute();
+		}
 
 		// ***
 		// *** Remove extended item data
