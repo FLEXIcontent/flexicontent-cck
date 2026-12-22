@@ -72,8 +72,13 @@ defined('_JEXEC') or die('Restricted access');
 			. ' AND field_type = ' . $db->Quote('image')
 			. ' ORDER BY label ASC, id ASC';
 
-		$db->setQuery($query);
-		$fields = $db->loadObjectList();
+		// One query per value column and request (the rows are only read below)
+		static $by_query = array();
+		if (!isset($by_query[$query]))
+		{
+			$by_query[$query] = $db->setQuery($query)->loadObjectList();
+		}
+		$fields = $by_query[$query];
 
 		$grp = \Joomla\CMS\Language\Text::_('FLEXI_FIELD');
 		$images[$grp] = array();
