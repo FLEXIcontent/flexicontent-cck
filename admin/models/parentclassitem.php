@@ -66,6 +66,9 @@ class ParentClassItem extends FCModelAdmin
 	 */
 	var $_id = null;
 
+	/** Custom field values cached for this request, keyed by item ID and version. */
+	private static $customFieldValues = array();
+
 	/**
 	 * Record data
 	 *
@@ -3912,6 +3915,10 @@ class ParentClassItem extends FCModelAdmin
 			}
 		}
 
+		// The pre-save field lookup may have cached an empty row set for a new item.
+		// After-save plugins and notification templates must see the values just written.
+		unset(self::$customFieldValues[$item->id]);
+
 		if ( $print_logging_info ) @$fc_run_times['fields_value_saving'] = round(1000000 * 10 * (microtime(true) - $start_microtime)) / 10;
 
 
@@ -5294,7 +5301,7 @@ class ParentClassItem extends FCModelAdmin
 		// The version is also an array key below: null as an array key is deprecated in PHP 8.5
 		$version = (int) $version;
 
-		static $field_values;
+		$field_values = &self::$customFieldValues;
 		if ( isset($field_values[$item_id][$version] ) )
 			return $field_values[$item_id][$version];
 
