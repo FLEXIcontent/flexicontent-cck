@@ -1,6 +1,7 @@
 <?php
 /**
- * The public tasks of the base controller (favourites, voting, field functions, download quota status) are called
+ * The public tasks of the base controller (favourites, voting, field functions, download quota status,
+ * state selector and category URL lookup) are called
  * from any page, so the request carries the view of the page's menu item, or of the home page. With an item view
  * the entry point would hand the task to the items controller, which does not have it and refuses the request.
  * Runs the real controller choice of site/flexicontent.php.
@@ -30,12 +31,15 @@ $check = static function ($ok, $label) use (&$failures) {
 	echo ($ok ? 'PASS ' : 'FAIL ') . $label . "\n";
 };
 
-foreach (array('dlstatus', 'ajaxfav', 'ajaxvote', 'call_extfunc') as $task) {
+foreach (array('dlstatus', 'setitemstate', 'getsefurl', 'ajaxfav', 'ajaxvote', 'call_extfunc') as $task) {
 	foreach (array('item', 'category', 'flexicontent', '') as $view) {
 		$got = $choose($view, $task, 'raw');
 		$check($got === '', 'task ' . $task . ' on a page of view "' . $view . '" reaches the base controller' . ($got === '' ? '' : ', got "' . $got . '"'));
 	}
 }
+
+$check($choose('item', 'getsefurl', 'html') === '', 'a URL lookup without a raw format reaches the base controller');
+$check($choose('item', 'setitemstate', 'raw', 'items') === 'items', 'an explicit state controller is kept');
 
 // Unchanged: other tasks still follow the view, and a named controller is kept
 $check($choose('item', 'somethingelse', 'raw') === 'items', 'another task on an item view still goes to the items controller');
