@@ -79,9 +79,14 @@ function fc_submit_form(form, task) {
       const template = document.createElement('template'); template.innerHTML = html;
       template.content.querySelectorAll('script').forEach(el => el.remove());
       if (!template.content.querySelector('.alert, joomla-alert')) { fail(); return; }
+      // An item can be saved even when a subsequent cache purge reports an error.
+      // Only the response wrapper can report the result. Keep all alerts visible.
+      const wrapper = template.content.firstElementChild;
+      const saved = wrapper?.id === 'fc_ajax_system_messages' ? wrapper.getAttribute('data-fc-saved') : null;
       box.replaceChildren(template.content);
-      const confirmed = box.querySelector('.alert-success, .alert-message, joomla-alert[type=success], joomla-alert[type=message]')
-        && !box.querySelector('.alert-danger, .alert-error, joomla-alert[type=danger], joomla-alert[type=error]');
+      const confirmed = saved !== null ? saved === '1' :
+        box.querySelector('.alert-success, .alert-message, joomla-alert[type=success], joomla-alert[type=message]')
+          && !box.querySelector('.alert-danger, .alert-error, joomla-alert[type=danger], joomla-alert[type=error]');
       form.dispatchEvent(new CustomEvent(confirmed ? 'flexicontent:save-confirmed' : 'flexicontent:save-failed', {
         bubbles: true, detail: {status: 200, responseText: html}
       }));

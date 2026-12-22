@@ -764,6 +764,45 @@ const source = file => fs.readFileSync(path.join(root, file), 'utf8');
     assert(!values.some(el => el.name === 'disabled'));
     assert.equal(result.disabled, true); assert.equal(result.active, false); assert.equal(result.pending, false); assert.equal(result.artifacts, 0);
   });
+  for (const legacy of process.env.FLEXI_TEST_JQUERY ? [false, true] : [false]) {
+    await test('Item save result and cache warnings stay separate with ' + (legacy ? 'jQuery' : 'fetch'), async page => {
+      await form(page, '<input name="title" value="Original">');
+      await page.addScriptTag({content: source('site/assets/js/admin.js')});
+      await page.addScriptTag({content: source('site/assets/js/item-form.js')});
+      await page.locator('input[name=title]').click();
+      const success = '<joomla-alert type="success">Saved</joomla-alert>';
+      const error = '<joomla-alert type="danger">Cache purge failed</joomla-alert>';
+      let body;
+      await page.route('https://fixture.invalid/save', route => route.fulfill({body, contentType: 'text/html'}));
+      for (const [marker, alerts, expected] of [
+        ['1', success + error, true], ['1', error + success, true],
+        ['0', success, false], [null, success + error, false], [null, success, true]
+      ]) {
+        const attr = marker === null ? '' : ' data-fc-saved="' + marker + '"';
+        body = '<div id="fc_ajax_system_messages"' + attr + '>' + alerts + '</div>';
+        const result = await page.evaluate(async () => {
+          const form = document.forms[0], title = form.elements.title;
+          title.value += ' edit';
+          const saved = await new Promise(resolve => {
+            const done = event => {
+              form.removeEventListener('flexicontent:save-confirmed', done);
+              form.removeEventListener('flexicontent:save-failed', done);
+              resolve(event.type === 'flexicontent:save-confirmed');
+            };
+            form.addEventListener('flexicontent:save-confirmed', done);
+            form.addEventListener('flexicontent:save-failed', done);
+            Joomla.submitform('items.apply_ajax');
+          });
+          const warns = () => !window.dispatchEvent(new Event('beforeunload', {cancelable: true}));
+          const afterSave = warns();
+          title.value += ' later';
+          return [saved, afterSave, warns()];
+        });
+        assert.deepEqual(result, [expected, !expected, true]);
+        assert.equal(await page.locator('#fc_ajax_system_messages joomla-alert[type=danger]').count(), Number(alerts.includes(error)));
+      }
+    }, legacy);
+  }
   await test('AJAX failures preserve entries, prevent duplicate requests and permit retry', async page => {
     await form(page, '<input name="title" value="Unsaved work">');
     await page.evaluate(() => { window.calls = 0; window.fetch = () => { calls++; return new Promise((resolve, reject) => { window.rejectSave = reject; }); }; });
