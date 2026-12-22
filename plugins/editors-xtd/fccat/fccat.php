@@ -107,7 +107,7 @@ class PlgButtonFccat extends \Joomla\CMS\Plugin\CMSPlugin
 		$button->class   = 'btn';
 		$button->link    = $link;
 		$button->text    = \Joomla\CMS\Language\Text::_('PLG_EDITORS-XTD_FCCAT_BUTTON_FCCAT');
-		$button->name    = FLEXI_J40GE ? 'fccat' : 'list';
+		$button->name    = version_compare(JVERSION, '4.0', '>=') ? 'fccat' : 'list';
 		$button->options = "{handler: 'iframe', size: {x: 800, y: 500}}";
 
 		return $button;

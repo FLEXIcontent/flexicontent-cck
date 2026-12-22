@@ -60,7 +60,7 @@ class PlgButtonFcfile extends \Joomla\CMS\Plugin\CMSPlugin
 		$button->class   = 'btn';
 		$button->link    = $link;
 		$button->text    = \Joomla\CMS\Language\Text::_('PLG_EDITORS-XTD_FCFILE_BUTTON_FCFILE');
-		$button->name    = FLEXI_J40GE ? 'fcfile' : 'download';
+		$button->name    = version_compare(JVERSION, '4.0', '>=') ? 'fcfile' : 'download';
 		$button->options = "{handler: 'iframe', size: {x: 800, y: 500}}";
 
 		return $button;
