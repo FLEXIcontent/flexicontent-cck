@@ -233,7 +233,7 @@ class FlexicontentViewCategory extends \Joomla\CMS\MVC\View\HtmlView
 		}
 		else
 		{
-			$item_depth = $params->get('item_depth', 0);
+			$item_depth = flexicontent_cats::getPathwayDepth($parents, $pathway, $menu, $params);
 		}
 
 		// Respect menu item depth, defined in menu item

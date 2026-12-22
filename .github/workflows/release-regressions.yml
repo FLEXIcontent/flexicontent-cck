@@ -96,6 +96,7 @@ jobs:
           php -d error_reporting=-1 tests/route-menu-context.php
           php -d error_reporting=-1 tests/alias-menu.php
           php -d error_reporting=-1 tests/system-body-classes.php
+          php -d error_reporting=-1 tests/category-menu-breadcrumbs.php
           php -d error_reporting=-1 tests/category-landing-item.php
           php -d error_reporting=-1 tests/default-menu-language.php
           php -d error_reporting=-1 tests/site-missing-controller.php

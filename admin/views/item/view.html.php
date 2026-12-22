@@ -2238,7 +2238,7 @@ class FlexicontentViewItem extends FlexicontentViewBaseRecord
 			//$pathway->set('_count', 0);  // not needed ??
 			$item_depth = 0;  // menu item depth is now irrelevant ???, ignore it
 		} else {
-			$item_depth = $params->get('item_depth', 0);
+			$item_depth = flexicontent_cats::getPathwayDepth($parents, $pathway, $menu, $params);
 		}
 
 		// Respect menu item depth, defined in menu item
