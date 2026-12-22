@@ -82,6 +82,11 @@ $config = simplexml_load_file(dirname(__DIR__) . '/admin/config.xml');
 $fields = $config->xpath('//field[@name="record_category_hits"]');
 if (count($fields) !== 1 || (string) $fields[0]['default'] !== '1') throw new RuntimeException('Category recording must default to Yes');
 
+if (!$config->xpath('//fieldset[@name="lists_catbased_fset"]/field[@name="record_category_hits"]'))
+{
+	throw new RuntimeException('Record category hits must be in the Category views fieldset');
+}
+
 $plugin->newHit = false;
 Factory::$route = ['option' => 'com_flexicontent', 'view' => 'item', 'id' => 7];
 Factory::$writes = [];
