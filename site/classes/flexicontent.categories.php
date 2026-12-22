@@ -34,7 +34,10 @@ class flexicontent_cats
 	{
 		$depth = max(0, (int) $params->get('item_depth', 0));
 
-		if (($menu->query['option'] ?? '') !== 'com_flexicontent' || ($menu->query['view'] ?? '') !== 'category')
+		// Layouts such as author use the category as a filter, not as the menu destination.
+		if (($menu->query['option'] ?? '') !== 'com_flexicontent'
+			|| ($menu->query['view'] ?? '') !== 'category'
+			|| !empty($menu->query['layout']))
 		{
 			return $depth;
 		}
