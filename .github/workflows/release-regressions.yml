@@ -183,6 +183,7 @@ jobs:
           php -d error_reporting=-1 tests/types-list-access.php
           php -d error_reporting=-1 tests/view-cache-author-routes.php
           php -d error_reporting=-1 tests/language-layouts.php
+          php -d error_reporting=-1 tests/notification-saved-fields.php
           php -d error_reporting=-1 tests/notification-import-rules.php
           php -d error_reporting=-1 tests/flexisyspro-split.php
           php -d error_reporting=-1 tests/audit-side-bugs.php
