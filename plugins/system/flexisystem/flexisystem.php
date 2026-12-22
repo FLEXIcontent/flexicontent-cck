@@ -1776,7 +1776,11 @@ if ($document !== null && method_exists($document, 'getWebAssetManager')) {
 				);
 				$db->execute();
 			}
-		} else if ($option == $this->extension &&  $view == 'category') {
+		} else if ($option == $this->extension && $view == 'category') {
+			if (!$this->cparams->get('record_category_hits', 1)) {
+				return;
+			}
+
 			$cat_id = $app->input->get('cid', 0, 'int');
 			$layout = $app->input->get('layout', '', 'cmd');
 

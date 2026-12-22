@@ -580,6 +580,13 @@
 				<option value="1">FLEXI_YES</option>
 			</field>
 
+		<field name="" type="separator" default="FLEXI_CATEGORY_HITS_CONF" label="" level="level2" />
+
+			<field name="record_category_hits" type="multilist" subtype="radio" default="1" label="FLEXI_RECORD_CATEGORY_HITS" description="FLEXI_RECORD_CATEGORY_HITS_DESC" class="btn-group btn-group-yesno">
+				<option value="0">FLEXI_NO</option>
+				<option value="1">FLEXI_YES</option>
+			</field>
+
 	<field name="" type="separator" default="" level="level_br" />
 	<field name="" type="separator" default="" level="level_br"/>
 	<field name="" type="separator" default="FLEXI_LISTS" level="tabset_start" box_type="1" remove_boxes="2" class="fcparams_tabset" tab_class="s-fake" />
