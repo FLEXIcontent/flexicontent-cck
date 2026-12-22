@@ -3480,9 +3480,15 @@ class FlexicontentModelItems extends FCModelAdminList
 
 		// Only some fields have an index table. Include existing tables for fields no longer filterable.
 		$prefix = $this->_db->getPrefix() . 'flexicontent_advsearch_index_field_';
+		// MySQL can list a mixed-case site prefix in lowercase. Preserve case on servers that distinguish sites by it.
+		$ignoreCase = $prefix !== strtolower($prefix)
+			&& $this->_db->getServerType() === 'mysql'
+			&& (int) $this->_db->setQuery('SELECT @@lower_case_table_names')->loadResult() !== 0;
+
 		foreach ($this->_db->getTableList() as $tableName)
 		{
-			if (strpos($tableName, $prefix) !== 0 || !ctype_digit(substr($tableName, strlen($prefix))))
+			$position = $ignoreCase ? stripos($tableName, $prefix) : strpos($tableName, $prefix);
+			if ($position !== 0 || !ctype_digit(substr($tableName, strlen($prefix))))
 			{
 				continue;
 			}
