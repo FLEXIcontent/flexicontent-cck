@@ -438,6 +438,8 @@ class FlexicontentHelperPerm
 		// $actions[$uid][$asset] is an array of ACTION names
 		// allowed for USER with ID {$uid} on the ASSET with name {$asset}
 		static $actions = array();
+		static $users = array();
+		static $section_actions = array();
 
 		// For compatibility reasons, we use 'com_content' assets for both categories and items section
 		$extension = ($section == 'category' || $section == 'item' ) ? 'com_content' : 'com_flexicontent';
@@ -451,7 +453,11 @@ class FlexicontentHelperPerm
 		if (!isset($actions[$uid][$asset]) || $force)
 		{
 			// Get user object
-			$user = \Joomla\CMS\Factory::getContainer()->get(\Joomla\CMS\User\UserFactoryInterface::class)->loadUserById((int) $uid);
+			if (!isset($users[$uid]) || $force)
+			{
+				$users[$uid] = \Joomla\CMS\Factory::getContainer()->get(\Joomla\CMS\User\UserFactoryInterface::class)->loadUserById((int) $uid);
+			}
+			$user = $users[$uid];
 
 			// This string will be removed from action names to make them shorter e.g. will make 'core.edit.own' to be 'edit.own'
 			$action_start = ($dbsection == 'category' || $dbsection == 'article' ) ? 'core.' : 'flexicontent.';
@@ -460,10 +466,14 @@ class FlexicontentHelperPerm
 			$actions[$uid][$asset] = array();
 
 			// Retrieve all available user actions for the section
-			$actions_arr = \Joomla\CMS\Access\Access::getActionsFromFile(
-				JPATH_ADMINISTRATOR . '/components/' . 'com_flexicontent' . '/access.xml',
-				"/access/section[@name='" . $dbsection . "']/"
-			);
+			if ($force || !isset($section_actions[$dbsection]))
+			{
+				$section_actions[$dbsection] = \Joomla\CMS\Access\Access::getActionsFromFile(
+					JPATH_ADMINISTRATOR . '/components/com_flexicontent/access.xml',
+					"/access/section[@name='" . $dbsection . "']/"
+				) ?: array();
+			}
+			$actions_arr = $section_actions[$dbsection];
 
 			// Find all allowed user actions on the asset
 			foreach($actions_arr as $action_data) {
