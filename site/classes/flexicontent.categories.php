@@ -27,6 +27,49 @@ require_once (JPATH_SITE.DS.'components'.DS.'com_flexicontent'.DS.'helpers'.DS.'
 class flexicontent_cats
 {
 	/**
+	 * Start after the category already supplied by the active menu, keeping any deeper
+	 * starting point configured for this path. Automatic pathways start from scratch.
+	 */
+	public static function getPathwayDepth($parents, $pathway, $menu, $params)
+	{
+		$depth = max(0, (int) $params->get('item_depth', 0));
+
+		// Layouts such as author use the category as a filter, not as the menu destination.
+		if (($menu->query['option'] ?? '') !== 'com_flexicontent'
+			|| ($menu->query['view'] ?? '') !== 'category'
+			|| !empty($menu->query['layout']))
+		{
+			return $depth;
+		}
+
+		$categoryId = (int) ($menu->query['cid'] ?? 0);
+
+		foreach ($parents as $index => $parent)
+		{
+			if ((int) $parent->id !== $categoryId) continue;
+
+			// An article can have its own parameters even when reached through a category menu.
+			$depth = max($depth, (int) $menu->getParams()->get('item_depth', 0));
+
+			foreach ($pathway->getPathway() as $position => $entry)
+			{
+				if (!preg_match('/[?&]Itemid=(\d+)(?:&|$)/', (string) $entry->link, $match) || (int) $match[1] !== (int) $menu->id) continue;
+
+				// The component removes this first entry after rendering the view.
+				if ($position === 0 && $params->get('default_menuitem_nopathway', 1)
+					&& (int) $menu->id === (int) $params->get('default_menu_itemid', 0)) break;
+
+				return max($depth, $index + 1);
+			}
+
+			break;
+		}
+
+		return $depth;
+	}
+
+
+	/**
 	 * Get the configuration of the category path display (Backend Managers tab of component options)
 	 *
 	 * @return  object  enabled: 0 / 1, mode: 'full' / 'last', levels: number of last parents to show

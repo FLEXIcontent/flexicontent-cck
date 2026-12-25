@@ -106,7 +106,8 @@ class flexicontent_html
 		}
 	}
 
-	public static function get_system_messages_html($add_containers = false)
+	/** Pass the controller's save result separately from any messages queued by plugins. */
+	public static function get_system_messages_html($add_containers = false, $saved = null)
 	{
 		// -----------------------------------------------------------------
 		// Collect & sort the queue (optionally clearing it as we read it)
@@ -137,7 +138,7 @@ class flexicontent_html
 					<div id="system-message-container">
 		<?php endif; ?>
 	
-		<div id="fc_ajax_system_messages">
+		<div id="fc_ajax_system_messages"<?php if ($saved !== null) : ?> data-fc-saved="<?php echo (int) $saved; ?>"<?php endif; ?>>
 			<?php
 			// =============================================================
 			// Check Joomla version and render appropriate messages

@@ -403,7 +403,7 @@ class FlexicontentControllerItems extends FlexicontentControllerBaseAdmin
 
 				if ($this->input->get('fc_doajax_submit'))
 				{
-					jexit(flexicontent_html::get_system_messages_html());
+					jexit(flexicontent_html::get_system_messages_html(false, false));
 				}
 				else
 				{
@@ -662,7 +662,7 @@ class FlexicontentControllerItems extends FlexicontentControllerBaseAdmin
 
 						if ($this->input->get('fc_doajax_submit'))
 						{
-							jexit(flexicontent_html::get_system_messages_html());
+							jexit(flexicontent_html::get_system_messages_html(false, false));
 						}
 						else
 						{
@@ -733,7 +733,7 @@ class FlexicontentControllerItems extends FlexicontentControllerBaseAdmin
 
 			if ($this->input->get('fc_doajax_submit'))
 			{
-				jexit(flexicontent_html::get_system_messages_html());
+				jexit(flexicontent_html::get_system_messages_html(false, false));
 			}
 			else
 			{
@@ -842,7 +842,7 @@ class FlexicontentControllerItems extends FlexicontentControllerBaseAdmin
 
 			if ($this->input->get('fc_doajax_submit'))
 			{
-				jexit(flexicontent_html::get_system_messages_html());
+				jexit(flexicontent_html::get_system_messages_html(false, false));
 			}
 			else
 			{
@@ -859,7 +859,7 @@ class FlexicontentControllerItems extends FlexicontentControllerBaseAdmin
 
 			if ($this->input->get('fc_doajax_submit'))
 			{
-				jexit(flexicontent_html::get_system_messages_html());
+				jexit(flexicontent_html::get_system_messages_html(false, false));
 			}
 			else
 			{
@@ -879,7 +879,7 @@ class FlexicontentControllerItems extends FlexicontentControllerBaseAdmin
 
 			if ($this->input->get('fc_doajax_submit'))
 			{
-				jexit(flexicontent_html::get_system_messages_html());
+				jexit(flexicontent_html::get_system_messages_html(false, false));
 			}
 			else
 			{
@@ -955,7 +955,7 @@ class FlexicontentControllerItems extends FlexicontentControllerBaseAdmin
 
 			if ($this->input->get('fc_doajax_submit'))
 			{
-				jexit(flexicontent_html::get_system_messages_html());
+				jexit(flexicontent_html::get_system_messages_html(false, false));
 			}
 			else
 			{
@@ -1387,7 +1387,7 @@ class FlexicontentControllerItems extends FlexicontentControllerBaseAdmin
 
 		if ($this->input->get('fc_doajax_submit'))
 		{
-			jexit(flexicontent_html::get_system_messages_html());
+			jexit(flexicontent_html::get_system_messages_html(false, true));
 		}
 	}
 

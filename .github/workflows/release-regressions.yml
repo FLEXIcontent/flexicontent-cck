@@ -36,6 +36,7 @@ jobs:
           php -d error_reporting=-1 tests/version-restore-rules.php
           php -d error_reporting=-1 tests/compare-full.php
           php -d error_reporting=-1 tests/phone-country-roundtrip.php
+          php -d error_reporting=-1 tests/editor-buttons-standalone.php
           php -d error_reporting=-1 tests/email-consent-label.php
           php -d error_reporting=-1 tests/phone-empty-value.php
           php -d error_reporting=-1 tests/flexibreak-layouts.php
@@ -58,6 +59,7 @@ jobs:
           php -d error_reporting=-1 tests/joomla-record-hits.php
           php -d error_reporting=-1 tests/merge-params-list-values.php
           php -d error_reporting=-1 tests/group-by-columns.php
+          php -d error_reporting=-1 tests/delete-advanced-search-rows.php
           php -d error_reporting=-1 tests/search-index-order.php
           php -d error_reporting=-1 tests/search-index.php
           php -d error_reporting=-1 tests/field-search-flags.php
@@ -96,6 +98,7 @@ jobs:
           php -d error_reporting=-1 tests/route-menu-context.php
           php -d error_reporting=-1 tests/alias-menu.php
           php -d error_reporting=-1 tests/system-body-classes.php
+          php -d error_reporting=-1 tests/category-menu-breadcrumbs.php
           php -d error_reporting=-1 tests/category-landing-item.php
           php -d error_reporting=-1 tests/default-menu-language.php
           php -d error_reporting=-1 tests/site-missing-controller.php
@@ -183,6 +186,7 @@ jobs:
           php -d error_reporting=-1 tests/types-list-access.php
           php -d error_reporting=-1 tests/view-cache-author-routes.php
           php -d error_reporting=-1 tests/language-layouts.php
+          php -d error_reporting=-1 tests/notification-saved-fields.php
           php -d error_reporting=-1 tests/notification-import-rules.php
           php -d error_reporting=-1 tests/flexisyspro-split.php
           php -d error_reporting=-1 tests/audit-side-bugs.php
