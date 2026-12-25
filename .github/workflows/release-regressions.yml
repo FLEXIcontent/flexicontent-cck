@@ -105,8 +105,10 @@ jobs:
           php -d error_reporting=-1 tests/search-page-providers.php
           php -d error_reporting=-1 tests/search-category-scope.php
           php -d error_reporting=-1 tests/finder-native-visibility.php
+          php -d error_reporting=-1 tests/expired-items-state.php
           php -d error_reporting=-1 tests/finder-save-visibility.php
           php -d error_reporting=-1 tests/finder-parameters.php
+          php -d error_reporting=-1 tests/date-value-check.php
           php -d error_reporting=-1 tests/finder-state-events.php
           php -d error_reporting=-1 tests/finder-identifiers.php
           php -d error_reporting=-1 tests/batch-move-search-index.php
@@ -182,6 +184,7 @@ jobs:
           php -d error_reporting=-1 tests/list-order-columns.php
           php -d error_reporting=-1 tests/items-ordering-filter-message.php
           php -d error_reporting=-1 tests/previous-next-order.php
+          php -d error_reporting=-1 tests/configuration-permission-rules.php
           php -d error_reporting=-1 tests/list-totals.php
           php -d error_reporting=-1 tests/request-page-limits.php
           php -d error_reporting=-1 tests/list-order-joins.php

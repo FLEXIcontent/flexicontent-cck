@@ -2888,6 +2888,12 @@ class FlexicontentModelFlexicontent extends \Joomla\CMS\MVC\Model\BaseDatabaseMo
 
 		foreach($com_content_rules as $rule_name => $rule_data)
 		{
+			// These belong to each component: who may configure or open FLEXIcontent does not get the same for the Articles component
+			if (in_array($rule_name, array('core.admin', 'core.options', 'core.manage'), true))
+			{
+				continue;
+			}
+
 			if ( isset($fc_asset_rules[$rule_name]) && $com_content_rules[$rule_name] != $fc_asset_rules[$rule_name] )
 			{
 				$com_content_rules[$rule_name] = $fc_asset_rules[$rule_name];

@@ -800,6 +800,13 @@ class plgFlexicontent_fieldsDate extends FCField
 					'<b>' . $field->label . ' ' . \Joomla\CMS\Language\Text::_('FLEXI_FIELD') . '</b>: ' .
 					\Joomla\CMS\Language\Text::sprintf('FLEXI_CLEARING_INVALID_CALENDAR_DATE', htmlspecialchars((string) $post[$n], ENT_QUOTES, 'UTF-8'))
 				, 'warning');
+
+				// Never store a text that is not a date. In a field group keep the position of the row
+				if ($use_ingroup)
+				{
+					$newpost[$new++] = null;
+				}
+				continue;
 			}
 
 			$newpost[$new] = $post[$n];
@@ -1286,8 +1293,8 @@ class plgFlexicontent_fieldsDate extends FCField
 			{
 				foreach ($post as $v)
 				{
-					$valuecol = sprintf(' DATE_FORMAT("%s", "%s") ', $v, $date_valformat);
-					$textcol = sprintf(' DATE_FORMAT("%s", "%s") ', $v, $date_txtformat);
+					$valuecol = ' DATE_FORMAT(' . $db->quote((string) $v) . ', ' . $db->quote($date_valformat) . ') ';
+					$textcol  = ' DATE_FORMAT(' . $db->quote((string) $v) . ', ' . $db->quote($date_txtformat) . ') ';
 					$query = 'SELECT  '.$valuecol.' AS value_id, '.$textcol.' AS value';
 					$db->setQuery($query);
 					$value = $db->loadObjectList();

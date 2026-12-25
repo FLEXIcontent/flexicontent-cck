@@ -1676,6 +1676,9 @@ if ($document !== null && method_exists($document, 'getWebAssetManager')) {
 
 		// Keep the date range searchable. Compare legacy zero dates as text for MySQL NO_ZERO_DATE.
 		$expired = ' WHERE publish_down <= UTC_TIMESTAMP() AND CAST(publish_down AS CHAR) <> ' . $db->quote($db->getNullDate());
+
+		// Published items only: an archived item is public, a trashed, unpublished, draft or pending one must not become it
+		$expired .= ' AND state IN (1, -5)';
 		$update = ' SET state = ' . $new_state . ($clear_publish_down_date ? ', publish_down = NULL' : '') . $expired;
 
 		$db->setQuery('UPDATE #__content' . $update)->execute();
