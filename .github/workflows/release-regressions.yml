@@ -71,6 +71,7 @@ jobs:
           php -d error_reporting=-1 tests/delete-advanced-search-rows.php
           php -d error_reporting=-1 tests/search-index-order.php
           php -d error_reporting=-1 tests/search-index.php
+          php -d error_reporting=-1 tests/translated-copy-search-index.php
           php -d error_reporting=-1 tests/field-search-flags.php
           php -d error_reporting=-1 tests/search-form-id.php
           php -d error_reporting=-1 tests/category-module-items-layout.php
@@ -103,6 +104,7 @@ jobs:
           php -d error_reporting=-1 tests/finder-parameters.php
           php -d error_reporting=-1 tests/finder-state-events.php
           php -d error_reporting=-1 tests/finder-identifiers.php
+          php -d error_reporting=-1 tests/batch-move-search-index.php
           php -d error_reporting=-1 tests/finder-indexing-switch.php
           php -d error_reporting=-1 tests/finder-plugin-failure.php
           php -d error_reporting=-1 tests/refused-save-form-data.php
@@ -122,11 +124,13 @@ jobs:
           php -d error_reporting=-1 tests/relation-no-access-keeps-values.php
           php -d error_reporting=-1 tests/batch-values.php
           php -d error_reporting=-1 tests/batch-copy-memory.php
+          php -d error_reporting=-1 tests/non-translatable-multiple-values.php
           php -d error_reporting=-1 tests/item-save-protected-values.php
           php -d error_reporting=-1 tests/item-save-lookups.php
           php -d error_reporting=-1 tests/unpublished-field-values.php
           php -d error_reporting=-1 tests/item-category.php
           php -d error_reporting=-1 tests/strict-mode-records.php
+          php -d error_reporting=-1 tests/article-category-move.php
           php -d error_reporting=-1 tests/images-of-refused-new-item.php
           php -d error_reporting=-1 tests/sql-mode-untouched.php
           php -d error_reporting=-1 tests/category-csv.php
@@ -137,6 +141,7 @@ jobs:
           php -d error_reporting=-1 tests/import-interrupted-row.php
           php -d error_reporting=-1 tests/options-rule-sync.php
           php -d error_reporting=-1 tests/cache-path.php
+          php -d error_reporting=-1 tests/pending-version-search-index.php
           php -d error_reporting=-1 tests/category-permissions-asset.php
           php -d error_reporting=-1 tests/record-permissions-asset.php
           php -d error_reporting=-1 tests/kept-field-values.php
@@ -144,6 +149,7 @@ jobs:
           php -d error_reporting=-1 tests/guest-item-actions.php
           php -d error_reporting=-1 tests/task-paths-moved-site.php
           php -d error_reporting=-1 tests/estorage-launcher.php
+          php -d error_reporting=-1 tests/multiple-choice-index.php
           php -d error_reporting=-1 tests/cache-invalidation.php
           php -d error_reporting=-1 tests/category-tree-cache.php
           php -d error_reporting=-1 tests/category-publication-cache.php
@@ -175,11 +181,13 @@ jobs:
           php -d error_reporting=-1 tests/falang-inline.php
           php -d error_reporting=-1 tests/falang-inline-save.php
           php -d error_reporting=-1 tests/falang-inline-form.php
+          php -d error_reporting=-1 tests/falang-import-button.php
           php -d error_reporting=-1 tests/required-custom-fields.php
           php -d error_reporting=-1 tests/php-warning-guards.php
           php -d error_reporting=-1 tests/filter-empty-value.php
           php -d error_reporting=-1 tests/search-labels.php
           php -d error_reporting=-1 tests/owner-mail-state-line.php
+          php -d error_reporting=-1 tests/translation-keeps-shortcodes.php
           php -d error_reporting=-1 tests/state-selector.php
           php -d error_reporting=-1 tests/pdftotext-php8.php
           php -d error_reporting=-1 tests/field-output-escaping.php

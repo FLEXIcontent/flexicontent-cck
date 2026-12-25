@@ -3018,6 +3018,51 @@ class ParentClassItem extends FCModelAdmin
 	}
 
 
+	/**
+	 * Give the translations of an item the search index entries of fields that have the same value in all languages
+	 *
+	 * @param   int    $itemId      The saved item, its entries are up to date
+	 * @param   array  $targets     The translations
+	 * @param   array  $fieldIds    The fields
+	 * @param   array  $filterables The fields that have an own index table
+	 */
+	private function copySearchIndex($itemId, array $targets, array $fieldIds, array $filterables)
+	{
+		$db      = $this->_db;
+		$itemIds = implode(',', ArrayHelper::toInteger($targets));
+		$cond    = ' AND field_id IN (' . implode(',', ArrayHelper::toInteger($fieldIds)) . ')';
+		$tables  = array('#__flexicontent_basicsearch_index' => 'field_id, search_index', '#__flexicontent_advsearch_index' => 'field_id, extraid, search_index, value_id');
+
+		foreach (array_intersect($filterables, $fieldIds) as $fieldId)
+		{
+			$tables['#__flexicontent_advsearch_index_field_' . (int) $fieldId] = $tables['#__flexicontent_advsearch_index'];
+		}
+
+		foreach ($tables as $table => $columns)
+		{
+			$db->setQuery("DELETE FROM $table WHERE item_id IN ($itemIds)" . $cond)->execute();
+
+			foreach ($targets as $target)
+			{
+				$db->setQuery("INSERT INTO $table (item_id, $columns) SELECT " . (int) $target . ", $columns FROM $table WHERE item_id = $itemId" . $cond)->execute();
+			}
+		}
+
+		// Also clear the aggregate of a translation that lost its last index row.
+		$texts = array_fill_keys(ArrayHelper::toInteger($targets), array());
+
+		foreach ($db->setQuery("SELECT item_id, search_index FROM #__flexicontent_basicsearch_index WHERE item_id IN ($itemIds) ORDER BY field_id")->loadObjectList() as $row)
+		{
+			$texts[$row->item_id][] = $row->search_index;
+		}
+
+		foreach ($texts as $target => $text)
+		{
+			$db->setQuery('UPDATE #__flexicontent_items_ext SET search_index = ' . $db->quote(implode(' | ', $text)) . ' WHERE item_id = ' . (int) $target)->execute();
+		}
+	}
+
+
 	/** Append an automatic link to each editable destination revision and, when approved, its live values. */
 	private function appendReverseRelation($field, $value, $useVersioning, $updateLive, &$inserted)
 	{
@@ -3564,8 +3609,8 @@ class ParentClassItem extends FCModelAdmin
 				$this->_db->setQuery( 'DROP TABLE IF EXISTS '.$tbl_name );
 			}
 
-			// Remove item's old advanced search index entries
-			else
+			// Remove item's old advanced search index entries, but not if the new version waits for approval: the current one stays displayed
+			elseif ($data['vstate'] == 2 || $isNew)
 			{
 				$query = 'DELETE FROM ' . $tbl_name . ' WHERE item_id = ' . (int) $item->id;
 				$this->_db->setQuery($query)->execute();
@@ -3657,11 +3702,11 @@ class ParentClassItem extends FCModelAdmin
 		if ($data['vstate'] == 2 || $isNew)
 		{
 			flexicontent_db::replaceBasicSearchIndex(array($item->id), $basic_index);
-		}
 
-		// Remove item's old advanced search index entries
-		$query = "DELETE FROM #__flexicontent_advsearch_index WHERE item_id=". $item->id;
-		$this->_db->setQuery($query)->execute();
+			// Remove item's old advanced search index entries
+			$query = "DELETE FROM #__flexicontent_advsearch_index WHERE item_id=". $item->id;
+			$this->_db->setQuery($query)->execute();
+		}
 
 		// Store item's advanced search index entries
 		$queries = array();
@@ -3818,6 +3863,17 @@ class ParentClassItem extends FCModelAdmin
 										.$obj->field_id. "," .$obj->item_id. "," .$obj->valueorder. "," .$obj->suborder. "," .$this->_db->Quote($obj->value)
 									.")";
 									$rel_update_objs[] = clone($obj);
+
+									// The same value in the translations, their old one was deleted above
+									if ($field->untranslatable) foreach ($assoc_item_ids as $t_item_id)
+									{
+										$t_obj = clone $obj;
+										$t_obj->item_id = $t_item_id;
+										$rel_query_vals[] = "("
+											.$t_obj->field_id. "," .$t_obj->item_id. "," .$t_obj->valueorder. "," .$t_obj->suborder. "," .$this->_db->Quote($t_obj->value)
+										.")";
+										$rel_update_objs[] = $t_obj;
+									}
 								}
 
 								$obj->suborder++;
@@ -3958,6 +4014,12 @@ class ParentClassItem extends FCModelAdmin
 			// Update values of common data types
 			if ($rel_update_objs) flexicontent_db::setValues_commonDataTypes($rel_update_objs);
 			//echo "<pre>"; print_r($rel_update_objs); exit;
+
+			// The translations have new values in these fields, their search indexes too
+			if (!empty($untranslatable_fields))
+			{
+				$this->copySearchIndex((int) $item->id, $assoc_item_ids, $untranslatable_fields, array_keys($filterables));
+			}
 
 
 			/**

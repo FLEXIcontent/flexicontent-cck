@@ -847,14 +847,14 @@ const source = file => fs.readFileSync(path.join(root, file), 'utf8');
     assert.equal(await page.inputValue('#state'), '');
   });
   for (const superUser of [false, true]) {
-    await test(superUser ? 'Super User translations retain stepped progress' : 'Capped translations submit the whole selection and can retry a refusal', async page => {
+    await test(superUser ? 'Super User translations retain stepped progress' : 'Capped translations check the whole selection first and can retry a refusal', async page => {
       await form(page, '<input type="hidden" name="cid[]" value="11"><input type="hidden" name="cid[]" value="12">'
         + '<input type="checkbox" name="languages[]" value="fr-FR" checked><input type="checkbox" name="languages[]" value="de-DE" checked>'
         + '<button type="submit" id="fc_add_translations_btn">Translate</button>'
         + '<div id="fc_batch_progress"><div id="fc_bp_head">Working</div><div id="fc_bp_inside"></div><div id="fc_bp_percent"></div>'
         + '<div id="fc_bp_status"></div><div id="fc_bp_errors"></div><button type="button" id="fc_bp_close" style="display:none">Close</button></div>');
       const template = source('admin/views/items/tmpl/batch.php');
-      const anchor = template.indexOf('var stepped = ');
+      const anchor = template.indexOf('var capped = ');
       assert.ok(anchor >= 0);
       const script = template.slice(template.lastIndexOf('<script>', anchor) + '<script>'.length, template.indexOf('</script>', anchor));
       const rendered = script.replace(/<\?php[\s\S]*?\?>/g, php => {
@@ -867,9 +867,10 @@ const source = file => fs.readFileSync(path.join(root, file), 'utf8');
       await page.route('https://fixture.invalid/save', route => {
         const body = route.request().postData();
         const values = name => body.split('name="' + name + '[]"\r\n\r\n').slice(1).map(part => part.split('\r\n', 1)[0]);
-        requests.push([values('cid'), values('languages')]);
+        const check = body.includes('name="fc_check"');
+        requests.push([values('cid'), values('languages'), ...(check ? ['check'] : [])]);
         const refused = !superUser && requests.length === 1;
-        return route.fulfill({json: {ok: !refused, created: refused ? 0 : superUser ? 1 : 4, rejected: refused, errors: refused ? ['Reduce the batch size'] : []}});
+        return route.fulfill({json: {ok: !refused, created: check ? 0 : 1, rejected: refused, errors: refused ? ['Reduce the batch size'] : []}});
       });
       await page.addScriptTag({content: rendered});
       const submit = () => page.evaluate(() => {
@@ -879,16 +880,18 @@ const source = file => fs.readFileSync(path.join(root, file), 'utf8');
       });
       await submit();
       await page.locator('#fc_bp_close').waitFor({state: 'visible'});
+      const steps = [[['11'], ['fr-FR']], [['11'], ['de-DE']], [['12'], ['fr-FR']], [['12'], ['de-DE']]];
+      const check = [['11', '12'], ['fr-FR', 'de-DE'], 'check'];
       if (superUser) {
-        assert.deepEqual(requests, [[['11'], ['fr-FR']], [['11'], ['de-DE']], [['12'], ['fr-FR']], [['12'], ['de-DE']]]);
+        assert.deepEqual(requests, steps);
       } else {
-        assert.deepEqual(requests, [[['11', '12'], ['fr-FR', 'de-DE']]]);
+        assert.deepEqual(requests, [check]);
         assert.equal(await page.locator('#fc_bp_errors').textContent(), 'Reduce the batch size');
         assert.equal(await page.locator('#fc_add_translations_btn').isEnabled(), true);
         await page.locator('#fc_bp_close').click();
         await submit();
         await page.locator('#fc_bp_close').waitFor({state: 'visible'});
-        assert.equal(requests.length, 2);
+        assert.deepEqual(requests, [check, check, ...steps]);
       }
       assert.equal(await page.locator('#fc_bp_head').textContent(), 'Created 4');
     });

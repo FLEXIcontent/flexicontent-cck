@@ -2724,12 +2724,12 @@ class FlexicontentFields
 			$posttext	= $remove_space ? $posttext : ' ' . $posttext;
 		}
 
-		// Handle multiple sub-values per value
-		if (is_array(reset($value_indexes)))
+		// Handle multiple sub-values per value: all of them, of every value
+		if (array_filter($value_indexes, 'is_array'))
 		{
 			$_v = array();
-			foreach($value_indexes as $v) $_v[] = $v;
-			$value_indexes = $v;
+			foreach($value_indexes as $v) foreach((array) $v as $val_index) $_v[] = $val_index;
+			$value_indexes = $_v;
 		}
 
 		// Get the labels of used values in an display[] array

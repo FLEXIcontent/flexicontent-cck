@@ -1069,8 +1069,8 @@ ob_start(); ?>
 </div>
 <script>
 /**
- * Submit the whole translation batch for capped users so the server can check its size before copying.
- * Super Users still get progress per item and language.
+ * Make one request per item and language, so that a stop keeps the copies that are already made (and their translations).
+ * For users with a limit, the server first checks the size of the whole batch.
  */
 (function () {
 	var form = document.getElementById('adminForm');
@@ -1091,7 +1091,7 @@ ob_start(); ?>
 		close: <?php echo json_encode(\Joomla\CMS\Language\Text::_('JTOOLBAR_CLOSE')); ?>
 	};
 	var quick = <?php echo json_encode((bool) $isQuicktranslateMode); ?>;   // Modal: item(s) to multiple languages. Otherwise: items to the single chosen language
-	var stepped = <?php echo json_encode(\Joomla\CMS\Factory::getApplication()->getIdentity()->authorise('core.admin')); ?>;
+	var capped = !<?php echo json_encode(\Joomla\CMS\Factory::getApplication()->getIdentity()->authorise('core.admin')); ?>;
 	var returnUrl = 'index.php?option=com_flexicontent&view=items';
 	var running = false;
 	var initialHeading = document.getElementById('fc_bp_head').textContent;
@@ -1125,11 +1125,9 @@ ob_start(); ?>
 		if (btn) btn.disabled = true;
 
 		var jobs = [];
-		if (stepped) {
-			cids.forEach(function (id) { langs.forEach(function (lang) { jobs.push({ id: id, lang: lang }); }); });
-		}
+		cids.forEach(function (id) { langs.forEach(function (lang) { jobs.push({ id: id, lang: lang }); }); });
 
-		var total = stepped ? jobs.length : 1, done = 0, created = 0, rejected = false, errors = [], skipped = [], stopped = false, t0 = Date.now();
+		var total = jobs.length, done = 0, created = 0, rejected = false, errors = [], skipped = [], stopped = false, t0 = Date.now();
 		$('fc_bp_head').textContent = initialHeading;
 		$('fc_bp_close').style.display = 'none';
 		$('fc_batch_progress').classList.add('fc-active');
@@ -1138,7 +1136,7 @@ ob_start(); ?>
 			var percent = total ? (done / total * 100) : 100;
 			$('fc_bp_inside').style.width = Math.min(300, percent * 3) + 'px';
 			$('fc_bp_percent').textContent = ' ' + percent.toFixed(2) + ' %';
-			$('fc_bp_status').innerHTML = (stepped ? done + ' / ' + total : created) + ' ' + esc(txt.created)
+			$('fc_bp_status').innerHTML = done + ' / ' + total + ' ' + esc(txt.created)
 				+ (current ? '<br/><br/>' + current : '')
 				+ '<br/><br/>' + esc(txt.time) + ': ' + ((Date.now() - t0) / 1000).toFixed(2) + ' secs';
 			$('fc_bp_errors').innerHTML = errors.map(esc).join('<br/>')
@@ -1149,7 +1147,7 @@ ob_start(); ?>
 			$('fc_bp_head').innerHTML = '<strong>' + esc(txt.done.replace('%s', created)) + '</strong>';
 			render('');
 			var closeBtn = $('fc_bp_close');
-			var canRetry = !stepped && rejected;
+			var canRetry = rejected && !created;
 			closeBtn.style.display = 'inline-block';
 			closeBtn.onclick = quick || canRetry
 				? function () { $('fc_batch_progress').classList.remove('fc-active'); }
@@ -1163,31 +1161,35 @@ ob_start(); ?>
 		function next() {
 			if (done >= total || stopped) return finish();
 
-			var job = jobs[done];
-			var current = '', label = '';
+			var job = jobs[done], title = itemTitles[job.id] || ('#' + job.id);
 			var fd = new FormData(form);
-			if (job) {
-				var title = itemTitles[job.id] || ('#' + job.id);
-				current = esc(title) + ' &rarr; ' + esc(job.lang);
-				label = title + ' (' + job.lang + '): ';
-				fd.delete('cid[]');
-				fd.append('cid[]', job.id);
-				if (quick) {
-					fd.delete('languages[]');
-					fd.append('languages[]', job.lang);
-				}
+			fd.delete('cid[]');
+			fd.append('cid[]', job.id);
+			if (quick) {
+				fd.delete('languages[]');
+				fd.append('languages[]', job.lang);
 			}
-			render(current);
+			render(esc(title) + ' &rarr; ' + esc(job.lang));
+			send(fd, title + ' (' + job.lang + '): ').then(function () {
+				done++;
+				setTimeout(next, 20);
+			});
+		}
+
+		// Send a request and add its result to the report. Resolves to true if the server accepted it
+		function send(fd, label) {
+			var ok = false;
 			fd.set('task', 'batchprocess');
 			fd.set('fc_ajax', '1');
 
-			fetch(form.getAttribute('action') || 'index.php', { method: 'POST', body: fd, credentials: 'same-origin' })
+			return fetch(form.getAttribute('action') || 'index.php', { method: 'POST', body: fd, credentials: 'same-origin' })
 				.then(function (r) { return r.text(); })
 				.then(function (body) {
 					var data = null;
 					try { data = JSON.parse(body); } catch (ex) {}
 
 					if (data) {
+						ok = !!data.ok;
 						created += parseInt(data.created, 10) || 0;
 						rejected = data.rejected === true;
 						if (data.skipped) skipped.push(label + data.skipped);
@@ -1206,13 +1208,17 @@ ob_start(); ?>
 				.catch(function (err) {
 					errors.push(label + err);
 				})
-				.then(function () {
-					done++;
-					setTimeout(next, 20);
-				});
+				.then(function () { return ok; });
 		}
 
-		next();
+		if (capped) {
+			var check = new FormData(form);
+			check.set('fc_check', '1');
+			render('');
+			send(check, '').then(function (ok) { return ok ? next() : finish(); });
+		} else {
+			next();
+		}
 		return true;
 	}
 

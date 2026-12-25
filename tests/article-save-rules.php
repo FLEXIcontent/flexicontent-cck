@@ -227,7 +227,7 @@ namespace {
     eval('use Joomla\CMS\Factory; use Joomla\CMS\Language\Text; use Joomla\CMS\Component\ComponentHelper; use Joomla\Utilities\ArrayHelper; use Joomla\Registry\Registry;
         final class ArticleSavePlugin {
             private $_author_quota_lock = null;
-            private function _rememberStoredFileLinks(...$a) {} private function _updateFileUsage_FcFileBtn_DownloadLinks(...$a) {}
+            private function _rememberStoredFileLinks(...$a) {} private function _updateFileUsage_FcFileBtn_DownloadLinks(...$a) {} private function _replaceMainCategory(...$a) {}
             private function _loadFcHelpersAndLanguage() {}
             public function onExtensionBeforeSave(...$a) {} public function onExtensionAfterSave(...$a) {}
             ' . $methods . ' }');

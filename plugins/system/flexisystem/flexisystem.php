@@ -3760,6 +3760,38 @@ if ($document !== null && method_exists($document, 'getWebAssetManager')) {
 
 
 	/**
+	 * An article got another category in Joomla (article form, batch move, Web Services): replace the category of before
+	 * in the category assignments of the item. Its other categories stay
+	 *
+	 * @param   int  $id     The id of the article
+	 * @param   int  $catid  The category that is stored now
+	 *
+	 * @return  void
+	 */
+	private function _replaceMainCategory($id, $catid)
+	{
+		$db    = Factory::getContainer()->get(\Joomla\Database\DatabaseInterface::class);
+		$id    = (int) $id;
+		$catid = (int) $catid;
+
+		// The temporary item data are updated after this, they still have the category of before
+		$old_catid = (int) $db->setQuery('SELECT catid FROM #__flexicontent_items_tmp WHERE id = ' . $id)->loadResult();
+
+		if (!$old_catid || !$catid || $old_catid === $catid) {
+			return;
+		}
+
+		$assignments = '#__flexicontent_cats_item_relations';
+
+		if (!$db->setQuery('SELECT COUNT(*) FROM ' . $assignments . ' WHERE itemid = ' . $id . ' AND catid = ' . $catid)->loadResult()) {
+			$db->setQuery('INSERT INTO ' . $assignments . ' (catid, itemid) VALUES (' . $catid . ', ' . $id . ')')->execute();
+		}
+
+		$db->setQuery('DELETE FROM ' . $assignments . ' WHERE itemid = ' . $id . ' AND catid = ' . $old_catid)->execute();
+	}
+
+
+	/**
 	 * After save event.
 	 *
 	 * @param   string   $context  The context
@@ -3808,6 +3840,10 @@ if ($document !== null && method_exists($document, 'getWebAssetManager')) {
 		$this->_loadFcHelpersAndLanguage();
 
 		$app  = Factory::getApplication();
+
+		if (!$isNew) {
+			$this->_replaceMainCategory($item->id, $item->catid);
+		}
 
 		// Joomla's batch copy and batch move fire this event themselves: without the before save event, and with the values
 		// of Joomla's custom fields as its data instead of the article. There is no article data to give to the item model

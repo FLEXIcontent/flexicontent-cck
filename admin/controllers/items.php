@@ -2015,7 +2015,14 @@ class FlexicontentControllerItems extends FlexicontentControllerBaseAdmin
 		// Translation window of many items into many languages: the chosen texts are translated by a machine
 		if ($method == 99 && $this->input->getInt('fc_translation', 0) && $this->input->getInt('fc_ajax', 0))
 		{
-			$this->_prepareItemTranslation($model, $targets);
+			$this->_prepareItemTranslation($model, $targets, $copynr, $user);
+		}
+
+		// The window without machine translation asks if the whole batch is allowed, before it sends one request per copy
+		elseif ($method == 99 && $this->input->getInt('fc_check', 0) && $this->input->getInt('fc_ajax', 0))
+		{
+			$this->_checkBatchCopies($targets, $copynr, $user);
+			$this->_replyJson(array('ok' => true));
 		}
 
 
@@ -2185,6 +2192,27 @@ class FlexicontentControllerItems extends FlexicontentControllerBaseAdmin
 		return $this->storeWithinAuthorQuotas($db, $newItemsByAuthor, $store);
 	}
 
+	/** Refuse an AJAX batch that passes the copy limit or the item limit of an author, nothing is stored. */
+	protected function _checkBatchCopies(array $targets, int $copiesPerTarget, $user)
+	{
+		try
+		{
+			$this->storeBatchCopies($targets, $copiesPerTarget, $user, static function () { return 0; });
+		}
+		catch (\DomainException $error)
+		{
+			\Joomla\CMS\Factory::getApplication()->setHeader('status', $error->getCode(), true);
+			$this->_replyJson(array('rejected' => true, 'message' => '', 'errors' => array($error->getMessage())));
+		}
+	}
+
+	/** End the request with a JSON reply for the window of the batch copy. */
+	protected function _replyJson(array $data)
+	{
+		header('Content-Type: application/json; charset=utf-8');
+		jexit(json_encode($data + array('ok' => false, 'created' => 0)));
+	}
+
 	/**
 	 * The messages of the translation step that the reply of the request adds: skipped items, items that failed
 	 *
@@ -2195,23 +2223,21 @@ class FlexicontentControllerItems extends FlexicontentControllerBaseAdmin
 	/**
 	 * Before items are copied into languages: skip what must not be copied, and translate the chosen texts.
 	 * A skipped item, or one that cannot be translated, is removed from the targets, nothing is saved for it.
-	 * It replies (JSON) and ends the request if no target is left, or if the translation is not possible at all
+	 * It replies (JSON) and ends the request if no target is left, or if the translation is not possible at all.
+	 * The limits of the user are checked before a text is sent to the translation service, as the service may cost money
 	 *
-	 * @param   object   $model     The items model, it receives the translations
-	 * @param   array    $targets   The copies that the request makes: item id => language => target
+	 * @param   object   $model            The items model, it receives the translations
+	 * @param   array    $targets          The copies that the request makes: item id => language => target
+	 * @param   integer  $copiesPerTarget  The number of copies of every target
+	 * @param   object   $user             The user that makes the copies
 	 *
 	 * @return  void
 	 *
 	 * @since   5.3
 	 */
-	protected function _prepareItemTranslation($model, array &$targets)
+	protected function _prepareItemTranslation($model, array &$targets, int $copiesPerTarget, $user)
 	{
 		require_once JPATH_ADMINISTRATOR . '/components/com_flexicontent/helpers/translation/itemtranslator.php';
-
-		$reply = function (array $data) {
-			header('Content-Type: application/json; charset=utf-8');
-			jexit(json_encode($data + array('ok' => false, 'created' => 0)));
-		};
 
 		$db     = \Joomla\CMS\Factory::getContainer()->get(\Joomla\Database\DatabaseInterface::class);
 		$pairs  = array_sum(array_map('count', $targets));
@@ -2222,13 +2248,19 @@ class FlexicontentControllerItems extends FlexicontentControllerBaseAdmin
 		$skipped      = array();
 		$errors       = array();
 		$engine       = null;
+		$items        = array();
 
+		// A request of one item and one language is told by the progress window, a larger one is told here
+		$getLabel = static function ($id, $target) use ($pairs) {
+			return $pairs > 1 ? '#' . (int) $id . ' (' . $target . '): ' : '';
+		};
+
+		// First pass: find the copies that are not made
 		foreach ($targets as $id => $copies)
 		{
 			foreach (array_keys($copies) as $target)
 			{
-				// A request of one item and one language is told by the progress window, a larger one is told here
-				$label = $pairs > 1 ? '#' . (int) $id . ' (' . $target . '): ' : '';
+				$label = $getLabel($id, $target);
 
 				// The 3rd argument asks the Falang database driver to not translate the original, other drivers ignore it
 				$item = $db->setQuery('SELECT c.id, c.title, c.introtext, c.' . $db->quoteName('fulltext') . ', c.metadesc, c.metakey, c.attribs, c.language, e.type_id'
@@ -2272,6 +2304,34 @@ class FlexicontentControllerItems extends FlexicontentControllerBaseAdmin
 					continue;
 				}
 
+				$items[$id] = $item;
+			}
+
+			if (empty($targets[$id]))
+			{
+				unset($targets[$id]);
+			}
+		}
+
+		if ($targets)
+		{
+			$this->_checkBatchCopies($targets, $copiesPerTarget, $user);
+		}
+
+		// The window only asks if the whole batch is allowed, its next requests make one copy each
+		if ($this->input->getInt('fc_check', 0))
+		{
+			$this->_replyJson(array('ok' => true));
+		}
+
+		// Second pass: translate
+		foreach ($targets as $id => $copies)
+		{
+			$item = $items[$id];
+
+			foreach (array_keys($copies) as $target)
+			{
+				$label  = $getLabel($id, $target);
 				$fields = array_values(array_intersect(array_keys(FlexicontentItemTranslator::getTranslatableFields(array($item->type_id))), $chosen));
 
 				// Nothing to translate: the new item is a copy
@@ -2287,7 +2347,7 @@ class FlexicontentControllerItems extends FlexicontentControllerBaseAdmin
 
 				try
 				{
-					// Every translation takes time, a request of the users with a limit has several
+					// Every translation takes time, a request can have several
 					@set_time_limit(max(300, 120 * $pairs));
 
 					// The engine chosen in the window, otherwise the one selected in the configuration
@@ -2301,7 +2361,7 @@ class FlexicontentControllerItems extends FlexicontentControllerBaseAdmin
 					// The other items would fail too, nothing is saved
 					if ($e->fatal)
 					{
-						$reply(array('errors' => array($label . $e->getMessage()), 'fatal' => true));
+						$this->_replyJson(array('errors' => array($label . $e->getMessage()), 'fatal' => true));
 					}
 
 					$errors[] = $label . $e->getMessage();
@@ -2319,7 +2379,7 @@ class FlexicontentControllerItems extends FlexicontentControllerBaseAdmin
 		// Nothing is left to copy
 		if (!$targets)
 		{
-			$reply(array('ok' => !$errors, 'skipped' => implode(' ', $skipped), 'errors' => $errors, 'fatal' => false));
+			$this->_replyJson(array('ok' => !$errors, 'skipped' => implode(' ', $skipped), 'errors' => $errors, 'fatal' => false));
 		}
 
 		$model->itemTranslation  = $translations ?: null;

@@ -295,7 +295,7 @@ namespace {
         final class WebServicesPlugin {
             public $_subject = null;
             private $_author_quota_lock = null;
-            private function _rememberStoredFileLinks(...$a) {} private function _updateFileUsage_FcFileBtn_DownloadLinks(...$a) {}
+            private function _rememberStoredFileLinks(...$a) {} private function _updateFileUsage_FcFileBtn_DownloadLinks(...$a) {} private function _replaceMainCategory(...$a) {}
             public function onExtensionBeforeSave(...$a) {} public function onExtensionAfterSave(...$a) {}
             ' . $methods . ' }');
     $plugin = new WebServicesPlugin;

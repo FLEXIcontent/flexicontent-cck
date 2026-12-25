@@ -2081,6 +2081,48 @@ class FlexicontentModelItems extends FCModelAdminList
 	}
 
 	/**
+	 * Build the text search index of a stored copy from its own values. The index of the original cannot be used for a
+	 * translated copy: it has the words of the original language.
+	 *
+	 * @param   int      $itemId     The stored copy, with its fields, categories and tags
+	 * @param   string   $language   The language of the copy, e.g. 'de-DE'
+	 */
+	private function indexCopiedItem(int $itemId, $language)
+	{
+		$texts = array();
+
+		foreach (FlexicontentFields::getSearchFields('id', 'basic', null, null, false, 0, 'all-search') as $fieldId => $searchField)
+		{
+			// The index functions set properties of the field, and read the values from the database if none are given
+			$field = clone $searchField;
+			$field->parameters    = new \Joomla\Registry\Registry($field->attribs);
+			$field->item_id       = 0;
+			$field->query_itemids = array($itemId);
+			$field->items_data    = array($itemId => (object) array('id' => $itemId, 'language' => $language));
+			$values = null;
+			$item   = null;
+
+			FLEXIUtilities::call_FC_Field_Func($field->iscore ? 'core' : $field->field_type, 'onIndexSearch', array(&$field, &$values, &$item));
+
+			if (!empty($field->search[$itemId]))
+			{
+				$texts[$fieldId] = $field->search[$itemId];
+			}
+		}
+
+		flexicontent_db::replaceBasicSearchIndex(array($itemId), array($itemId => $texts));
+
+		$text = implode(' | ', $texts);
+
+		if ($text !== '' && $this->cparams->get('add_search_prefix'))
+		{
+			$text = preg_replace('/(\b[^\s,\.]+\b)/u', 'vvv$0', trim($text));
+		}
+
+		$this->_db->setQuery('UPDATE #__flexicontent_items_ext SET search_index = ' . $this->_db->Quote($text) . ' WHERE item_id = ' . $itemId)->execute();
+	}
+
+	/**
 	 * Machine translation of the items copied by copyitems(): source item id => language => result of
 	 * FlexicontentItemTranslator::translate(), null for plain copies
 	 *
@@ -2436,11 +2478,17 @@ class FlexicontentModelItems extends FCModelAdminList
 						. ' SET value_integer = CAST(value AS SIGNED), value_decimal = CAST(value AS DECIMAL(65,15)),'
 						. ' value_datetime = CAST(value AS DATETIME) WHERE item_id = ' . $newId)->execute();
 
-					$this->_db->setQuery('INSERT IGNORE INTO #__flexicontent_basicsearch_index (item_id, field_id, search_index)'
-						. ' SELECT ' . (int) $row->id . ', field_id, search_index'
-						. ' FROM #__flexicontent_basicsearch_index'
-						. ' WHERE item_id = ' . (int) $sourceid
-					)->execute();
+					// A copy with other texts gets its own search index further down
+					$newTexts = $translation || $translate_method > 1;
+
+					if (!$newTexts)
+					{
+						$this->_db->setQuery('INSERT IGNORE INTO #__flexicontent_basicsearch_index (item_id, field_id, search_index)'
+							. ' SELECT ' . (int) $row->id . ', field_id, search_index'
+							. ' FROM #__flexicontent_basicsearch_index'
+							. ' WHERE item_id = ' . (int) $sourceid
+						)->execute();
+					}
 
 					if ($use_versioning)
 					{
@@ -2524,6 +2572,11 @@ class FlexicontentModelItems extends FCModelAdminList
 						foreach ($tags_final as $tag) $tagRows[] = sprintf('(%d,%d)', $tag, $newId);
 						$this->insertCopyRows('INSERT INTO #__flexicontent_tags_item_relations (tid,itemid) VALUES ', $tagRows);
 						$this->getItemModel()->saveJTagsAssignments($tags_final, $newId, false);
+					}
+
+					if ($newTexts)
+					{
+						$this->indexCopiedItem($newId, $row->language);
 					}
 
 					/**
@@ -2880,13 +2933,123 @@ class FlexicontentModelItems extends FCModelAdminList
 		}
 
 		// Categories field is configured as "Non-translatable": apply the categories to the associated items too
+		$reindex = array($itemid);
+
 		if (flexicontent_db::isCategoriesFieldUntranslatable())
 		{
-			flexicontent_db::propagateCategoriesToAssocs((int) $itemid, $allowed_cats, $excluded_items);
+			$reindex = array_merge($reindex, (array) flexicontent_db::propagateCategoriesToAssocs((int) $itemid, $allowed_cats, $excluded_items));
 		}
+
+		$this->reindexCoreFields($reindex);
 
 		$this->_triggerFinderSaveEvent('onFinderAfterSave', 'com_content.article', $item);
 		return true;
+	}
+
+
+	/**
+	 * Update the search indexes of items after a change of their core properties, e.g. categories, tags or state.
+	 * The entries of their custom fields stay as they are
+	 *
+	 * @param   array  $itemIds  The items
+	 */
+	private function reindexCoreFields(array $itemIds)
+	{
+		$db      = $this->_db;
+		$itemIds = array_values(array_unique(ArrayHelper::toInteger($itemIds)));
+		$idList  = implode(',', $itemIds);
+		$items   = null;
+
+		foreach (array('advanced' => 'onIndexAdvSearch', 'basic' => 'onIndexSearch') as $indexer => $method)
+		{
+			$fields = array_filter(
+				FlexicontentFields::getSearchFields('id', $indexer, null, null, false, 0, 'all-search'),
+				static function ($field) { return (bool) $field->iscore; }
+			);
+
+			if (!$fields)
+			{
+				continue;
+			}
+
+			$items       = $items ?? $db->setQuery('SELECT id, language FROM #__content WHERE id IN (' . $idList . ')')->loadObjectList('id');
+			$filterables = $indexer === 'advanced' ? FlexicontentFields::getSearchFields('id', 'advanced', null, null, false, 0, 'filter') : array();
+
+			foreach ($fields as $fieldId => $searchField)
+			{
+				// The index functions set properties of the field, and read the values from the database if none are given
+				$field = clone $searchField;
+				$field->parameters    = new \Joomla\Registry\Registry($field->attribs);
+				$field->item_id       = 0;
+				$field->query_itemids = $itemIds;
+				$field->items_data    = $items;
+				$values = null;
+				$item   = null;
+
+				FLEXIUtilities::call_FC_Field_Func('core', $method, array(&$field, &$values, &$item));
+
+				$where = ' WHERE item_id IN (' . $idList . ') AND field_id = ' . (int) $fieldId;
+
+				if ($indexer === 'advanced')
+				{
+					$tables = array('#__flexicontent_advsearch_index');
+
+					if (isset($filterables[$fieldId]))
+					{
+						$tables[] = '#__flexicontent_advsearch_index_field_' . (int) $fieldId;
+					}
+
+					foreach ($tables as $table)
+					{
+						$db->setQuery('DELETE FROM ' . $table . $where)->execute();
+
+						if (!empty($field->ai_query_vals))
+						{
+							$db->setQuery('INSERT INTO ' . $table . ' (field_id,item_id,extraid,search_index,value_id) VALUES ' . implode(',', $field->ai_query_vals))->execute();
+						}
+					}
+
+					continue;
+				}
+
+				$rows   = array();
+				$prefix = $this->cparams->get('add_search_prefix') ? 'vvv' : '';
+
+				foreach ($itemIds as $id)
+				{
+					$text = $field->search[$id] ?? '';
+
+					if (strlen($text))
+					{
+						$text   = $prefix ? preg_replace('/(\b[^\s,\.]+\b)/u', $prefix . '$0', trim($text)) : $text;
+						$rows[] = '(' . $id . ',' . (int) $fieldId . ',' . $db->quote($text) . ')';
+					}
+				}
+
+				$db->setQuery('DELETE FROM #__flexicontent_basicsearch_index' . $where)->execute();
+
+				if ($rows)
+				{
+					$db->setQuery('INSERT INTO #__flexicontent_basicsearch_index (item_id,field_id,search_index) VALUES ' . implode(',', $rows))->execute();
+				}
+			}
+
+			// The text index of the whole item
+			if ($indexer === 'basic')
+			{
+				$texts = array_fill_keys($itemIds, array());
+
+				foreach ($db->setQuery('SELECT item_id, search_index FROM #__flexicontent_basicsearch_index WHERE item_id IN (' . $idList . ') ORDER BY field_id')->loadObjectList() as $row)
+				{
+					$texts[$row->item_id][] = $row->search_index;
+				}
+
+				foreach ($texts as $id => $text)
+				{
+					$db->setQuery('UPDATE #__flexicontent_items_ext SET search_index = ' . $db->quote(implode(' | ', $text)) . ' WHERE item_id = ' . (int) $id)->execute();
+				}
+			}
+		}
 	}
 
 

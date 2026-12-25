@@ -447,6 +447,11 @@ abstract class FlexicontentTranslationEngine
 						throw new FlexicontentTranslationException(Text::sprintf('FLEXI_TRANSLATION_ERR_RESPONSE', $this->getName()));
 					}
 
+					foreach (array_values($batch) as $n => $text)
+					{
+						$translated[$n] = $this->keepShortcodes($text, (string) $translated[$n]);
+					}
+
 					return $translated;
 				});
 
@@ -463,6 +468,108 @@ abstract class FlexicontentTranslationEngine
 		}
 
 		return $result;
+	}
+
+
+	/**
+	 * Put back the constructs in curly brackets, e.g. {loadposition name}, that a service has translated.
+	 * A translation service does not know them, and Joomla and its plugins do not know the translated ones.
+	 * The translation is refused when it is not certain which one of the original a translated one was: the service can
+	 * have changed their order too
+	 *
+	 * @param   string  $text          The original
+	 * @param   string  $translation   Its translation
+	 *
+	 * @return  string  The translation with the constructs of the original
+	 *
+	 * @throws  FlexicontentTranslationException  If some of them are missing or added, or cannot be told apart
+	 */
+	private function keepShortcodes($text, $translation)
+	{
+		$pattern = '~\{[^{}\r\n]{0,300}\}~';
+
+		preg_match_all($pattern, $text, $before);
+		preg_match_all($pattern, $translation, $after);
+
+		// Those that were kept can have another place in the sentence
+		$changed = array();
+		$missing = $before[0];
+
+		foreach ($after[0] as $n => $shortcode)
+		{
+			$k = array_search($shortcode, $missing, true);
+
+			if ($k === false)
+			{
+				$changed[] = $n;
+			}
+			else
+			{
+				unset($missing[$k]);
+			}
+		}
+
+		$original = count($changed) === count($missing) ? $this->matchShortcodes($after[0], $changed, $missing) : null;
+
+		if ($original === null)
+		{
+			throw new FlexicontentTranslationException(Text::sprintf('FLEXI_TRANSLATION_ERR_DAMAGED', $this->getName(),
+				Text::_('FLEXI_TRANSLATION_ERR_ANSWER_SHORTCODES')));
+		}
+
+		if (!$changed)
+		{
+			return $translation;
+		}
+
+		$n = -1;
+
+		return preg_replace_callback($pattern, function ($match) use ($original, &$n) {
+			$n++;
+			return $original[$n] ?? $match[0];
+		}, $translation);
+	}
+
+
+	/**
+	 * Find the original of every changed construct. The words are translated, the other characters are not: they tell an
+	 * opening from a closing one, or one with a number from another one
+	 *
+	 * @param   array  $found    All constructs of the translation
+	 * @param   array  $changed  The positions of the changed ones
+	 * @param   array  $missing  The constructs of the original that the translation does not have
+	 *
+	 * @return  array|null  position => original, null when more than one original is possible
+	 */
+	private function matchShortcodes(array $found, array $changed, array $missing)
+	{
+		if (count(array_unique($missing)) < 2)
+		{
+			return array_combine($changed, $missing);
+		}
+
+		$form      = static function ($shortcode) { return preg_replace('~[\p{L}\p{M}\s]+~u', '', $shortcode); };
+		$originals = array();
+		$matched   = array();
+
+		foreach ($missing as $shortcode)
+		{
+			$originals[$form($shortcode)][] = $shortcode;
+		}
+
+		foreach ($changed as $n)
+		{
+			$key = $form($found[$n]);
+
+			if (empty($originals[$key]) || count(array_unique($originals[$key])) > 1)
+			{
+				return null;
+			}
+
+			$matched[$n] = array_pop($originals[$key]);
+		}
+
+		return $matched;
 	}
 
 

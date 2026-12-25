@@ -222,7 +222,7 @@ namespace {
             private $batchArticleTable;
             public $helperLoads = 0;
             private $_author_quota_lock = null;
-            private function _updateFileUsage_FcFileBtn_DownloadLinks(...$a) {}
+            private function _updateFileUsage_FcFileBtn_DownloadLinks(...$a) {} private function _replaceMainCategory(...$a) {}
             private function _loadFcHelpersAndLanguage() { ++$this->helperLoads; }
             public function onExtensionAfterSave(...$a) {}
             ' . $methods . ' }');
