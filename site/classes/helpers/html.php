@@ -791,7 +791,14 @@ class flexicontent_html
 			return false;
 		}
 
-		$parents = (new flexicontent_cats($item->catid))->getParentlist();
+		return self::isCategoryPathVisible($item->catid, $levels);
+	}
+
+
+	/** Whether a category and all its parents are published and in the given view levels. */
+	protected static function isCategoryPathVisible($catid, array $levels)
+	{
+		$parents = (new flexicontent_cats($catid))->getParentlist();
 		if (!$parents)
 		{
 			return false;
@@ -806,6 +813,77 @@ class flexicontent_html
 		}
 
 		return true;
+	}
+
+
+	/**
+	 * The items and categories that a shortcode may show to the current user: the rule of canEmbedItem() for many
+	 * records with one query. A user who may edit an item sees it too, so that the preview of an unpublished item works
+	 *
+	 * @param   array   $ids   The ids
+	 * @param   string  $type  'item' or 'cat'
+	 *
+	 * @return  array  The ids that may be shown
+	 */
+	public static function getEmbeddableIds(array $ids, $type = 'item')
+	{
+		$ids = array_values(array_unique(array_filter(array_map('intval', $ids))));
+		if (!$ids)
+		{
+			return array();
+		}
+
+		require_once JPATH_SITE . '/components/com_flexicontent/classes/flexicontent.categories.php';
+
+		$user    = Factory::getApplication()->getIdentity();
+		$levels  = array_map('intval', $user->getAuthorisedViewLevels());
+		$visible = array();
+		$isPathVisible = static function ($catid) use (&$visible, $levels)
+		{
+			return $visible[$catid] ??= self::isCategoryPathVisible($catid, $levels);
+		};
+
+		if ($type !== 'item')
+		{
+			return array_values(array_filter($ids, $isPathVisible));
+		}
+
+		$db   = Factory::getContainer()->get(\Joomla\Database\DatabaseInterface::class);
+		$now  = $db->quote(Factory::getDate()->toSql());
+		$null = $db->quote($db->getNullDate());
+
+		$items = $db->setQuery('SELECT i.id, i.catid, i.created_by, i.access, ty.access AS type_access,'
+			. ' CASE WHEN i.state IN (1, -5)'
+			. ' AND (i.publish_up IS NULL OR i.publish_up = ' . $null . ' OR i.publish_up <= ' . $now . ')'
+			. ' AND (i.publish_down IS NULL OR i.publish_down = ' . $null . ' OR i.publish_down >= ' . $now . ')'
+			. ' THEN 1 ELSE 0 END AS is_current'
+			. ' FROM #__content AS i'
+			. ' LEFT JOIN #__flexicontent_items_ext AS ie ON ie.item_id = i.id'
+			. ' LEFT JOIN #__flexicontent_types AS ty ON ty.id = ie.type_id'
+			. ' WHERE i.id IN (' . implode(',', $ids) . ')')->loadObjectList();
+
+		$allowed = array();
+		foreach ($items as $item)
+		{
+			if (((int) $item->is_current && in_array((int) $item->access, $levels, true)
+					&& ($item->type_access === null || in_array((int) $item->type_access, $levels, true))
+					&& $isPathVisible((int) $item->catid))
+				|| $user->authorise('core.edit', 'com_content.article.' . (int) $item->id)
+				|| ((int) $user->id && (int) $item->created_by === (int) $user->id
+					&& $user->authorise('core.edit.own', 'com_content.article.' . (int) $item->id)))
+			{
+				$allowed[] = (int) $item->id;
+			}
+		}
+
+		return $allowed;
+	}
+
+
+	/** Keep a {flexi_...} shortcode, also its closing tag, in the text of a visitor as text: it is displayed as it was typed. */
+	public static function escapeShortcodes($html)
+	{
+		return str_ireplace(array('{flexi_', '{/flexi_'), array('&#123;flexi_', '&#123;/flexi_'), (string) $html);
 	}
 
 

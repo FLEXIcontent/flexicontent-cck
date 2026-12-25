@@ -184,6 +184,22 @@ class plgFlexicontentFlexinotify extends \Joomla\CMS\Plugin\CMSPlugin
 			return;
 		}
 
+		// Not before visitors can open the item. The flag of this session is not set: the editor can notify when it is public
+		if (!$this->_isItemPublic($item))
+		{
+			$app->enqueueMessage(\Joomla\CMS\Language\Text::_('FLEXI_NOTIFY_ITEM_NOT_PUBLIC'), 'notice');
+			return;
+		}
+
+		// The mail has the title and the address of the item: send it only to those who may see the item
+		$subscribers = $this->_filterByAccess($item, $subscribers);
+
+		if (!$subscribers)
+		{
+			if ($debug_notifications) $app->enqueueMessage("** Notification Plugin: &nbsp; No subscriber of this content item has access to it", 'message');
+			return;
+		}
+
 		// Send notifications (optionally these will be personalized)
 		$this->sendNotifications($item, $subscribers, $params);
 
@@ -220,6 +236,54 @@ class plgFlexicontentFlexinotify extends \Joomla\CMS\Plugin\CMSPlugin
 		$users = $db->loadObjectList();
 
 		return $users;
+	}
+
+
+	/**
+	 * Whether the page of the item is open, as in the item view: a published state (also in progress and archived), the
+	 * publication dates, and a main category that is published together with its parents. The access is checked per user
+	 *
+	 * @param   object  $item  The item
+	 *
+	 * @return  bool
+	 */
+	function _isItemPublic($item)
+	{
+		$db   = \Joomla\CMS\Factory::getContainer()->get(\Joomla\Database\DatabaseInterface::class);
+		$now  = $db->quote(\Joomla\CMS\Factory::getDate()->toSql());
+		$null = $db->quote($db->getNullDate());
+
+		return (bool) $db->setQuery('SELECT COUNT(*) FROM #__content AS i JOIN #__categories AS c ON c.id = i.catid'
+			. ' WHERE i.id = ' . (int) $item->id . ' AND i.state IN (1, -5, 2)'
+			. ' AND (i.publish_up IS NULL OR i.publish_up = ' . $null . ' OR i.publish_up <= ' . $now . ')'
+			. ' AND (i.publish_down IS NULL OR i.publish_down = ' . $null . ' OR i.publish_down >= ' . $now . ')'
+			. ' AND NOT EXISTS (SELECT 1 FROM #__categories AS p WHERE p.extension = c.extension AND p.lft <= c.lft AND p.rgt >= c.rgt AND p.published <> 1)'
+		)->loadResult();
+	}
+
+
+	/**
+	 * Keep the users that have the access levels of the item, its type, its main category and the parents of this category
+	 *
+	 * @param   object  $item   The item
+	 * @param   array   $users  Rows of the users table
+	 *
+	 * @return  array
+	 */
+	function _filterByAccess($item, $users)
+	{
+		$db     = \Joomla\CMS\Factory::getContainer()->get(\Joomla\Database\DatabaseInterface::class);
+		$levels = $db->setQuery('SELECT i.access FROM #__content AS i WHERE i.id = ' . (int) $item->id
+			. ' UNION SELECT ty.access FROM #__flexicontent_items_ext AS ie JOIN #__flexicontent_types AS ty ON ty.id = ie.type_id WHERE ie.item_id = ' . (int) $item->id
+			. ' UNION SELECT p.access FROM #__content AS i JOIN #__categories AS c ON c.id = i.catid'
+			. ' JOIN #__categories AS p ON p.extension = c.extension AND p.lft <= c.lft AND p.rgt >= c.rgt WHERE i.id = ' . (int) $item->id
+		)->loadColumn();
+		$levels = array_filter(array_map('intval', $levels));
+
+		return array_values(array_filter($users, static function ($user) use ($levels)
+		{
+			return !array_diff($levels, \Joomla\CMS\Access\Access::getAuthorisedViewLevels((int) $user->id));
+		}));
 	}
 
 

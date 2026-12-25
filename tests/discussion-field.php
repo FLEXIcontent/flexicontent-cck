@@ -100,6 +100,7 @@ namespace {
 
     // Doubles of the FLEXIcontent helpers used by the discussion classes
     class flexicontent_html {
+        public static function escapeShortcodes($html) { return str_ireplace('{flexi_', '&#123;flexi_', (string) $html); }
         public static function getReviewItemGroups($ids, $field) { $out = array(); foreach ($ids as $id) $out[$id] = array($id => 'en-GB'); return $out; }
         public static function dataFilter($v, $max, $type, $x) { $v = strip_tags((string) $v); if ($type === 'EMAIL') $v = filter_var($v, FILTER_VALIDATE_EMAIL) ? $v : ''; return $max ? substr($v, 0, $max) : $v; }
     }

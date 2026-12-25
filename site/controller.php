@@ -1733,8 +1733,7 @@ class FlexicontentController extends \Joomla\CMS\MVC\Controller\BaseController
 		}
 
 		// The user must be able to view the item
-		if (!count($errors) && (!in_array((int) $item->access, $user->getAuthorisedViewLevels())
-			|| (!in_array((int) $item->state, array(1, -5), true) && !$user->authorise('core.edit.state', 'com_content.article.' . (int) $item->id))))
+		if (!count($errors) && !flexicontent_security::canViewReviewedItem((int) $item->id, $user))
 		{
 			$errors[] = \Joomla\CMS\Language\Text::_('JERROR_ALERTNOAUTHOR');
 		}

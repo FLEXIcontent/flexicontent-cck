@@ -587,6 +587,9 @@ if ($allow_reviews)
 	}
 
 
+	// The reviews are typed by visitors
+	$reviews_text = flexicontent_html::escapeShortcodes($reviews_text);
+
 	// The list included in the page for the modal window (hidden), the window takes it when it is opened the first time
 	if ($rv_preload && $reviews_total)
 	{

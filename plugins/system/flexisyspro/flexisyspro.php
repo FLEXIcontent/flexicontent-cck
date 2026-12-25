@@ -155,6 +155,7 @@ class PlgSystemFlexisyspro extends CMSPlugin
     *
     * {flexi_item:%itemid%  ilayout:%template_name%}
     *     e.g. {flexi_item:4444  ilayout:mydefault}
+    *     e.g. {flexi_item:4444}                    // with the layout of the item
     *
     * {flexi_item:profile  user:%user_id%  ilayout:%template_name%}
     *     e.g. {flexi_item:profile  user:137  ilayout:mydefault}    // this is user profile item of user no 137
@@ -351,9 +352,11 @@ class PlgSystemFlexisyspro extends CMSPlugin
 					}
 					else
 					{
+						// The closing tag of a link around custom HTML is replaced below: keep the pair, as an anchor without target
+						$anchor = ($link_texts[$i] ?? '') === '_noclose_' ? '<a>' : '';
 						$html = $this->params->get('debug_replacements', 0)
-							? str_replace($full_text, 'REPLACEMENT NOT FOUND: <pre>' . $full_text . '</pre>', $html)
-							: str_replace($full_text, '', $html);
+							? str_replace($full_text, 'REPLACEMENT NOT FOUND: <pre>' . $full_text . '</pre>' . $anchor, $html)
+							: str_replace($full_text, $anchor, $html);
 					}
 				}
 
@@ -456,12 +459,13 @@ class PlgSystemFlexisyspro extends CMSPlugin
 		// and parse the HTML body to locate any replacements
 		// ********************************************************
 		//$regex_full = '/{flexi_(field|item|link)'.($isEditForm ? '_MODULE' : '').':'
-		$regex_full = '/\x7Bflexi_(field|item|link):'
+		$regex_full = '/\x7Bflexi_(?|(field|item|link):'
 			. '\s*'
-			. '([^\s]+)'  // field name or field id or item id or link type
+			. '([^\s\x7D%"<>]+)'  // field name or field id or item id or link type, never beyond the shortcode or in an encoded URL
 			. '\s+'
 			. '([^\x7D]+)'    // other properties ...
-			. '\\x7D/ui'
+			. '|(item):\s*(\d+)\s*()'  // only the item id, without other properties
+			. ')\x7D/ui'
 			;
 
 		$res  = preg_match_all($regex_full, $html, $matches);
@@ -501,11 +505,18 @@ class PlgSystemFlexisyspro extends CMSPlugin
 		$item_ids    = array();
 		$link_types  = array();
 
+		// Text of the visitor, e.g. the words of a search in a text box or in a link, also if a template has its own layout
+		$plain   = static function ($text) { return preg_replace('/[\s+]+/', '', html_entity_decode(rawurldecode($text), ENT_QUOTES, 'UTF-8')); };
+		$request = $plain(($_SERVER['REQUEST_URI'] ?? '') . '&' . http_build_query($_POST));
+
 		foreach($full_texts as $i => $fltxt)
 		{
 			// Create only 1 set of properties for every unique full text
 			if ( isset($_uniq_fltxts_[$fltxt]) ) continue;
 			$_uniq_fltxts_[$fltxt] = 1;
+
+			// A shortcode that was sent with this request was not written by an author, it stays text
+			if (stripos($request, $plain($fltxt)) !== false) continue;
 
 			$replace_type = $replace_types[$i];
 			if (!$this->params->get('replace_' . strtolower($replace_type) . 's', 1)) continue;
@@ -760,7 +771,18 @@ class PlgSystemFlexisyspro extends CMSPlugin
 			// ********************************
 			if ( !empty($field_full_texts) && $this->params->get('replace_fields', 1) )
 			{
+				require_once (JPATH_SITE.DS.'components'.DS.'com_flexicontent'.DS.'classes'.DS.'flexicontent.helper.php');
 				require_once (JPATH_SITE.DS.'components'.DS.'com_flexicontent'.DS.'classes'.DS.'flexicontent.fields.php');
+
+				// Only fields of items that the user may view, the others are replaced by nothing
+				$_allowed_items = flexicontent_html::getEmbeddableIds($_field_itemids);
+				foreach ($_field_itemids as $i => $_item_id)
+				{
+					if (!in_array((int) $_item_id, $_allowed_items, true))
+					{
+						unset($_field_itemids[$i], $_field_names[$i], $_field_methods[$i]);
+					}
+				}
 
 				$field_html = FlexicontentFields::renderFields( $item_per_field=true, $_field_itemids, $_field_names, $view='item', $_field_methods, $cfparams=array() );
 			}
@@ -915,9 +937,26 @@ class PlgSystemFlexisyspro extends CMSPlugin
 					foreach($cat_data_aliases as $_alias => $_data) $cat_data[$_alias] = $_data;
 				}
 
+				// Only links to items and categories that the user may view, also the title and alias of the others are private
+				require_once JPATH_SITE . '/components/com_flexicontent/classes/flexicontent.helper.php';
+				$_link_items = array($item_data ?: array(), $item_data_titles ?? array(), $item_data_aliases ?? array());
+				$_allowed    = flexicontent_html::getEmbeddableIds(array_column(array_merge(...array_map('array_values', $_link_items)), 'id'));
+				$_filter     = static function ($row) use (&$_allowed) { return in_array((int) ($row->id ?? 0), $_allowed, true); };
+
+				$item_data         = array_filter($item_data ?: array(), $_filter);
+				$item_data_titles  = array_filter($item_data_titles ?? array(), $_filter);
+				$item_data_aliases = array_filter($item_data_aliases ?? array(), $_filter);
+
+				$_link_cats = array($cat_data ?? array(), $cat_data_titles ?? array(), $cat_data_aliases ?? array());
+				$_allowed   = flexicontent_html::getEmbeddableIds(array_column(array_merge(...array_map('array_values', $_link_cats)), 'id'), 'cat');
+
+				$cat_data         = array_filter($cat_data ?? array(), $_filter);
+				$cat_data_titles  = array_filter($cat_data_titles ?? array(), $_filter);
+				$cat_data_aliases = array_filter($cat_data_aliases ?? array(), $_filter);
+
 				foreach ($link_full_texts as $i => $full_text)
 				{
-					$target_id = $link_target_ids[$i];
+					$target_id = $link_target_ids[$i] ?? null;
 					if (!$target_id) continue;
 
 					if

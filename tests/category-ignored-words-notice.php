@@ -317,7 +317,7 @@ namespace {
 	$html_helper = file_get_contents($root . '/site/classes/helpers/html.php');
 
 	eval('final class flexicontent_html {
-		' . methodSource($html_helper, 'searchWordsNotice', 'public static') . '
+		' . methodSource($html_helper, 'searchWordsNotice', 'public static') . methodSource($html_helper, 'escapeShortcodes', 'public static') . '
 		public static function searchphrase_selector(&$params, $formname = "adminForm") { return "<select name=\"p\"></select>"; }
 	}');
 

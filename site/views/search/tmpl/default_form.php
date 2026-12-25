@@ -186,7 +186,7 @@ if ($disp_slide_filter)
 							<input type="<?php echo $search_autocomplete==2 ? 'hidden' : 'text'; ?>" class="<?php echo $text_search_class; ?>"
 							       data-txt_ac_lang="<?php echo \Joomla\CMS\Factory::getApplication()->getLanguage()->getTag(); ?>"
 							       placeholder="<?php echo $text_search_prompt; ?>" name="q" size="30" maxlength="120"
-							       id="search_searchword" value="<?php echo $this->escape($this->searchword);?>" style="" />
+							       id="search_searchword" value="<?php echo flexicontent_html::escapeShortcodes($this->escape($this->searchword));?>" style="" />
 
 							<?php
 							if ($buttons_position) : ?>

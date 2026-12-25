@@ -169,7 +169,8 @@ class FlexicontentDiscussionRenderer
 
 		$threads_total = $this->threadsTotal();
 
-		return '
+		// The comments and the names in them are typed by visitors
+		return flexicontent_html::escapeShortcodes('
 			<div class="fcdc-box">
 				<div class="fcdc-head">
 					<h3 class="fcdc-title">' . htmlspecialchars($this->t('TITLE'), ENT_QUOTES, 'UTF-8')
@@ -185,7 +186,7 @@ class FlexicontentDiscussionRenderer
 				<button type="button" class="fcdc-btn fcdc-more"' . ($threads_total > min(count($threads), $ctx->page_size) ? '' : ' hidden')
 					. ' data-offset="' . count($threads) . '" data-more="' . ($threads_total > count($threads) ? 1 : 0) . '">' . htmlspecialchars($this->t('MORE'), ENT_QUOTES, 'UTF-8') . '</button>
 				<template class="fcdc-reply-tpl">' . $this->form(true) . '</template>
-			</div>';
+			</div>');
 	}
 
 

@@ -100,10 +100,10 @@ if ( $use_search || $use_filters ) :
 						<div class="fc_filter_label"><?php echo \Joomla\CMS\Language\Text::_('FLEXI_TEXT_SEARCH'); ?></div>
 					<?php endif; ?>
 					<div class="fc_filter_html fc_text_search">
-						<input type="text" class="fc_text_filter" name="filter" id="<?php echo $form_id; ?>_filter" value="<?php echo htmlspecialchars($text_search_val, ENT_COMPAT, 'UTF-8');?>" placeholder="<?php echo \Joomla\CMS\Language\Text::_('FLEXI_TYPE_TO_LIST'); ?>" />
+						<input type="text" class="fc_text_filter" name="filter" id="<?php echo $form_id; ?>_filter" value="<?php echo flexicontent_html::escapeShortcodes(htmlspecialchars($text_search_val, ENT_COMPAT, 'UTF-8'));?>" placeholder="<?php echo \Joomla\CMS\Language\Text::_('FLEXI_TYPE_TO_LIST'); ?>" />
 						<?php echo $searchphrase_selector; ?>
 						<?php if (!empty($text_search_notice)) : /* Words that were not searched as typed, HTML made by flexicontent_html::searchWordsNotice() */ ?>
-							<span class="fc-mssg fc-note fc_ignored_words"><?php echo $text_search_notice; ?></span>
+							<span class="fc-mssg fc-note fc_ignored_words"><?php echo flexicontent_html::escapeShortcodes($text_search_notice); ?></span>
 						<?php endif; ?>
 					</div>
 				</div>

@@ -103,6 +103,7 @@ jobs:
           php -d error_reporting=-1 tests/finder-query.php
           php -d error_reporting=-1 tests/search-links.php
           php -d error_reporting=-1 tests/search-page-providers.php
+          php -d error_reporting=-1 tests/sitemap-visibility.php
           php -d error_reporting=-1 tests/search-category-scope.php
           php -d error_reporting=-1 tests/finder-native-visibility.php
           php -d error_reporting=-1 tests/expired-items-state.php
@@ -207,6 +208,7 @@ jobs:
           php -d error_reporting=-1 tests/falang-import-button.php
           php -d error_reporting=-1 tests/required-custom-fields.php
           php -d error_reporting=-1 tests/php-warning-guards.php
+          php -d error_reporting=-1 tests/review-text-access.php
           php -d error_reporting=-1 tests/filter-empty-value.php
           php -d error_reporting=-1 tests/search-labels.php
           php -d error_reporting=-1 tests/submit-account-mail-failure.php
@@ -218,6 +220,7 @@ jobs:
           php -d error_reporting=-1 tests/mail-values-old-joomla.php
           php -d error_reporting=-1 tests/modal-and-meta-escaping.php
           php -d error_reporting=-1 tests/dashboard-new-item.php
+          php -d error_reporting=-1 tests/subscriber-access.php
           php -d error_reporting=-1 tests/admin-without-jquery.php
           php -d error_reporting=-1 tests/admin-jquery-free.php
           php -d error_reporting=-1 tests/admin-tool-warnings.php
