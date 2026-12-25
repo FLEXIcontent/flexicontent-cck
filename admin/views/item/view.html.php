@@ -2179,11 +2179,17 @@ class FlexicontentViewItem extends FlexicontentViewBaseRecord
 		}
 
 		$landingCategory = (int) $app->get('flexicontent.landing_category', 0);
+		$pageLanguage    = \Joomla\CMS\Language\Multilanguage::isEnabled() ? $app->getLanguage()->getTag() : '';
+		// Pages that the category address does not have: printing, a popup, a page of a divided text, another format
+		$ownPage         = $jinput->getInt('print') || $jinput->getInt('pop') || $jinput->getCmd('tmpl') || $jinput->getInt('limitstart')
+			|| $jinput->getInt('start') || $jinput->getInt('showall') || $jinput->getCmd('format', 'html') !== 'html';
 		// Keep edit forms and version previews attached to the underlying item.
-		if (!$landingCategory && !$version && !$preview && !$jinput->getCmd('task') && !$jinput->getCmd('layout')
+		if (!$landingCategory && !$ownPage && !$version && !$preview && !$jinput->getCmd('task') && !$jinput->getCmd('layout')
 			&& in_array($jinput->getMethod(), ['GET', 'HEAD'], true)
-			&& FlexicontentCategoryLanding::translatedId((int) $item->maincatid,
-				\Joomla\CMS\Language\Multilanguage::isEnabled() ? $app->getLanguage()->getTag() : '') === (int) $item->id)
+			&& FlexicontentCategoryLanding::translatedId((int) $item->maincatid, $pageLanguage) === (int) $item->id
+			// An editor can open an item that its category does not show: archived, unpublished, outside of its dates
+			&& ($pageLanguage === '' || in_array($globalcats[$item->maincatid]->language, ['*', $pageLanguage], true))
+			&& FlexicontentCategoryLanding::isPublished((int) $item->id, (int) $item->maincatid))
 		{
 			$app->redirect(\Joomla\CMS\Router\Route::_(FlexicontentHelperRoute::getCategoryRoute($globalcats[$item->maincatid]->slug), false), 302);
 		}

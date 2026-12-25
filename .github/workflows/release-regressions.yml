@@ -97,6 +97,7 @@ jobs:
           php -d error_reporting=-1 tests/category-lists.php
           php -d error_reporting=-1 tests/max-length-characters.php
           php -d error_reporting=-1 tests/directory-children.php
+          php -d error_reporting=-1 tests/directory-feed-first-category.php
           php -d error_reporting=-1 tests/finder-query.php
           php -d error_reporting=-1 tests/search-links.php
           php -d error_reporting=-1 tests/search-page-providers.php
@@ -111,6 +112,7 @@ jobs:
           php -d error_reporting=-1 tests/finder-plugin-failure.php
           php -d error_reporting=-1 tests/refused-save-form-data.php
           php -d error_reporting=-1 tests/route-menu-context.php
+          php -d error_reporting=-1 tests/category-link-menu-item.php
           php -d error_reporting=-1 tests/alias-menu.php
           php -d error_reporting=-1 tests/choice-rows-stored-values.php
           php -d error_reporting=-1 tests/system-body-classes.php
@@ -118,6 +120,8 @@ jobs:
           php -d error_reporting=-1 tests/date-without-time.php
           php -d error_reporting=-1 tests/category-landing-item.php
           php -d error_reporting=-1 tests/default-menu-language.php
+          php -d error_reporting=-1 tests/default-menu-item-button.php
+          php -d error_reporting=-1 tests/language-switcher-links.php
           php -d error_reporting=-1 tests/site-missing-controller.php
           php -d error_reporting=-1 tests/authoritems-route.php
           php -d error_reporting=-1 tests/relation-values.php
@@ -138,6 +142,7 @@ jobs:
           php -d error_reporting=-1 tests/sql-mode-untouched.php
           php -d error_reporting=-1 tests/category-csv.php
           php -d error_reporting=-1 tests/backend-csv-cells.php
+          php -d error_reporting=-1 tests/feed-second-order.php
           php -d error_reporting=-1 tests/embedded-item.php
           php -d error_reporting=-1 tests/csv-message.php
           php -d error_reporting=-1 tests/import-rows.php
@@ -170,6 +175,7 @@ jobs:
           php -d error_reporting=-1 tests/removed-tags-return.php
           php -d error_reporting=-1 tests/items-column-queries.php
           php -d error_reporting=-1 tests/list-order-columns.php
+          php -d error_reporting=-1 tests/previous-next-order.php
           php -d error_reporting=-1 tests/list-totals.php
           php -d error_reporting=-1 tests/request-page-limits.php
           php -d error_reporting=-1 tests/list-order-joins.php

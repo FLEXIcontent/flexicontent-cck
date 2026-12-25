@@ -586,7 +586,7 @@ class FlexicontentHelperRoute
 		// Try to use component's default menu item, this is according to COMPONENT CONFIGURATION and includes ACTIVE menu item if appropriate
 		else
 		{
-			$component_default_menuitem_id = self::_setDefaultMenuitemId($language);
+			$component_default_menuitem_id = self::_getFittingDefaultMenuitemId($language, 'item');
 			if ($component_default_menuitem_id)
 			{
 				$Itemid = $component_default_menuitem_id;
@@ -759,9 +759,9 @@ class FlexicontentHelperRoute
 			}
 			else
 			{
-				$component_default_menuitem_id = self::_setDefaultMenuitemId($language);
-
-				$Itemid = (int) $component_default_menuitem_id;  // if false (aka not set) then it will be typecasted to ZERO
+				$Itemid = (int) ($layout
+					? self::_setDefaultMenuitemId($language)
+					: self::_getFittingDefaultMenuitemId($language, 'category'));  // if false (aka not set) then it will be typecasted to ZERO
 			}
 
 			if ($Itemid) $link .= '&Itemid='.$Itemid;
@@ -771,6 +771,52 @@ class FlexicontentHelperRoute
 		return $_Itemid == -1 ? $Itemid : $link;
 	}
 
+
+	/**
+	 * The default menu item for the link of an item, or of a category without layout: the current or the configured
+	 * menu item, if the link can work under it. A category menu item with a layout (author, tags, my items ...) opens
+	 * its layout instead of the category. In URLs without IDs a category menu item finds only what is inside its category
+	 *
+	 * @param   string   $language   The language of the item / category
+	 * @param   string   $view       'item' or 'category'
+	 *
+	 * @return  int   The menu item id, or zero
+	 */
+	protected static function _getFittingDefaultMenuitemId($language, $view)
+	{
+		static $defaults = array();
+
+		if (isset($defaults[$view][$language]))
+		{
+			return $defaults[$view][$language];
+		}
+
+		$params = \Joomla\CMS\Component\ComponentHelper::getParams('com_flexicontent');
+		$has_ids = !(int) $params->get('sef_ids', 0);
+		$ids = array(self::_setDefaultMenuitemId($language));
+
+		// The current menu item may not fit, the configured one is next
+		if ((int) $params->get('default_menuitem_preference', 0) === 1)
+		{
+			$configured = $params->get('default_menu_itemid', false);
+			self::verifyMenuItem($configured, $language);
+			$ids[] = $configured;
+		}
+
+		foreach ($ids as $id)
+		{
+			$menu = $id ? self::getSiteMenu()->getItem($id) : null;
+
+			if ($menu && (($menu->query['view'] ?? '') !== 'category'
+				|| ($has_ids && $view === 'item')
+				|| (empty($menu->query['layout']) && ($has_ids || empty($menu->query['cid'])))))
+			{
+				return $defaults[$view][$language] = (int) $id;
+			}
+		}
+
+		return $defaults[$view][$language] = 0;
+	}
 
 
 	/**

@@ -8,6 +8,9 @@ namespace Joomla\CMS {
 		public static function getDate() { return new class { public function toSql() { return '2020-06-01 00:00:00'; } }; }
 	}
 }
+namespace Joomla\CMS\Router {
+	class Route { public static function _($url, $xhtml = true) { return $url; } }
+}
 namespace Joomla\CMS\Component\Router {
 	interface RouterInterface {
 		public function preprocess($query);
@@ -95,6 +98,41 @@ namespace {
 			expect($e->getCode(), 404, $change);
 		}
 	}
+	expect(FlexicontentCategoryLanding::isPublished(4, 12), false, 'an expired item has no landing page');
+	expect(FlexicontentCategoryLanding::isPublished(0, 12), false, 'no item');
+
+	// The item view sends a visitor to the category page only when that page shows the same thing
+	$source = file_get_contents(__DIR__ . '/../admin/views/item/view.html.php');
+	$start = strpos($source, "\$landingCategory = (int) \$app->get('flexicontent.landing_category'");
+	$block = substr($source, $start, strpos($source, '$_run_time', $start) - $start);
+	eval('function openItem($app, $item, $jinput, $globalcats, $version = 0, $preview = 0) { ' . $block . ' }');
+	$visit = static function ($request = [], $state = 1, $categoryLanguage = '*') use ($db) {
+		$db->exec("UPDATE content SET state=$state,publish_up=NULL,publish_down=NULL WHERE id=3");
+		$app = new class {
+			public $redirect = '';
+			public function get($key, $default) { return $default; }
+			public function getLanguage() { return new class { public function getTag() { return 'en-GB'; } }; }
+			public function redirect($url, $status) { $this->redirect = $url; }
+		};
+		$input = new class($request) {
+			public function __construct(private $values) {}
+			public function getInt($key, $default = 0) { return (int) ($this->values[$key] ?? $default); }
+			public function getCmd($key, $default = '') { return (string) ($this->values[$key] ?? $default); }
+			public function getMethod() { return 'GET'; }
+		};
+		openItem($app, (object) ['id' => 3, 'maincatid' => 12], $input, [12 => (object) ['slug' => '12:services', 'language' => $categoryLanguage]]);
+		return $app->redirect !== '';
+	};
+	expect($visit(), true, 'the plain address of the item');
+	expect($visit([], -5), true, 'an item in progress is displayed by the category too');
+	foreach (['print' => 1, 'pop' => 1, 'tmpl' => 'component', 'limitstart' => 1, 'start' => 1, 'showall' => 1, 'format' => 'raw'] as $name => $value) {
+		expect($visit([$name => $value]), false, "the item with $name");
+	}
+	expect($visit([], 2), false, 'an archived item has no landing page');
+	expect($visit([], 0), false, 'an unpublished item opened by its editor');
+	expect($visit([], 1, 'zh-TW'), false, 'a category in another language');
+	$db->exec('UPDATE content SET state=1 WHERE id=3');
+
 	$form = simplexml_load_file(__DIR__ . '/../admin/models/forms/category.xml');
 	$fields = $form->xpath('//fields[@name="params"]/fieldset[@name="basic"]/field[@name="short_child_urls"]');
 	expect(count($fields), 1, 'category editor exposes the short URL setting');
@@ -150,6 +188,7 @@ namespace {
 
 	// Joomla snapshots the menu before building the segments of a strict SEF redirect.
 	class FlexicontentHelperRoute {
+		public static function getCategoryRoute($slug) { return 'category/' . $slug; }
 		public static function getItemRoute($id, $cid, $mode, $item) {
 			expect([(int) $id, (int) $cid, $mode, $item->language], [201, 20, -1, 'en-GB'], 'item menu lookup');
 			return 230;

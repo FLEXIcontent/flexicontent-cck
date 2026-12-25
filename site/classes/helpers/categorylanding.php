@@ -77,7 +77,8 @@ final class FlexicontentCategoryLanding
 		return $resolved[$categoryId][$language];
 	}
 
-	public static function assertPublished(int $id, int $categoryId): void
+	/** Can the item be displayed as the page of its category? */
+	public static function isPublished(int $id, int $categoryId): bool
 	{
 		$db = Factory::getContainer()->get(DatabaseInterface::class);
 		$now = $db->quote(Factory::getDate()->toSql());
@@ -86,7 +87,12 @@ final class FlexicontentCategoryLanding
 			. " AND (publish_up IS NULL OR publish_up = $zero OR publish_up <= $now)"
 			. " AND (publish_down IS NULL OR publish_down = $zero OR publish_down >= $now)";
 
-		if (!$id || !$db->setQuery($query)->loadResult())
+		return $id && $db->setQuery($query)->loadResult();
+	}
+
+	public static function assertPublished(int $id, int $categoryId): void
+	{
+		if (!self::isPublished($id, $categoryId))
 		{
 			throw new \RuntimeException(Text::_('JERROR_LAYOUT_PAGE_NOT_FOUND'), 404);
 		}

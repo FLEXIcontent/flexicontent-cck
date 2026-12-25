@@ -65,7 +65,7 @@ class FlexicontentViewCategory extends \Joomla\CMS\MVC\View\HtmlView
 		$params->set('orderbycustomfielddir', $params->get('feed_orderbycustomfielddir', 'ASC'));
 		$params->set('orderbycustomfieldint', $params->get('feed_orderbycustomfieldint', 0));
 
-		$params->set('orderby_2nd', $params->get('feed_orderby', 'alpha'));
+		$params->set('orderby_2nd', $params->get('feed_orderby_2nd', 'alpha'));
 		$params->set('orderbycustomfield_2nd'   , $params->get('feed_orderbycustomfield_2nd' , 1));
 		$params->set('orderbycustomfieldid_2nd' , $params->get('feed_orderbycustomfieldid_2nd' , 0));
 		$params->set('orderbycustomfielddir_2nd', $params->get('feed_orderbycustomfielddir_2nd', 'ASC'));
