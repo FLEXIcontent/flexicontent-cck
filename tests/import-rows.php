@@ -19,6 +19,25 @@ function expectMissing($conf)
 	throw new RuntimeException('Expected an unavailable import');
 }
 
+// Run the system plugin's administrator guard against a session with either or both IDs.
+function importKeepAlive($rows, $job)
+{
+	$session = new class($rows, $job) {
+		public function __construct(private $rows, private $job) {}
+		public function get($key, $default, $namespace) {
+			verifyRows($namespace === 'flexicontent', 'Wrong session namespace');
+			return ['csvimport_rows' => $this->rows, 'csvimport_job' => $this->job][$key] ?? $default;
+		}
+	};
+	$app = new class { public function isClient($name) { return $name === 'administrator'; } };
+	$source = file_get_contents(dirname(__DIR__) . '/plugins/system/flexisystem/flexisystem.php');
+	$start = strpos($source, '// A paused CSV import');
+	$end = strpos($source, '// Clear categories cache', $start);
+	verifyRows($start !== false && $end !== false, 'Missing CSV keepalive block');
+	// The helper is already loaded from the source tree above.
+	eval(str_replace("require_once JPATH_ADMINISTRATOR . '/components/com_flexicontent/helpers/importrows.php';", '', substr($source, $start, $end - $start)));
+}
+
 $dir = realpath(sys_get_temp_dir()) . '/fc-import-' . substr(hash('sha256', realpath(JPATH_ROOT)), 0, 24);
 $size = (int) ($argv[1] ?? 5000);
 $rows = [];
@@ -76,6 +95,78 @@ try
 	clearstatcache();
 	verifyRows(!FlexicontentImportRows::save($test) && !is_file($otherPath), 'Abandoned import retained');
 	verifyRows(is_file($path), 'Other import removed');
+	// A prepares an import and pauses after row 200. B's next preparation runs cleanup.
+	foreach (['file', 'session', 'fallback'] as $mode)
+	{
+		$job = FlexicontentImportRows::createJob();
+		$checkpoint = $dir . '/' . $job . '.row';
+		$paused = ['contents_parsed' => array_fill(1, 1000, ['title' => 'A'])];
+		if ($mode === 'file') verifyRows(FlexicontentImportRows::save($paused), 'Prepare A');
+		if ($mode === 'fallback')
+		{
+			// Force storage to decline the rows while the session retains them.
+			$paused['contents_parsed'][1002] = ['title' => 'gap'];
+			verifyRows(!FlexicontentImportRows::save($paused), 'Expected session fallback');
+		}
+		$rowsId = $paused['rows_id'] ?? null;
+		FlexicontentImportRows::resumeJob($job);
+		FlexicontentImportRows::markRow(200, true);
+		verifyRows(FlexicontentImportRows::finishedRow($job) === 200, 'Pause A');
+		touch($checkpoint, time() - 90000);
+		if ($rowsId) touch($dir . '/' . $rowsId, time() - 90000);
+		clearstatcache();
+		importKeepAlive($rowsId, $job);
+		$second = ['contents_parsed' => [1 => ['title' => 'B']]];
+		verifyRows(FlexicontentImportRows::save($second, 900), 'Prepare B');
+		clearstatcache();
+		verifyRows(is_file($checkpoint) && filemtime($checkpoint) > time() - 60, "Lost paused $mode checkpoint");
+		verifyRows(FlexicontentImportRows::resumeJob($job) === [200, 200], "Wrong $mode checkpoint");
+		$next = $rowsId ? FlexicontentImportRows::read($paused, 201, 201) : $paused['contents_parsed'];
+		verifyRows($next[201]['title'] === 'A', "Cannot continue $mode import");
+		FlexicontentImportRows::removeJob($job);
+		FlexicontentImportRows::remove($rowsId);
+		FlexicontentImportRows::remove($second['rows_id']);
+		importKeepAlive($rowsId, $job);
+		clearstatcache();
+		verifyRows(!file_exists($checkpoint), 'Refresh recreated a removed checkpoint');
+	}
+
+	$job = FlexicontentImportRows::createJob();
+	$checkpoint = $dir . '/' . $job . '.row';
+	$recent = time() - 120;
+	touch($checkpoint, $recent);
+	clearstatcache();
+	importKeepAlive(null, $job);
+	clearstatcache();
+	verifyRows(filemtime($checkpoint) === $recent, 'Refreshed too soon');
+	touch($checkpoint, time() - 90000);
+	clearstatcache();
+	$guard = fopen($dir . '/maintenance.lock', 'r+b');
+	verifyRows(flock($guard, LOCK_SH), 'Simulate a refresh in progress');
+	try
+	{
+		verifyRows(FlexicontentImportRows::resumeJob($job) === [0, 0], 'Refresh blocked batch start');
+		FlexicontentImportRows::finishedRow($job);
+		FlexicontentImportRows::save($test);
+		clearstatcache();
+		verifyRows(is_file($checkpoint), 'Cleanup ran during refresh');
+		verifyRows(flock($guard, LOCK_EX), 'Simulate deletion');
+		importKeepAlive(null, $job);
+		clearstatcache();
+		verifyRows(filemtime($checkpoint) < time() - 86400, 'Refresh ignored deletion lock');
+	}
+	finally
+	{
+		fclose($guard);
+	}
+	FlexicontentImportRows::save($test, 172800);
+	clearstatcache();
+	verifyRows(is_file($checkpoint), 'Longer session lifetime ignored');
+	FlexicontentImportRows::save($test);
+	clearstatcache();
+	verifyRows(!is_file($checkpoint), 'Abandoned checkpoint retained');
+	echo "Paused file and session imports, job locks and cleanup passed\n";
+
 	$after = strlen(serialize($conf));
 	echo "$size rows, serialized row state $before to $after bytes, file ", filesize($path), " bytes\n";
 	$stream = fopen($path,'r+b');

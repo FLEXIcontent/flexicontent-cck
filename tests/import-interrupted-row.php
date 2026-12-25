@@ -50,6 +50,13 @@ try
 	$process = proc_open(array_merge($cmd, array(__FILE__, 'worker', JPATH_ROOT, $id)), array(1 => array('pipe', 'w')), $pipes);
 	$same("ready\n", fgets($pipes[1]), 'The first step runs');
 
+	// A keepalive request during the running step must neither wait for nor release its lock.
+	touch($dir . '/' . $id . '.row', time() - 1800);
+	clearstatcache();
+	$before = microtime(true);
+	FlexicontentImportRows::keepAlive(null, $id);
+	$same(true, microtime(true) - $before < 5, 'Keepalive did not wait for the running batch');
+
 	try { FlexicontentImportRows::resumeJob($id); $busy = false; }
 	catch (RuntimeException $e) { $busy = true; }
 	$same(true, $busy, 'A second step is refused while the first one runs');
@@ -91,6 +98,7 @@ try
 finally
 {
 	@unlink($dir . '/' . $id . '.row');
+	@unlink($dir . '/maintenance.lock');
 	@rmdir($dir);
 	@unlink(JPATH_ROOT . '/items.sqlite');
 	rmdir(JPATH_ROOT);

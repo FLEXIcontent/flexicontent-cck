@@ -48,10 +48,11 @@ final class FlexicontentImportRows
 	/** The open row file of the running import step */
 	private static $job = null;
 
-	private static function jobPath($id)
+	private static function jobPath($id, &$privateDir = null)
 	{
 		if (!is_string($id) || !preg_match('/^[a-f0-9]{40}$/D', $id)) return false;
-		$dir = self::directory();
+		$privateDir = self::directory();
+		$dir = $privateDir;
 		if (!$dir)
 		{
 			$dir = rtrim((string) \Joomla\CMS\Factory::getApplication()->get('tmp_path', JPATH_ROOT . '/tmp'), '/\\');
@@ -133,13 +134,46 @@ final class FlexicontentImportRows
 			fclose(self::$job);
 			self::$job = null;
 		}
-		$file = self::jobPath($id);
-		if ($file && is_file($file)) @unlink($file);
+		$file = self::jobPath($id, $dir);
+		if (!$file || !is_file($file)) return;
+
+		// Checkpoints in Joomla's fallback folder are never refreshed or pruned here.
+		$lock = $dir ? self::maintenanceLock($dir, LOCK_EX) : null;
+		if ($lock === false) return;
+		@unlink($file);
+		if ($lock) fclose($lock);
+	}
+
+	// A shared lock on the checkpoint itself would make a new import step report "busy".
+	// Keep one stable lock file per site, outside the names recognised by prune().
+	private static function maintenanceLock($dir, int $operation)
+	{
+		$path = $dir . DIRECTORY_SEPARATOR . 'maintenance.lock';
+		$lock = is_link($path) ? false : @fopen($path, 'c+b');
+		if (!$lock) return false;
+		if (@flock($lock, $operation)) return $lock;
+		fclose($lock);
+		return false;
+	}
+
+	private static function keepJobAlive($id): void
+	{
+		$file = self::jobPath($id, $dir);
+		if (!$file || !$dir || !is_file($file) || @filemtime($file) > time() - 900) return;
+
+		$lock = self::maintenanceLock($dir, LOCK_SH | LOCK_NB);
+		if (!$lock) return;
+		// A deletion between the existence check and touch() would recreate an empty checkpoint.
+		clearstatcache(true, $file);
+		if (!is_link($file) && is_file($file) && @filemtime($file) <= time() - 900) @touch($file);
+		fclose($lock);
 	}
 
 	// Existing Joomla administrator requests, including keepalive, protect a paused import.
-	public static function keepAlive($id): void
+	public static function keepAlive($id, $jobId = null): void
 	{
+		// Session-backed imports have a checkpoint even when they have no rows file.
+		if ($jobId) self::keepJobAlive($jobId);
 		$file = self::path($id);
 		if (!$file || @filemtime($file) > time() - 900) return;
 		$stream = @fopen($file, 'rb');
@@ -166,9 +200,11 @@ final class FlexicontentImportRows
 			if (is_link($file) || !is_file($file) || @filemtime($file) >= $cutoff) continue;
 			$stream = @fopen($file, 'rb');
 			if (!$stream) continue;
-			if (flock($stream, LOCK_EX | LOCK_NB) && (fstat($stream)['mtime'] ?? PHP_INT_MAX) < $cutoff)
+			if (flock($stream, LOCK_EX | LOCK_NB))
 			{
-				@unlink($file);
+				$lock = str_ends_with($name, '.row') ? self::maintenanceLock($dir, LOCK_EX | LOCK_NB) : null;
+				if ($lock !== false && (fstat($stream)['mtime'] ?? PHP_INT_MAX) < $cutoff) @unlink($file);
+				if ($lock) fclose($lock);
 			}
 			fclose($stream);
 		}

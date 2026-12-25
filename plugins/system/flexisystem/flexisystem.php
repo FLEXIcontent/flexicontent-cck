@@ -299,10 +299,15 @@ class plgSystemFlexisystem extends CMSPlugin
 
 
 		// A paused CSV import can outlive the cleanup interval while its session is active.
-		if ($app->isClient('administrator') && ($rowsId = $session->get('csvimport_rows', null, 'flexicontent')))
+		if ($app->isClient('administrator'))
 		{
-			require_once JPATH_ADMINISTRATOR . '/components/com_flexicontent/helpers/importrows.php';
-			FlexicontentImportRows::keepAlive($rowsId);
+			$rowsId = $session->get('csvimport_rows', null, 'flexicontent');
+			$jobId = $session->get('csvimport_job', null, 'flexicontent');
+			if ($rowsId || $jobId)
+			{
+				require_once JPATH_ADMINISTRATOR . '/components/com_flexicontent/helpers/importrows.php';
+				FlexicontentImportRows::keepAlive($rowsId, $jobId);
+			}
 		}
 
 		// Clear categories cache if previous page has saved FC component configuration
