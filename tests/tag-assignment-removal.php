@@ -38,8 +38,8 @@ namespace {
         }
         public function setError($message) { $this->error = $message; }
         public function cleanCache($group, $client) { $this->caches[] = $client; }
-        public function run($tags, $replace) {
-            return $this->syncJTagAssignments($tags, [42], [42 => "com_content.article.42"], $replace);
+        public function run($tags, $replace, $checkACL) {
+            return $this->syncJTagAssignments($tags, [42], [42 => "com_content.article.42"], $replace, $checkACL);
         }
         ' . $method . '}');
     $cases = [
@@ -48,10 +48,12 @@ namespace {
         ['replace populated', [1 => (object) []], true, true, true, true, 0, 1, false],
         ['append populated', [1 => (object) []], false, true, true, true, 0, 1, false],
         ['denied', [], true, false, true, true, 0, 0, true],
+        ['denied, but the caller has checked it', [], true, false, true, true, 1, 0, false, false],
         ['delete failure', [], true, true, true, false, 1, 0, true],
         ['missing helper', [], true, true, false, true, 0, 0, true],
     ];
-    foreach ($cases as [$name, $tags, $replace, $allowed, $helperExists, $deleteResult, $deletes, $events, $fails]) {
+    foreach ($cases as $case) {
+        [$name, $tags, $replace, $allowed, $helperExists, $deleteResult, $deletes, $events, $fails, $checkACL] = $case + [9 => true];
         $helper = new class ($deleteResult) {
             public int $deletes = 0;
             public function __construct(private bool $result) {}
@@ -78,7 +80,7 @@ namespace {
             public function getDispatcher() { return $this->dispatcher; }
             public function getError() { return 'fixture storage failed'; }
         };
-        $result = $fixture->run($tags, $replace);
+        $result = $fixture->run($tags, $replace, $checkACL);
         if (($result === false) !== $fails || $helper->deletes !== $deletes || $dispatcher->events !== $events) {
             throw new \RuntimeException("Incorrect tag sync: $name");
         }

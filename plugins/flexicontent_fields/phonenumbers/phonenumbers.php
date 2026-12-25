@@ -595,13 +595,13 @@ class plgFlexicontent_fieldsPhonenumbers extends FCField
 			if (!strlen($v['phone1']) && !strlen($v['phone2']) && !strlen($v['phone3']) && !$use_ingroup ) continue;
 
 			// enforce max length
-			$newpost[$new]['phone1'] = $phone1_maxlength ? substr($v['phone1'], 0, $phone1_maxlength) : $v['phone1'];
-			$newpost[$new]['phone2'] = $phone2_maxlength ? substr($v['phone2'], 0, $phone2_maxlength) : $v['phone2'];
-			$newpost[$new]['phone3'] = $phone3_maxlength ? substr($v['phone3'], 0, $phone3_maxlength) : $v['phone3'];
+			$newpost[$new]['phone1'] = $phone1_maxlength ? mb_substr($v['phone1'], 0, $phone1_maxlength, 'UTF-8') : $v['phone1'];
+			$newpost[$new]['phone2'] = $phone2_maxlength ? mb_substr($v['phone2'], 0, $phone2_maxlength, 'UTF-8') : $v['phone2'];
+			$newpost[$new]['phone3'] = $phone3_maxlength ? mb_substr($v['phone3'], 0, $phone3_maxlength, 'UTF-8') : $v['phone3'];
 
 			// Validate other value properties
 			$newpost[$new]['label']  = flexicontent_html::dataFilter(@$v['label'],  $label_maxlength, 'STRING', 0);
-			$newpost[$new]['cc']     = $cc_maxlength ? substr($v['cc'], 0, $cc_maxlength) : $v['cc'];
+			$newpost[$new]['cc']     = $cc_maxlength ? mb_substr($v['cc'], 0, $cc_maxlength, 'UTF-8') : $v['cc'];
 
 			$new++;
 		}

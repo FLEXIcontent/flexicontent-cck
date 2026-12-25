@@ -30,6 +30,14 @@ namespace Joomla\CMS\Language {
 		public static function sprintf($key, ...$args) { return $key; }
 	}
 }
+namespace Joomla\CMS\Log {
+	class Log
+	{
+		const WARNING = 16;
+		public static $entries = [];
+		public static function add($entry, ...$args) { self::$entries[] = $entry; }
+	}
+}
 namespace Joomla\CMS {
 	class Factory
 	{
@@ -61,9 +69,16 @@ namespace {
 		$count++;
 	};
 	Factory::$app = new class {
-		public $messages = [];
-		public function enqueueMessage($message, $type) { $this->messages[] = $type; }
-		public function getIdentity() { return (object) ['id' => 12]; }
+		public $messages = [], $texts = [], $super = false;
+		public function enqueueMessage($message, $type) { $this->messages[] = $type; $this->texts[] = $message; }
+		public function getIdentity()
+		{
+			return new class($this->super) {
+				public $id = 12;
+				public function __construct(private $super) {}
+				public function authorise($action) { return $this->super; }
+			};
+		}
 		public function isClient($client) { return $client === 'administrator'; }
 	};
 
@@ -150,19 +165,54 @@ namespace {
 	}
 
 	$item = (object) ['fields' => ['source' => (object) ['postdata' => $values]]];
-	$field->field_type = 'example';
+	$field->field_type = $field->name = 'example';
 	$field->postdata = ['old'];
 	$plugin = new class extends FCIndexedField {
 		public static $field_types = ['example'];
 		public function __construct() {}
+		public function mode($field) { return $this->getAutoValue($field); }
 	};
 	$field->parameters = new Registry(['auto_value' => 2, 'auto_value_code' => 'return [$item->fields["source"]->postdata[0]];']);
 	$plugin->onAllFieldsPostDataValidated($field, $item);
 	$check($field->postdata === ['R'], 'An indexed field derives its value from another field');
-	$field->parameters = new Registry(['auto_value' => 2, 'auto_value_code' => 'echo "discard"; throw new Exception;']);
+	$check($plugin->mode($field) === 2, 'The form does not let the user enter a calculated value');
+	$field->parameters = new Registry(['auto_value' => 2, 'auto_value_code' => 'echo "discard"; throw new Exception("secret reason");']);
 	$level = ob_get_level();
 	$check($plugin->onAllFieldsPostDataValidated($field, $item) === 'abort', 'Stop an invalid automatic save');
+	$check(!str_contains(end(Factory::$app->texts), 'secret') && str_contains(end(Joomla\CMS\Log\Log::$entries), 'secret reason'), 'An editor does not see the reason, the log has it');
+	Factory::$app->super = true;
+	$plugin->onAllFieldsPostDataValidated($field, $item);
+	$check(str_contains(end(Factory::$app->texts), 'secret reason'), 'A Super User sees the reason');
 	$check($level === ob_get_level() && $field->postdata === ['R'], 'Restore buffers and preserve the previous value');
+
+	// Code without a value for this item: the item is saved and the field is empty
+	$field->parameters = new Registry(['auto_value' => 2, 'auto_value_code' => 'if (false) return ["x"];']);
+	$check($plugin->onAllFieldsPostDataValidated($field, $item) !== 'abort' && $field->postdata === [], 'Code that returns nothing means no value');
+	$field->parameters = new Registry(['import_fv_ccode_mode' => 2, 'import_fv_ccode' => 'if (false) return ["x"];']);
+	$check(FlexicontentFieldValues::onImport($field, ['a'], $errors) === [], 'The import uses the same rule');
+
+	// The sample code of every field type is recognised, also with other line ends. It is not a configuration
+	$samples = 0;
+	foreach (glob(__DIR__ . '/../plugins/flexicontent_fields/*/*.xml') as $file)
+	{
+		foreach (['auto_value_code', 'import_fv_ccode'] as $name)
+		{
+			foreach (simplexml_load_file($file)->xpath("//field[@name='$name']") as $xml)
+			{
+				foreach ([(string) $xml['default'], str_replace("\r\n", "\n", (string) $xml['default'])] as $code)
+				{
+					if ($code === '') continue;
+					$samples++;
+					$field->postdata = ['typed'];
+					$field->parameters = new Registry([$name => $code, 'auto_value' => 2, 'import_fv_ccode_mode' => 2]);
+					$result = $name === 'import_fv_ccode' ? FlexicontentFieldValues::onImport($field, ['typed'], $errors)
+						: ($plugin->onAllFieldsPostDataValidated($field, $item) ?? $field->postdata);
+					$check($result === ['typed'] && $plugin->mode($field) === 0, basename($file) . ' runs the sample code of ' . $name);
+				}
+			}
+		}
+	}
+	$check($samples > 40, 'Sample code found');
 
 	$options = simplexml_load_file(__DIR__ . '/../admin/config.xml');
 	foreach (['enable_collaboration_email', 'expiration_notifications'] as $name)

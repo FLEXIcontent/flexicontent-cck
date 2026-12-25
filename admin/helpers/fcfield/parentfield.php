@@ -841,6 +841,24 @@ class FCField extends \Joomla\CMS\Plugin\CMSPlugin
 
 
 	/**
+	 * The 'auto_value' setting of a field, 0 if its custom code is missing or is only the sample code
+	 */
+	protected function getAutoValue($field)
+	{
+		$auto_value = (int) $field->parameters->get('auto_value', 0);
+
+		if ($auto_value !== 2)
+		{
+			return $auto_value;
+		}
+
+		require_once dirname(__DIR__) . '/fieldvalues.php';
+
+		return FlexicontentFieldValues::isAutomatic($field) ? 2 : 0;
+	}
+
+
+	/**
 	 * Method to do extra handling of field's values after all fields have validated their posted data, and are ready to be saved
 	 *
 	 * $item->fields['fieldname']->postdata contains values of other fields

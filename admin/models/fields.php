@@ -795,6 +795,28 @@ class FlexicontentModelFields extends FCModelAdminList
 
 
 	/**
+	 * Method to check if an action can be done on the given records
+	 *
+	 * @param   array        $cid           Array of record ids to check
+	 * @param   array        $cid_noauth    In: ids whose missing permission is ignored, out: the ids without permission
+	 * @param   array        $cid_wassocs   In: ids whose assignments are ignored, out: the ids that are locked
+	 * @param   int|string   $action        Either an ACL rule action, or a new state
+	 *
+	 * @return  boolean   True if the action can be done on all records
+	 */
+	public function canDoAction(& $cid, & $cid_noauth = null, & $cid_wassocs = null, $action = 0)
+	{
+		// Core fields are never deleted, also not together with their assignments
+		if ($action === 'core.delete' && $cid_wassocs)
+		{
+			$cid_wassocs = array_diff($cid_wassocs, $this->filterByCoreTypes($cid_wassocs));
+		}
+
+		return parent::canDoAction($cid, $cid_noauth, $cid_wassocs, $action);
+	}
+
+
+	/**
 	 * Method to find which records having assignments blocking a state change
 	 *
 	 * @param		array        $cid      Array of record ids to check
@@ -813,7 +835,19 @@ class FlexicontentModelFields extends FCModelAdminList
 		{
 			// Delete
 			case 'core.delete':
-				$cid_wassocs = $this->filterByCoreTypes($cid);
+				// A field can have its first value in a revision waiting for approval.
+				$ids = implode(',', $cid);
+				$query = 'SELECT field_id FROM #__flexicontent_fields_item_relations WHERE field_id IN (' . $ids . ')'
+					. ' UNION SELECT v.field_id FROM #__flexicontent_items_versions AS v'
+					. ' JOIN #__content AS i ON i.id = v.item_id AND v.version > i.version'
+					. ' WHERE v.field_id IN (' . $ids . ')'
+				;
+
+				// Core fields, and fields that have values in items
+				$cid_wassocs = array_values(array_unique(array_merge(
+					$this->filterByCoreTypes($cid),
+					$this->_db->setQuery($query)->loadColumn()
+				)));
 				break;
 
 			// Trash, Unpublish, Archive, any state change

@@ -2544,8 +2544,10 @@ class flexicontent_html
 		// validation: Strip HTML and cut the text
 		if ($validation=='-1') return flexicontent_html::striptagsandcut( $v, $maxlength );
 
+		// The limit is a number of characters, as in the 'maxlength' of the form. A cut inside a character is refused by the database
+		$v = $maxlength ? mb_substr((string) $v, 0, $maxlength, 'UTF-8') : $v;
+
 		// validation: via function call
-		$v = $maxlength ? substr((string) $v, 0, $maxlength) : $v;
 		if ($check_callable)
 		{
 			if (strpos($validation, '::') !== false && is_callable(explode('::', $validation)))

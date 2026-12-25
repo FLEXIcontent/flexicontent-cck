@@ -1080,6 +1080,7 @@ class FlexicontentControllerImport extends FlexicontentControllerBaseAdmin
 					$items_custom_values = FlexicontentFields::getCustomFieldValues($items, 'item');
 					$data_custom = $data['custom'];  // Backup field values from file
 					$data['custom'] = reset($items_custom_values); // Get data of first item
+					$changed_fields = array_keys($data_custom);
 
 					// Override existing item field values with those from file
 					foreach ($data_custom as $i => $v)
@@ -1121,6 +1122,7 @@ class FlexicontentControllerImport extends FlexicontentControllerBaseAdmin
 				//echo '<pre>'; print_r($data); echo '</pre>'; exit;
 
 				$isNew = $data['id'] == 0;
+				$itemmodel->changedCustomFields = !$isNew && $item ? $changed_fields : null;  // The others keep their stored value
 				$importId = $isNew && in_array($conf['id_col'], array(1, 2)) ? max(0, $c_item_id) : 0;
 
 				// If testing format then output some information

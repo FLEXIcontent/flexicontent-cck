@@ -440,7 +440,7 @@ namespace {
     }
     $saveFields = methodSource($model, 'saveFields');
     $check(strpos($saveFields, "\$is_editable   = !\$checkACL || !\$field->valueseditable || \$user->authorise('flexicontent.editfieldvalues', 'com_flexicontent.field.' . \$field->id);") !== false
-        && preg_match('/if \(\$is_hidden_fe \|\| \$is_hidden_be \|\| !\$is_editable\)\s*\{\s*\$postdata\[\$field->name\] = \$field->value;/', $saveFields) === 1,
+        && preg_match('/if \(\$is_hidden_fe \|\| \$is_hidden_be \|\| !\$is_editable\)\s*\{(?:\s*if \(\$isNew &&[^{}]*\{[^{}]*\})?\s*\$postdata\[\$field->name\] = \$field->value;/', $saveFields) === 1,
         'form: a save keeps the stored value of a field that is hidden in the form or that the user may not edit');
     $check(preg_match('/if \(!\$canEditState\)\s*\{\s*\$AutoApproveChanges = \$user->authorise\(\'flexicontent\.autoapprovechanges\',\s*\'com_flexicontent\'\);\s*\$data\[\'vstate\'\] = \$AutoApproveChanges \? 2 : 1;/', methodSource($model, 'store')) === 1,
         'form: a save by a user without the right to approve makes a version that waits for approval');

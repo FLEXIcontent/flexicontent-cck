@@ -285,6 +285,20 @@ class FlexicontentControllerFields extends FlexicontentControllerBaseAdmin
 	 */
 	public function remove()
 	{
+		$cid  = ArrayHelper::toInteger($this->input->get('cid', array(), 'array'));
+		$core = $cid ? $this->getModel($this->record_name_pl)->filterByCoreTypes($cid) : array();
+
+		// Fields are locked because they are core fields, or because they have values
+		if (array_diff($cid, $core))
+		{
+			$this->err_locked_recs_delete = 'FLEXI_ROWS_NOT_DELETED_DUE_ASSOCIATED_DATA';
+		}
+
+		if ($this->task !== 'remove')
+		{
+			$this->warn_locked_recs_skipped_del = 'FLEXI_SKIPPED_N_ROWS_BEING_OF_CORE_TYPE';
+		}
+
 		parent::remove();
 	}
 

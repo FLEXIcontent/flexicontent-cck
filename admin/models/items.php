@@ -2512,6 +2512,7 @@ class FlexicontentModelItems extends FCModelAdminList
 						$tagRows = [];
 						foreach ($tags_final as $tag) $tagRows[] = sprintf('(%d,%d)', $tag, $newId);
 						$this->insertCopyRows('INSERT INTO #__flexicontent_tags_item_relations (tid,itemid) VALUES ', $tagRows);
+						$this->getItemModel()->saveJTagsAssignments($tags_final, $newId, false);
 					}
 
 					/**
@@ -2679,6 +2680,19 @@ class FlexicontentModelItems extends FCModelAdminList
 
 
 	/**
+	 * The model of a single item, it knows how to set the Joomla tags of an article
+	 */
+	private function getItemModel()
+	{
+		static $model = null;
+
+		require_once __DIR__ . '/item.php';
+
+		return $model ??= new FlexicontentModelItem();
+	}
+
+
+	/**
 	 * Method to copy items
 	 *
 	 * @access	public
@@ -2826,6 +2840,12 @@ class FlexicontentModelItems extends FCModelAdminList
 					);
 					$this->_db->execute();
 				}
+			}
+
+			// The Joomla tags of the article too, the item form would add the removed ones again
+			if (array_diff($currentTags, $tags_final) || array_diff($tags_final, $currentTags))
+			{
+				$this->getItemModel()->saveJTagsAssignments($tags_final, $itemid, false);
 			}
 		}
 

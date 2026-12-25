@@ -201,6 +201,34 @@ class ParentClassItem extends FCModelAdmin
 	public $missingRequiredFields = array();
 
 	/**
+	 * Names of the custom fields that the next save changes, NULL for all of them. All others keep their stored value.
+	 * Set by saves that do not come from the item form (CSV import, batch, single field updates, article form)
+	 *
+	 * @var array|null
+	 */
+	public $changedCustomFields = null;
+
+	/**
+	 * "Save as copy": the stored field values of the copied item, by field id. The copy gets them for fields that the form
+	 * does not show or that the user may not edit
+	 *
+	 * @var array
+	 */
+	public $copiedFieldValues = array();
+
+	/**
+	 * Field types whose onBeforeSaveField() only checks and formats form input. A stored value that is kept must not go
+	 * through it: it does not have the format of the form input, and it would be changed or refused
+	 *
+	 * @var array
+	 */
+	protected static $formInputTypes = array(
+		'text', 'textselect', 'textarea', 'color', 'date', 'subform',
+		'select', 'selectmultiple', 'radio', 'radioimage', 'checkbox', 'checkboximage',
+		'email', 'weblink', 'phonenumbers', 'termlist', 'sharedmedia', 'addressint', 'linkslist',
+	);
+
+	/**
 	 * Field types that are checked by checkRequiredFields: after onBeforeSaveField() they have no value when their form inputs were left empty
 	 *
 	 * @var array
@@ -1094,7 +1122,8 @@ class ParentClassItem extends FCModelAdmin
 
 			echo empty($this->debug_tags) ? null : '<b>' . __FUNCTION__ . '()</b><blockquote> DB fctag_ids: ' . print_r($item->tags, true) . '</blockquote>';
 
-			if ($task === 'edit' && $option === 'com_flexicontent')
+			// Not for another version, e.g. an older one: the tags that were removed in it would be added again
+			if ($task === 'edit' && $option === 'com_flexicontent' && (!$use_versioning || !$version || (int) $version === $current_version))
 			{
 				// 1. Merge ($_replaceTags = false) Joomla tags assignment into FC tags assignments
 				// 2. Find if we needed to add FC Tag assignments to Joomla tags assignments
@@ -1458,6 +1487,45 @@ class ParentClassItem extends FCModelAdmin
 
 
 	/**
+	 * Forget the form data of a refused save that wait in the session to be shown again
+	 */
+	public function clearFormData()
+	{
+		$app = \Joomla\CMS\Factory::getApplication();
+
+		foreach (array('data', 'custom', 'jfdata', 'unique_tmp_itemid') as $part)
+		{
+			$app->setUserState($this->option . '.edit.' . $this->getName() . '.' . $part, false);
+		}
+	}
+
+
+	/**
+	 * Forget the form data of a refused save, if they belong to another item than the one that is opened now.
+	 * The form has the id of the item in it, it would save this item in place of the other one
+	 */
+	public function dropOtherFormData()
+	{
+		$data = \Joomla\CMS\Factory::getApplication()->getUserState($this->option . '.edit.' . $this->getName() . '.data');
+
+		if (!$data)
+		{
+			return;
+		}
+
+		$data    = (array) $data;
+		$type_id = !$this->_id && !empty($data['type_id'])
+			? \Joomla\CMS\Factory::getApplication()->getInput()->getInt('typeid', 0)
+			: 0;
+
+		if ((int) ($data['form_id'] ?? $data['id'] ?? 0) !== (int) $this->_id || ($type_id && $type_id !== (int) $data['type_id']))
+		{
+			$this->clearFormData();
+		}
+	}
+
+
+	/**
 	 * Method to get the data that should be injected in the form.
 	 *
 	 * @return  mixed  The data for the form.
@@ -1466,6 +1534,8 @@ class ParentClassItem extends FCModelAdmin
 	 */
 	protected function loadFormData()
 	{
+		$this->dropOtherFormData();
+
 		// Check the session for previously entered form data.
 		$app = \Joomla\CMS\Factory::getApplication();
 		$data = $app->getUserState($this->option.'.edit.'.$this->getName().'.data', array());
@@ -3223,6 +3293,10 @@ class ParentClassItem extends FCModelAdmin
 		$postdata = array();
 		$kept_dbvals = array();  // Fields that the form does not let this user edit, their stored value is kept
 
+		// Fields that this save changes, if the caller has named them
+		$changed_fields = $this->changedCustomFields;
+		$this->changedCustomFields = null;
+
 		// Save main category id of the item
 		$this->_update_mcats($data, $item, true);
 
@@ -3276,6 +3350,11 @@ class ParentClassItem extends FCModelAdmin
 			// NOTE: this will not / should not execute if $checkACL is OFF !!!
 			if ($is_hidden_fe || $is_hidden_be || !$is_editable)
 			{
+				if ($isNew && !$field->iscore && isset($this->copiedFieldValues[$field->id]))
+				{
+					$field->value = $this->copiedFieldValues[$field->id];
+				}
+
 				$postdata[$field->name] = $field->value;
 				$maintain_dbval = true;
 				$kept_dbvals[$field->name] = true;
@@ -3307,6 +3386,14 @@ class ParentClassItem extends FCModelAdmin
 			else
 			{
 				$postdata[$field->name] = isset($data['custom'][$field->name]) ? $data['custom'][$field->name] : null;
+				$maintain_dbval = $changed_fields !== null && !$isNew && !in_array($field->name, $changed_fields, true);
+			}
+
+			// The stored value is kept, and the field has nothing else to do: use it as it is
+			if ($maintain_dbval && $this->isFormInputOnly($field))
+			{
+				$postdata[$field->name] = $this->getStoredRows($field);
+				continue;
 			}
 
 			// Force array for field values
@@ -3610,45 +3697,12 @@ class ParentClassItem extends FCModelAdmin
 
 
 
-		/**
-		 * IF new version is approved, remove old version values from the field table
-		 */
-
 		if ( $print_logging_info ) $start_microtime = microtime(true);
 
 		if ($data['vstate'] == 2)
 		{
-			$query = 'DELETE FROM #__flexicontent_fields_item_relations WHERE item_id = ' . (int) $item->id;
-			$this->_db->setQuery($query)->execute();
-
 			$query = 'DELETE FROM #__flexicontent_items_versions WHERE item_id = ' . (int) $item->id . ' AND version=' . ((int) $last_version + 1);
 			$this->_db->setQuery($query)->execute();
-
-			$untranslatable_fields = array();
-			if ($fields) foreach($fields as $field)
-			{
-				if(	$field->iscore ) continue;
-				if (count($assoc_item_ids) && $field->untranslatable)
-				{
-					// Delete field values in all translating items, if current field is untranslatable and current item version is approved
-					// NOTE: item itself is not include in associated translations, no need to check for it and skip it
-					if (! $mval_query)
-					{
-						$query = 'DELETE FROM #__flexicontent_fields_item_relations WHERE item_id IN ('.implode(',',$assoc_item_ids).') AND field_id='.$field->id;
-						$this->_db->setQuery($query)->execute();
-					}
-					else
-					{
-						$untranslatable_fields[] = $field->id;
-					}
-				}
-			}
-
-			if (count($untranslatable_fields))
-			{
-				$query = 'DELETE FROM #__flexicontent_fields_item_relations WHERE item_id IN ('.implode(',',$assoc_item_ids).') AND field_id IN ('.implode(',',$untranslatable_fields) .')';
-				$this->_db->setQuery($query)->execute();
-			}
 		}
 
 
@@ -3826,6 +3880,57 @@ class ParentClassItem extends FCModelAdmin
 					."\n".implode(",\n", $ver_query_vals);
 
 				$this->_db->setQuery($query)->execute();
+			}
+
+			// The version has the values of unpublished fields too, so that they are there if the field is published again
+			if ($record_versioned_data)
+			{
+				$query = 'INSERT IGNORE INTO #__flexicontent_items_versions (field_id,item_id,valueorder,suborder,version,value)'
+					. ' SELECT r.field_id, r.item_id, r.valueorder, r.suborder, ' . ((int) $last_version + 1) . ', r.value'
+					. ' FROM #__flexicontent_fields_item_relations AS r'
+					. ' JOIN #__flexicontent_fields AS f ON f.id = r.field_id AND f.published <> 1 AND f.iscore = 0'
+					. ' WHERE r.item_id = ' . (int) $item->id;
+				$this->_db->setQuery($query)->execute();
+			}
+
+
+			/**
+			 * IF new version is approved, remove old version values from the field table.
+			 * The new values are in the versioning table already: they are not lost if anything goes wrong from here on
+			 */
+
+			if ($data['vstate'] == 2)
+			{
+				// The values of unpublished fields are not in the form and are not stored again below, keep them
+				$query = 'DELETE FROM #__flexicontent_fields_item_relations WHERE item_id = ' . (int) $item->id
+					. ' AND field_id NOT IN (SELECT id FROM #__flexicontent_fields WHERE published <> 1)';
+				$this->_db->setQuery($query)->execute();
+
+				$untranslatable_fields = array();
+				if ($fields) foreach($fields as $field)
+				{
+					if(	$field->iscore ) continue;
+					if (count($assoc_item_ids) && $field->untranslatable)
+					{
+						// Delete field values in all translating items, if current field is untranslatable and current item version is approved
+						// NOTE: item itself is not include in associated translations, no need to check for it and skip it
+						if (! $mval_query)
+						{
+							$query = 'DELETE FROM #__flexicontent_fields_item_relations WHERE item_id IN ('.implode(',',$assoc_item_ids).') AND field_id='.$field->id;
+							$this->_db->setQuery($query)->execute();
+						}
+						else
+						{
+							$untranslatable_fields[] = $field->id;
+						}
+					}
+				}
+
+				if (count($untranslatable_fields))
+				{
+					$query = 'DELETE FROM #__flexicontent_fields_item_relations WHERE item_id IN ('.implode(',',$assoc_item_ids).') AND field_id IN ('.implode(',',$untranslatable_fields) .')';
+					$this->_db->setQuery($query)->execute();
+				}
 			}
 
 
@@ -4118,7 +4223,7 @@ class ParentClassItem extends FCModelAdmin
 		{
 			echo empty($this->debug_tags) ? null : '<b>' . __FUNCTION__ . '()</b><blockquote> Replacing Tags with: ' . print_r($data['tags'], true) . '</blockquote>';
 			$this->saveFcTagsAssignments($data['tags'], $item->id, $_replace = true);
-			$this->saveJTagsAssignments($data['tags'], $item->id);
+			$this->saveJTagsAssignments($data['tags'], $item->id, $_checkACL = false);  // This user may save the item, e.g. as its author
 		}
 
 
@@ -4141,7 +4246,7 @@ class ParentClassItem extends FCModelAdmin
 				}
 
 				$this->saveFcTagsAssignments($data['tags'], (int) $assoc_item_id, $_replace = true);
-				$this->saveJTagsAssignments($data['tags'], (int) $assoc_item_id);
+				$this->saveJTagsAssignments($data['tags'], (int) $assoc_item_id, $_checkACL = false);
 			}
 		}
 
@@ -5414,6 +5519,51 @@ class ParentClassItem extends FCModelAdmin
 		}
 
 		return $fields;
+	}
+
+
+	/**
+	 * Check if saving a value of this field is nothing more than checking and formatting the input of the form
+	 *
+	 * @param   object  $field  The field
+	 *
+	 * @return  boolean
+	 */
+	protected function isFormInputOnly($field)
+	{
+		return !$field->iscore
+			&& in_array($field->field_type, static::$formInputTypes, true)
+			// A date field that sets the current time itself
+			&& ($field->field_type !== 'date' || (int) $field->parameters->get('date_source', 0) !== 3);
+	}
+
+
+	/**
+	 * Get the stored values of a field in the format that saves them again without a change
+	 *
+	 * @param   object  $field  The field
+	 *
+	 * @return  array   One element per row, NULL for a row without a value (e.g. in a field group)
+	 */
+	protected function getStoredRows($field)
+	{
+		$values = is_array($field->value) ? $field->value : (strlen((string) $field->value) ? array($field->value) : array());
+		$rows   = array();
+
+		foreach ($values as $i => $value)
+		{
+			$rows = array_pad($rows, (int) $i, null);
+			$rows[(int) $i] = $value;
+		}
+
+		// Rows of several values, e.g. the selected options. A row with one value was loaded as text
+		if (array_filter($rows, 'is_array'))
+		{
+			$field->use_suborder = true;
+			$rows = array_map(static function ($row) { return $row === null ? array() : (array) $row; }, $rows);
+		}
+
+		return $rows;
 	}
 
 
@@ -7106,7 +7256,7 @@ class ParentClassItem extends FCModelAdmin
      *
      * @since   3.3.0
      */
-    protected function syncJTagAssignments($fctags, $pks, $contexts, $replaceTags = true)
+    protected function syncJTagAssignments($fctags, $pks, $contexts, $replaceTags = true, $checkACL = true)
     {
         // Force le type booléen immédiatement pour satisfaire la stricte conformité de Joomla 6
         $replaceTags = (bool) $replaceTags;
@@ -7145,7 +7295,7 @@ class ParentClassItem extends FCModelAdmin
 
         foreach ($pks as $pk)
         {
-            if ($this->user->authorise('core.edit', $contexts[$pk]))
+            if (!$checkACL || $this->user->authorise('core.edit', $contexts[$pk]))
             {
                 $this->table->reset();
                 $this->table->load($pk);
@@ -7559,7 +7709,7 @@ class ParentClassItem extends FCModelAdmin
 	 *
 	 * @since   3.3.0
 	 */
-	public function saveJTagsAssignments($fctag_ids, $id = null)
+	public function saveJTagsAssignments($fctag_ids, $id = null, $checkACL = true)
 	{
 		$id = (int) ($id ?: $this->_id);
 
@@ -7582,7 +7732,7 @@ class ParentClassItem extends FCModelAdmin
 			. '</blockquote>';
 
 		// Sync the tags assignments
-		$this->syncJTagAssignments($fctags, array($id), array($id => $asset),  true);
+		$this->syncJTagAssignments($fctags, array($id), array($id => $asset), true, $checkACL);
 
 		// Update (if needed) mappings of FLEXIcontent tags to Joomla tags
 		$this->updateJTagMappings($fctags);

@@ -133,6 +133,7 @@ class FlexicontentViewItem extends FlexicontentViewBaseRecord
 		 * Get session data before record form is created, because during form creation the session data are loaded and then they are cleared
 		 */
 
+		$this->getModel()->dropOtherFormData();
 		$session_data = $app->getUserState('com_flexicontent.edit.item.data');
 
 
@@ -1076,12 +1077,24 @@ class FlexicontentViewItem extends FlexicontentViewBaseRecord
 			$request_cats = ArrayHelper::toInteger($request_cats);
 			$request_cats = array_values(array_filter(array_unique($request_cats)));
 
+			// Without the right to change the main category, the save always uses the default one of the type: display that one
+			$catid_locked = $page_params->get('catid_default') && !$perms['canchange_cat'];
+
 			// An explicit choice (including Save & New) wins over the list filter.
-			$maincat = $request_maincat ?: $request_catid;
+			$maincat = $catid_locked ? (int) $page_params->get('catid_default') : ($request_maincat ?: $request_catid);
 			if (!$maincat && $app->isClient('administrator'))
 			{
 				$filter = $app->getUserState($option . '.items_default.filter_cats', 0);
 				$maincat = (int) (is_array($filter) ? reset($filter) : $filter);
+
+				// Only a category that the selector of the form offers
+				$allowed_parent = (int) $page_params->get('catid_allowed_parent');
+				if ($maincat && (!$user->authorise('core.create', 'com_content.category.' . $maincat)
+					|| ($allowed_parent && !in_array($allowed_parent, (array) ($globalcats[$maincat]->ancestorsarray ?? array())))
+					|| ($allowed_parent === $maincat && $page_params->get('catid_allowed_parent_disable', 1))))
+				{
+					$maincat = 0;
+				}
 			}
 			$maincat = $maincat ?: $item->catid;
 			if ($maincat)

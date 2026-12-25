@@ -3826,6 +3826,7 @@ if ($document !== null && method_exists($document, 'getWebAssetManager')) {
 		// a form does not show. An empty list would make it clear every field that the user may edit
 		if (!$isNew && !$custom_posted) {
 			$data['custom'] = $this->_storedCustomFieldValues($model, $data['id']);
+			$model->changedCustomFields = array();
 		}
 
 		// Save FLEXIcontent item, using the provided data. The model marks its own save as internal:

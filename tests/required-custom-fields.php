@@ -214,7 +214,7 @@ namespace {
 	$edit = strpos($controller, "\tpublic function edit()");
 	$on = strpos($controller, '$model->checkRequiredFields = true;');
 	$check($save < $on && $on < $edit && $on < strpos($controller, ': $model->store($validated_data);'), 'The check is not turned on by the save task before storing');
-	$check(preg_match('/\$backToForm = !empty\(\$model->missingRequiredFields\)[^;]*;.*?if \(\$backToForm\)\s*\{\s*\$this->setRedirect\(\$this->refererURL\);/s', $controller) === 1, 'The form is not shown again after the refusal');
+	$check(preg_match('/\$backToForm = empty\(\$model->abort_redirect_url\);.*?if \(\$backToForm\)\s*\{\s*\$this->setRedirect\(\$this->refererURL\);/s', $controller) === 1, 'The form is not shown again after the refusal');
 	$check(strpos($model, 'checkRequiredFields = true') === false, 'The model must not turn the check on by itself');
 
 

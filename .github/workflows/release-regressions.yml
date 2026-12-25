@@ -39,6 +39,7 @@ jobs:
           php -d error_reporting=-1 tests/editor-buttons-standalone.php
           php -d error_reporting=-1 tests/email-consent-label.php
           php -d error_reporting=-1 tests/phone-empty-value.php
+          php -d error_reporting=-1 tests/subform-stored-values.php
           php -d error_reporting=-1 tests/flexibreak-layouts.php
           php -d error_reporting=-1 tests/date-timestamp-form-format.php
           php -d error_reporting=-1 tests/module-tab-state.php
@@ -46,6 +47,7 @@ jobs:
           php -d error_reporting=-1 tests/filter-heights.php
           php -d error_reporting=-1 tests/upload-field-restrictions.php
           php -d error_reporting=-1 tests/template-deletion.php
+          php -d error_reporting=-1 tests/delete-fields-in-use.php
           php -d error_reporting=-1 tests/filemanager-script-paths.php
           php -d error_reporting=-1 tests/no-squeezebox.php
           php -d error_reporting=-1 tests/optional-jquery-assets.php fancybox auto defaults
@@ -55,6 +57,7 @@ jobs:
             php -d error_reporting=-1 tests/optional-jquery-assets.php "$framework" manual
           done
           php -d error_reporting=-1 tests/statistics-data.php
+          php -d error_reporting=-1 tests/weblink-other-host.php
           php -d error_reporting=-1 tests/admin-list-statistics.php
           php -d error_reporting=-1 tests/joomla-record-hits.php
           php -d error_reporting=-1 tests/merge-params-list-values.php
@@ -83,6 +86,7 @@ jobs:
           php -d error_reporting=-1 tests/category-parent-state-notice.php
           php -d error_reporting=-1 tests/category-cache.php
           php -d error_reporting=-1 tests/category-lists.php
+          php -d error_reporting=-1 tests/max-length-characters.php
           php -d error_reporting=-1 tests/directory-children.php
           php -d error_reporting=-1 tests/finder-query.php
           php -d error_reporting=-1 tests/search-links.php
@@ -95,10 +99,13 @@ jobs:
           php -d error_reporting=-1 tests/finder-identifiers.php
           php -d error_reporting=-1 tests/finder-indexing-switch.php
           php -d error_reporting=-1 tests/finder-plugin-failure.php
+          php -d error_reporting=-1 tests/refused-save-form-data.php
           php -d error_reporting=-1 tests/route-menu-context.php
           php -d error_reporting=-1 tests/alias-menu.php
+          php -d error_reporting=-1 tests/choice-rows-stored-values.php
           php -d error_reporting=-1 tests/system-body-classes.php
           php -d error_reporting=-1 tests/category-menu-breadcrumbs.php
+          php -d error_reporting=-1 tests/date-without-time.php
           php -d error_reporting=-1 tests/category-landing-item.php
           php -d error_reporting=-1 tests/default-menu-language.php
           php -d error_reporting=-1 tests/site-missing-controller.php
@@ -110,6 +117,7 @@ jobs:
           php -d error_reporting=-1 tests/batch-copy-memory.php
           php -d error_reporting=-1 tests/item-save-protected-values.php
           php -d error_reporting=-1 tests/item-save-lookups.php
+          php -d error_reporting=-1 tests/unpublished-field-values.php
           php -d error_reporting=-1 tests/item-category.php
           php -d error_reporting=-1 tests/strict-mode-records.php
           php -d error_reporting=-1 tests/sql-mode-untouched.php
@@ -121,6 +129,7 @@ jobs:
           php -d error_reporting=-1 tests/cache-path.php
           php -d error_reporting=-1 tests/category-permissions-asset.php
           php -d error_reporting=-1 tests/record-permissions-asset.php
+          php -d error_reporting=-1 tests/kept-field-values.php
           php -d error_reporting=-1 tests/site-item-permissions-field.php
           php -d error_reporting=-1 tests/guest-item-actions.php
           php -d error_reporting=-1 tests/task-paths-moved-site.php
@@ -133,8 +142,10 @@ jobs:
           php -d error_reporting=-1 tests/address-allowed-countries.php
           php -d error_reporting=-1 tests/plain-page-item-data.php
           php -d error_reporting=-1 tests/item-save-core-index.php
+          php -d error_reporting=-1 tests/hidden-permissions-panel.php
           php -d error_reporting=-1 tests/falang-tab-css.php
           php -d error_reporting=-1 tests/items-stable-order.php
+          php -d error_reporting=-1 tests/removed-tags-return.php
           php -d error_reporting=-1 tests/items-column-queries.php
           php -d error_reporting=-1 tests/list-order-columns.php
           php -d error_reporting=-1 tests/list-totals.php
