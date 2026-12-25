@@ -299,16 +299,23 @@ $js .= (!$isXtdBtn ? "" : "
 		var api = window.parent.Joomla.editors.instances[editor];
 
 		// The text selected in the editor becomes the link text, when a single file is inserted
-		var selectedText = files.length === 1 && api ? api.getSelection().trim() : '';
-		var insertedHtml = '';
+		var selection = files.length === 1 && api ? api.getSelection() || '' : '';
+		var selectedText = selection.trim();
+		// Add no spaces around the link, only keep the ones that were selected together with the text
+		var before = selectedText ? selection.slice(0, selection.indexOf(selectedText)) : '';
+		var after = selectedText ? selection.slice(before.length + selectedText.length) : '';
+		var links = [];
 
 		files.forEach(function(file) {
 			// This is file path just get filename to use if no text is selected in the editor
 			var title = String(file.title).replace(/^.*[\\/]/, '').trim()
 				.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 			var hreflang = file.lang !== '' && file.lang != null ? ' hreflang=\"' + file.lang + '\"' : '';
-			insertedHtml += ' <a' + hreflang + ' href=\"' + file.link + '\">' + (selectedText || title) + '</a> ';
+			links.push('<a' + hreflang + ' href=\"' + file.link + '\">' + (selectedText || title) + '</a>');
 		});
+
+		// Several links are separated by a space
+		var insertedHtml = before + links.join(' ') + after;
 
 		/** Use the API, if editor supports it **/
 		if (api) api.replaceSelection(insertedHtml);

@@ -448,8 +448,13 @@ class plgFlexicontent_fieldsCore extends FCField
 
 					if (static::$isItemsManager)
 					{
+						// With a 'Backend view appearance' (of the field or global) the column itself makes the check mark or cuts the text,
+						// see JHtmlFcitems::col_field_value(). It needs the clean text, without the button that shows the full text
+						$has_appearance = (int) $field->parameters->get('backend_view_appearance', 0)
+							?: (int) \Joomla\CMS\Component\ComponentHelper::getParams('com_flexicontent')->get('items_manager_cols_appearance', 0);
+
 						$uncut_length = 0;
-						$field->{$prop} = flexicontent_html::striptagsandcut($field->{$prop}, 200, $uncut_length, $cut_options);
+						$field->{$prop} = flexicontent_html::striptagsandcut($field->{$prop}, $has_appearance ? null : 200, $uncut_length, $cut_options);
 					}
 
 					/*

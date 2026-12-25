@@ -278,10 +278,10 @@ await test('The editor-button file picker inserts every ticked file and closes',
  // Two files ticked: one insertion with both links (file names escaped), then the frame closes once
  await page.locator('input[value="4"]').check(); await page.locator('input[value="3"]').check();
  await page.evaluate(() => { window.selection = 'selected words'; fc_fileselement_assign_files(); });
- assert.deepEqual(await state(), {inserted: [' <a hreflang="*" href="index.php?task=download_file&amp;id=4">plan &lt;v2&gt;.pdf</a>  <a href="index.php?task=download_file&amp;id=3">photo.png</a> '], closed: 1, alerts: 1, field: false});
+ assert.deepEqual(await state(), {inserted: ['<a hreflang="*" href="index.php?task=download_file&amp;id=4">plan &lt;v2&gt;.pdf</a> <a href="index.php?task=download_file&amp;id=3">photo.png</a>'], closed: 1, alerts: 1, field: false});
 
  // A click on one file name keeps its behaviour: the text selected in the editor becomes the link text
  await page.evaluate(() => { window.inserted = []; window.jSelectFcfile('2', 'other.pdf', '0', null, 'index.php?task=download_file&amp;id=2', ''); });
- assert.deepEqual(await state(), {inserted: [' <a href="index.php?task=download_file&amp;id=2">selected words</a> '], closed: 2, alerts: 1, field: false});
+ assert.deepEqual(await state(), {inserted: ['<a href="index.php?task=download_file&amp;id=2">selected words</a>'], closed: 2, alerts: 1, field: false});
 });
 }finally{await browser.close();console.log(JSON.stringify(results,null,2));}})().catch(e=>{console.error(e);process.exitCode=1});
