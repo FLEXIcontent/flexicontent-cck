@@ -67,9 +67,13 @@ namespace {
     $app = \Joomla\CMS\Factory::$app = new App;
     $app->user = new Visitor;
     $app->input = new Input;
-    $db->pdo = new PDO('sqlite::memory:', null, null, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
-    $db->pdo->sqliteCreateFunction('CONCAT_WS', fn($glue, ...$parts) => implode($glue, $parts));
-    $db->pdo->sqliteCreateFunction('CHAR_LENGTH', fn($text) => mb_strlen((string) $text));
+    $db->pdo = class_exists('Pdo\Sqlite')
+        ? new \Pdo\Sqlite('sqlite::memory:')
+        : new \PDO('sqlite::memory:');
+    $db->pdo->setAttribute(\PDO::ATTR_ERRMODE, \PDO::ERRMODE_EXCEPTION);
+    $register = method_exists($db->pdo, 'createFunction') ? 'createFunction' : 'sqliteCreateFunction';
+    $db->pdo->$register('CONCAT_WS', fn($glue, ...$parts) => implode($glue, $parts));
+    $db->pdo->$register('CHAR_LENGTH', fn($text) => mb_strlen((string) $text));
     $db->pdo->exec("CREATE TABLE associations (id, context, `key`);
         CREATE TABLE content (id, alias, language, catid, state, access, publish_up, publish_down);
         CREATE TABLE flexicontent_items_ext (item_id, type_id);

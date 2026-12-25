@@ -40,8 +40,12 @@ namespace {
 		public $pdo; public $log = array(); private $sql;
 		public function __construct(array $tables)
 		{
-			$this->pdo = new \PDO('sqlite::memory:', null, null, array(\PDO::ATTR_ERRMODE => \PDO::ERRMODE_EXCEPTION));
-			$this->pdo->sqliteCreateFunction('UTC_TIMESTAMP', static function () { return gmdate('Y-m-d H:i:s'); });
+			$this->pdo = class_exists('Pdo\Sqlite')
+				? new \Pdo\Sqlite('sqlite::memory:')
+				: new \PDO('sqlite::memory:');
+			$this->pdo->setAttribute(\PDO::ATTR_ERRMODE, \PDO::ERRMODE_EXCEPTION);
+			$register = method_exists($this->pdo, 'createFunction') ? 'createFunction' : 'sqliteCreateFunction';
+			$this->pdo->$register('UTC_TIMESTAMP', static function () { return gmdate('Y-m-d H:i:s'); });
 			foreach ($tables as $name => $columns) $this->pdo->exec("CREATE TABLE x_$name ($columns)");
 		}
 		public function setQuery($sql) { $this->sql = $this->log[] = str_replace(array('#__', 'INSERT IGNORE'), array('x_', 'INSERT OR IGNORE'), (string) $sql); return $this; }

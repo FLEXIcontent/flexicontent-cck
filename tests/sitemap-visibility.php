@@ -41,8 +41,12 @@ namespace {
 		public $pdo; public $log = array(); private $sql;
 		public function __construct(array $tables)
 		{
-			$this->pdo = new \PDO('sqlite::memory:', null, null, array(\PDO::ATTR_ERRMODE => \PDO::ERRMODE_EXCEPTION));
-			$this->pdo->sqliteCreateFunction('UTC_TIMESTAMP', static function () { return gmdate('Y-m-d H:i:s'); });
+			$this->pdo = class_exists('Pdo\Sqlite')
+				? new \Pdo\Sqlite('sqlite::memory:')
+				: new \PDO('sqlite::memory:');
+			$this->pdo->setAttribute(\PDO::ATTR_ERRMODE, \PDO::ERRMODE_EXCEPTION);
+			$register = method_exists($this->pdo, 'createFunction') ? 'createFunction' : 'sqliteCreateFunction';
+			$this->pdo->$register('UTC_TIMESTAMP', static function () { return gmdate('Y-m-d H:i:s'); });
 			foreach ($tables as $name => $columns) $this->pdo->exec("CREATE TABLE x_$name ($columns)");
 		}
 		public function setQuery($sql) { $this->sql = $this->log[] = str_replace(array('#__', 'INSERT IGNORE'), array('x_', 'INSERT OR IGNORE'), (string) $sql); return $this; }
@@ -87,7 +91,8 @@ namespace {
 	$db = new TestDb(array('content' => 'id INTEGER, alias TEXT, language TEXT, title TEXT, catid INTEGER, modified TEXT, publish_up TEXT, publish_down TEXT, metakey TEXT, state INTEGER, access INTEGER',
 		'flexicontent_items_ext' => 'item_id INTEGER, type_id INTEGER', 'flexicontent_types' => 'id INTEGER, published INTEGER, access INTEGER',
 		'categories' => 'id INTEGER, parent_id INTEGER, lft INTEGER, rgt INTEGER, alias TEXT, title TEXT, modified_time TEXT, extension TEXT, published INTEGER, access INTEGER, language TEXT'));
-	$db->pdo->sqliteCreateFunction('is_empty', static function ($v) { return $v === null ? 1 : 0; });
+	$register = method_exists($db->pdo, 'createFunction') ? 'createFunction' : 'sqliteCreateFunction';
+	$db->pdo->$register('is_empty', static function ($v) { return $v === null ? 1 : 0; });
 	// A public, B closed with D below it, C not published with E below it, F below A
 	$db->pdo->exec("INSERT INTO x_categories VALUES (2,1,1,4,'a','A','','com_content',1,1,'*'),(3,1,5,8,'b','B','','com_content',1,3,'*'),(4,1,9,12,'c','C','','com_content',0,1,'*'),
 		(5,3,6,7,'d','D','','com_content',1,1,'*'),(6,4,10,11,'e','E','','com_content',1,1,'*'),(7,2,2,3,'f','F','','com_content',1,1,'*')");

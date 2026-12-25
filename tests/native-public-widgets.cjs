@@ -19,7 +19,12 @@ const {chromium} = require('playwright'), assert = require('node:assert/strict')
     await load('modules/mod_flexicontent/tmpl_common/js/favlist.js');
     let response = 'login', status = 200;
     await page.route('**/index.php?**', route => route.fulfill({status, contentType: 'text/plain', body: response}));
-    await page.locator('.fcfavs-toggle-input').check();
+    // A fast rejection can restore the checkbox before check() verifies its state.
+    const clickRejectedFavourite = () => Promise.all([
+      page.waitForResponse('**/index.php?**'),
+      page.locator('.fcfavs-toggle-input').click()
+    ]);
+    await clickRejectedFavourite();
     await page.waitForFunction(() => !document.querySelector('.fcfavs-toggle-input').checked);
     assert.equal(await page.locator('#recent > div').count(), 0);
     response = 'added'; await page.locator('.fcfavs-toggle-input').check();
@@ -33,7 +38,7 @@ const {chromium} = require('playwright'), assert = require('node:assert/strict')
     assert.equal(await page.locator('#second .fcfav_item_7').count(), 0);
     assert.equal(await page.locator('.fcfavs-toggle-input').isChecked(), false);
     await page.evaluate(() => { Joomla.renderMessages = value => { window.lastMessage = value; }; });
-    status = 500; await page.locator('.fcfavs-toggle-input').check();
+    status = 500; await clickRejectedFavourite();
     await page.waitForFunction(() => window.lastMessage?.error);
     assert.equal(await page.locator('.fcfavs-toggle-input').isChecked(), false);
     assert.equal(await page.locator('#recent > div').count(), 0);

@@ -34,6 +34,7 @@ namespace {
     class flexicontent_items { public $type_id = 1; function __construct($db) {} function load($id) {} }
     // The item model gives a saved item the stored assignments and its main category
     class FlexicontentModelItem {
+        public $changedCustomFields = null;
         function store($data) {
             Factory::$db->pdo->exec("INSERT INTO cats_item_relations SELECT {$data['catid']}, {$data['id']}, 0
                 WHERE NOT EXISTS (SELECT 1 FROM cats_item_relations WHERE catid = {$data['catid']} AND itemid = {$data['id']})");

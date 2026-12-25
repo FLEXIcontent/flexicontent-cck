@@ -264,6 +264,7 @@ namespace {
     // The real permission methods and the real parameter loading of the item model; its save is recorded only.
     // The layout choice of the site (decideLayout) is a method of the site model only, as in FLEXIcontent
     eval('final class FlexicontentModelItem extends FCModelAdmin {
+        public $changedCustomFields = null;
         public static $stored = array(), $versioning = 1;
         public $type_alias = "com_content.article", $_record = null, $_id = 0, $_cid = 0, $_db = null, $layout = null;
         public $menu_matches = null, $isForm = false, $mergeMenuParams = true, $_cparams = null, $_typeid = 0;

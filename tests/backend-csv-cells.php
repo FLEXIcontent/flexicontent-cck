@@ -33,7 +33,6 @@ namespace {
 		"'quoted'" => "'quoted'", 'a=b' => 'a=b', '[-link-]=https://x.example' => '[-link-]=https://x.example', '日本' => '日本');
 
 	$encode = new ReflectionMethod('FlexicontentViewItems', '_encodeCSVField');
-	$encode->setAccessible(true);
 	$view   = (new ReflectionClass('FlexicontentViewItems'))->newInstanceWithoutConstructor();
 	$model  = (new ReflectionClass('FlexicontentModelAppsman'))->newInstanceWithoutConstructor();
 	$unquote = function ($cell) { return $cell !== '' && $cell[0] === '"' ? str_replace('""', '"', substr($cell, 1, -1)) : $cell; };

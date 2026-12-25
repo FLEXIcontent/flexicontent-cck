@@ -205,6 +205,7 @@ namespace {
     eval('abstract class FCModelAdmin { private static $internalContentEvents = false;
         public static ' . methodSource($baseSource, 'internalContentEvents') . ' }');
     eval('final class FlexicontentModelItem extends FCModelAdmin {
+        public $changedCustomFields = null;
         public static $stored = array(), $fieldValues = array(), $versioning = 1, $itemLoads = 0;
         public $type_alias = "com_content.article", $_record = null, $_id = 0;
         public function getTypeslist($type_ids = false, $check_perms = false, $published = true) { return flexicontent_html::getTypesList($type_ids, $check_perms, $published); }
