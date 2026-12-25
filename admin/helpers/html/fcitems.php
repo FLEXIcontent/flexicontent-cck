@@ -186,13 +186,14 @@ abstract class JHtmlFcitems extends JHtmlFcbase
 	{
 		if ($appearance === 1)
 		{
-			if ($raw_value === '' || strip_tags($raw_value) === '')
+			// The content of the field is shown as a tooltip (plain text, limited in length) when hovering the check mark
+			$tip = static::plain_text($raw_value);
+
+			if ($tip === '')
 			{
 				return '';
 			}
 
-			// The content of the field is shown as a tooltip (plain text, limited in length) when hovering the check mark
-			$tip = trim(preg_replace('/\s+/u', ' ', html_entity_decode(strip_tags(preg_replace('#<(br|/p|/div|/li|/tr)\b[^>]*>#i', ' ', $raw_value)), ENT_QUOTES, 'UTF-8')));
 			$max = 500;
 
 			if (mb_strlen($tip, 'UTF-8') > $max)
@@ -201,10 +202,16 @@ abstract class JHtmlFcitems extends JHtmlFcbase
 			}
 
 			return '<span class="icon-checkmark ' . static::$tooltip_class . '"'
-				. ($tip !== '' ? ' title="' . htmlspecialchars($tip, ENT_QUOTES, 'UTF-8') . '"' : '') . '></span>';
+				. ' title="' . htmlspecialchars($tip, ENT_QUOTES, 'UTF-8') . '"></span>';
 		}
 
-		$clean = trim(strip_tags($raw_value));
-		return htmlspecialchars(mb_substr($clean, 0, $trim_chars, 'UTF-8'), ENT_QUOTES, 'UTF-8');
+		return htmlspecialchars(mb_substr(static::plain_text($raw_value), 0, $trim_chars, 'UTF-8'), ENT_QUOTES, 'UTF-8');
+	}
+
+	/** Text of an HTML value: blocks are separated by a space, entities are decoded. It must be escaped for output */
+	protected static function plain_text($html)
+	{
+		$text = strip_tags(preg_replace('#<(br|/p|/div|/li|/tr|/h[1-6]|/td|/th)\b[^>]*>#i', ' ', $html));
+		return trim(preg_replace('/\s+/u', ' ', html_entity_decode($text, ENT_QUOTES, 'UTF-8')));
 	}
 }

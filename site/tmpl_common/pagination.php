@@ -317,7 +317,7 @@ $baseUrl = rtrim($baseUrl, '?&');
 	}
 
 	// ── Bootstrap with PHP-injected data ─────────────────────────────────────
-	document.addEventListener('DOMContentLoaded', function () {
+	function boot() {
 		init({
 			mode     : <?php echo $infiniteMode; ?>,
 			wrapEl   : '#fc-infinite-wrap',
@@ -330,7 +330,11 @@ $baseUrl = rtrim($baseUrl, '?&');
 			total    : <?php echo $totalItems; ?>,
 			labelTpl : <?php echo json_encode(\Joomla\CMS\Language\Text::_('COM_FLEXICONTENT_LOAD_MORE_X')); ?>
 		});
-	});
+	}
+
+	// The page is already loaded when AJAX ordering replaced the list
+	if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
+	else boot();
 
 }(window, document));
 </script>

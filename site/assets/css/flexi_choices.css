@@ -319,6 +319,64 @@ html[dir="rtl"] .choices .choices__inner {
 	white-space: nowrap !important;
 }
 
+/* Search scope selector: before the script replaces the SELECT, it looks like the replacement (width, font, place of
+   the label, arrow), so nothing moves or changes when it appears. The values are those of .choices.
+   Keep these rules in this file: it has no LESS source. Rules added only to a CSS file that has one
+   (e.g. flexicontentbackend.css) are lost when it is compiled again */
+.flexicontent #fc-managers-header .filter-search select.fc_is_selarrow:not(.choices__input):not(.select2-offscreen) {
+	position: static !important;
+	flex: 0 0 12rem;
+	width: 12rem !important;
+	max-width: 12rem !important;
+	height: auto !important;
+	padding: 0 28px 0 18px !important;
+	font-family: inherit;
+	font-size: 14px !important;
+	font-weight: normal;
+	-webkit-appearance: none;
+	appearance: none;
+	color: inherit;
+	border: 0 !important;
+	border-radius: 0;
+	box-shadow: none;
+	background: transparent url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='5'%3E%3Cpath d='M0 0h10L5 5z' fill='%23333'/%3E%3C/svg%3E") no-repeat right 11.5px center !important;
+	background-size: 10px 5px !important;
+}
+
+html[dir="rtl"] .flexicontent #fc-managers-header .filter-search select.fc_is_selarrow:not(.choices__input):not(.select2-offscreen) {
+	padding-right: 30px !important;
+}
+
+.flexicontent #fc-managers-header .filter-search select.fc_is_selarrow:not(.choices__input):not(.select2-offscreen) + #search {
+	margin: 0 !important;
+	border-inline-start: 1px solid var(--fc-ctl-border, #b9c5d8) !important;
+}
+
+.flexicontent #fc-managers-header .filter-search .choices:has(select.fc_is_selarrow) {
+	flex: 0 0 12rem;
+	width: 12rem;
+}
+
+/* Field pickers of the backend (sortable lists of fields, e.g. Items Manager custom columns): the dropdown opens above
+   the controls below it */
+body.admin .container_fcfield-inner .choices.is-open {
+	z-index: 1000;
+}
+
+body.admin .container_fcfield-inner .choices__list--dropdown,
+body.admin .container_fcfield-inner .choices__list[aria-expanded] {
+	z-index: 1001;
+	width: max-content;
+	min-width: 100%;
+	max-width: min(520px, 90vw);
+}
+
+body.admin .container_fcfield-inner .choices__list--dropdown .choices__item {
+	white-space: normal;
+	word-break: normal;
+	overflow-wrap: break-word;
+}
+
 /* Dropdown border when active */
 .choices.is-open .choices__list--dropdown {
 	border: 1px solid #aaa !important;

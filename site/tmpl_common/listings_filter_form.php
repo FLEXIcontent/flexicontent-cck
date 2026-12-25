@@ -96,6 +96,14 @@ if ($listall_selector) : ?>
 <?php endif; ?>
 
 <?php
+// AJAX ordering: sort the list without a page reload and without changing the URL
+if ($this->params->get('orderby_ajax', 0) && ($this->params->get('orderby_override', 0) || $this->params->get('orderby_override_2nd', 0)))
+{
+	\Joomla\CMS\Factory::getApplication()->getDocument()->addScript(
+		\Joomla\CMS\Uri\Uri::root(true) . '/components/com_flexicontent/assets/js/ajax-ordering.js', array('version' => FLEXI_VHASH)
+	);
+}
+
 if ($this->params->get('filter_ajax', 0)) :
 \Joomla\CMS\Factory::getApplication()->getDocument()->addScriptDeclaration(<<<'JS'
 document.addEventListener('DOMContentLoaded', function() {
