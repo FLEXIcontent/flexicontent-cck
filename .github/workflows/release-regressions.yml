@@ -96,6 +96,7 @@ jobs:
           php -d error_reporting=-1 tests/category-parent-state-notice.php
           php -d error_reporting=-1 tests/category-cache.php
           php -d error_reporting=-1 tests/category-lists.php
+          php -d error_reporting=-1 tests/category-drag-order.php
           php -d error_reporting=-1 tests/max-length-characters.php
           php -d error_reporting=-1 tests/directory-children.php
           php -d error_reporting=-1 tests/directory-feed-first-category.php
@@ -125,6 +126,7 @@ jobs:
           php -d error_reporting=-1 tests/language-switcher-links.php
           php -d error_reporting=-1 tests/site-missing-controller.php
           php -d error_reporting=-1 tests/authoritems-route.php
+          php -d error_reporting=-1 tests/too-many-item-categories.php
           php -d error_reporting=-1 tests/relation-values.php
           php -d error_reporting=-1 tests/relation-associations.php
           php -d error_reporting=-1 tests/delete-item-with-shared-images.php
@@ -152,10 +154,12 @@ jobs:
           php -d error_reporting=-1 tests/cache-path.php
           php -d error_reporting=-1 tests/pending-version-search-index.php
           php -d error_reporting=-1 tests/category-permissions-asset.php
+          php -d error_reporting=-1 tests/access-keeps-alias.php
           php -d error_reporting=-1 tests/record-permissions-asset.php
           php -d error_reporting=-1 tests/kept-field-values.php
           php -d error_reporting=-1 tests/site-item-permissions-field.php
           php -d error_reporting=-1 tests/guest-item-actions.php
+          php -d error_reporting=-1 tests/item-actions-buttons.php
           php -d error_reporting=-1 tests/task-paths-moved-site.php
           php -d error_reporting=-1 tests/estorage-launcher.php
           php -d error_reporting=-1 tests/multiple-choice-index.php
@@ -176,6 +180,7 @@ jobs:
           php -d error_reporting=-1 tests/removed-tags-return.php
           php -d error_reporting=-1 tests/items-column-queries.php
           php -d error_reporting=-1 tests/list-order-columns.php
+          php -d error_reporting=-1 tests/items-ordering-filter-message.php
           php -d error_reporting=-1 tests/previous-next-order.php
           php -d error_reporting=-1 tests/list-totals.php
           php -d error_reporting=-1 tests/request-page-limits.php
@@ -233,6 +238,7 @@ jobs:
           php -d error_reporting=-1 tests/tagcloud-tag-names.php
           php -d error_reporting=-1 tests/followup-review-fixes.php
           php -d error_reporting=-1 tests/second-review-fixes.php
+          php -d error_reporting=-1 tests/app-manager-roundtrip.php
           php -d error_reporting=-1 tests/third-review-leads.php
           php -d error_reporting=-1 tests/low-records-round5.php
           php -d error_reporting=-1 tests/thumbnail-request-guard.php
@@ -240,6 +246,7 @@ jobs:
           php -d error_reporting=-1 tests/thumbnail-protected-sources.php
           php -d error_reporting=-1 tests/article-save-rules.php
           php -d error_reporting=-1 tests/types-list-access.php
+          php -d error_reporting=-1 tests/type-save-as-copy.php
           php -d error_reporting=-1 tests/view-cache-author-routes.php
           php -d error_reporting=-1 tests/language-layouts.php
           php -d error_reporting=-1 tests/notification-saved-fields.php
@@ -265,6 +272,7 @@ jobs:
           php -d error_reporting=-1 tests/jce-link-browser.php
           php -d error_reporting=-1 tests/webservices-article-save.php
           php -d error_reporting=-1 tests/article-batch-rules.php
+          php -d error_reporting=-1 tests/pending-draft-state-rights.php
           php -d error_reporting=-1 tests/article-order.php
           php -d error_reporting=-1 tests/type-access-rules.php
           php -d error_reporting=-1 tests/task-endpoint-without-referer.php

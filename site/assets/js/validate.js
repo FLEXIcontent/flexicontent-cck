@@ -75,8 +75,9 @@ var JFormValidator_FC = function () {
   });
   setHandler('fccats', () => {
     const values = F.value(document.getElementById('jform_cid')) || [];
+    const featured = F.value(document.getElementById('jform_featured_cid')) || [];
     const primary = document.getElementById('jform_catid')?.value;
-    const selected = [...new Set([...values, ...(primary ? [primary] : [])])];
+    const selected = [...new Set([...values, ...featured, ...(primary ? [primary] : [])])];
     if (max_cat_assign_fc && selected.length > max_cat_assign_fc
       && !selected.every(value => existing_cats_fc.map(String).includes(value))) {
       F.alert(F.text('FLEXI_TOO_MANY_ITEM_CATEGORIES') + max_cat_assign_fc); return false;

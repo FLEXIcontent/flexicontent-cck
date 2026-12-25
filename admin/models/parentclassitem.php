@@ -2170,7 +2170,10 @@ class ParentClassItem extends FCModelAdmin
 		// *** Process given categories, if none given then use their current DB value to make the processing
 		// ***
 
-		$this->_prepareCategories($item, $data);
+		if ($this->_prepareCategories($item, $data) === false)
+		{
+			return false;
+		}
 
 
 		// ***

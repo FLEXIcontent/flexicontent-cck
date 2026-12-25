@@ -6569,7 +6569,7 @@ class flexicontent_html
 		{
 			$perms = FlexicontentHelperPerm::getPerm();
 			$state = array_values(array_filter($state, static function ($option) use ($perms) {
-				return ($perms->SuperAdmin || !in_array((int) $option->value, array(-3, -4), true))
+				return ($perms->CanConfig || $perms->SuperAdmin || !in_array((int) $option->value, array(-3, -4), true))
 					&& ($perms->CanArchives || (int) $option->value !== 2);
 			}));
 		}

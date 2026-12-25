@@ -224,6 +224,37 @@ class FlexicontentModelAppsman extends \Joomla\CMS\MVC\Model\ListModel
 	}
 
 
+	/**
+	 * Read a value of an export file: the exact reverse of what create_XML_records() does with it
+	 *
+	 * @param   string  $text  The text of the XML element
+	 *
+	 * @return  string|null
+	 */
+	public static function importValue($text)
+	{
+		$text = (string) $text;
+
+		if ($text === 'NULL')
+		{
+			return null;
+		}
+
+		if (strlen($text) > 1 && $text[0] === '"' && substr($text, -1) === '"')
+		{
+			$text = substr($text, 1, -1);
+		}
+
+		// A Windows line end is "CR\n" in the file, and an XML parser gives the CR as a line feed
+		$text = str_replace("\n\\n", "\r\\n", $text);
+
+		return preg_replace_callback('/\\\\(.)/s', static function ($match)
+		{
+			return $match[1] === 'n' ? "\n" : ($match[1] === '0' ? "\0" : $match[1]);
+		}, $text);
+	}
+
+
 	function getRelatedIds_flexicontent_types($type_ids)
 	{
 		if (empty($type_ids)) return array();
@@ -333,16 +364,31 @@ class FlexicontentModelAppsman extends \Joomla\CMS\MVC\Model\ListModel
 	{
 		$db = \Joomla\CMS\Factory::getContainer()->get(\Joomla\Database\DatabaseInterface::class);
 		$table_name = 'flexicontent_fields_type_relations';
+
+		// Core fields have the same id on every site. A custom field that is not in the file has another id here, or none
+		$core_ids = $db->setQuery('SELECT id FROM #__flexicontent_fields WHERE iscore = 1')->loadColumn();
+		$skipped  = 0;
+
 		foreach ($rows as $row)
 		{
+			$field_id = (int) self::importValue($row->field_id);
+			$type_id  = (int) self::importValue($row->type_id);
+			$field_id = $remap['flexicontent_fields'][$field_id] ?? (in_array($field_id, $core_ids) ? $field_id : 0);
+			$type_id  = $remap['flexicontent_types'][$type_id] ?? 0;
+
+			if (!$field_id || !$type_id)
+			{
+				$skipped++;
+				continue;
+			}
+
 			$obj = new stdClass();
 			foreach($row as $col => $val)
 			{
-				$val = trim((string)$val,'"');
 				switch ($col) {
-					case 'field_id': $obj->$col = $remap['flexicontent_fields'][$val]; break;
-					case 'type_id':  $obj->$col = $remap['flexicontent_types'][$val];  break;
-					default: $obj->$col = $val;  break;
+					case 'field_id': $obj->$col = $field_id; break;
+					case 'type_id':  $obj->$col = $type_id;  break;
+					default: $obj->$col = self::importValue($val);  break;
 				}
 			}
 
@@ -352,6 +398,11 @@ class FlexicontentModelAppsman extends \Joomla\CMS\MVC\Model\ListModel
 
 			// Insert record in DB
 			$db->insertObject('#__'.$table_name, $obj);
+		}
+
+		if ($skipped)
+		{
+			\Joomla\CMS\Factory::getApplication()->enqueueMessage(\Joomla\CMS\Language\Text::sprintf('FLEXI_APPSMAN_IMPORT_FIELDS_NOT_IN_FILE', $skipped), 'warning');
 		}
 		return;
 	}

@@ -541,7 +541,7 @@ class FlexicontentControllerAppsman extends FlexicontentControllerBaseAdmin
 							foreach ($row as $column => $value)
 							{
 								if (strcasecmp($column, 'attribs') !== 0) continue;
-								$attribs = stripslashes(trim((string) $value, '"'));
+								$attribs = (string) FlexicontentModelAppsman::importValue($value);
 								flexicontent_security::assertTrustedConfigurationChange('', $attribs, $user);
 							}
 						}
@@ -620,7 +620,7 @@ class FlexicontentControllerAppsman extends FlexicontentControllerBaseAdmin
 
 						foreach ($row as $col => $val)
 						{
-							$val = stripslashes(trim((string) $val, '"'));
+							$val = FlexicontentModelAppsman::importValue($val);
 
 							if ($col == $id_colname)
 							{

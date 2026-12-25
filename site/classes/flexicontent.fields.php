@@ -799,6 +799,7 @@ class FlexicontentFields
 			}
 
 			$_method_html[$item->id] = $field->{$method};
+			self::markItemButtons($item, $field);
 		}
 
 		// Return field(s) HTML (in case of multiple items this will be an array indexable by item ids
@@ -1469,10 +1470,21 @@ class FlexicontentFields
 					$item->positions[$pos->position]->{$f}->name			= $field->name;
 					$item->positions[$pos->position]->{$f}->label		= $field->parameters->get('display_label') ? $field->label : '';
 					$item->positions[$pos->position]->{$f}->display	= $field->display;
+					self::markItemButtons($item, $field);
 				}
 			}
 		}
 		return $items;
+	}
+
+
+	/** A displayed field that has the buttons of the item: the templates leave out their own ones */
+	private static function markItemButtons($item, $field)
+	{
+		if (!empty($field->replaces_item_buttons))
+		{
+			$item->_fc_actions_buttons_rendered = true;
+		}
 	}
 
 

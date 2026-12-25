@@ -1609,7 +1609,7 @@ class FlexicontentViewItems extends FlexicontentViewBaseRecords
 			$states_applicable['IP'] = 0;
 
 			// Automatic workflow states: Pending-Approval, Draft
-			if ($perms->SuperAdmin)
+			if ($perms->CanConfig || $perms->SuperAdmin)
 			{
 				$states_applicable['PE'] = 0;
 				$states_applicable['OQ'] = 0;

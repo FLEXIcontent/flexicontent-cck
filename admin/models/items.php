@@ -203,6 +203,7 @@ class FlexicontentModelItems extends FCModelAdminList
 			{
 				$cat = reset($globalcats);
 				$filter_cats = $cat->id;
+				$app->enqueueMessage(\Joomla\CMS\Language\Text::sprintf('FLEXI_FCORDER_CATEGORY_FILTER_WAS_SET', htmlspecialchars($cat->title, ENT_QUOTES, 'UTF-8')), 'notice');
 			}
 			if ($this->getState('filter_order_type') && $filter_cats)
 			{
@@ -4530,8 +4531,8 @@ class FlexicontentModelItems extends FCModelAdminList
 	{
 		$perms = FlexicontentHelperPerm::getPerm();
 
-		// Manual workflow states and archival each require an extra right.
-		return (!in_array($state, array(-3, -4), true) || $perms->SuperAdmin)
+		// Manual workflow states and archival each require an extra right: the rule of the item form, see canSetFormState()
+		return (!in_array($state, array(-3, -4), true) || $perms->CanConfig || $perms->SuperAdmin)
 			&& ($state !== 2 || $perms->CanArchives);
 	}
 
