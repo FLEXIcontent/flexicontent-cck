@@ -256,10 +256,12 @@ jobs:
           php -d error_reporting=-1 tests/discussion-store-notification.php
           php -d error_reporting=-1 tests/flexisyspro-split.php
           php -d error_reporting=-1 tests/audit-side-bugs.php
+          php -d error_reporting=-1 tests/old-default-heights-update.php
           php -d error_reporting=-1 tests/thumbnail-replacement.php
           php -d error_reporting=-1 tests/thumbnail-parallel.php
           php -d error_reporting=-1 tests/layout-output-encoding.php
           php -d error_reporting=-1 tests/module-lists-and-builder-css.php
+          php -d error_reporting=-1 tests/css-rules-in-less.php
           php -d error_reporting=-1 tests/file-reference-rules.php
           php -d error_reporting=-1 tests/file-manager-batches.php
           php -d error_reporting=-1 tests/file-picker-existing-files.php
@@ -275,6 +277,7 @@ jobs:
           php -d error_reporting=-1 tests/pending-draft-state-rights.php
           php -d error_reporting=-1 tests/article-order.php
           php -d error_reporting=-1 tests/type-access-rules.php
+          php -d error_reporting=-1 tests/uninstall-all-tables.php
           php -d error_reporting=-1 tests/task-endpoint-without-referer.php
           php -d error_reporting=-1 tests/public-task-menu-view.php
           php -d error_reporting=-1 tests/frontend-search-controls.php
@@ -282,6 +285,8 @@ jobs:
           node tests/relation-choices.cjs
           php -d error_reporting=-1 tests/installer-platform.php 4.4.0
           php -d error_reporting=-1 tests/installer-tmp.php
+          php -d error_reporting=-1 tests/pro-plugin-settings-update.php
+          php -d error_reporting=-1 tests/update-keeps-disabled-buttons.php
           php -d error_reporting=-1 tests/installer-platform.php 5.0.0
           php -d error_reporting=-1 tests/installer-platform.php 6.2.0
           for cache_case in missing empty invalid no-version null-version existing; do

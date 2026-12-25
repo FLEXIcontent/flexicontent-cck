@@ -96,6 +96,20 @@ namespace {
 	mkdir("$site/fr-FR", 0755, true);
 	$put("$admin/de-DE/de-DE.com_flexicontent.ini", "KEY=\"Wert\"\n");
 
+	// Every English file that the package installs has a place in the list, also those of new plugins
+	$listed = substr($methods, strpos($methods, '$adminfiles = array('));
+	$listed = substr($listed, 0, strpos($listed, "if (\$method === 'create'"));
+	$repository = dirname(__DIR__);
+	$shipped = array_merge(
+		glob("$repository/plugins/*/*/en-GB.plg_*.ini"),
+		glob("$repository/plugins/*/*/language/en-GB.plg_*.ini"), glob("$repository/plugins/*/*/language/en-GB/en-GB.plg_*.ini"),
+		glob("$repository/modules/*/language/en-GB.mod_*.ini"));
+	if (count($shipped) < 70) throw new RuntimeException('Only ' . count($shipped) . ' English files found');
+	foreach ($shipped as $file) {
+		$name = substr(basename($file, '.ini'), 6);
+		if (!str_contains($listed, "'$name'")) throw new RuntimeException("Not in the language pack: $name");
+	}
+
 	$model = new LanguagePackModel;
 	$checks = 0;
 	$same = static function ($actual, $expected, $what) use (&$checks) {
