@@ -87,6 +87,7 @@ jobs:
           php -d error_reporting=-1 tests/field-layouts.php
           php -d error_reporting=-1 tests/tag-assignment-removal.php
           php -d error_reporting=-1 tests/item-form-tags.php
+          php -d error_reporting=-1 tests/email-field-item-link.php
           php -d error_reporting=-1 tests/tag-tree-repair.php
           php -d error_reporting=-1 tests/tag-tree-repair.php --broken
           php -d error_reporting=-1 tests/tag-tree-repair.php --bounds
@@ -200,6 +201,7 @@ jobs:
           php -d error_reporting=-1 tests/php-warning-guards.php
           php -d error_reporting=-1 tests/filter-empty-value.php
           php -d error_reporting=-1 tests/search-labels.php
+          php -d error_reporting=-1 tests/submit-account-mail-failure.php
           php -d error_reporting=-1 tests/owner-mail-state-line.php
           php -d error_reporting=-1 tests/translation-keeps-shortcodes.php
           php -d error_reporting=-1 tests/state-selector.php
@@ -215,11 +217,13 @@ jobs:
           php -d error_reporting=-1 tests/system-plugin-leads.php
           php -d error_reporting=-1 tests/controller-download-leads.php
           php -d error_reporting=-1 tests/download-archive-names.php
+          php -d error_reporting=-1 tests/download-mail-item-link.php
           php -d error_reporting=-1 tests/access-leads-fields-items.php
           php -d error_reporting=-1 tests/access-leads-search-lists.php
           php -d error_reporting=-1 tests/remote-url-leads.php
           php -d error_reporting=-1 tests/review-vote-accounting.php
           php -d error_reporting=-1 tests/review-translation-variants.php
+          php -d error_reporting=-1 tests/archived-item-field-requests.php
           php -d error_reporting=-1 tests/optional-core-fields.php
           php -d error_reporting=-1 tests/plugin-manifest-files.php
           php -d error_reporting=-1 tests/map-module-query-params.php
@@ -239,6 +243,7 @@ jobs:
           php -d error_reporting=-1 tests/view-cache-author-routes.php
           php -d error_reporting=-1 tests/language-layouts.php
           php -d error_reporting=-1 tests/notification-saved-fields.php
+          php -d error_reporting=-1 tests/notification-sender-and-text.php
           php -d error_reporting=-1 tests/notification-import-rules.php
           php -d error_reporting=-1 tests/discussion-moderation.php
           php -d error_reporting=-1 tests/discussion-store-notification.php

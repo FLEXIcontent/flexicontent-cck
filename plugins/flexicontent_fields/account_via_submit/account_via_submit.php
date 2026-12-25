@@ -378,30 +378,10 @@ class plgFlexicontent_fieldsAccount_via_submit extends FCField
             return false;
         }
 
-		// CREATE new user
-		else if ( $field->parameters->get('create_accounts', 0) )
-		{
-			$username = $email; // EMAIL used as username
-			$newUserID = $this->registerUser($name, $username, $email, $password, $gender, $field);
+		// The edit coupon table may be non-transactional. Remove a failed coupon explicitly.
+		$sendCoupon = function () use ($db, &$item, &$field, $email) {
+			if (!$field->parameters->get('create_coupons', 0)) return true;
 
-			// Cancel item creation, if email creation returns false
-			if ($newUserID === false)
-			{
-				$error = \Joomla\CMS\Language\Text::_('FLEXI_ACCOUNT_V_SUBMIT_ACCOUNT_CREATION_FAILED');
-				\Joomla\CMS\Factory::getApplication()->enqueueMessage($error, 'error');
-				return false;
-			}
-			// Account with given email created, set as item's author
-			$item->created_by = $newUserID;
-		} else {
-			// item will have the 'default' owner ...
-		}
-
-
-		// CREATE EDIT COUPON
-		$create_coupons = $field->parameters->get( 'create_coupons', 0 ) ;
-		if ($create_coupons)
-		{
 			/**
 			 * A coupon gives edit access to the item that has its id. Remove what an earlier item left behind: a coupon of this id
 			 * (this item is new, so that coupon belongs to an item that is gone) and coupons of items that no longer exist,
@@ -421,15 +401,37 @@ class plgFlexicontent_fieldsAccount_via_submit extends FCField
 				;
 			$db->setQuery( $query );
 			$db->execute();
-			$res = $this->sendEditCoupon($item, $field, $email, $token);
-			if (!$res) {
-				// Delete edit coupon and cancel item creation if email coupon sending failed ??
-				$query = 'DELETE FROM #__flexicontent_edit_coupons WHERE id = '.$item->id;
-				$db->setQuery( $query );
-				$db->execute();
-				return false;
+			$sent = false;
+			try
+			{
+				$sent = $this->sendEditCoupon($item, $field, $email, $token);
+				return $sent;
 			}
+			finally
+			{
+				if (!$sent)
+				{
+					$db->setQuery('DELETE FROM #__flexicontent_edit_coupons WHERE id = ' . (int) $item->id
+						. ' AND token = ' . $db->quote($token))->execute();
+				}
+			}
+		};
+
+		if (!$field->parameters->get('create_accounts', 0))
+		{
+			if (!$sendCoupon()) return false;
+			return;
 		}
+
+		$newUserID = $this->registerUser($name, $email, $email, $password, $gender, $field, $sendCoupon);
+		if (!$newUserID)
+		{
+			$error = \Joomla\CMS\Language\Text::_('FLEXI_ACCOUNT_V_SUBMIT_ACCOUNT_CREATION_FAILED');
+			\Joomla\CMS\Factory::getApplication()->enqueueMessage($error, 'error');
+			return false;
+		}
+
+		$item->created_by = $newUserID;
 	}
 
 
@@ -482,7 +484,63 @@ class plgFlexicontent_fieldsAccount_via_submit extends FCField
 	}
 
 
-	public static function registerUser($name, $username, $email, $password, $gender, &$field)
+	/** Keep new account rows provisional until both required visitor messages have succeeded. */
+	public static function registerUser($name, $username, $email, $password, $gender, &$field, ?callable $sendCoupon = null)
+	{
+		$db = \Joomla\CMS\Factory::getContainer()->get(\Joomla\Database\DatabaseInterface::class);
+		$createdId = 0;
+		$committed = false;
+		$db->transactionStart(true);
+		try
+		{
+			if (!self::createSubmitAccount($name, $username, $email, $password, $gender, $field, $sendCoupon, $createdId))
+			{
+				return false;
+			}
+
+			$db->transactionCommit(true);
+			$committed = true;
+			return $createdId;
+		}
+		finally
+		{
+			if (!$committed)
+			{
+				// Use the caller's savepoint if one exists. A user plugin can veto User::delete().
+				try
+				{
+					$db->transactionRollback(true);
+				}
+				finally
+				{
+					if ($createdId) self::checkAccountRollback($db, $createdId);
+				}
+			}
+		}
+	}
+
+
+	/** Handle legacy non-transactional tables or an implicit commit by a user plugin. */
+	private static function checkAccountRollback($db, $id)
+	{
+		try
+		{
+			if (!$db->setQuery('SELECT id FROM #__users WHERE id = ' . (int) $id)->loadResult()) return;
+			$user = \Joomla\CMS\Factory::getContainer()->get(\Joomla\CMS\User\UserFactoryInterface::class)->loadUserById((int) $id);
+			if ((int) $user->id === (int) $id && $user->delete()
+				&& !$db->setQuery('SELECT id FROM #__users WHERE id = ' . (int) $id)->loadResult()) return;
+		}
+		catch (\Throwable $e)
+		{
+			// Report only the ID. The underlying exception may contain account data.
+		}
+
+		\Joomla\CMS\Factory::getApplication()->enqueueMessage(\Joomla\CMS\Language\Text::_('FLEXI_ACCOUNT_V_SUBMIT_RECOVERY'), 'error');
+		\Joomla\CMS\Log\Log::add('Failed submission. Check incomplete Joomla user ID ' . (int) $id, \Joomla\CMS\Log\Log::ERROR, 'com_flexicontent');
+	}
+
+
+	private static function createSubmitAccount($name, $username, $email, $password, $gender, &$field, $sendCoupon, &$createdId)
 	{
 		// Initialize new usertype setting
 		\Joomla\CMS\Factory::getApplication()->getLanguage()->load('com_users', JPATH_SITE, 'en-GB', false);
@@ -528,18 +586,11 @@ class plgFlexicontent_fieldsAccount_via_submit extends FCField
 
 		// Load the users plugin group, and create the user
 		\Joomla\CMS\Plugin\PluginHelper::importPlugin('user');
-		if (!$instance->save())
-		{
-			// Email already used!!!
-			$db->setQuery('SELECT id FROM #__users WHERE email = ' . $db->Quote($email));
-			$existingUserID = $db->loadResult();
-			return false;
-		}
+		if (!$instance->save() || !$instance->id) return false;
 
-		// Make sure user was created
-		$db->setQuery('SELECT id FROM #__users WHERE email = ' . $db->Quote($email));
-		$newUserID = $db->loadResult();
-		$user = \Joomla\CMS\Factory::getContainer()->get(\Joomla\CMS\User\UserFactoryInterface::class)->loadUserById((int) $newUserID);
+		// Only this exact newly saved account may be rolled back.
+		$createdId = (int) $instance->id;
+		$user = \Joomla\CMS\Factory::getContainer()->get(\Joomla\CMS\User\UserFactoryInterface::class)->loadUserById($createdId);
 
 		// User creation failed ?? !!
 		if ( !$user->id )  return false;
@@ -584,14 +635,12 @@ class plgFlexicontent_fieldsAccount_via_submit extends FCField
 			break;
 		}
 
-		$emailSubject = str_replace('{NAME}', $data['name'], $emailSubject);
-		$emailSubject = str_replace('{SITE_NAME}', $data['sitename'], $emailSubject);
+		// The texts of Joomla have {SITENAME}, own overrides may still have {SITE_NAME}
+		$tags = array('{NAME}' => $data['name'], '{SITENAME}' => $data['sitename'], '{SITE_NAME}' => $data['sitename'],
+			'{SITEURL}' => $data['siteurl'], '{USERNAME}' => $data['username']);
 
-		$emailBody = str_replace('{NAME}', $data['name'], $emailBody);
-		$emailBody = str_replace('{SITE_NAME}', $data['sitename'], $emailBody);
-		$emailBody = str_replace('{PASSWORD_CLEAR}', $data['password_clear'], $emailBody);
-		$emailBody = str_replace('{SITEURL}', $data['siteurl'], $emailBody);
-		$emailBody = str_replace('{USERNAME}', $data['username'], $emailBody);
+		$emailSubject = strtr($emailSubject, $tags);
+		$emailBody    = strtr($emailBody, $tags + array('{PASSWORD_CLEAR}' => $data['password_clear']));
 
 
 		// Clean the email data
@@ -619,6 +668,8 @@ class plgFlexicontent_fieldsAccount_via_submit extends FCField
 			return false;
 		}
 
+		if ($sendCoupon && !$sendCoupon()) return false;
+
 		// Send Notification mail to administrators
 		if ($useractivation < 2 && $mail_to_admin == 1)
 		{
@@ -627,6 +678,9 @@ class plgFlexicontent_fieldsAccount_via_submit extends FCField
 				'COM_USERS_EMAIL_REGISTERED_NOTIFICATION_TO_ADMIN_BODY',
 				$data['name'], $data['username'],	$data['siteurl']
 			);
+
+			$emailSubject = strtr($emailSubject, $tags);
+			$emailBody    = strtr($emailBody, $tags);
 
 			// Get all admin users
 			$rows = $db->setQuery(
@@ -663,14 +717,14 @@ class plgFlexicontent_fieldsAccount_via_submit extends FCField
 				$send_result = false;
 			}
 
+			// The account is created and its owner has got the password, only the administrators do not know yet
 			if ( !$send_result )
 			{
 				\Joomla\CMS\Factory::getApplication()->enqueueMessage(\Joomla\CMS\Language\Text:: _('COM_USERS_REGISTRATION_ACTIVATION_NOTIFY_SEND_MAIL_FAILED'), 'warning');
-				return false;
 			}
 		}
 
-		return $newUserID;
+		return true;
 	}
 
 

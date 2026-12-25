@@ -455,12 +455,12 @@ class flexicontent_security
         return substr(hash_hmac('sha256', 'flexicontent.unique_tmp_itemid|' . $owner . '|' . $base, (string) $app->get('secret')), 0, 32);
     }
 
-    public static function canViewItemState($item, $user)
+    public static function canViewItemState($item, $user, $states = array(1, -5))
     {
         $now = time();
         $up = empty($item->publish_up) || $item->publish_up === '0000-00-00 00:00:00' ? 0 : strtotime($item->publish_up . ' UTC');
         $down = empty($item->publish_down) || $item->publish_down === '0000-00-00 00:00:00' ? PHP_INT_MAX : strtotime($item->publish_down . ' UTC');
-        if (in_array((int) $item->state, array(1, -5), true) && $up <= $now && $down > $now) return true;
+        if (in_array((int) $item->state, $states, true) && $up <= $now && $down > $now) return true;
         $asset = 'com_content.article.' . (int) $item->id;
         return !$user->guest && ($user->authorise('core.edit', $asset)
             || ((int) $item->created_by === (int) $user->id && $user->authorise('core.edit.own', $asset)));
@@ -481,7 +481,8 @@ class flexicontent_security
             . ' AND c.published = 1 AND c.access IN (' . $levels . ')'
             . ' AND NOT EXISTS (SELECT 1 FROM #__categories AS p WHERE p.lft <= c.lft AND p.rgt >= c.rgt'
             . ' AND p.id <> 1 AND (p.published <> 1 OR p.access NOT IN (' . $levels . ')))')->loadObject();
-        if (!$item || !self::canViewItemState($item, $user)) throw new \RuntimeException('Item not available', 403);
+        // Archived items too: their page can be read, with its contact form and "send this file"
+        if (!$item || !self::canViewItemState($item, $user, array(1, -5, 2))) throw new \RuntimeException('Item not available', 403);
         $field = $db->setQuery('SELECT f.* FROM #__flexicontent_fields AS f'
             . ' INNER JOIN #__flexicontent_fields_type_relations AS r ON r.field_id = f.id'
             . ' WHERE f.id = ' . (int) $fieldId . ' AND r.type_id = ' . (int) $item->type_id

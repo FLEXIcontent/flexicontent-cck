@@ -163,7 +163,8 @@ namespace {
         public function get($key, $default = null) { return $key === 'tmp_path' ? $this->tmp_path : $default; }
         public function enqueueMessage($message, $type = 'message') { $this->messages[] = $message; }
         public function setHeader(...$args) {}
-        public function triggerEvent($name, $args) { $this->events[] = (int) ($args[0]->id ?? 0); return array(); }
+        public static $answers = array();
+        public function triggerEvent($name, $args) { $this->events[] = (int) ($args[0]->id ?? 0); return self::$answers; }
         public function redirect($url) { throw new StopRequest('redirect:' . $url); }
         public function close() {
             if ($this->archive_report) {
@@ -493,6 +494,22 @@ namespace {
     $check($r->stop === 'close' && $r->body === 'second file' && $r->consumed === array(), 'viewing via a field that offers the view button is not counted');
     $r = $request('download', array('task' => 'download', 'id' => '101', 'cid' => '1', 'fid' => '13'));
     $check($r->consumed === array(array('file' => 101, 'field' => 13, 'limit' => 3)), 'downloading via that field is counted');
+
+    // A plugin that answers false stops the download and the web link, any other answer does not
+    $weblink = array('task' => 'weblink', 'cid' => '1', 'fid' => '20', 'ord' => '1');
+    $open = $request('weblink', $weblink);
+    foreach (array('false' => array(null, false), 'false only' => array(false), 'nothing done' => array(null, null), 'other answers' => array(true, 0, '')) as $name => $answers) {
+        FakeApp::$answers = $answers;
+        $stop = in_array(false, $answers, true);
+        flexicontent_files::$hits = array();
+        $r = $request('download', $dl);
+        $check($r->error === null && $r->body === ($stop ? '' : 'open file') && $r->controller->redirect === ($stop ? 'https://fixture.example/' : null)
+            && count(flexicontent_files::$hits) === ($stop ? 0 : 1), "download, a plugin answers: $name");
+        $r = $request('weblink', $weblink);
+        $check($r->error === null && $r->stop === ($stop ? null : $open->stop) && $r->controller->redirect === ($stop ? 'https://fixture.example/' : $open->controller->redirect)
+            && $open->stop . $open->controller->redirect !== 'https://fixture.example/', "web link, a plugin answers: $name");
+    }
+    FakeApp::$answers = array();
 
     // 3. The request can not choose the field whose settings apply
     $expected = array(array('file' => 100, 'field' => 10, 'limit' => 3));

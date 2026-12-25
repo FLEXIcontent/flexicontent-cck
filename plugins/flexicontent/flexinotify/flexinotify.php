@@ -306,7 +306,7 @@ class plgFlexicontentFlexinotify extends \Joomla\CMS\Plugin\CMSPlugin
 		 */
 
 		$site_info  = $app->get('sitename') . ' - ' . \Joomla\CMS\Uri\Uri::root();
-		$sendermail	= $params->get('sendermail', $app->get('mailfrom'));
+		$sendermail	= $params->get('senderemail', $params->get('sendermail', $app->get('mailfrom')));
 		$sendermail	= \Joomla\CMS\Mail\MailHelper::cleanAddress($sendermail);
 
 		// Use 'sitename' as sender name
@@ -481,7 +481,7 @@ class plgFlexicontentFlexinotify extends \Joomla\CMS\Plugin\CMSPlugin
 		 */
 
 		$site_info  = $app->get('sitename') . ' - ' . \Joomla\CMS\Uri\Uri::root();
-		$sendermail	= $params->get('sendermail', $app->get('mailfrom'));
+		$sendermail	= $params->get('senderemail', $params->get('sendermail', $app->get('mailfrom')));
 		$sendermail	= \Joomla\CMS\Mail\MailHelper::cleanAddress($sendermail);
 
 		// Use 'sitename' as sender name
@@ -493,14 +493,36 @@ class plgFlexicontentFlexinotify extends \Joomla\CMS\Plugin\CMSPlugin
 			: \Joomla\CMS\Language\Text::_('FLEXI_SUBJECT_DEFAULT');
 
 		// The message is sent as HTML: encode the values that are placed into it
-		$message = \Joomla\CMS\Language\Text::sprintf('FLEXI_NOTIFICATION_MESSAGE',
+		$message_values = array(
 			$subname,
 			$itemid,
 			htmlspecialchars((string) $title, ENT_QUOTES, 'UTF-8'),
 			htmlspecialchars((string) $maincat, ENT_QUOTES, 'UTF-8'),
 			'<a href="'.$item_url.'">'.$item_url.'</a>',
-			htmlspecialchars((string) $site_info, ENT_QUOTES, 'UTF-8')
+			htmlspecialchars((string) $site_info, ENT_QUOTES, 'UTF-8'),
 		);
+
+		// Use custom message body if this is set (same placeholders as the default text), but not a body that the placeholders do not fit
+		$message = '';
+		$body    = trim((string) $params->get('mailbody', ''));
+
+		if ($body !== '')
+		{
+			try
+			{
+				$message = (string) @vsprintf($body, $message_values);
+			}
+			catch (\Throwable $e)
+			{
+				$message = '';
+			}
+		}
+
+		if ($message === '')
+		{
+			$message = \Joomla\CMS\Language\Text::sprintf('FLEXI_NOTIFICATION_MESSAGE', ...$message_values);
+		}
+
 		$message  = nl2br($message);
 
 

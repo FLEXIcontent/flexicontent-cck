@@ -3343,7 +3343,7 @@ class FlexicontentController extends \Joomla\CMS\MVC\Controller\BaseController
 				: JEventDispatcher::getInstance()->trigger('onFieldValueAction_FC', array(&$field, &$item, $value_order, &$config));
 
 			// Abort on pluging event code returning value -- false --
-			if ($result === false)
+			if (in_array(false, (array) $result, true))
 			{
 				// Event should have set the warning / error message ... set none here
 				$this->setRedirect($this->refererURL);
@@ -3543,7 +3543,8 @@ class FlexicontentController extends \Joomla\CMS\MVC\Controller\BaseController
 					$item->access = $file->item_access;
 					$item->type_id = $file->item_type_id;
 					$item->language = $file->item_language;
-					$file->__item_url__ = \Joomla\CMS\Router\Route::_(FlexicontentHelperRoute::getItemRoute($file->itemslug, $file->catslug, 0, $item));
+					// The link is for a plain text mail: with the address of the site and without &amp;
+					$file->__item_url__ = \Joomla\CMS\Router\Route::_(FlexicontentHelperRoute::getItemRoute($file->itemslug, $file->catslug, 0, $item), false, \Joomla\CMS\Router\Route::TLS_IGNORE, true);
 
 					// Parse and identify language strings and then make language replacements
 					$notification_tmpl = $fields_conf[$field_id]->get('notification_tmpl');
@@ -4240,7 +4241,7 @@ class FlexicontentController extends \Joomla\CMS\MVC\Controller\BaseController
 			: JEventDispatcher::getInstance()->trigger('onFieldValueAction_FC', array(&$field, &$item, $value_order, &$config));
 
 		// Abort on pluging event code returning value -- false --
-		if ($result === false)
+		if (in_array(false, (array) $result, true))
 		{
 			// Event should have set the warning / error message ... set none here
 			$this->setRedirect($this->refererURL);
