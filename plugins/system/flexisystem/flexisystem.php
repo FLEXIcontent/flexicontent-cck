@@ -101,9 +101,76 @@ class plgSystemFlexisystem extends CMSPlugin
 			});
 		}
 
+		// Joomla caches a module once for all pages and guests: do not cache the modules that differ per page or per guest
+		if (Factory::getApplication()->isClient('site'))
+		{
+			$subject->addListener('onAfterCleanModuleList', static function ($event) {
+				if (!Factory::getApplication()->get('caching')) return;
+
+				foreach ($event->getModules() as $module)
+				{
+					if (strpos((string) $module->module, 'mod_flexi') !== 0) continue;
+
+					$params = new Registry($module->params);
+
+					if ($params->get('cache') && self::moduleDiffersPerPage($module->module, $params))
+					{
+						$params->set('cache', 0);
+						$module->params = (string) $params;
+					}
+				}
+			});
+		}
+
 		if (!$this->cparams->get('bootstrap_ver', null)) {
 			$this->cparams->set('bootstrap_ver', (FLEXI_J40GE ? 5 : 2));
 		}
+	}
+
+
+	/**
+	 * Whether a module shows something else on another page or to another guest
+	 *
+	 * @param   string    $name    The module type, e.g. mod_flexicontent
+	 * @param   Registry  $params  The configuration of the module
+	 *
+	 * @return  boolean
+	 */
+	public static function moduleDiffersPerPage($name, $params)
+	{
+		// The search form repeats the words and filters of the request, the map follows the filters of the category page
+		if ($name === 'mod_flexiadvsearch' || $name === 'mod_flexigooglemap') return true;
+
+		// Shown in some views only (7 = all of them), or by a PHP rule
+		$views = array_diff(array_filter((array) $params->get('show_in_views', array())), array('__SAVED__'));
+
+		if ($views && count($views) < 7) return true;
+		if ($params->get('enable_php_rule') && trim((string) $params->get('php_rule')) !== '') return true;
+
+		// Tags of the current category or of the current type
+		if ($name === 'mod_flexitagcloud') return (int) $params->get('method', 1) === 1 || (int) $params->get('method_types', 1) === 1;
+
+		if ($name !== 'mod_flexicontent') return false;
+
+		// Even fixed lists mark the current item and category in their rendered HTML.
+		$input = Factory::getApplication()->getInput();
+		if (in_array($input->getCmd('option'), array('com_flexicontent', 'com_content'), true)
+			&& in_array($input->getCmd('view'), array('item', 'article', 'category'), true)) return true;
+
+		// Items that are selected by the current item, category or author, or by the favourites of the guest
+		foreach (array('method_curitem', 'method_curuserfavs', 'behaviour_cat', 'behaviour_types', 'behaviour_auth', 'behaviour_items', 'behaviour_filt', 'currcat_custom_display') as $option)
+		{
+			if ((int) $params->get($option, 0)) return true;
+		}
+
+		if ((int) $params->get('behaviour_dates', 0) && (int) $params->get('date_compare', 0) === 1) return true;
+
+		// Links with the current menu item
+		if ((int) $params->get('itemid_force', 0) === 1) return true;
+
+		// The favourites field shows which items the guest has chosen
+		return ($params->get('use_fields', 1) && preg_match('/\bfavourites\b/', implode(',', (array) $params->get('fields'))))
+			|| ($params->get('use_fields_feat', 1) && preg_match('/\bfavourites\b/', implode(',', (array) $params->get('fields_feat'))));
 	}
 
 

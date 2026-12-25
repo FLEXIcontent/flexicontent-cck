@@ -181,8 +181,10 @@ foreach($contenttypes as $i => $v)
 //$canseltypes = count($contenttypes) === 1 ? 0 : $canseltypes;
 
 // Type data and configuration (parameters), if no content types specified then all will be retrieved
-$moduleTypes = $contenttypes;
 $typeData = flexicontent_db::getTypeData($contenttypes, 1);
+
+// Only types that are still published limit the search, a deleted or unpublished type would make every search empty
+$moduleTypes = array_intersect($contenttypes, array_keys($typeData));
 $contenttypes = array();
 
 foreach($typeData as $tdata)

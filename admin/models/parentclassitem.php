@@ -5229,7 +5229,7 @@ class ParentClassItem extends FCModelAdmin
 				.' FROM #__flexicontent_favourites AS f'
 				.' LEFT JOIN #__users AS u'
 				.' ON u.id = f.userid'
-				.' WHERE f.itemid = ' . (int) $id
+				.' WHERE f.itemid = ' . (int) $id . ' AND f.type = 0'
 				.'  AND u.block=0 ' //.' AND f.notify = 1'
 				;
 		$this->_db->setQuery($query);

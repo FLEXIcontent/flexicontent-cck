@@ -792,6 +792,12 @@ class FLEXIcontentViewSearch extends \Joomla\CMS\MVC\View\HtmlView
 			$error = Text::_( 'IGNOREKEYWORD' );
 		}
 
+		// The search module and this page are limited to different types, tell it instead of a search without results
+		if ($this->searchTypeScope && !$contenttypes)
+		{
+			$error = Text::_('FLEXI_SEARCH_TYPES_NOT_AVAILABLE');
+		}
+
 		// Put the filtered results back into the model
 		// TODO: the checks should be done in the model perhaps...
 		$state->set('keyword', $searchword);

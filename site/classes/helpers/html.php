@@ -5969,7 +5969,7 @@ class flexicontent_html
 		$displayData = array(
 			'field'      => $field,
 			'item'       => $item,
-			'type'       => 'item',
+			'type'       => $type,
 			'favourites' => $favourites,
 		);
 
@@ -5997,7 +5997,7 @@ class flexicontent_html
 		$displayData = array(
 			'field'    => $field,
 			'item'     => $item,
-			'type'     => 'item',
+			'type'     => $type,
 			'favoured' => $favoured,
 		);
 

@@ -33,6 +33,7 @@ jobs:
           php -d error_reporting=-1 tests/favourites-controller.php
           php -d error_reporting=-1 tests/favourites-toggle-label.php
           php -d error_reporting=-1 tests/discussion-deleted-items.php
+          php -d error_reporting=-1 tests/favourites-item-and-category-ids.php
           php -d error_reporting=-1 tests/gallery-options.php
           php -d error_reporting=-1 tests/date-timestamp-save.php
           php -d error_reporting=-1 tests/discussion-requests.php
@@ -76,6 +77,7 @@ jobs:
           php -d error_reporting=-1 tests/search-form-id.php
           php -d error_reporting=-1 tests/category-module-items-layout.php
           php -d error_reporting=-1 tests/module-category.php
+          php -d error_reporting=-1 tests/module-cache-by-page.php
           php -d error_reporting=-1 tests/module-stable-order.php
           php -d error_reporting=-1 tests/search-snippets.php
           php -d error_reporting=-1 tests/field-list-lookups.php
@@ -131,6 +133,7 @@ jobs:
           php -d error_reporting=-1 tests/item-category.php
           php -d error_reporting=-1 tests/strict-mode-records.php
           php -d error_reporting=-1 tests/article-category-move.php
+          php -d error_reporting=-1 tests/module-empty-dates.php
           php -d error_reporting=-1 tests/images-of-refused-new-item.php
           php -d error_reporting=-1 tests/sql-mode-untouched.php
           php -d error_reporting=-1 tests/category-csv.php
@@ -152,6 +155,7 @@ jobs:
           php -d error_reporting=-1 tests/multiple-choice-index.php
           php -d error_reporting=-1 tests/cache-invalidation.php
           php -d error_reporting=-1 tests/category-tree-cache.php
+          php -d error_reporting=-1 tests/filter-counts-letter.php
           php -d error_reporting=-1 tests/category-publication-cache.php
           php -d error_reporting=-1 tests/template-cache-folders.php
           php -d error_reporting=-1 tests/csv-update-main-category.php
@@ -168,16 +172,20 @@ jobs:
           php -d error_reporting=-1 tests/list-order-columns.php
           php -d error_reporting=-1 tests/list-totals.php
           php -d error_reporting=-1 tests/request-page-limits.php
+          php -d error_reporting=-1 tests/list-order-joins.php
+          php -d error_reporting=-1 tests/filter-require-all-values.php
           php -d error_reporting=-1 tests/csv-list.php
           php -d error_reporting=-1 tests/csv-update-image-values.php
           php -d error_reporting=-1 tests/like-search.php
           php -d error_reporting=-1 tests/short-search-words.php
           php -d error_reporting=-1 tests/search-type-scope.php
+          php -d error_reporting=-1 tests/search-exact-language.php
           php -d error_reporting=-1 tests/category-ignored-words-notice.php
           php -d error_reporting=-1 tests/thumbnail-widths.php
           php -d error_reporting=-1 tests/replaced-image-file.php
           php -d error_reporting=-1 tests/webp-generation.php
           php -d error_reporting=-1 tests/media-thumbnail-folders.php
+          php -d error_reporting=-1 tests/tags-favourites-text-filter.php
           php -d error_reporting=-1 tests/falang-inline.php
           php -d error_reporting=-1 tests/falang-inline-save.php
           php -d error_reporting=-1 tests/falang-inline-form.php
@@ -212,6 +220,7 @@ jobs:
           php -d error_reporting=-1 tests/map-locations-batch.php
           php -d error_reporting=-1 tests/map-default-marker.php
           php -d error_reporting=-1 tests/tagcloud-stable-order.php
+          php -d error_reporting=-1 tests/tagcloud-tag-names.php
           php -d error_reporting=-1 tests/followup-review-fixes.php
           php -d error_reporting=-1 tests/second-review-fixes.php
           php -d error_reporting=-1 tests/third-review-leads.php

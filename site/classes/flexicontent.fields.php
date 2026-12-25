@@ -4233,11 +4233,11 @@ class FlexicontentFields
 		{
 			/*
 			 * Faceted filter calculation when all values required
-			 * Use HAVING COUNT(DISTINCT value), only if require all is enabled
+			 * Use HAVING COUNT(DISTINCT column of the values), only if require all is enabled
 			 * this because the query is slower
 			 */
 			$query .= ''
-				. ' GROUP BY ' . $idname . ' HAVING COUNT(DISTINCT value) >= ' . count($value)
+				. ' GROUP BY ' . $idname . ' HAVING COUNT(DISTINCT ' . $colname . ') >= ' . count($value)
 				. ' ORDER BY NULL';  // THIS should remove filesort in MySQL, and improve performance issue of REQUIRE ALL
 		}
 
@@ -4341,11 +4341,11 @@ class FlexicontentFields
 		{
 			/*
 			 * Faceted filter calculation when all values required
-			 * Use HAVING COUNT(DISTINCT value), only if require all is enabled
+			 * Use HAVING COUNT(DISTINCT column of the values), only if require all is enabled
 			 * this because the query is slower
 			 */
 			$query .= ''
-				. ' GROUP BY fs.item_id ' . ' HAVING COUNT(DISTINCT value) >= ' . count($value)
+				. ' GROUP BY fs.item_id ' . ' HAVING COUNT(DISTINCT ' . $colname . ') >= ' . count($value)
 				. ' ORDER BY NULL';  // THIS should remove filesort in MySQL, and improve performance issue of REQUIRE ALL
 		}
 		//echo 'Filter ['. $filter->label .']: '. $query."<br/><br/>\n";
@@ -4554,6 +4554,7 @@ class FlexicontentFields
 			$view_join_n_text = '';
 			$view_where = '';
 			$filters_where = array();
+			$alpha_where = '';
 			$text_search = '';
 			$view_total = 0;
 
@@ -4572,6 +4573,7 @@ class FlexicontentFields
 					$view_join_n_text = @ $fc_catview['join_clauses_with_text'];
 					$view_where = @ $fc_catview['where_conf_only'];
 					$filters_where = @ $fc_catview['filters_where'];
+					$alpha_where = $fc_catview['alpha_where'] ?? '';   // The chosen letter of the alphabetical index
 					$text_search = $fc_catview['search'];
 					$view_total = isset($fc_catview['view_total']) ? $fc_catview['view_total'] : 0;
 				}
@@ -4654,13 +4656,13 @@ class FlexicontentFields
 					 * but if only a single filter is active we can get the cached result of it ...
 					 * because its own filter_where is not used for the filter itself
 					 */
-					if (!$text_search && (count($filters_where)==0 || (count($filters_where)==1 && isset($filters_where[$filter->id] )&& !$require_all_values)))
+					if (!$text_search && !$alpha_where && (count($filters_where)==0 || (count($filters_where)==1 && isset($filters_where[$filter->id] )&& !$require_all_values)))
 					{
 						$results_active = $results_page;
 					}
 					elseif (!$isSearchView)
 					{
-						$results_active = FlexicontentFields::createFilterValues($filter, $view_join_n_text, $view_where, $filters_where, $indexed_elements, $search_prop, $lang_code);
+						$results_active = FlexicontentFields::createFilterValues($filter, $view_join_n_text, $view_where . $alpha_where, $filters_where, $indexed_elements, $search_prop, $lang_code);
 					}
 					else
 					{

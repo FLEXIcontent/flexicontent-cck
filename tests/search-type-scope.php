@@ -47,3 +47,16 @@ foreach (['site/views/search/view.html.php', 'plugins/search/flexiadvsearch/flex
         }
     }
 }
+
+// The search module sends its types that are still published. No type is sent if none is left, or if none was selected
+$src = str_replace("\r\n", "\n", file_get_contents($root . '/modules/mod_flexiadvsearch/tmpl/default.php'));
+$start = strpos($src, '$typeData = flexicontent_db::getTypeData($contenttypes, 1);');
+$code = substr($src, $start, strpos($src, '$contenttypes = array();', $start) - $start);
+foreach ([[[2], [2]], [[2, 7], [2]], [[7], []], [[], []]] as [$contenttypes, $expected]) {
+    if (eval($code . 'return array_values($moduleTypes);') !== $expected) {
+        throw new RuntimeException('The search module sends wrong types for ' . json_encode($contenttypes));
+    }
+}
+if (strpos($src, 'foreach ($moduleTypes as $typeId)') === false) {
+    throw new RuntimeException('The search module does not send its types');
+}

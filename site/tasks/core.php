@@ -471,11 +471,11 @@ class FlexicontentTasksCore
 
 		$lang_where = '';
 
-		if ($filtercat)
+		if ($filtercat && $lang !== '')
 		{
 			$lta = 'i';
 			$current_lang_tag = $this->_getLanguageTag();
-			$lang_where .= ' AND (' . $lta . '.language LIKE ' . $db->Quote($lang . '%') . ' OR ' . $lta . '.language = ' . $db->Quote($current_lang_tag) . ' OR ' . $lta . '.language="*" ) ';
+			$lang_where .= ' AND (' . $lta . '.language = ' . $db->Quote($current_lang_tag) . ' OR ' . $lta . '.language="*" ) ';
 		}
 
 		$access_where = '';

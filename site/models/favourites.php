@@ -289,23 +289,75 @@ class FlexicontentModelFavourites extends \Joomla\CMS\MVC\Model\BaseDatabaseMode
 		// Create JOIN for ordering items by a custom field (Level 1)
 		if ( 'field' == $order[1] ) {
 			$orderbycustomfieldid = (int)$this->_params->get('orderbycustomfieldid', 0);
-			$orderby_join .= ' LEFT JOIN #__flexicontent_fields_item_relations AS f ON f.item_id = i.id AND f.field_id='.$orderbycustomfieldid;
+			if ((int) $this->_params->get('orderbycustomfieldint', 0) === 4)
+			{
+				// Download hits
+				$orderby_join .= '
+					LEFT JOIN (
+						SELECT rf.item_id, SUM(fdat.hits) AS file_hits
+						FROM #__flexicontent_fields_item_relations AS rf
+						LEFT JOIN #__flexicontent_files AS fdat ON fdat.id = rf.value
+						WHERE rf.field_id='.$orderbycustomfieldid.'
+						GROUP BY rf.item_id
+					) AS dl ON dl.item_id = i.id';
+			}
+			else $orderby_join .= ' LEFT JOIN #__flexicontent_fields_item_relations AS f ON f.item_id = i.id AND f.field_id='.$orderbycustomfieldid;
 		}
 		if ( 'custom:' == substr($order[1], 0, 7) ) {
 			$order_parts = preg_split("/:/", $order[1]);
 			$_field_id = (int) @ $order_parts[1];
-			if ($_field_id && count($order_parts)==4) $orderby_join .= ' LEFT JOIN #__flexicontent_fields_item_relations AS f ON f.item_id = i.id AND f.field_id='.$_field_id;
+			if ($_field_id && count($order_parts)==4)
+			{
+				if ($order_parts[2] === 'file_hits')
+				{
+					$orderby_join .= '
+						LEFT JOIN (
+							SELECT rf.item_id, SUM(fdat.hits) AS file_hits
+							FROM #__flexicontent_fields_item_relations AS rf
+							LEFT JOIN #__flexicontent_files AS fdat ON fdat.id = rf.value
+							WHERE rf.field_id='.$_field_id.'
+							GROUP BY rf.item_id
+						) AS dl ON dl.item_id = i.id';
+				}
+				else $orderby_join .= ' LEFT JOIN #__flexicontent_fields_item_relations AS f ON f.item_id = i.id AND f.field_id='.$_field_id;
+			}
 		}
 
 		// Create JOIN for ordering items by a custom field (Level 2)
 		if ( 'field' == $order[2] ) {
 			$orderbycustomfieldid_2nd = (int)$this->_params->get('orderbycustomfieldid'.'_2nd', 0);
-			$orderby_join .= ' LEFT JOIN #__flexicontent_fields_item_relations AS f2 ON f2.item_id = i.id AND f2.field_id='.$orderbycustomfieldid_2nd;
+			if ((int) $this->_params->get('orderbycustomfieldint'.'_2nd', 0) === 4)
+			{
+				// Download hits
+				$orderby_join .= '
+					LEFT JOIN (
+						SELECT f2.item_id, SUM(fdat2.hits) AS file_hits2
+						FROM #__flexicontent_fields_item_relations AS f2
+						LEFT JOIN #__flexicontent_files AS fdat2 ON fdat2.id = f2.value
+						WHERE f2.field_id='.$orderbycustomfieldid_2nd.'
+						GROUP BY f2.item_id
+					) AS dl2 ON dl2.item_id = i.id';
+			}
+			else $orderby_join .= ' LEFT JOIN #__flexicontent_fields_item_relations AS f2 ON f2.item_id = i.id AND f2.field_id='.$orderbycustomfieldid_2nd;
 		}
 		if ( 'custom:' == substr($order[2], 0, 7) ) {
 			$order_parts = preg_split("/:/", $order[2]);
 			$_field_id = (int) @ $order_parts[1];
-			if ($_field_id && count($order_parts)==4) $orderby_join .= ' LEFT JOIN #__flexicontent_fields_item_relations AS f2 ON f2.item_id = i.id AND f2.field_id='.$_field_id;
+			if ($_field_id && count($order_parts)==4)
+			{
+				if ($order_parts[2] === 'file_hits')
+				{
+					$orderby_join .= '
+						LEFT JOIN (
+							SELECT f2.item_id, SUM(fdat2.hits) AS file_hits2
+							FROM #__flexicontent_fields_item_relations AS f2
+							LEFT JOIN #__flexicontent_files AS fdat2 ON fdat2.id = f2.value
+							WHERE f2.field_id='.$_field_id.'
+							GROUP BY f2.item_id
+						) AS dl2 ON dl2.item_id = i.id';
+				}
+				else $orderby_join .= ' LEFT JOIN #__flexicontent_fields_item_relations AS f2 ON f2.item_id = i.id AND f2.field_id='.$_field_id;
+			}
 		}
 
 		// Create JOIN for ordering items by author's name
@@ -329,13 +381,13 @@ class FlexicontentModelFavourites extends \Joomla\CMS\MVC\Model\BaseDatabaseMode
 		}
 
 		// Create JOIN for ordering items by their ordering attribute (in item's main category)
-		if ( in_array('order', $order) ) {
+		if ( in_array('order', $order) || in_array('rorder', $order) ) {
 			$orderby_join .= ' LEFT JOIN #__flexicontent_cats_item_relations AS rel ON rel.itemid = i.id AND rel.catid = i.catid';
 		}
 
 		$scope = ' FROM #__content AS i'
 			. ' JOIN #__flexicontent_items_ext AS ie ON ie.item_id = i.id'
-			. ' LEFT JOIN #__flexicontent_favourites AS fav ON fav.itemid = i.id'
+			. ' LEFT JOIN #__flexicontent_favourites AS fav ON fav.itemid = i.id AND fav.type = 0'
 			. ' JOIN #__flexicontent_types AS ty ON ie.type_id = ty.id'
 			. ' JOIN #__categories AS c ON c.id = i.catid'
 			. $orderby_join
@@ -509,9 +561,9 @@ class FlexicontentModelFavourites extends \Joomla\CMS\MVC\Model\BaseDatabaseMode
 		// Check for LIKE %word% search, for languages without spaces
 		$filter_word_like_any = $this->_params->get('filter_word_like_any', 0);
 
-		$phrase = $filter_word_like_any
-			? $jinput->getWord('searchphrase', $jinput->getWord('p', 'any'))
-			: $jinput->getWord('searchphrase', $jinput->getWord('p', 'exact'));
+		// As in the category view: all words, unless the visitor or the configuration says otherwise
+		$default_searchphrase = $this->_params->get('default_searchphrase', 'all');
+		$phrase = $jinput->getWord('searchphrase', $jinput->getWord('p', $default_searchphrase));
 
 		$si_tbl = 'flexicontent_items_ext';
 
@@ -524,6 +576,7 @@ class FlexicontentModelFavourites extends \Joomla\CMS\MVC\Model\BaseDatabaseMode
 			$si_tbl = 'flexicontent_basicsearch_index';
 		}
 
+		$text_np = trim($text);
 		$quoted_terms = flexicontent_db::getQuotedSearchTerms($text, $phrase);
 		$search_prefix = $this->_params->get('add_search_prefix') ? 'vvv' : '';   // SEARCH WORD Prefix
 		$text = !$search_prefix  ?  trim( $text )  :  preg_replace('/(\b[^\s,\.]+\b)/u', $search_prefix.'$0', trim($text));
@@ -536,7 +589,12 @@ class FlexicontentModelFavourites extends \Joomla\CMS\MVC\Model\BaseDatabaseMode
 			// All words: the conditions of the words, one by one
 			$_text_terms = array();
 
-			if ($quoted_terms !== null)
+			if (flexicontent_db::useLikeSearch($filter_word_like_any, $text_np))
+			{
+				// The text without the search prefix, because it is also matched inside the words of the index
+				$_text_match = flexicontent_db::getLikeSearchCondition($ts . '.search_index', $text_np, $phrase, $search_prefix, $_text_terms);
+			}
+			elseif ($quoted_terms !== null)
 			{
 				$_text_match = flexicontent_db::getQuotedFulltextCondition($ts . '.search_index', $quoted_terms, $phrase, $search_prefix, $si_tbl, $_text_terms);
 			}
