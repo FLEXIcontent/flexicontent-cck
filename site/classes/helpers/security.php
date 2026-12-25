@@ -822,7 +822,22 @@ class flexicontent_security
         return self::viewableCategoryQuery($user, !($perms->ViewAllCats || $perms->CanCats));
     }
 
-    public static function canViewReviewedItem($id, $user)
+    /**
+     * The form token of an AJAX request. Session::checkToken() redirects a visitor whose session is new (a page from a
+     * cache, no cookie yet) to the home page: a script needs an answer with the token instead
+     */
+    public static function hasFormToken($input)
+    {
+        $token = \Joomla\CMS\Session\Session::getFormToken();
+
+        return $input->server->get('HTTP_X_CSRF_TOKEN', '', 'alnum') === $token || (bool) $input->get($token, '', 'alnum');
+    }
+
+    /**
+     * Can the user open an item and see its reviews / comments, as in the item view: published items and the ones in
+     * progress, only for reading the archived ones too
+     */
+    public static function canViewReviewedItem($id, $user, $reading = false)
     {
         $id = (int) $id;
         if ($id <= 0) return false;
@@ -840,7 +855,7 @@ class flexicontent_security
         {
             $now = $db->quote(\Joomla\CMS\Factory::getDate()->toSql());
             $null = $db->quote($db->getNullDate());
-            $query .= ' AND i.state = 1'
+            $query .= ' AND i.state IN (1, -5' . ($reading ? ', 2' : '') . ')'
                 . ' AND (i.publish_up IS NULL OR i.publish_up = ' . $null . ' OR i.publish_up <= ' . $now . ')'
                 . ' AND (i.publish_down IS NULL OR i.publish_down = ' . $null . ' OR i.publish_down >= ' . $now . ')';
         }
@@ -880,7 +895,14 @@ class flexicontent_security
         self::consumeMailSendQuota($scope, $limit, $window);
     }
 
-    private static function consumeQuotaBucket($path, $limit, $window)
+    /** Limit the emails to one address, whoever asks for them */
+    public static function consumeAddressQuota($scope, $email, $limit, $window)
+    {
+        $key = hash_hmac('sha256', 'address|' . strtolower(trim((string) $email)), \Joomla\CMS\Factory::getApplication()->get('secret'));
+        self::consumeQuotaBucket(self::mailQuotaPrefix($scope . '|address') . substr($key, 0, 3) . '.php', $limit, $window, $key);
+    }
+
+    private static function consumeQuotaBucket($path, $limit, $window, $addressKey = null)
     {
         $handle = @fopen($path, 'c+b');
         if (!$handle || !flock($handle, LOCK_EX))
@@ -890,9 +912,19 @@ class flexicontent_security
         }
         try
         {
-            $stored = stream_get_contents($handle, 4096);
+            $stored = stream_get_contents($handle);
             $state = json_decode(substr($stored, strpos($stored, "\n") + 1), true);
             $now = time();
+            if ($addressKey !== null)
+            {
+                // Keep the number of files bounded. Addresses sharing a file have independent windows.
+                $addresses = $state['addresses'] ?? array();
+                foreach ($addresses as $key => $entry)
+                {
+                    if ($now - (int) $entry['start'] >= $window) unset($addresses[$key]);
+                }
+                $state = $addresses[$addressKey] ?? null;
+            }
             if (!is_array($state) || $now - (int) ($state['start'] ?? 0) >= $window)
             {
                 $state = array('start' => $now, 'count' => 0);
@@ -902,6 +934,11 @@ class flexicontent_security
                 throw new \RuntimeException('Too many mail requests. Please try again later.', 429);
             }
             ++$state['count'];
+            if ($addressKey !== null)
+            {
+                $addresses[$addressKey] = $state;
+                $state = array('addresses' => $addresses);
+            }
             rewind($handle);
             $bytes = "<?php die('Restricted access'); ?>\n" . json_encode($state);
             if (!ftruncate($handle, 0) || fwrite($handle, $bytes) !== strlen($bytes) || !fflush($handle))

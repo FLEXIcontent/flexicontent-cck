@@ -65,7 +65,8 @@ class FlexicontentControllerDiscussions extends FlexicontentControllerBaseAdmin
 
 
 	/**
-	 * Change the state of comments: the replies of trashed comments are trashed with them
+	 * Change the state of comments: the replies of trashed comments are trashed with them. A comment that is taken out of the
+	 * trash comes alone (some replies may have been trashed before it), a message tells about its replies
 	 */
 	public function changestate($state = null)
 	{
@@ -75,8 +76,37 @@ class FlexicontentControllerDiscussions extends FlexicontentControllerBaseAdmin
 		{
 			$this->addReplies();
 		}
+		elseif ($this->canManage && Session::checkToken('request'))
+		{
+			$this->reportTrashedReplies();
+		}
 
 		return parent::changestate($state);
+	}
+
+
+	/**
+	 * Tell how many replies stay in the trash when their comments leave it
+	 */
+	protected function reportTrashedReplies()
+	{
+		$cid = ArrayHelper::toInteger($this->input->get('cid', array(), 'array'));
+
+		if (!$cid)
+		{
+			return;
+		}
+
+		$list  = implode(',', $cid);
+		$db    = Factory::getContainer()->get(\Joomla\Database\DatabaseInterface::class);
+		$count = (int) $db->setQuery('SELECT COUNT(*) FROM #__flexicontent_comments AS r'
+			. ' INNER JOIN #__flexicontent_comments AS p ON p.id = r.parent_id'
+			. ' WHERE p.id IN (' . $list . ') AND p.state = -2 AND r.state = -2 AND r.id NOT IN (' . $list . ')')->loadResult();
+
+		if ($count)
+		{
+			Factory::getApplication()->enqueueMessage(Text::plural('FLEXI_DC_N_REPLIES_IN_TRASH', $count), 'notice');
+		}
 	}
 
 

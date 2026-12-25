@@ -14,6 +14,8 @@ use Joomla\CMS\Factory;
 use Joomla\CMS\Language\LanguageHelper;
 use Joomla\Database\DatabaseInterface;
 
+require_once __DIR__ . '/bbcode.php';
+
 /**
  * Translations of comments: the text of a comment in other content languages, like the translations of reviews.
  * A translation is displayed while its original is unchanged (the signature of the original is stored with it).
@@ -328,7 +330,7 @@ class FlexicontentCommentTranslations
 	 */
 	public static function filter($value, $maxlength)
 	{
-		return (string) flexicontent_html::dataFilter((string) $value, $maxlength, 'STRING', 0);
+		return FlexicontentDiscussionBBCode::clean($value, $maxlength);
 	}
 
 

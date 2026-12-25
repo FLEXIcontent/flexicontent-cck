@@ -1429,6 +1429,7 @@ class com_flexicontentInstallerScript
 						  `user_id` int(11) NOT NULL DEFAULT '0',
 						  `email` varchar(191) NOT NULL DEFAULT '',
 						  `token` char(32) NOT NULL,
+						  `confirmed` tinyint(1) NOT NULL DEFAULT '1',
 						  `created` datetime NOT NULL,
 						  PRIMARY KEY  (`id`),
 						  UNIQUE KEY `subscriber` (`content_id`, `field_id`, `email`),
@@ -1447,6 +1448,13 @@ class com_flexicontentInstallerScript
 						  `modified_by` int(11) NOT NULL DEFAULT '0',
 						  PRIMARY KEY  (`comment_id`, `language`)
 						) ENGINE=MyISAM CHARACTER SET `utf8mb4` COLLATE `utf8mb4_unicode_ci`";
+					}
+
+					// Guests confirm their address first, the subscriptions of an earlier version count as confirmed
+					if (in_array($dbprefix . 'flexicontent_comments_subscriptions', $db->getTableList(), true)
+						&& !array_key_exists('confirmed', $db->getTableColumns('#__flexicontent_comments_subscriptions')))
+					{
+						$queries[] = "ALTER TABLE `#__flexicontent_comments_subscriptions` ADD `confirmed` tinyint(1) NOT NULL DEFAULT '1' AFTER `token`";
 					}
 
 					$upgrade_count = 0;

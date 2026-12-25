@@ -71,6 +71,24 @@ class FlexicontentDiscussionBBCode
 
 
 	/**
+	 * A written text as it is stored: valid UTF-8 without control characters, and nothing else is changed. It is plain
+	 * text, so '<' is a character like any other ("I <3 it", "if a < b", HTML in a [code] tag). It must be escaped
+	 * wherever it is displayed: toHtml() does, the result of plain() does not.
+	 *
+	 * @param   string  $text       The posted text
+	 * @param   int     $maxlength  Cut the text to this number of bytes, 0: do not cut it
+	 */
+	public static function clean($text, $maxlength = 0)
+	{
+		$text = mb_scrub(is_scalar($text) ? (string) $text : '', 'UTF-8');
+		$text = str_replace(array("\r\n", "\r"), "\n", $text);
+		$text = (string) preg_replace('~[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]~', '', $text);
+
+		return $maxlength ? mb_strcut($text, 0, (int) $maxlength, 'UTF-8') : $text;
+	}
+
+
+	/**
 	 * Has the text links that can be allowed or not: links to other sites, outside of [code]
 	 */
 	public static function hasLinks($text, $host = '')

@@ -180,6 +180,7 @@ CREATE TABLE IF NOT EXISTS `#__flexicontent_comments_subscriptions` (
   `user_id` int(11) NOT NULL DEFAULT '0',
   `email` varchar(191) NOT NULL DEFAULT '',
   `token` char(32) NOT NULL,
+  `confirmed` tinyint(1) NOT NULL DEFAULT '1',
   `created` datetime NOT NULL,
   PRIMARY KEY  (`id`),
   UNIQUE KEY `subscriber` (`content_id`, `field_id`, `email`),

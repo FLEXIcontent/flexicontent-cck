@@ -14,6 +14,9 @@ use Joomla\Utilities\ArrayHelper;
 
 require_once('base/base.php');
 
+// The form filters the text with it
+require_once JPATH_ADMINISTRATOR . '/components/com_flexicontent/helpers/discussion/bbcode.php';
+
 /**
  * FLEXIcontent Component Discussion Model: a comment / question / reply of the 'discussion' fields
  */
@@ -191,21 +194,26 @@ class FlexicontentModelDiscussion extends FCModelAdmin
 
 	/**
 	 * Save a comment: a published reply of a manager also approves the comments that it answers,
-	 * as answering a question that waits for approval means that it is accepted
+	 * as answering a question that waits for approval means that it is accepted.
+	 * The subscribers are told about the comments that this makes public, not about changes of a public comment
 	 */
 	public function store($data)
 	{
 		$isNew     = empty($data['id']);
 		$parent_id = (int) ($data['parent_id'] ?? 0);
+		$wasPublic = !$isNew && (int) $this->_db->setQuery('SELECT COUNT(*) FROM #__flexicontent_comments'
+			. ' WHERE state = 1 AND approved = 1 AND id = ' . (int) $data['id'])->loadResult();
 
 		if (!parent::store($data))
 		{
 			return false;
 		}
 
-		$record = $this->_record;
+		$record   = $this->_record;
+		$isPublic = $record && (int) $record->state === 1 && (int) $record->approved;
+		$approved = array();
 
-		if ($isNew && $parent_id && $record && (int) $record->state === 1 && (int) $record->approved)
+		if ($isNew && $parent_id && $isPublic)
 		{
 			$approved = $this->approveAncestors((int) $record->id);
 
@@ -213,6 +221,20 @@ class FlexicontentModelDiscussion extends FCModelAdmin
 			{
 				\Joomla\CMS\Factory::getApplication()->enqueueMessage(\Joomla\CMS\Language\Text::plural('FLEXI_DC_N_PARENTS_APPROVED', count($approved)), 'message');
 			}
+		}
+
+		// The answered comments first, then the comment itself
+		$published = array_reverse($approved);
+
+		if ($isPublic && !$wasPublic)
+		{
+			$published[] = (int) $record->id;
+		}
+
+		if ($published)
+		{
+			require_once JPATH_ADMINISTRATOR . '/components/com_flexicontent/helpers/discussion/discussion.php';
+			FlexicontentDiscussion::notifyApproved($published);
 		}
 
 		return true;
@@ -366,10 +388,24 @@ class FlexicontentModelDiscussion extends FCModelAdmin
 
 
 	/**
-	 * Change the state of a comment, published comments are translated automatically (if enabled in the field)
+	 * Change the state of a comment, published comments are translated automatically (if enabled in the field).
+	 * The replies of a trashed comment are trashed with it, as with the button of the toolbar
 	 */
 	public function setitemstate($id, $state = 1, $cleanCache = true)
 	{
+		if ($id && (int) $state === -2)
+		{
+			require_once JPATH_ADMINISTRATOR . '/components/com_flexicontent/helpers/discussion/discussion.php';
+			$ids = array();
+
+			foreach ((array) $id as $_id)
+			{
+				$ids = array_merge($ids, FlexicontentDiscussion::subtreeIds((int) $_id));
+			}
+
+			$id = array_values(array_unique($ids));
+		}
+
 		$result = parent::setitemstate($id, $state, $cleanCache);
 
 		if ($result !== false && (int) $state === 1)

@@ -150,6 +150,22 @@ class FlexicontentHelperNotificationMail
 
 
 	/**
+	 * Get the tags of the email that asks a guest to confirm the notifications.
+	 *
+	 * @return array
+	 */
+	public static function getDiscussionConfirmTags()
+	{
+		if (!class_exists('FlexicontentDiscussionNotifier', false))
+		{
+			require_once __DIR__ . '/discussion/notifier.php';
+		}
+
+		return FlexicontentDiscussionNotifier::getConfirmTags();
+	}
+
+
+	/**
 	 * Get the template definitions.
 	 *
 	 * @return array
@@ -232,6 +248,13 @@ class FlexicontentHelperNotificationMail
 				'subject'     => 'FLEXI_NF_MAIL_SUBJECT_DISCUSSION_SUBSCRIBER_NEW',
 				'body'        => 'FLEXI_NF_MAIL_BODY_DISCUSSION_SUBSCRIBER_NEW',
 				'tags'        => static::getDiscussionSubscriberTags(),
+			),
+			// A guest who ticked it confirms the email address first
+			'discussion_subscriber_confirm' => array(
+				'template_id' => self::TEMPLATE_PREFIX . 'discussion_subscriber_confirm',
+				'subject'     => 'FLEXI_NF_MAIL_SUBJECT_DISCUSSION_SUBSCRIBER_CONFIRM',
+				'body'        => 'FLEXI_NF_MAIL_BODY_DISCUSSION_SUBSCRIBER_CONFIRM',
+				'tags'        => static::getDiscussionConfirmTags(),
 			),
 		);
 
@@ -602,7 +625,10 @@ class FlexicontentHelperNotificationMail
 	 */
 	protected static function createMailer($templateId, $language, array $conditionContext = array())
 	{
-		if ($conditionContext && static::canRenderConditions())
+		$escape = static::mustEscapeValues();
+
+		// Legacy Joomla also derives a missing plain body from the filled HTML.
+		if (!method_exists(MailTemplate::class, 'addUnsafeTags') || ($conditionContext && static::canRenderConditions()))
 		{
 			if (!class_exists('FlexicontentMailTemplate', false))
 			{
@@ -611,6 +637,7 @@ class FlexicontentHelperNotificationMail
 
 			$mailer = new \FlexicontentMailTemplate($templateId, $language);
 			$mailer->setConditionContext($conditionContext);
+			$mailer->setEscapeValues($escape);
 
 			return $mailer;
 		}
@@ -756,6 +783,18 @@ class FlexicontentHelperNotificationMail
 
 
 	/**
+	 * Joomla before 5.1.3 puts the values of the tags unchanged into HTML emails: they are escaped by our own mailer
+	 *
+	 * @return  bool
+	 */
+	protected static function mustEscapeValues()
+	{
+		return !method_exists('\\Joomla\\CMS\\Mail\\MailTemplate', 'addUnsafeTags')
+			&& (string) ComponentHelper::getParams('com_mails')->get('mail_style', 'plaintext') !== 'plaintext';
+	}
+
+
+	/**
 	 * Send a notification email using a Joomla mail template.
 	 *
 	 * @param   string  $type         Notification type
@@ -817,10 +856,16 @@ class FlexicontentHelperNotificationMail
 			$app    = Factory::getApplication();
 			$mailer = static::createMailer($templateId, $language, $conditionContext);
 
+			if ($mailer instanceof \FlexicontentMailTemplate && !method_exists($mailer, 'addUnsafeTags')
+				&& trim((string) ($template->body ?? '')) === '' && !empty($template->htmlbody))
+			{
+				$mailer->setPlainFallback(\Joomla\CMS\Language\Text::_($template->htmlbody));
+			}
+
 			$mailer->addTemplateData($data);
 
 			// Escape all user supplied values in the HTML version of the email
-			// (the method was added in Joomla 5.1.3, calling it where it is missing would end here and send no mail at all)
+			// (the method was added in Joomla 5.1.3, our own mailer does it in older versions: see createMailer())
 			if (method_exists($mailer, 'addUnsafeTags'))
 			{
 				$mailer->addUnsafeTags(array_keys($data));

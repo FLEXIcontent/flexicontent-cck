@@ -230,6 +230,27 @@ namespace {
     same($db->attribs, '', 'nothing left');
 
 
+    /* *** The written text is stored as it was written *** */
+
+    foreach (array('I <3 it', 'if a < b then c > d', '[code]<div class="x">hi</div>[/code]', 'x <script>alert(1)</script> y', '&lt;b&gt; & "q"', '> quoted', "tab\there") as $written) {
+        same($B::clean($written), $written, 'stored unchanged');
+    }
+    same($h('I <3 it'), 'I &lt;3 it', "a '<' is displayed as text");
+    same($h($B::clean('[code]<div class="x">hi</div>[/code]')), '<code class="fcdc-code">&lt;div class=&quot;x&quot;&gt;hi&lt;/div&gt;</code>', 'HTML inside [code] is displayed as text');
+    check(!preg_match('~<(?!/?(?:p|br|strong)\b)~', $h($B::clean('<img src=x onerror=alert(1)><b>x</b><script>y</script>'))), 'no tag of the text reaches the page');
+    same($B::clean("a\r\nb\rc"), "a\nb\nc", 'line breaks');
+    same($B::clean("a\x00\x01\x1B\x7Fb"), 'ab', 'control characters are removed');
+    same($B::clean("a\xC3(b"), 'a?(b', 'invalid UTF-8 is replaced');
+    same($B::clean(array('x')), '', 'not a text');
+    same($B::clean('ééé', 5), 'éé', 'cut at a whole character');
+    same(FlexicontentCommentTranslations::filter('je <3 ça', 30000), 'je <3 ça', 'the same for a translation');
+
+    // The edit form of the manager cleans the text with the same function
+    $xml = simplexml_load_file(dirname(__DIR__) . '/admin/models/forms/discussion.xml');
+    same((string) $xml->xpath('//field[@name="text"]')[0]['filter'], 'FlexicontentDiscussionBBCode::clean', 'the filter of the edit form');
+    check(is_callable(explode('::', 'FlexicontentDiscussionBBCode::clean')), 'the filter of the edit form can be called');
+
+
     if ($failures)
     {
         fwrite(STDERR, count($failures) . ' of ' . $checks . " checks failed:\n - " . implode("\n - ", $failures) . "\n");

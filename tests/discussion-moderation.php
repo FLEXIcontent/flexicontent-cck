@@ -40,7 +40,11 @@ namespace Joomla\CMS\Uri {
     }
 }
 namespace Joomla\CMS\Router {
-    final class Route { public static function _($url) { return '/' . ltrim(str_replace('index.php?', 'sef?', $url), '/'); } }
+    // The emails are also sent from the administrator, only link() gives the address of the site there
+    final class Route {
+        public static function _($url) { return '/administrator/' . $url; }
+        public static function link($client, $url, $xhtml = true) { return ($client === 'site' ? '/' : '/administrator/') . str_replace('index.php?', 'sef?', $xhtml ? str_replace('&', '&amp;', $url) : $url); }
+    }
 }
 namespace Joomla\CMS\Component {
     final class ComponentHelper {
@@ -62,6 +66,8 @@ namespace {
     function check($ok, $label) { global $checks, $failures; $checks++; if (!$ok) $failures[] = $label; }
     function has($html, $needle, $label) { check(strpos($html, $needle) !== false, $label . ' (missing: ' . $needle . ')'); }
     function hasNot($html, $needle, $label) { check(strpos($html, $needle) === false, $label . ' (found: ' . $needle . ')'); }
+
+    final class flexicontent_html { public static function icon($icon, $class = '') { return '<span class="' . $icon . ' ' . $class . '"></span>'; } }
 
     final class ParamsDouble {
         private $data;
@@ -178,6 +184,7 @@ namespace {
     check(strpos($lang['FLEXI_NF_MAIL_BODY_DISCUSSION_REPLY'], "In reply to: {PARENT_AUTHOR}, «{PARENT_TEXT}»\\n\\n{COMMENT_TEXT}") !== false, 'the replied comment is a line of the header, the reply is the text');
     check($data['comment_url'] === $data['item_url'] . '#fcdc-c-55', 'the comment is linked on the page of the item');
     check(strpos($data['item_url'], 'https://example.test/') === 0, 'the item address is absolute');
+    check(strpos($data['item_url'], '/administrator') === false && strpos($data['item_url'], '&amp;') === false, 'the item address is of the site, also from the administrator: ' . $data['item_url']);
     check($data['comment_url_be'] === 'https://example.test/administrator/index.php?option=com_flexicontent&task=discussions.edit&view=discussion&id=55',
         'the comment can be moderated in the backend');
     check(strpos($data['comments_url_be'], 'filter_approved=0') !== false, 'the list of the waiting comments is linked');

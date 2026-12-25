@@ -236,7 +236,8 @@ class FlexicontentReviewTranslations
 
 	/**
 	 * Replace the title and the text of reviews with their translation into the given language,
-	 * reviews that are written in this language or that have no up to date translation are not changed
+	 * reviews that are written in this language or that have no up to date translation are not changed.
+	 * A review in a variant of the language (e.g. zh-CN on a zh-TW page) is replaced only by a translation into the exact language
 	 *
 	 * @param   array    $reviews    The reviews (id, title, text, language), the objects are modified,
 	 *                               a translated one gets the property 'translated' (the language of the translation)
@@ -250,7 +251,7 @@ class FlexicontentReviewTranslations
 
 		foreach ($reviews as $review)
 		{
-			if ($review && !self::sameLanguage($review->language ?? '', $language))
+			if ($review && (string) ($review->language ?? '') !== (string) $language)
 			{
 				$foreign[(int) $review->id] = $review;
 			}
@@ -273,9 +274,11 @@ class FlexicontentReviewTranslations
 				$rows = array($language => $rows[$language]) + $rows;
 			}
 
+			$variant = self::sameLanguage($review->language ?? '', $language);
+
 			foreach ($rows as $tag => $row)
 			{
-				if (self::sameLanguage($tag, $language) && self::status($review, $row) === self::OK)
+				if (($variant ? $tag === $language : self::sameLanguage($tag, $language)) && self::status($review, $row) === self::OK)
 				{
 					$review->title      = $row->title;
 					$review->text       = $row->text;
@@ -374,11 +377,21 @@ class FlexicontentReviewTranslations
 
 
 	/**
-	 * Clean a translated value, like the title and the text of reviews
+	 * Clean the title or the text of a review or of its translation: invalid UTF-8 and control characters are removed,
+	 * nothing else is changed. It is plain text, '<' is a character like any other ("I <3 it", "smaller than <500 mm"),
+	 * so it must be escaped wherever it is displayed.
+	 *
+	 * @param   string   $value       The written text
+	 * @param   int      $maxlength   Maximum number of characters, 0: any
+	 *
+	 * @return  string
 	 */
-	public static function filter($value, $maxlength)
+	public static function filter($value, $maxlength = 0)
 	{
-		return (string) flexicontent_html::dataFilter((string) $value, $maxlength, 'STRING', 0);
+		$value = mb_scrub(is_scalar($value) ? (string) $value : '', 'UTF-8');
+		$value = (string) preg_replace('~[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]~', '', $value);
+
+		return $maxlength ? mb_substr($value, 0, (int) $maxlength, 'UTF-8') : $value;
 	}
 
 

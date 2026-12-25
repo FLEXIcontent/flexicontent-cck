@@ -38,6 +38,9 @@ class FlexicontentDiscussionRenderer
 		$user  = Factory::getApplication()->getIdentity();
 		$group = FlexicontentDiscussion::itemGroups(array((int) $item->id), $field)[(int) $item->id];
 
+		// The comments of an archived item are only read (its moderators can still write)
+		$closed = (int) ($item->state ?? 1) === 2 && !FlexicontentDiscussion::isModerator((int) $item->id, $user);
+
 		$this->ctx = (object) array(
 			'field'        => $field,
 			'item'         => $item,
@@ -47,13 +50,14 @@ class FlexicontentDiscussionRenderer
 			'max_depth'    => FlexicontentDiscussion::maxDepth($field),
 			'group_ids'    => array_keys($group),
 			'page_lang'    => $page_lang !== '' ? $page_lang : FlexicontentDiscussion::pageLanguage($item),
-			'can_post'     => FlexicontentDiscussion::canPost($field, $user),
-			'can_vote'     => FlexicontentDiscussion::canVote($field, $user),
+			'closed'       => $closed,
+			'can_post'     => !$closed && FlexicontentDiscussion::canPost($field, $user),
+			'can_vote'     => !$closed && FlexicontentDiscussion::canVote($field, $user),
 			'likes'        => (int) $field->parameters->get('dc_likes', 1),
 			'icons'        => $field->parameters->get('dc_likes_style', 'icons') !== 'text',
 			'dislikes'     => (bool) (int) $field->parameters->get('dc_dislikes', 1),
 			'reactions'    => FlexicontentDiscussion::reactionsOf($field),
-			'can_react'    => FlexicontentDiscussion::canReact($field, $user),
+			'can_react'    => !$closed && FlexicontentDiscussion::canReact($field, $user),
 			'icon_set'     => FlexicontentDiscussion::reactionIconSet($field),
 			'shown'        => max(0, min(50, (int) $field->parameters->get('dc_replies_shown', 3))),
 			'page_size'    => max(1, min(50, (int) $field->parameters->get('dc_page_size', 10))),
@@ -216,7 +220,7 @@ class FlexicontentDiscussionRenderer
 			}
 
 			// Guests are asked to log in, when logged users may write
-			$login = !$ctx->user->id && (int) $ctx->field->parameters->get('dc_submit_by', 2) === 2;
+			$login = !$ctx->closed && !$ctx->user->id && (int) $ctx->field->parameters->get('dc_submit_by', 2) === 2;
 
 			return $login ? '<p class="fcdc-login">' . htmlspecialchars($this->t('LOGIN'), ENT_QUOTES, 'UTF-8') . '</p>' : '';
 		}
@@ -273,6 +277,20 @@ class FlexicontentDiscussionRenderer
 					</div>
 					<div class="fcdc-form-msg" role="alert" hidden></div>
 				</form>';
+	}
+
+
+	/**
+	 * Why the user cannot vote or react
+	 *
+	 * @param   string  $action  VOTE or REACT
+	 *
+	 * @return  string  A language key
+	 */
+	protected function refusal($action)
+	{
+		return $this->ctx->closed ? 'FLEXI_DC_ERR_CLOSED'
+			: ($this->ctx->user->id ? 'FLEXI_DC_ERR_NOT_AUTHORIZED' : 'FLEXI_DC_ERR_LOGIN_TO_' . $action);
 	}
 
 
@@ -373,9 +391,9 @@ class FlexicontentDiscussionRenderer
 
 		$has_official = false;
 
-		foreach ($replies as $reply)
+		foreach ($flat as $entry)
 		{
-			$has_official = $has_official || ((int) $reply->is_official && (int) $reply->approved);
+			$has_official = $has_official || ((int) $entry['comment']->is_official && (int) $entry['comment']->approved);
 		}
 
 		$shown  = $ctx->shown;
@@ -392,8 +410,8 @@ class FlexicontentDiscussionRenderer
 			? '<span class="fcdc-chip">' . static::icon('check') . htmlspecialchars(Text::sprintf('FLEXI_DC_Q_ANSWERED_BY', $ctx->official), ENT_QUOTES, 'UTF-8') . '</span>'
 			: '';
 
-		$replies_count = count($replies)
-			? '<span class="fcdc-replies-count">' . htmlspecialchars(Text::plural(($ctx->questions ? 'FLEXI_DC_Q_' : 'FLEXI_DC_') . 'REPLIES_N', count($replies)), ENT_QUOTES, 'UTF-8') . '</span>'
+		$replies_count = $flat
+			? '<span class="fcdc-replies-count">' . htmlspecialchars(Text::plural(($ctx->questions ? 'FLEXI_DC_Q_' : 'FLEXI_DC_') . 'REPLIES_N', count($flat)), ENT_QUOTES, 'UTF-8') . '</span>'
 			: '';
 
 		return '
@@ -483,7 +501,7 @@ class FlexicontentDiscussionRenderer
 			$my       = $ctx->my_votes[$id] ?? 0;
 			// A button that cannot be used says why when clicked (own message, guests, no access)
 			$reason = $own ? 'FLEXI_DC_ERR_OWN_VOTE'
-				: (!$ctx->can_vote ? ($ctx->user->id ? 'FLEXI_DC_ERR_NOT_AUTHORIZED' : 'FLEXI_DC_ERR_LOGIN_TO_VOTE') : '');
+				: (!$ctx->can_vote ? $this->refusal('VOTE') : '');
 			$reason = $reason !== '' ? Text::_($reason) : '';
 
 			$votes = $this->voteButton($id, 1, (int) $comment->likes, $my === 1, $reason)
@@ -501,7 +519,7 @@ class FlexicontentDiscussionRenderer
 			// No button on the own comments, a guest who cannot react is told why when clicking it
 			if (!$own)
 			{
-				$reason = !$ctx->can_react ? Text::_($ctx->user->id ? 'FLEXI_DC_ERR_NOT_AUTHORIZED' : 'FLEXI_DC_ERR_LOGIN_TO_REACT') : '';
+				$reason = !$ctx->can_react ? Text::_($this->refusal('REACT')) : '';
 				$label  = Text::_('FLEXI_DC_ADD_REACTION');
 
 				$react = '<button type="button" class="fcdc-react-add" aria-haspopup="true" aria-expanded="false"'
@@ -594,7 +612,7 @@ class FlexicontentDiscussionRenderer
 	{
 		$ctx    = $this->ctx;
 		$reason = $own ? 'FLEXI_DC_ERR_OWN_REACTION'
-			: (!$ctx->can_react ? ($ctx->user->id ? 'FLEXI_DC_ERR_NOT_AUTHORIZED' : 'FLEXI_DC_ERR_LOGIN_TO_REACT') : '');
+			: (!$ctx->can_react ? $this->refusal('REACT') : '');
 		$reason = $reason !== '' ? Text::_($reason) : '';
 		$pills  = '';
 

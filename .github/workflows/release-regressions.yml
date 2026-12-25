@@ -26,13 +26,16 @@ jobs:
         run: |
           php -d error_reporting=-1 tests/item-comments-selector.php
           php -d error_reporting=-1 tests/manager-checkin-controls.php
+          php -d error_reporting=-1 tests/discussion-hidden-replies.php
           php -d error_reporting=-1 tests/item-checkin.php
           php -d error_reporting=-1 tests/automatic-checkin.php
+          php -d error_reporting=-1 tests/discussion-subscriber-access.php
           php -d error_reporting=-1 tests/favourites-controller.php
           php -d error_reporting=-1 tests/favourites-toggle-label.php
           php -d error_reporting=-1 tests/discussion-deleted-items.php
           php -d error_reporting=-1 tests/gallery-options.php
           php -d error_reporting=-1 tests/date-timestamp-save.php
+          php -d error_reporting=-1 tests/discussion-requests.php
           php -d error_reporting=-1 tests/publish-schedule.php
           php -d error_reporting=-1 tests/version-restore-rules.php
           php -d error_reporting=-1 tests/compare-full.php
@@ -180,6 +183,7 @@ jobs:
           php -d error_reporting=-1 tests/state-selector.php
           php -d error_reporting=-1 tests/pdftotext-php8.php
           php -d error_reporting=-1 tests/field-output-escaping.php
+          php -d error_reporting=-1 tests/mail-values-old-joomla.php
           php -d error_reporting=-1 tests/modal-and-meta-escaping.php
           php -d error_reporting=-1 tests/dashboard-new-item.php
           php -d error_reporting=-1 tests/admin-without-jquery.php
@@ -193,6 +197,7 @@ jobs:
           php -d error_reporting=-1 tests/access-leads-search-lists.php
           php -d error_reporting=-1 tests/remote-url-leads.php
           php -d error_reporting=-1 tests/review-vote-accounting.php
+          php -d error_reporting=-1 tests/review-translation-variants.php
           php -d error_reporting=-1 tests/optional-core-fields.php
           php -d error_reporting=-1 tests/plugin-manifest-files.php
           php -d error_reporting=-1 tests/map-module-query-params.php
@@ -204,6 +209,7 @@ jobs:
           php -d error_reporting=-1 tests/third-review-leads.php
           php -d error_reporting=-1 tests/low-records-round5.php
           php -d error_reporting=-1 tests/thumbnail-request-guard.php
+          php -d error_reporting=-1 tests/review-text-after-less-than.php
           php -d error_reporting=-1 tests/thumbnail-protected-sources.php
           php -d error_reporting=-1 tests/article-save-rules.php
           php -d error_reporting=-1 tests/types-list-access.php
@@ -211,6 +217,8 @@ jobs:
           php -d error_reporting=-1 tests/language-layouts.php
           php -d error_reporting=-1 tests/notification-saved-fields.php
           php -d error_reporting=-1 tests/notification-import-rules.php
+          php -d error_reporting=-1 tests/discussion-moderation.php
+          php -d error_reporting=-1 tests/discussion-store-notification.php
           php -d error_reporting=-1 tests/flexisyspro-split.php
           php -d error_reporting=-1 tests/audit-side-bugs.php
           php -d error_reporting=-1 tests/thumbnail-replacement.php
@@ -224,6 +232,7 @@ jobs:
           php -d error_reporting=-1 tests/counters-and-coupons.php
           php -d error_reporting=-1 tests/thumbnail-remote-hosts.php
           php -d error_reporting=-1 tests/external-script-pins.php
+          php -d error_reporting=-1 tests/discussion-address-quota.php
           php -d error_reporting=-1 tests/recorded-file-links-review.php
           php -d error_reporting=-1 tests/jce-link-browser.php
           php -d error_reporting=-1 tests/webservices-article-save.php

@@ -36,6 +36,9 @@ class FlexicontentDiscussion
 	/** Most reply levels of the comments mode */
 	const MAX_LEVELS = 5;
 
+	/** The most comments of guests from one internet connection in 15 minutes */
+	const GUEST_POSTS = 30;
+
 	/** Whose links to other sites are clickable: everyone, logged users, moderators and official authors, nobody */
 	const LINKS = array('all', 'registered', 'trusted', 'none');
 
@@ -457,7 +460,8 @@ class FlexicontentDiscussion
 
 
 	/**
-	 * Number of visible comments (threads and replies) of items, with one query for all the items of a page
+	 * Number of displayed comments (threads and replies) of items, with one query for all the items of a page. The visible
+	 * replies of a comment that is not visible are not displayed: the comments are read only where some are hidden
 	 *
 	 * @param   object  $field      The field
 	 * @param   array   $item_ids   The items
@@ -487,16 +491,31 @@ class FlexicontentDiscussion
 		{
 			$db    = static::db();
 			$query = $db->getQuery(true)
-				->select('c.content_id, COUNT(*) AS total')
+				->select('c.content_id, COUNT(*) AS all_comments')
+				->select('SUM(CASE WHEN ' . implode(' AND ', static::visibleWhere($db, (int) $field->id, $missing, $readable)) . ' THEN 1 ELSE 0 END) AS total')
 				->from('#__flexicontent_comments AS c')
-				->where(static::visibleWhere($db, (int) $field->id, $missing, $readable))
+				->where('c.field_id = ' . (int) $field->id)
+				->where('c.content_id IN (' . implode(',', $missing) . ')')
 				->group('c.content_id');
 
-			$found = $db->setQuery($query)->loadAssocList('content_id', 'total') ?: array();
+			$found   = array_fill_keys($missing, 0);
+			$partial = array();
+
+			foreach ($db->setQuery($query)->loadObjectList() ?: array() as $row)
+			{
+				$found[(int) $row->content_id] = (int) $row->total;
+
+				if ((int) $row->total && (int) $row->total < (int) $row->all_comments)
+				{
+					$partial[] = (int) $row->content_id;
+				}
+			}
+
+			$found = ($partial ? static::displayedCounts($field, $partial, $readable) : array()) + $found;
 
 			foreach ($missing as $_id)
 			{
-				$cache[$key][$_id] = (int) ($found[$_id] ?? 0);
+				$cache[$key][$_id] = $found[$_id];
 			}
 		}
 
@@ -508,6 +527,52 @@ class FlexicontentDiscussion
 		}
 
 		return $totals;
+	}
+
+
+	/**
+	 * Number of the visible comments of items whose parents are all visible too
+	 *
+	 * @return  array   item id => number of comments
+	 */
+	protected static function displayedCounts($field, array $item_ids, $readable)
+	{
+		$db     = static::db();
+		$counts = array_fill_keys($item_ids, 0);
+		$rows   = array();
+		$shown  = array(0 => true);
+
+		$query = $db->getQuery(true)
+			->select('c.id, c.parent_id, c.content_id')
+			->from('#__flexicontent_comments AS c')
+			->where(static::visibleWhere($db, (int) $field->id, $item_ids, $readable));
+
+		foreach ($db->setQuery($query)->loadObjectList() ?: array() as $row)
+		{
+			$rows[(int) $row->id] = $row;
+		}
+
+		foreach ($rows as $id => $row)
+		{
+			// Up to a comment that is decided already. The comments on the way are not displayed until the top is reached
+			$path = array();
+
+			while (!isset($shown[$id]))
+			{
+				$shown[$id] = false;
+				$path[]     = $id;
+				$id         = isset($rows[$id]) ? (int) $rows[$id]->parent_id : $id;
+			}
+
+			foreach ($path as $_id)
+			{
+				$shown[$_id] = $shown[$id];
+			}
+
+			$counts[(int) $row->content_id] += $shown[(int) $row->id] ? 1 : 0;
+		}
+
+		return $counts;
 	}
 
 
@@ -553,6 +618,46 @@ class FlexicontentDiscussion
 			->order(static::sortOrder($field, $sort));
 
 		return $db->setQuery($query, max(0, (int) $offset), max(1, (int) $limit))->loadObjectList() ?: array();
+	}
+
+
+	/**
+	 * Get the next threads for a page that has some already. The page tells which ones: a position in the list is not enough,
+	 * it moves when anybody writes or removes a thread, or votes
+	 *
+	 * @param   object  $field      The field
+	 * @param   array   $item_ids   The item and the items that share its comments, the item first
+	 * @param   array   $known      The ids of the threads in the page
+	 * @param   int     $limit      Threads to return
+	 * @param   string  $sort       newest, oldest or popular, empty: the default of the field
+	 * @param   string  $readable   See readableLanguage()
+	 * @param   bool    $more       Gets if there are others after these
+	 *
+	 * @return  array   The comments
+	 */
+	public static function getNextThreads($field, $item_ids, array $known, $limit, $sort, $readable, &$more = false)
+	{
+		$db    = static::db();
+		$order = static::sortOrder($field, $sort);
+		$ids   = array_map('intval', $db->setQuery($db->getQuery(true)
+			->select('c.id')
+			->from('#__flexicontent_comments AS c')
+			->where(static::visibleWhere($db, (int) $field->id, $item_ids, $readable))
+			->where('c.parent_id = 0')
+			->order($order))->loadColumn() ?: array());
+
+		// The newest first: the ones above the first thread of the page were written after it was opened, they do not belong below it
+		if ($order === static::sortOrder($field, 'newest'))
+		{
+			$first = array_key_first(array_intersect($ids, $known));
+			$ids   = $first ? array_slice($ids, $first) : $ids;
+		}
+
+		$ids  = array_values(array_diff($ids, $known));
+		$more = count($ids) > $limit;
+		$ids  = array_slice($ids, 0, max(1, (int) $limit));
+
+		return $ids ? $db->setQuery(static::baseQuery($db)->where('c.id IN (' . implode(',', $ids) . ')')->order($order))->loadObjectList() ?: array() : array();
 	}
 
 
@@ -997,6 +1102,74 @@ class FlexicontentDiscussion
 
 
 	/**
+	 * A limit for the comments of guests from one internet connection. It is high enough for a conversation, and for the
+	 * visitors of an office who share a connection
+	 */
+	protected static function guestMayPost()
+	{
+		try
+		{
+			static::loadSecurity();
+			\flexicontent_security::consumeMailAttempt('discussion-post', static::GUEST_POSTS);
+		}
+		catch (\RuntimeException $e)
+		{
+			if ((int) $e->getCode() === 429)
+			{
+				return false;
+			}
+
+			// The counter cannot be stored, e.g. the temporary folder is not writable: the comments still work
+			Log::add('FLEXIcontent comments of guests are not limited: ' . $e->getMessage(), Log::WARNING, 'com_flexicontent');
+		}
+
+		return true;
+	}
+
+
+	/**
+	 * A guest ticked the notifications: ask the owner of the email address to confirm them
+	 */
+	protected static function requestGuestSubscription($field, $item, $content_id, $email)
+	{
+		$token = FlexicontentDiscussionSubscriptions::request((int) $field->id, (int) $content_id, $email);
+
+		if ($token === '')
+		{
+			return;
+		}
+
+		require_once __DIR__ . '/notifier.php';
+
+		try
+		{
+			static::loadSecurity();
+			\flexicontent_security::consumeMailQuota('discussion-confirm');
+			// Counted by address, also when the earlier requests were confirmed, stopped or deleted meanwhile
+			\flexicontent_security::consumeAddressQuota('discussion-confirm', $email, FlexicontentDiscussionSubscriptions::MAX_CONFIRMATIONS, 86400);
+			$sent = FlexicontentDiscussionNotifier::sendConfirmation($email, $token, $field, $item);
+		}
+		catch (\Throwable $e)
+		{
+			Log::add('FLEXIcontent comment subscription was not confirmed by email: ' . $e->getMessage(), Log::WARNING, 'com_flexicontent');
+			$sent = false;
+		}
+
+		// Without the email nobody can confirm: the visitor can ask again with the next comment
+		if (!$sent)
+		{
+			FlexicontentDiscussionSubscriptions::unsubscribe($token);
+		}
+	}
+
+
+	public static function loadSecurity()
+	{
+		class_exists('flexicontent_security') || require_once JPATH_SITE . '/components/com_flexicontent/classes/helpers/security.php';
+	}
+
+
+	/**
 	 * Validate and store a new comment, question, reply or answer
 	 *
 	 * @param   object  $field   The field
@@ -1009,14 +1182,15 @@ class FlexicontentDiscussion
 	 */
 	public static function post($field, $item, $user, array $data, array &$errors)
 	{
-		// A posted text far over any limit is not filtered as a whole
+		// A posted text far over any limit is not cleaned as a whole
 		$raw  = (string) ($data['text'] ?? '');
 		$raw  = function_exists('mb_substr') ? mb_substr($raw, 0, 60000, 'UTF-8') : substr($raw, 0, 60000);
-		$text = flexicontent_html::dataFilter($raw, 0, 'STRING', 0);
-		$text = trim(str_replace(array("\r\n", "\r"), "\n", (string) $text));
+		$text = trim(FlexicontentDiscussionBBCode::clean($raw));
 		$text = preg_replace("/\n{3,}/", "\n\n", $text);
 
-		$name  = $user->id ? '' : trim((string) flexicontent_html::dataFilter((string) ($data['name'] ?? ''), 100, 'STRING', 0));
+		// 100 characters: the limit of dataFilter() counts bytes and can cut a character in half
+		$name  = $user->id ? '' : trim((string) flexicontent_html::dataFilter((string) ($data['name'] ?? ''), 0, 'STRING', 0));
+		$name  = function_exists('mb_substr') ? mb_substr($name, 0, 100, 'UTF-8') : (preg_match('/^.{0,100}/su', $name, $start) ? $start[0] : '');
 		$email = $user->id ? (string) $user->email : (string) flexicontent_html::dataFilter((string) ($data['email'] ?? ''), 255, 'EMAIL', 0);
 
 		if (!static::canPost($field, $user))
@@ -1105,6 +1279,13 @@ class FlexicontentDiscussion
 			return null;
 		}
 
+		if (!$user->id && !static::guestMayPost())
+		{
+			$errors[] = Text::_('FLEXI_DC_ERR_TOO_MANY');
+
+			return null;
+		}
+
 		$table = static::table();
 		$table->reset();
 		$table->id = null;
@@ -1134,9 +1315,22 @@ class FlexicontentDiscussion
 		$table->import_id     = 0;
 		$table->check();
 
-		if (!$table->store())
+		try
 		{
-			$errors[] = Text::sprintf('FLEXI_DC_ERR_STORE', (string) $table->getError());
+			$stored = $table->store();
+			$reason = $stored ? '' : (string) $table->getError();
+		}
+		catch (\Throwable $e)
+		{
+			$stored = false;
+			$reason = $e->getMessage();
+		}
+
+		// The message of the database is for the log, not for the visitor
+		if (!$stored)
+		{
+			Log::add('FLEXIcontent comment was not saved: ' . $reason, Log::WARNING, 'com_flexicontent');
+			$errors[] = Text::_('FLEXI_DC_ERR_REQUEST');
 
 			return null;
 		}
@@ -1148,7 +1342,14 @@ class FlexicontentDiscussion
 		{
 			try
 			{
-				if ($subscribe)
+				if ($subscribe && !$user->id)
+				{
+					// The same for every address: the form must not tell if somebody else is already subscribed
+					if ($comment) $comment->confirm_email = true;
+
+					static::requestGuestSubscription($field, $item, (int) $table->content_id, $email);
+				}
+				elseif ($subscribe)
 				{
 					FlexicontentDiscussionSubscriptions::subscribe((int) $field->id, (int) $table->content_id, (int) $user->id, $email);
 				}
@@ -1228,6 +1429,36 @@ class FlexicontentDiscussion
 			$db->setQuery('UPDATE #__flexicontent_comments SET state = -2 WHERE id IN (' . implode(',', $ids) . ')')->execute();
 
 			return true;
+		}
+
+		return false;
+	}
+
+
+	/**
+	 * Is a comment displayed to everybody who can read the content: it and all the comments above it are published and
+	 * approved. The replies of a hidden comment are not displayed
+	 */
+	public static function isDisplayed($comment)
+	{
+		$seen = array();
+
+		while ($comment && (int) $comment->state === 1 && (int) $comment->approved === 1)
+		{
+			$parent_id = (int) $comment->parent_id;
+
+			if (!$parent_id)
+			{
+				return true;
+			}
+
+			if (isset($seen[$parent_id]))
+			{
+				return false;
+			}
+
+			$seen[$parent_id] = 1;
+			$comment = static::getComment($parent_id);
 		}
 
 		return false;
@@ -1437,7 +1668,7 @@ class FlexicontentDiscussion
 	{
 		foreach ($tags as $tag)
 		{
-			$translated = $engine->translate(array('text' => (string) $comment->text), $comment->language, $tag);
+			$translated = $engine->translate(array('text' => (string) $comment->text), $comment->language, $tag, false);
 
 			FlexicontentCommentTranslations::store($comment, $tag, $translated['text'], $engine->serviceName());
 			$count++;

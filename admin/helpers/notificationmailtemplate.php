@@ -39,6 +39,21 @@ class FlexicontentMailTemplate extends MailTemplate
 	 */
 	protected $conditionErrors = array();
 
+	/** Escape the values of the tags in the HTML version. */
+	protected $escapeValues = false;
+
+	/** 1: the subject is filled next, 2: the text version, 3: the HTML version, 0: nothing to escape. */
+	protected $escapeStep = 0;
+
+	/** The text version, before its tags are filled. */
+	protected $textVersion = '';
+
+	/** Plain text derived from an HTML-only template before any visitor values are inserted. */
+	protected $plainFallback = '';
+
+	/** Joomla can recurse into array tags. Only the outer calls advance the rendering step. */
+	protected $replacing = false;
+
 	/**
 	 * Set the raw condition context.
 	 *
@@ -62,6 +77,78 @@ class FlexicontentMailTemplate extends MailTemplate
 	}
 
 	/**
+	 * Escape the values of the tags in the HTML version, for a Joomla version that does not do it (before 5.1.3).
+	 *
+	 * @param   bool  $escape
+	 *
+	 * @return  void
+	 */
+	public function setEscapeValues($escape)
+	{
+		$this->escapeValues = (bool) $escape;
+	}
+
+	/** Match the legacy HTML-to-text fallback without stripping or encoding the values of tags. */
+	public function setPlainFallback($html)
+	{
+		$text = strip_tags(str_ireplace(array('<br>', '<br />', '<br/>'), "\n", (string) $html));
+		$this->plainFallback = html_entity_decode($text, ENT_QUOTES | ENT_HTML5, 'UTF-8');
+	}
+
+	/**
+	 * These Joomla versions fill the subject, the text version and the HTML version, in this order and with the same
+	 * values. The subject and the text version keep the values as they were written.
+	 *
+	 * @param   string  $text    The text
+	 * @param   array   $tags    The values
+	 * @param   bool    $isHtml  Only in newer Joomla versions
+	 *
+	 * @return  string
+	 */
+	protected function replaceTags($text, $tags, $isHtml = false)
+	{
+		if ($this->replacing || !$this->escapeStep)
+		{
+			return parent::replaceTags($text, $tags, $isHtml);
+		}
+
+		$this->replacing = true;
+
+		try
+		{
+			switch ($this->escapeStep++)
+			{
+				case 2:
+					if (trim((string) $text) === '') $text = $this->plainFallback;
+					$this->textVersion = $text;
+					break;
+
+				case 3:
+					$this->escapeStep = 0;
+
+					// Without an own HTML version Joomla makes it of the text version, with its values
+					$text = trim((string) $text) === '' ? nl2br((string) $this->textVersion, false) : $text;
+					if ($this->escapeValues) $tags = static::escapeTags($tags);
+					break;
+			}
+
+			return parent::replaceTags($text, $tags, $isHtml);
+		}
+		finally
+		{
+			$this->replacing = false;
+		}
+	}
+
+	/** Safe inside HTML text and inside quoted attributes. */
+	protected static function escapeTags(array $tags)
+	{
+		return array_map(static function ($value) {
+			return is_array($value) ? static::escapeTags($value) : (is_string($value) ? htmlspecialchars($value, ENT_QUOTES, 'UTF-8') : $value);
+		}, $tags);
+	}
+
+	/**
 	 * Scope the context used by Joomla's static template loader to this send.
 	 *
 	 * @return  boolean
@@ -69,6 +156,7 @@ class FlexicontentMailTemplate extends MailTemplate
 	public function send()
 	{
 		self::$sendingMailers[] = $this;
+		$this->escapeStep = ($this->escapeValues || $this->plainFallback !== '') ? 1 : 0;
 
 		try
 		{

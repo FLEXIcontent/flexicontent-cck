@@ -16,6 +16,9 @@ use Joomla\Utilities\ArrayHelper;
 
 require_once('base/base.php');
 
+// The form filters the title and the text with it
+require_once JPATH_ADMINISTRATOR . '/components/com_flexicontent/helpers/reviewtranslations.php';
+
 /**
  * FLEXIcontent Component Review Model
  *
@@ -531,14 +534,14 @@ class FlexicontentModelReview extends FCModelAdmin
 
 		$errors = array();
 
-		// Validate title, decode entities, and strip HTML (reviews without title: nothing is posted, a stored title is kept)
+		// Validate title, it is plain text (reviews without title: nothing is posted, a stored title is kept)
 		if (flexicontent_html::reviewsNoTitle())
 		{
 			unset($data['title']);
 		}
 		else
 		{
-			$data['title'] = flexicontent_html::dataFilter($data['title'], $maxlength=255, 'STRING', 0);
+			$data['title'] = FlexicontentReviewTranslations::filter($data['title'], 255);
 		}
 
 		// Validate name: required for guests, logged users are identified by their account
@@ -547,8 +550,8 @@ class FlexicontentModelReview extends FCModelAdmin
 		// Validate email
 		$data['email'] = $user->id ? $user->email : flexicontent_html::dataFilter($data['email'], $maxlength=255, 'EMAIL', 0);
 
-		// Validate text, decode entities and strip HTML
-		$data['text'] = flexicontent_html::dataFilter($data['text'], $maxlength=10000, 'STRING', 0);
+		// Validate text, it is plain text
+		$data['text'] = FlexicontentReviewTranslations::filter($data['text'], 10000);
 
 
 		/**

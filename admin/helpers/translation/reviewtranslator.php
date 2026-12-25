@@ -87,7 +87,8 @@ class FlexicontentReviewTranslator
 	 */
 	public static function translate($engine, $title, $text, $source, $target)
 	{
-		$translated = $engine->translate(array('title' => (string) $title, 'text' => (string) $text), $source, $target);
+		// Plain text, also when somebody wrote HTML in it
+		$translated = $engine->translate(array('title' => (string) $title, 'text' => (string) $text), $source, $target, false);
 
 		return array(
 			'title'  => FlexicontentReviewTranslations::filter($translated['title'], 255),

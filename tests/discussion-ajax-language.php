@@ -103,7 +103,7 @@ namespace {
     check(strpos($source, "/index.php?option=com_flexicontent&task=call_extfunc") === false, 'no AJAX address with index.php');
 
     // A refused token (page from a cache) answers with the token of the session, the script sends the request again
-    check(preg_match("~checkToken\\('request'\\)\\)\\s*\\{\\s*(//[^\\n]*\\s*)*\\\$this->respond\\(array\\('error' => Text::_\\('FLEXI_DC_ERR_TOKEN'\\), 'token' => Session::getFormToken\\(\\)\\)\\);~", $source) === 1, 'a refused token answers with the token of the session');
+    check(preg_match("~hasFormToken\\(\\\$input\\)\\)\\s*\\{\\s*(//[^\\n]*\\s*)*\\\$this->respond\\(array\\('error' => Text::_\\('FLEXI_DC_ERR_TOKEN'\\), 'token' => Session::getFormToken\\(\\)\\)\\);~", $source) === 1, 'a refused token answers with the token of the session');
     $js = file_get_contents(JPATH_ROOT . '/plugins/flexicontent_fields/discussion/js/discussion.js');
     check(strpos($js, 'data.error && data.token && post && !retried') !== false, 'the script sends the request again with the new token, once');
 
