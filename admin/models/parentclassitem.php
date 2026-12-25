@@ -2780,6 +2780,12 @@ class ParentClassItem extends FCModelAdmin
 		{
 			if ($isNew)
 			{
+				// Fields that already gave their uploaded files to the new item take them back for the next save of the form
+				foreach ($item->fields ?? array() as $field)
+				{
+					if (!$field->iscore) FLEXIUtilities::call_FC_Field_Func($field->field_type, 'onRefusedNewItem', array(&$field, &$item));
+				}
+
 				$db->setQuery('DELETE FROM #__assets WHERE id = (SELECT asset_id FROM #__content WHERE id='.$item->id.')');
 				$db->execute();
 				$db->setQuery('DELETE FROM #__content WHERE id ='.$item->id);

@@ -67,14 +67,14 @@ namespace {
     }
     // Answers the three queries of canAssignFileToField() from arrays and records every statement
     final class DbDouble implements \Joomla\Database\DatabaseInterface {
-        public $relations = array(), $files = array(), $attribs = array(), $items = array(), $log = array();
+        public $relations = array(), $versions = array(), $files = array(), $attribs = array(), $items = array(), $log = array();
         private $sql;
         public function quote($value) { return "'" . str_replace("'", "''", (string) $value) . "'"; }
         public function escape($value) { return addslashes((string) $value); }
         public function setQuery($sql, $offset = 0, $limit = 0) { $this->sql = (string) $sql; $this->log[] = $this->sql; return $this; }
         public function loadResult() {
-            if (preg_match("/^SELECT 1 FROM #__flexicontent_fields_item_relations WHERE field_id = (\d+) AND item_id = (\d+) AND value = '(\d+)'$/", $this->sql, $m)) {
-                foreach ($this->relations as $r) if ($r[0] == $m[1] && $r[1] == $m[2] && $r[2] == $m[3]) return 1;
+            if (preg_match("/^SELECT 1 FROM #__flexicontent_(fields_item_relations|items_versions) WHERE field_id = (\d+) AND item_id = (\d+) AND value = '(\d+)'$/", $this->sql, $m)) {
+                foreach ($m[1] === 'items_versions' ? $this->versions : $this->relations as $r) if ($r[0] == $m[2] && $r[1] == $m[3] && $r[2] == $m[4]) return 1;
                 return null;
             }
             if (preg_match('/^SELECT uploaded_by FROM #__flexicontent_files WHERE id = (\d+)$/', $this->sql, $m)) {
@@ -141,6 +141,10 @@ namespace {
     $check(!$assign(51, 100, $author), 'file id: also for an existing item that does not have it');
     $check($assign(51, 100, $author, array(array(7, 100, 51))), 'file id: a file that is already a value of the field in the item is kept');
     $check(!$assign(51, 100, $author, array(array(8, 100, 51))), 'file id: a value of another field of the item does not count');
+    $db->versions = array(array(7, 100, 51));
+    $check($assign(51, 100, $author) && !$assign(51, 101, $author) && !$assign(51, 100, $author, array(), 8) && !$assign(51, 0, $author),
+        'file id: a file in a version of the item (a change that waits for approval) is kept, for that item and field only');
+    $db->versions = array();
     $check($assign(51, 0, $manager), 'file id: users who may view all files can assign any file');
     $check(!$assign(999, 0, $author) && !$assign(0, 0, $manager) && !$assign('51 OR 1=1', 0, $author), 'file id: missing files and ids that are not numbers are refused');
     $check($assign(51, 0, $author, array(array(7, 200, 51))), 'file id: a file the field offers in a published item the user may view is accepted');

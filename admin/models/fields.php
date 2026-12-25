@@ -675,6 +675,10 @@ class FlexicontentModelFields extends FCModelAdminList
 			;
 			$this->_db->setQuery($query)->execute();
 
+			// Delete the comments / questions of a discussion field and the subscriptions to them
+			require_once JPATH_ADMINISTRATOR . '/components/com_flexicontent/helpers/discussion/discussion.php';
+			FlexicontentDiscussion::deleteOf('field_id', $cid);
+
 			// Delete advanced search index data in individual field tables
 			foreach($cid as $id)
 			{

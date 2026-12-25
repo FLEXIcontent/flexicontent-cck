@@ -2525,6 +2525,10 @@ div.fc_mediafile_player_box div.fc_mediafile_controls .btn span:before {
   margin: 16px 0 !important;
   width: auto !important;
 }
+/* Media Manager of a file field: no preview box without a file. The box has to exist, to show the file that is selected */
+.fc_media_file_box .field-media-preview:has(> .field-media-preview-icon) {
+  display: none;
+}
 /**********************************
  * CSS for inherited values marking
  **********************************/

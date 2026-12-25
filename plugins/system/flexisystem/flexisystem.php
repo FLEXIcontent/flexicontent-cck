@@ -2953,6 +2953,57 @@ if ($document !== null && method_exists($document, 'getWebAssetManager')) {
 	}
 
 
+	/** Request-local snapshot. Joomla can remove association rows before the after event. */
+	private $articleImagePlans = array();
+
+	public function onContentBeforeDelete($context, $item)
+	{
+		if ($context !== 'com_content.article' || empty($item->id) || $this->_isInternalEvent()) return true;
+
+		$this->_loadFcHelpersAndLanguage();
+		require_once JPATH_ADMINISTRATOR . '/components/com_flexicontent/models/items.php';
+		$id = (int) $item->id;
+		$this->articleImagePlans[$id] = (new FlexicontentModelItems())->captureImageDeletion(array($id));
+
+		return true;
+	}
+
+
+	/**
+	 * An article was deleted in Joomla's own Articles manager or by its Web Services: remove what FLEXIcontent stored about it.
+	 * FLEXIcontent's own item manager does that itself
+	 *
+	 * @param   string  $context  The context for the content passed to the plugin.
+	 * @param   object  $item     The deleted article
+	 *
+	 * @return  void
+	 */
+	public function onContentAfterDelete($context, $item)
+	{
+		if ($context !== 'com_content.article' || empty($item->id) || $this->_isInternalEvent())
+		{
+			return;
+		}
+
+		$this->_loadFcHelpersAndLanguage();
+
+		require_once JPATH_ADMINISTRATOR . '/components/com_flexicontent/models/items.php';
+		$items_model = new FlexicontentModelItems();
+		$id = (int) $item->id;
+		$plan = $this->articleImagePlans[$id] ?? array();
+		unset($this->articleImagePlans[$id]);
+		$deleted = $items_model->finishImageDeletion(array($id), $plan);
+		if (!$deleted) return;
+
+		$items_model->deleteItemData($deleted);
+
+		if (defined('FLEXI_CACHE') && FLEXI_CACHE)
+		{
+			self::categoryTreeCache()->clean();
+		}
+	}
+
+
 	/**
 	 * Before save event.
 	 *

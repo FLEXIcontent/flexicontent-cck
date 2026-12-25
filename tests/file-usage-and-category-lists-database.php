@@ -157,6 +157,10 @@ namespace {
 
 	// The usage methods of the file manager model, as they are in the model
 	$model_source = str_replace("\r\n", "\n", file_get_contents($root . '/admin/models/filemanager.php'));
+	final class StringHelper
+	{
+		public static function strtolower($text) { return mb_strtolower($text); }
+	}
 	final class ArrayHelper
 	{
 		public static function toInteger($values) { return array_map('intval', (array) $values); }
@@ -171,12 +175,14 @@ namespace {
 		. $method_source($model_source, 'getItemsSingleprop')
 		. $method_source($model_source, 'getCustomLinksFileUsage')
 		. $method_source($model_source, 'getDeletable')
+		. $method_source($model_source, 'getWaitingUses')
+		. $method_source($model_source, 'getOrphanFileIds')
 		. $method_source($model_source, 'getFilesUsageItems')
 		. '}');
 	$model = new FileUsageModel;
 	$model->_db = $db;
 
-	$tables = array('flexicontent_files', 'flexicontent_fields', 'flexicontent_fields_item_relations', 'flexicontent_file_usage', 'content', 'categories');
+	$tables = array('flexicontent_files', 'flexicontent_fields', 'flexicontent_fields_item_relations', 'flexicontent_file_usage', 'flexicontent_items_versions', 'flexicontent_versions', 'content', 'categories');
 
 	try
 	{
@@ -185,7 +191,7 @@ namespace {
 		 */
 		$install_sql = str_replace("\r\n", "\n", file_get_contents($root . '/admin/installation/install.mysql.utf8.sql'));
 
-		foreach (array('flexicontent_files', 'flexicontent_fields', 'flexicontent_fields_item_relations', 'flexicontent_file_usage') as $table)
+		foreach (array('flexicontent_files', 'flexicontent_fields', 'flexicontent_fields_item_relations', 'flexicontent_file_usage', 'flexicontent_items_versions', 'flexicontent_versions') as $table)
 		{
 			if (!preg_match('/CREATE TABLE IF NOT EXISTS `#__' . $table . '` \(.*?\n\) ENGINE=[^;]*;/s', $install_sql, $m))
 			{
@@ -359,7 +365,7 @@ namespace {
 		/**
 		 * The items that use files, for the check before files are deleted or unpublished. Item 103 does not exist any more
 		 */
-		$db->setQuery('CREATE TABLE #__content (id INT PRIMARY KEY, title VARCHAR(255) NOT NULL)')->execute();
+		$db->setQuery('CREATE TABLE #__content (id INT PRIMARY KEY, title VARCHAR(255) NOT NULL, version INT NOT NULL DEFAULT 1)')->execute();
 		$values = array();
 
 		for ($id = 101; $id <= 119; $id++)
@@ -367,7 +373,7 @@ namespace {
 			if ($id !== 103) $values[] = '(' . $id . ", 'Item " . $id . "')";
 		}
 
-		$db->setQuery('INSERT INTO #__content VALUES ' . implode(', ', $values))->execute();
+		$db->setQuery('INSERT INTO #__content (id, title) VALUES ' . implode(', ', $values))->execute();
 		$before = count($db->log);
 		$props  = array(array('image' => array('originalname', 'existingname')), array('image' => array('filename', 'filename')));
 
@@ -426,6 +432,25 @@ namespace {
 		$damaged = str_replace('s:7:"A photo"', 's:5:"A photo"', $shared);
 		$db->setQuery('UPDATE #__flexicontent_fields_item_relations SET value = ' . $db->quote($damaged) . ' WHERE item_id = 118 AND valueorder = 2')->execute();
 		$same(array(), $model->getDeletable(array(7)), 'preserve a possible reference if a repeated marker cannot be decoded');
+
+		// A change that waits for approval is a version that is newer than the current one: its files are in use
+		$db->setQuery("INSERT INTO #__flexicontent_fields (id, field_type, name, label, description, positions, attribs) VALUES (5, 'file', 'docs', 'Docs', '', '', '{}')")->execute();
+		$db->setQuery("INSERT INTO #__flexicontent_files (id, filename, filename_original, altname, description, ext, attribs) VALUES"
+			. " (901, 'waiting.jpg', '', '', '', '', ''), (902, 'waiting.pdf', '', '', '', '', ''),"
+			. " (903, 'before.jpg', '', '', '', '', ''), (904, 'folder.jpg', '', '', '', '', '')")->execute();
+		$db->setQuery('UPDATE #__content SET version = 3 WHERE id = 101')->execute();
+		$db->setQuery('INSERT INTO #__flexicontent_items_versions (version, field_id, item_id, valueorder, suborder, value) VALUES'
+			. ' (4, 1, 101, 1, 1, ' . $db->quote($image('Waiting.jpg')) . "), (4, 5, 101, 1, 1, '902'), (4, 3, 101, 1, 1, " . $db->quote($image('folder.jpg')) . '),'
+			. ' (2, 1, 101, 1, 1, ' . $db->quote($image('before.jpg')) . ')')->execute();
+		$db->setQuery("INSERT INTO #__flexicontent_versions (item_id, version_id, comment) VALUES (101, 2, ''), (101, 3, ''), (101, 4, '')")->execute();
+		$new = array(901, 902, 903, 904);
+		$same(array(903, 904), $model->getDeletable($new), 'files of a waiting change are in use, files of an older version and of a folder mode field are not');
+		$same($new, $model->getDeletable($new, array(101)), 'the waiting change of an ignored item does not count');
+		$same(array(101), array_keys($model->getFilesUsageItems(array(901, 902), $image_ids)), 'the warning names the item of the waiting change');
+		$same(array(901), array_values($image_ids), 'the image of a waiting change can not be unlinked');
+		$same(array(903, 904), array_values(array_intersect($new, $model->getOrphanFileIds(0)['ids'])), 'files of a waiting change are not orphans');
+		$db->setQuery('UPDATE #__content SET version = 4 WHERE id = 101')->execute();
+		$same($new, $model->getDeletable($new), 'an approved change is no longer waiting, the current values decide');
 
 		/**
 		 * 3. Ids of viewable categories: the list equals the sub-query

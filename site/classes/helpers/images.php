@@ -317,6 +317,24 @@ class flexicontent_images
 
 
 	/**
+	 * Sub-folder for the thumbnails of images that are selected from any folder of the site. It depends on the folder of
+	 * the image and on the field: images with the same name in other folders, or other thumbnail sizes, have their own files
+	 *
+	 * @param   string  $mode_folder  'mediaman' or 'intro_full'
+	 * @param   int     $field_id     Id of the image field
+	 * @param   string  $image_path   Image path relative to the site root
+	 *
+	 * @return  string
+	 */
+	static function thumbSubfolder($mode_folder, $field_id, $image_path)
+	{
+		$folder = dirname(str_replace('\\', '/', urldecode((string) $image_path)));
+
+		return $mode_folder . '/' . substr(md5((int) $field_id . ':' . $folder), 0, 10);
+	}
+
+
+	/**
 	 * Whether an image path that comes from content (the text of an item, a URL registered as file, a thumbnail URL
 	 * written by hand in a template) may be given to phpThumb, which would sign the URL: a path inside the site,
 	 * of an image type, outside the folders that FLEXIcontent keeps away from the public

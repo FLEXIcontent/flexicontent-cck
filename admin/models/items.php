@@ -2421,6 +2421,17 @@ class FlexicontentModelItems extends FCModelAdminList
 						$this->insertCopyRows($insert . 'VALUES ', $this->copyFieldTuples($fields, $newId, $translation));
 						unset($fields);
 					}
+
+					// Files that belong to one item, e.g. the images folder of an image field
+					$this->copyFieldFiles(
+						(object) array('id' => (int) $sourceid, 'language' => $item->language),
+						(object) array(
+							'id' => $newId,
+							'language' => $row->language,
+							'is_translation' => $method == 99 && $item->language != '*' && $row->language != '*' && flexicontent_db::useAssociations(),
+						)
+					);
+
 					$this->_db->setQuery('UPDATE IGNORE #__flexicontent_fields_item_relations'
 						. ' SET value_integer = CAST(value AS SIGNED), value_decimal = CAST(value AS DECIMAL(65,15)),'
 						. ' value_datetime = CAST(value AS DATETIME) WHERE item_id = ' . $newId)->execute();
@@ -2553,6 +2564,25 @@ class FlexicontentModelItems extends FCModelAdminList
 		}
 
 		return $total_cnt;
+	}
+
+
+	/**
+	 * Let the fields copy the files that they keep for a single item
+	 *
+	 * @param   object  $source  The copied item: id, language
+	 * @param   object  $copy    The new item: id, language, is_translation
+	 */
+	private function copyFieldFiles($source, $copy)
+	{
+		$fields = $this->_db->setQuery('SELECT f.* FROM #__flexicontent_fields AS f WHERE f.iscore = 0 AND f.field_type = ' . $this->_db->quote('image')
+			. ' AND EXISTS (SELECT 1 FROM #__flexicontent_fields_item_relations AS r WHERE r.field_id = f.id AND r.item_id = ' . (int) $source->id . ')')->loadObjectList();
+
+		foreach ($fields as $field)
+		{
+			$field->parameters = new \Joomla\Registry\Registry($field->attribs);
+			FLEXIUtilities::call_FC_Field_Func($field->field_type, 'onCopyItemField', array(&$field, &$source, &$copy));
+		}
 	}
 
 
@@ -3428,6 +3458,8 @@ class FlexicontentModelItems extends FCModelAdminList
 		$cid = ArrayHelper::toInteger($cid);
 		$cid_list = implode( ',', $cid );
 
+		$imagePlan = $this->captureImageDeletion($cid);
+
 		/**
 		 * Get records using the model, we need an array of records to use for calling the events
 		 */
@@ -3457,10 +3489,19 @@ class FlexicontentModelItems extends FCModelAdminList
 		 */
 		if ($this->event_before_delete) foreach($record_arr as $record)
 		{
-			// Trigger Event 'event_before_delete' e.g. 'onContentBeforeDelete' of flexicontent or content plugins
-			FLEXI_J40GE
-				? $app->triggerEvent($this->event_before_delete, array($this->event_context, $record))
-				: $dispatcher->trigger($this->event_before_delete, array($this->event_context, $record));
+			// The system plugin captures the same information for native Joomla deletions only.
+			require_once JPATH_ADMINISTRATOR . '/components/com_flexicontent/models/base/base.php';
+			$was_internal = FCModelAdmin::internalContentEvents(true);
+			try
+			{
+				FLEXI_J40GE
+					? $app->triggerEvent($this->event_before_delete, array($this->event_context, $record))
+					: $dispatcher->trigger($this->event_before_delete, array($this->event_context, $record));
+			}
+			finally
+			{
+				FCModelAdmin::internalContentEvents($was_internal);
+			}
 
 			// Trigger Event 'onBeforeDeleteField' to allow fields to cleanup any custom data
 			$fields = $model->getExtrafields($force=true);
@@ -3471,9 +3512,54 @@ class FlexicontentModelItems extends FCModelAdminList
 			}
 		}
 
-		/**
-		 * Delete language association, before deleting the items
-		 */
+		// Delete content through Joomla's table API, including its nested ACL asset.
+		$deleted = array();
+		$error   = '';
+
+		foreach ($cid as $id)
+		{
+			try
+			{
+				$table = new \Joomla\CMS\Table\Content(\Joomla\CMS\Factory::getContainer()->get(\Joomla\Database\DatabaseInterface::class));
+				if (!$table->load($id) || !$table->delete($id))
+				{
+					$error = $table->getError() ?: 'The item could not be deleted.';
+				}
+			}
+			catch (\Throwable $e)
+			{
+				$error = $e->getMessage();
+			}
+
+			if ($error !== '') break;
+
+			$deleted[] = $id;
+		}
+
+		// The items before the failed one are gone: remove their other data too
+		if ($error !== '')
+		{
+			$this->setError($error);
+
+			if (!$deleted) return false;
+
+			$cid        = $deleted;
+			$cid_list   = implode(',', $cid);
+			$record_arr = array_filter($record_arr, static function ($record) use ($deleted) { return in_array((int) $record->id, $deleted, true); });
+		}
+
+		// Delete the language associations only for confirmed deletions.
+		$confirmed = $this->finishImageDeletion($cid, $imagePlan);
+		if (count($confirmed) !== count($cid))
+		{
+			$error = $error ?: 'The item could not be deleted.';
+			$this->setError($error);
+			if (!$confirmed) return false;
+
+			$cid = $confirmed;
+			$record_arr = array_filter($record_arr, static function ($record) use ($cid) { return in_array((int) $record->id, $cid, true); });
+		}
+
 		foreach($record_arr as $record)
 		{
 			$query = $this->_db->getQuery(true)
@@ -3483,17 +3569,142 @@ class FlexicontentModelItems extends FCModelAdminList
 			$this->_db->setQuery($query)->execute();
 		}
 
+		$this->deleteItemData($cid);
 
-		// Delete content through Joomla's table API, including its nested ACL asset.
-		foreach ($cid as $id)
+		/**
+		 * Trigger onAfterDelete event
+		 */
+		// The data is removed already, the FLEXIcontent system plugin leaves these events alone
+		require_once JPATH_ADMINISTRATOR . '/components/com_flexicontent/models/base/base.php';
+		$was_internal = FCModelAdmin::internalContentEvents(true);
+
+		try
 		{
-			$table = new \Joomla\CMS\Table\Content(\Joomla\CMS\Factory::getContainer()->get(\Joomla\Database\DatabaseInterface::class));
-			if (!$table->load($id) || !$table->delete($id))
+			if ($this->event_after_delete) foreach($record_arr as $record)
 			{
-				$this->setError($table->getError() ?: 'The item could not be deleted.');
-				return false;
+				// Trigger Event 'event_before_delete' e.g. 'onContentAfterDelete' of flexicontent or content plugins
+				FLEXI_J40GE
+					? $app->triggerEvent($this->event_after_delete, array($this->event_context, $record))
+					: $dispatcher->trigger($this->event_after_delete, array($this->event_context, $record));
 			}
 		}
+		finally
+		{
+			FCModelAdmin::internalContentEvents($was_internal);
+		}
+
+		return $error === '';
+	}
+
+
+	/**
+	 * Read the actual type of each article and its translations before Joomla removes the associations.
+	 * Only the exact default language owns a shared folder, as in getOriginalContentItemids().
+	 */
+	public function captureImageDeletion(array $ids)
+	{
+		$ids = array_filter(array_map('intval', $ids));
+		if (!$ids) return array();
+
+		$db = $this->_db;
+		$rows = $db->setQuery('SELECT i.id AS item_id, i.language, f.id, f.label, f.attribs, f.untranslatable'
+			. ' FROM #__content AS i'
+			. ' JOIN #__flexicontent_items_ext AS e ON e.item_id = i.id'
+			. ' JOIN #__flexicontent_fields_type_relations AS r ON r.type_id = e.type_id'
+			. ' JOIN #__flexicontent_fields AS f ON f.id = r.field_id'
+			. ' WHERE f.published = 1 AND f.field_type = ' . $db->quote('image')
+			. ' AND i.id IN (' . implode(',', $ids) . ')')->loadObjectList();
+
+		$plan = $owners = array();
+		$default = flexicontent_html::getSiteDefaultLang();
+		foreach ($rows as $field)
+		{
+			$field->parameters = new \Joomla\Registry\Registry($field->attribs);
+			if ((int) $field->parameters->get('image_source', 0) < 1) continue;
+
+			$id = (int) $field->item_id;
+			$plan[$id]['fields'][$field->id] = $field;
+			if ($field->language === $default && ($field->untranslatable || $field->parameters->get('of_usage', 0)))
+			{
+				$owners[$id] = $id;
+				$plan[$id]['targets'][$field->id] = array();
+			}
+		}
+
+		if ($owners)
+		{
+			$links = $db->setQuery('SELECT a.id AS owner_id, b.id, r.field_id'
+				. ' FROM #__associations AS a'
+				. ' JOIN #__associations AS b ON b.' . $db->quoteName('key') . ' = a.' . $db->quoteName('key') . ' AND b.context = a.context AND b.id <> a.id'
+				. ' JOIN #__flexicontent_items_ext AS e ON e.item_id = b.id'
+				. ' JOIN #__flexicontent_fields_type_relations AS r ON r.type_id = e.type_id'
+				. ' WHERE a.context = ' . $db->quote('com_content.item')
+				. ' AND a.id IN (' . implode(',', $owners) . ')')->loadObjectList();
+
+			foreach ($links as $link)
+			{
+				if (isset($plan[$link->owner_id]['targets'][$link->field_id]))
+				{
+					$plan[$link->owner_id]['targets'][$link->field_id][] = (int) $link->id;
+				}
+			}
+		}
+
+		return $plan;
+	}
+
+
+	/** Return only absent articles. A successful event alone is insufficient evidence of deletion. */
+	public function finishImageDeletion(array $ids, array $plan)
+	{
+		$ids = array_filter(array_map('intval', $ids));
+		if (!$ids) return array();
+
+		$check = $ids;
+		foreach ($plan as $entry)
+		{
+			foreach ($entry['targets'] ?? array() as $targets)
+			{
+				$check = array_merge($check, $targets);
+			}
+		}
+
+		$live = $this->_db->setQuery('SELECT id FROM #__content WHERE id IN (' . implode(',', array_unique($check)) . ')')->loadColumn();
+		if (!is_array($live)) return array();
+
+		$deleted = array_values(array_diff($ids, $live));
+		foreach ($deleted as $id)
+		{
+			$item = (object) array('id' => $id);
+			foreach ($plan[$id]['fields'] ?? array() as $field)
+			{
+				$targets = array_intersect($plan[$id]['targets'][$field->id] ?? array(), $live);
+				FLEXIUtilities::call_FC_Field_Func('image', 'onAfterDeleteField', array(&$field, &$item, $targets));
+			}
+		}
+
+		return $deleted;
+	}
+
+
+	/**
+	 * Remove everything that is stored about deleted items outside of the article itself. Also used by the system plugin,
+	 * for articles that are deleted in Joomla's own Articles manager or by its Web Services
+	 *
+	 * @param   array  $cid  Ids of items that were deleted
+	 *
+	 * @return  void
+	 */
+	public function deleteItemData(array $cid)
+	{
+		$cid = array_filter(ArrayHelper::toInteger($cid));
+
+		if (!$cid)
+		{
+			return;
+		}
+
+		$cid_list = implode(',', $cid);
 
 		$this->_db->setQuery('DELETE FROM #__flexicontent_basicsearch_index WHERE item_id IN (' . $cid_list . ')')->execute();
 		$this->_db->setQuery('DELETE FROM #__flexicontent_advsearch_index WHERE item_id IN (' . $cid_list . ')')->execute();
@@ -3610,29 +3821,45 @@ class FlexicontentModelItems extends FCModelAdminList
 
 
 		// ***
-		// *** Delete favoured records of the item
+		// *** Delete favoured records of the item (type 1 are favoured categories)
 		// ***
 		$query = 'DELETE FROM #__flexicontent_favourites'
-			. ' WHERE itemid IN ('. $cid_list .')'
+			. ' WHERE type = 0 AND itemid IN ('. $cid_list .')'
 		;
 		$this->_db->setQuery($query)->execute();
 
 
+		// ***
+		// *** Delete the comments / questions of the item and the subscriptions to them
+		// ***
+		require_once JPATH_ADMINISTRATOR . '/components/com_flexicontent/helpers/discussion/discussion.php';
+		FlexicontentDiscussion::deleteOf('content_id', $cid);
 
 
+		// ***
+		// *** Delete the reviews and the votes of the item
+		// ***
+		$review_ids = $this->_db->setQuery('SELECT id FROM #__flexicontent_reviews'
+			. ' WHERE type = ' . $this->_db->Quote('item') . ' AND content_id IN (' . $cid_list . ')')->loadColumn();
 
-		/**
-		 * Trigger onAfterDelete event
-		 */
-		if ($this->event_after_delete) foreach($record_arr as $record)
+		foreach (array_chunk(ArrayHelper::toInteger($review_ids), 1000) as $chunk)
 		{
-			// Trigger Event 'event_before_delete' e.g. 'onContentAfterDelete' of flexicontent or content plugins
-			FLEXI_J40GE
-				? $app->triggerEvent($this->event_after_delete, array($this->event_context, $record))
-				: $dispatcher->trigger($this->event_after_delete, array($this->event_context, $record));
+			$review_list = implode(',', $chunk);
+			$this->_db->setQuery('DELETE FROM #__flexicontent_reviews_translations WHERE review_id IN (' . $review_list . ')')->execute();
+			$this->_db->setQuery('DELETE FROM #__flexicontent_reviews_useful WHERE review_id IN (' . $review_list . ')')->execute();
+			$this->_db->setQuery('DELETE FROM #__flexicontent_reviews WHERE id IN (' . $review_list . ')')->execute();
 		}
 
-		return true;
+		$this->_db->setQuery('DELETE FROM #__content_rating WHERE content_id IN (' . $cid_list . ')')->execute();
+		$this->_db->setQuery('DELETE FROM #__flexicontent_items_extravote WHERE content_id IN (' . $cid_list . ')')->execute();
+
+
+		// ***
+		// *** Delete the records of the download links inside the text of the item, and of the sent expiry mails
+		// ***
+		$this->_db->setQuery('DELETE FROM #__flexicontent_file_usage WHERE id IN (' . $cid_list . ')'
+			. ' AND context IN (' . $this->_db->Quote('com_content.article') . ', ' . $this->_db->Quote('com_content.form') . ')')->execute();
+		$this->_db->setQuery('DELETE FROM #__flexicontent_expiry_mail WHERE item_id IN (' . $cid_list . ')')->execute();
 	}
 
 

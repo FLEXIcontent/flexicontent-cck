@@ -2002,6 +2002,66 @@ class FlexicontentModelFilemanager extends FCModelAdminList
 
 
 	/**
+	 * Files that are used by a change that waits for approval: such a change is stored only as a version of the item that is
+	 * newer than its current version. Without these a file could be deleted before its item is approved
+	 *
+	 * @return  array  array('ids' => array(file id => array(item id => title)), 'names' => array(lower case file name => array(item id => title)))
+	 *
+	 * @since   5.5.0
+	 */
+	protected function getWaitingUses()
+	{
+		$db = $this->_db;
+		$uses = array('ids' => array(), 'names' => array());
+
+		// The items first: the table of the values is too large to be read for each check
+		$query = 'SELECT DISTINCT i.id FROM #__content AS i JOIN #__flexicontent_versions AS v ON v.item_id = i.id AND v.version_id > i.version';
+		$item_ids = ArrayHelper::toInteger($db->setQuery($query)->loadColumn());
+
+		if (!$item_ids)
+		{
+			return $uses;
+		}
+
+		// 'image' fields store the file name and may use other sources than the file manager
+		$field_ids = $this->getFieldsUsingDBmode('image');
+		$image_fields = 'fi.field_type = ' . $db->Quote('image')
+			. ($field_ids ? ' AND fi.id IN (' . implode(',', ArrayHelper::toInteger($field_ids)) . ')' : '');
+
+		$query = 'SELECT iv.item_id, iv.value, i.title, fi.field_type'
+			. ' FROM #__flexicontent_items_versions AS iv'
+			. ' JOIN #__content AS i ON i.id = iv.item_id AND iv.version > i.version'
+			. ' JOIN #__flexicontent_fields AS fi ON fi.id = iv.field_id'
+			. ' AND (fi.field_type IN (' . $db->Quote('file') . ',' . $db->Quote('mediafile') . ') OR (' . $image_fields . '))'
+			. ' WHERE iv.item_id IN (';
+
+		foreach (array_chunk($item_ids, 500) as $chunk)
+		{
+			foreach ($db->setQuery($query . implode(',', $chunk) . ')')->loadObjectList() as $row)
+			{
+				if ($row->field_type !== 'image')
+				{
+					$uses['ids'][(int) $row->value][(int) $row->item_id] = $row->title;
+					continue;
+				}
+
+				$value = flexicontent_security::unserialize($row->value);
+
+				foreach (is_array($value) ? array($value['originalname'] ?? '', $value['existingname'] ?? '') : array($row->value) as $name)
+				{
+					if (is_scalar($name) && (string) $name !== '')
+					{
+						$uses['names'][StringHelper::strtolower((string) $name)][(int) $row->item_id] = $row->title;
+					}
+				}
+			}
+		}
+
+		return $uses;
+	}
+
+
+	/**
 	 * Method to get the ids of orphaned files, i.e. files (records) that are not used by any item
 	 * (file / mediafile fields, image fields using the file name, download links added via Fcfile XTD button)
 	 *
@@ -2027,6 +2087,9 @@ class FlexicontentModelFilemanager extends FCModelAdminList
 		{
 			$used[(int) $file_id] = 1;
 		}
+
+		$waiting = $this->getWaitingUses();
+		$used += $waiting['ids'];
 
 		// All columns that are needed for listing the files are retrieved here, to avoid another pass over the files later
 		$all = $db->setQuery('SELECT id, filename, filename_original, altname, url, secure, uploaded FROM #__flexicontent_files')->loadObjectList('id');
@@ -2082,7 +2145,8 @@ class FlexicontentModelFilemanager extends FCModelAdminList
 
 		foreach ($candidates as $file_id)
 		{
-			if ($all[$file_id]->filename !== '' && isset($used_names[$all[$file_id]->filename]))
+			if ($all[$file_id]->filename !== '' && (isset($used_names[$all[$file_id]->filename])
+				|| isset($waiting['names'][StringHelper::strtolower($all[$file_id]->filename)])))
 			{
 				continue;
 			}
@@ -2155,6 +2219,27 @@ class FlexicontentModelFilemanager extends FCModelAdminList
 			. ' WHERE u.context = ' . $db->Quote('com_content.article')
 			. ' AND u.file_id IN (' . $file_ids_list . ')';
 		$rows = array_merge($rows, $db->setQuery($query)->loadObjectList());
+
+		// (d) Changes of items that wait for approval
+		$waiting = $this->getWaitingUses();
+
+		if ($waiting['ids'] || $waiting['names'])
+		{
+			foreach ($db->setQuery('SELECT id, filename FROM #__flexicontent_files WHERE id IN (' . $file_ids_list . ')')->loadObjectList() as $file)
+			{
+				$in_images = $waiting['names'][StringHelper::strtolower($file->filename)] ?? array();
+
+				if ($in_images)
+				{
+					$imageFileIds[(int) $file->id] = (int) $file->id;
+				}
+
+				foreach (($waiting['ids'][(int) $file->id] ?? array()) + $in_images as $item_id => $title)
+				{
+					$rows[] = (object) array('file_id' => (int) $file->id, 'item_id' => $item_id, 'title' => $title);
+				}
+			}
+		}
 
 		$items = array();
 
@@ -2292,6 +2377,23 @@ class FlexicontentModelFilemanager extends FCModelAdminList
 			}
 
 			$allowed_cid[] = $file_id;
+		}
+
+		// Files of changes that wait for approval are in use too
+		$waiting = $allowed_cid ? $this->getWaitingUses() : array('ids' => array(), 'names' => array());
+
+		if ($waiting['ids'] || $waiting['names'])
+		{
+			$ignored_items = array_flip(ArrayHelper::toInteger((array) ($ignored ?: array())));
+			$query = 'SELECT id, filename FROM #__flexicontent_files WHERE id IN (' . implode(',', ArrayHelper::toInteger($allowed_cid)) . ')';
+			$names = array_column($this->_db->setQuery($query)->loadObjectList(), 'filename', 'id');
+
+			$allowed_cid = array_values(array_filter($allowed_cid, static function ($file_id) use ($waiting, $names, $ignored_items)
+			{
+				$items = ($waiting['ids'][(int) $file_id] ?? array()) + ($waiting['names'][StringHelper::strtolower((string) ($names[$file_id] ?? ''))] ?? array());
+
+				return !array_diff_key($items, $ignored_items);
+			}));
 		}
 
 		return $allowed_cid;

@@ -30,6 +30,7 @@ jobs:
           php -d error_reporting=-1 tests/automatic-checkin.php
           php -d error_reporting=-1 tests/favourites-controller.php
           php -d error_reporting=-1 tests/favourites-toggle-label.php
+          php -d error_reporting=-1 tests/discussion-deleted-items.php
           php -d error_reporting=-1 tests/gallery-options.php
           php -d error_reporting=-1 tests/date-timestamp-save.php
           php -d error_reporting=-1 tests/publish-schedule.php
@@ -46,6 +47,7 @@ jobs:
           php -d error_reporting=-1 tests/module-css-lengths.php
           php -d error_reporting=-1 tests/filter-heights.php
           php -d error_reporting=-1 tests/upload-field-restrictions.php
+          php -d error_reporting=-1 tests/upload-name-without-letters.php
           php -d error_reporting=-1 tests/template-deletion.php
           php -d error_reporting=-1 tests/delete-fields-in-use.php
           php -d error_reporting=-1 tests/filemanager-script-paths.php
@@ -60,6 +62,7 @@ jobs:
           php -d error_reporting=-1 tests/weblink-other-host.php
           php -d error_reporting=-1 tests/admin-list-statistics.php
           php -d error_reporting=-1 tests/joomla-record-hits.php
+          php -d error_reporting=-1 tests/native-article-deletion.php
           php -d error_reporting=-1 tests/merge-params-list-values.php
           php -d error_reporting=-1 tests/group-by-columns.php
           php -d error_reporting=-1 tests/delete-advanced-search-rows.php
@@ -112,6 +115,7 @@ jobs:
           php -d error_reporting=-1 tests/authoritems-route.php
           php -d error_reporting=-1 tests/relation-values.php
           php -d error_reporting=-1 tests/relation-associations.php
+          php -d error_reporting=-1 tests/delete-item-with-shared-images.php
           php -d error_reporting=-1 tests/relation-no-access-keeps-values.php
           php -d error_reporting=-1 tests/batch-values.php
           php -d error_reporting=-1 tests/batch-copy-memory.php
@@ -120,6 +124,7 @@ jobs:
           php -d error_reporting=-1 tests/unpublished-field-values.php
           php -d error_reporting=-1 tests/item-category.php
           php -d error_reporting=-1 tests/strict-mode-records.php
+          php -d error_reporting=-1 tests/images-of-refused-new-item.php
           php -d error_reporting=-1 tests/sql-mode-untouched.php
           php -d error_reporting=-1 tests/category-csv.php
           php -d error_reporting=-1 tests/embedded-item.php
@@ -140,6 +145,7 @@ jobs:
           php -d error_reporting=-1 tests/template-cache-folders.php
           php -d error_reporting=-1 tests/extra-votes-without-rating.php
           php -d error_reporting=-1 tests/address-allowed-countries.php
+          php -d error_reporting=-1 tests/copied-item-images.php
           php -d error_reporting=-1 tests/plain-page-item-data.php
           php -d error_reporting=-1 tests/item-save-core-index.php
           php -d error_reporting=-1 tests/hidden-permissions-panel.php
@@ -156,7 +162,9 @@ jobs:
           php -d error_reporting=-1 tests/search-type-scope.php
           php -d error_reporting=-1 tests/category-ignored-words-notice.php
           php -d error_reporting=-1 tests/thumbnail-widths.php
+          php -d error_reporting=-1 tests/replaced-image-file.php
           php -d error_reporting=-1 tests/webp-generation.php
+          php -d error_reporting=-1 tests/media-thumbnail-folders.php
           php -d error_reporting=-1 tests/falang-inline.php
           php -d error_reporting=-1 tests/falang-inline-save.php
           php -d error_reporting=-1 tests/falang-inline-form.php
@@ -208,6 +216,7 @@ jobs:
           php -d error_reporting=-1 tests/file-reference-rules.php
           php -d error_reporting=-1 tests/file-manager-batches.php
           php -d error_reporting=-1 tests/file-picker-existing-files.php
+          php -d error_reporting=-1 tests/media-manager-preview.php
           php -d error_reporting=-1 tests/counters-and-coupons.php
           php -d error_reporting=-1 tests/thumbnail-remote-hosts.php
           php -d error_reporting=-1 tests/external-script-pins.php

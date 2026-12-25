@@ -1289,6 +1289,38 @@ class FlexicontentDiscussion
 
 
 	/**
+	 * Remove the comments and the subscriptions of items or of fields that are deleted
+	 *
+	 * @param   string  $column  content_id or field_id
+	 * @param   array   $ids     The deleted items or fields
+	 */
+	public static function deleteOf($column, array $ids)
+	{
+		$ids = array_values(array_unique(array_filter(array_map('intval', $ids))));
+
+		if (!$ids || !in_array($column, array('content_id', 'field_id'), true))
+		{
+			return;
+		}
+
+		$db       = static::db();
+		$where    = ' WHERE ' . $column . ' IN (' . implode(',', $ids) . ')';
+		$comments = array_map('intval', $db->setQuery('SELECT id FROM #__flexicontent_comments' . $where)->loadColumn() ?: array());
+
+		foreach (array_chunk($comments, 1000) as $chunk)
+		{
+			foreach (array('votes', 'reactions', 'translations') as $table)
+			{
+				$db->setQuery('DELETE FROM #__flexicontent_comments_' . $table . ' WHERE comment_id IN (' . implode(',', $chunk) . ')')->execute();
+			}
+		}
+
+		$db->setQuery('DELETE FROM #__flexicontent_comments' . $where)->execute();
+		$db->setQuery('DELETE FROM #__flexicontent_comments_subscriptions' . $where)->execute();
+	}
+
+
+	/**
 	 * Translate published comments automatically, if it is enabled in the field: the missing translations are added
 	 * and the outdated machine translations are updated. A failure never stops saving the comment, it is logged
 	 *

@@ -171,7 +171,8 @@ class flexicontent_security
     /**
      * Check that the current user may make a file record a value of a file field of an item.
      *
-     * A file that is already a value of that field in that item is kept. Otherwise the rule of the file picker applies:
+     * A file that is already a value of that field in that item, or in a version of it (a change that waits for approval),
+     * is kept. Otherwise the rule of the file picker applies:
      * own uploads, or any file for users who may view all files. A file that the same field already offers in another
      * item that the user may view is accepted too (this is what a copy of an item needs).
      */
@@ -184,6 +185,12 @@ class flexicontent_security
         $db   = \Joomla\CMS\Factory::getContainer()->get(\Joomla\Database\DatabaseInterface::class);
 
         if ($item_id > 0 && $db->setQuery('SELECT 1 FROM #__flexicontent_fields_item_relations WHERE field_id = ' . $field_id
+            . ' AND item_id = ' . $item_id . ' AND value = ' . $db->quote((string) $file_id), 0, 1)->loadResult())
+        {
+            return true;
+        }
+
+        if ($item_id > 0 && $db->setQuery('SELECT 1 FROM #__flexicontent_items_versions WHERE field_id = ' . $field_id
             . ' AND item_id = ' . $item_id . ' AND value = ' . $db->quote((string) $file_id), 0, 1)->loadResult())
         {
             return true;
@@ -954,9 +961,10 @@ class flexicontent_security
      * item that the user may view is accepted too (this is what a copy of an item needs); users who may view all files
      * can take it from any item, unless the field is limited to the uploader.
      *
-     * Values that the item already has are not looked at here, the caller keeps them.
+     * Values that the item already has are not looked at here, the caller keeps them. An image that the field has in a
+     * version of the item $item_id is accepted, so that a user can approve the change of an author.
      */
-    public static function canAssignImageToField($field, $filename, $user = null)
+    public static function canAssignImageToField($field, $filename, $user = null, $item_id = 0)
     {
         $field_id = isset($field->id) ? (int) $field->id : 0;
         if ($field_id <= 0 || !is_string($filename) || $filename === '') return false;
@@ -992,6 +1000,13 @@ class flexicontent_security
             $data = self::unserialize($value);
             return (is_array($data) ? ($data['originalname'] ?? null) : $value) === $filename;
         };
+
+        if ((int) $item_id > 0)
+        {
+            $values = $db->setQuery('SELECT value FROM #__flexicontent_items_versions WHERE field_id = ' . $field_id . ' AND item_id = ' . (int) $item_id
+                . ' AND (value = ' . $db->quote($filename) . ' OR value LIKE ' . $like . ')')->loadColumn();
+            foreach ((array) $values as $value) if ($named($value)) return true;
+        }
 
         // Users who may view all files can take it from any item
         if ($any_file)
