@@ -6636,10 +6636,17 @@ class ParentClassItem extends FCModelAdmin
 		$cats = ArrayHelper::toInteger($cats);
 		$featured_cats = ArrayHelper::toInteger($featured_cats);
 
-		// Auto-assign a not set main category, to be the first out of secondary categories,
-		if ( empty($data['catid']) && !empty($cats[0]) )
+		// Auto-assign a not set main category: keep the one of an existing item, else use the first out of secondary categories
+		if ( empty($data['catid']) )
 		{
-			$data['catid'] = $cats[0];
+			if (!empty($item->id) && !empty($item->catid) && (!$cats || in_array((int) $item->catid, $cats, true)))
+			{
+				$data['catid'] = (int) $item->catid;
+			}
+			elseif (!empty($cats[0]))
+			{
+				$data['catid'] = $cats[0];
+			}
 		}
 
 		$cats_indexed = array_flip($cats);

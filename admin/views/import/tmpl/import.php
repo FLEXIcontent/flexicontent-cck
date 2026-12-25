@@ -535,6 +535,14 @@ $tabCnt[$tabSetCnt] = 0;
 				</td>
 			</tr>
 			<tr>
+				<td colspan="3">
+					<label for="fc_csv_escaped">
+						<input type="checkbox" id="fc_csv_escaped" name="fc_csv_escaped" value="1" autocomplete="off" />
+						<?php echo \Joomla\CMS\Language\Text::_('FLEXI_CSV_DECODE_ITEM_EXPORT'); ?>
+					</label>
+				</td>
+			</tr>
+			<tr>
 				<td class="key">
 					<label class="label" for="field_separator"><?php echo \Joomla\CMS\Language\Text::_( 'FLEXI_CSV_FIELD_SEPARATOR' ); ?> </label>
 				</td>

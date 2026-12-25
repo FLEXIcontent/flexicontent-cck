@@ -127,9 +127,11 @@ jobs:
           php -d error_reporting=-1 tests/images-of-refused-new-item.php
           php -d error_reporting=-1 tests/sql-mode-untouched.php
           php -d error_reporting=-1 tests/category-csv.php
+          php -d error_reporting=-1 tests/backend-csv-cells.php
           php -d error_reporting=-1 tests/embedded-item.php
           php -d error_reporting=-1 tests/csv-message.php
           php -d error_reporting=-1 tests/import-rows.php
+          php -d error_reporting=-1 tests/import-interrupted-row.php
           php -d error_reporting=-1 tests/options-rule-sync.php
           php -d error_reporting=-1 tests/cache-path.php
           php -d error_reporting=-1 tests/category-permissions-asset.php
@@ -143,6 +145,7 @@ jobs:
           php -d error_reporting=-1 tests/category-tree-cache.php
           php -d error_reporting=-1 tests/category-publication-cache.php
           php -d error_reporting=-1 tests/template-cache-folders.php
+          php -d error_reporting=-1 tests/csv-update-main-category.php
           php -d error_reporting=-1 tests/extra-votes-without-rating.php
           php -d error_reporting=-1 tests/address-allowed-countries.php
           php -d error_reporting=-1 tests/copied-item-images.php
@@ -157,6 +160,7 @@ jobs:
           php -d error_reporting=-1 tests/list-totals.php
           php -d error_reporting=-1 tests/request-page-limits.php
           php -d error_reporting=-1 tests/csv-list.php
+          php -d error_reporting=-1 tests/csv-update-image-values.php
           php -d error_reporting=-1 tests/like-search.php
           php -d error_reporting=-1 tests/short-search-words.php
           php -d error_reporting=-1 tests/search-type-scope.php

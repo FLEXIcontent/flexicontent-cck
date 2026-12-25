@@ -117,6 +117,16 @@ class FlexicontentModelAppsman extends \Joomla\CMS\MVC\Model\ListModel
 		foreach($rows as $row)
 		{
 			$row[$id_colname] = $clear_id && $id_colname  ?  0  :  $row[$id_colname];
+
+			// A spreadsheet runs a cell that starts with one of these characters as a formula: mark it as text. Plain numbers are left as they are
+			foreach ($row as $col => $value)
+			{
+				if (is_string($value) && $value !== '' && strpbrk($value[0], "=+-@\t\r") !== false && !is_numeric($value))
+				{
+					$row[$col] = "'" . $value;
+				}
+			}
+
 			fputcsv($temp_stream, array_values($row), $delimiter, $enclosure, $escape_char);
 		}
 

@@ -45,6 +45,98 @@ final class FlexicontentImportRows
 		return !is_link($file) && is_file($file) ? $file : false;
 	}
 
+	/** The open row file of the running import step */
+	private static $job = null;
+
+	private static function jobPath($id)
+	{
+		if (!is_string($id) || !preg_match('/^[a-f0-9]{40}$/D', $id)) return false;
+		$dir = self::directory();
+		if (!$dir)
+		{
+			$dir = rtrim((string) \Joomla\CMS\Factory::getApplication()->get('tmp_path', JPATH_ROOT . '/tmp'), '/\\');
+			if (!is_dir($dir) || !is_writable($dir)) return false;
+		}
+		$file = $dir . DIRECTORY_SEPARATOR . $id . '.row';
+		return is_link($file) ? false : $file;
+	}
+
+	/** Create only at preparation time. A missing checkpoint on resume must never restart at row one. */
+	public static function createJob(): string
+	{
+		$id = bin2hex(random_bytes(20));
+		self::openJob($id, 'x+b');
+		try
+		{
+			self::markRow(0, true);
+		}
+		catch (RuntimeException $e)
+		{
+			self::removeJob($id);
+			throw $e;
+		}
+		self::$job = null;
+		return $id;
+	}
+
+	private static function openJob($id, string $mode): void
+	{
+		self::$job = null;
+		$file = self::jobPath($id);
+		$stream = $file ? @fopen($file, $mode) : false;
+		if (!$stream) throw new RuntimeException('Cannot open the import checkpoint');
+		if (!@flock($stream, LOCK_EX | LOCK_NB, $busy))
+		{
+			fclose($stream);
+			if ($busy) throw new RuntimeException('The previous import step is still running', 409);
+			throw new RuntimeException('Cannot lock the import checkpoint');
+		}
+		self::$job = $stream;
+	}
+
+	/** Hold the lock throughout the batch. Only one row may be in progress. */
+	public static function resumeJob($id): array
+	{
+		self::openJob($id, 'r+b');
+		$text = @stream_get_contents(self::$job, 22);
+		if (!is_string($text) || !preg_match('/^(\d{10}) (\d{10})$/D', $text, $m)
+			|| !in_array((int) $m[1] - (int) $m[2], array(0, 1), true))
+		{
+			self::$job = null;
+			throw new RuntimeException('Invalid import checkpoint');
+		}
+		return array((int) $m[1], (int) $m[2]);
+	}
+
+	/** Read progress under the same lock, never during a partial write. */
+	public static function finishedRow($id): int
+	{
+		$rows = self::resumeJob($id);
+		self::$job = null;
+		return $rows[1];
+	}
+
+	public static function markRow(int $row, bool $finished): void
+	{
+		$record = sprintf('%010d %010d', $row, $finished ? $row : $row - 1);
+		if (!self::$job || !@rewind(self::$job) || @fwrite(self::$job, $record) !== strlen($record)
+			|| !@fflush(self::$job) || (function_exists('fsync') && !@fsync(self::$job)))
+		{
+			throw new RuntimeException('Cannot save the import checkpoint');
+		}
+	}
+
+	public static function removeJob($id): void
+	{
+		if (self::$job)
+		{
+			fclose(self::$job);
+			self::$job = null;
+		}
+		$file = self::jobPath($id);
+		if ($file && is_file($file)) @unlink($file);
+	}
+
 	// Existing Joomla administrator requests, including keepalive, protect a paused import.
 	public static function keepAlive($id): void
 	{
@@ -69,7 +161,7 @@ final class FlexicontentImportRows
 
 		while (($name = readdir($directory)) !== false)
 		{
-			if (!preg_match('/^[a-f0-9]{40}$/D', $name)) continue;
+			if (!preg_match('/^[a-f0-9]{40}(\.row)?$/D', $name)) continue;
 			$file = $dir . DIRECTORY_SEPARATOR . $name;
 			if (is_link($file) || !is_file($file) || @filemtime($file) >= $cutoff) continue;
 			$stream = @fopen($file, 'rb');

@@ -538,6 +538,13 @@ class FlexicontentViewItems extends \Joomla\CMS\MVC\View\HtmlView
 	{
 		$string = (string) $string;
 
+		// A spreadsheet runs a cell that starts with one of these characters as a formula: mark it as text. Plain numbers are left as they are
+		// Escape a literal run of apostrophes before the same characters so decoding removes exactly one.
+		if (preg_match("/^'*[=+\\-@\t\r]/", $string) && !is_numeric($string))
+		{
+			$string = "'" . $string;
+		}
+
 		if (strpos($string, $field_sep) !== false || strpos($string, $record_sep) !== false
 			|| ($field_sep === ',' && (strpos($string, '"') !== false || strpos($string, "\n") !== false)))
 		{

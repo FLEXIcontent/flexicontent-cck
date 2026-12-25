@@ -1235,6 +1235,24 @@ class plgFlexicontent_fieldsImage extends FCField
 		$image_source = $image_source > 1 ? $this->nonImplementedMode($image_source, $field) : $image_source;
 		$target_dir   = (int) $field->parameters->get('target_dir', 1);
 
+		/**
+		 * CSV import that updates an item, and the file has no column for this field: the import posts the values that the item has.
+		 * They are no files to import, keep them as they are and do not look for their names in the import folder
+		 */
+		$import_columns = $is_importcsv ? $app->input->get('import_columns', array(), 'array') : array();
+
+		if ($import_columns && !in_array($field->name, $import_columns, true))
+		{
+			$post = is_array($post) ? $post : array($post);
+
+			foreach ($post as $i => $v)
+			{
+				$post[$i] = is_array($v) ? serialize($v) : $v;
+			}
+
+			return;
+		}
+
 
 		// Set a warning message for overriden/changed files: form.php (frontend) or default.php (backend)
 		if (!$is_importcsv && empty($unique_tmp_itemid))
@@ -1385,6 +1403,7 @@ class plgFlexicontent_fieldsImage extends FCField
 
 		$new_filenames = array();
 		$stored_filenames = null;  // The names that the field has in the item now, loaded when first needed
+		$import_missing = false;  // The import names an image that could not be imported
 		$newpost = array();
 		$new = 0;
 		foreach ($post as $n => $v)
@@ -1475,6 +1494,7 @@ class plgFlexicontent_fieldsImage extends FCField
 					$import_root = realpath($srcpath_original);
 					$dest_file_path = Path::clean( $dest_path_media_full . $filename );
 					$result = false;
+					$stored_name = '';
 					if ($src_file_path && $import_root
 						&& flexicontent_security::isContainedPath($src_file_path, $import_root)
 						&& self::isRasterImage($filename) && is_file($src_file_path) && @getimagesize($src_file_path))
@@ -1485,13 +1505,16 @@ class plgFlexicontent_fieldsImage extends FCField
 							chmod($dest_file_path, 0644);
 						}
 					}
-					elseif (file_exists($dest_file_path))
+					else
 					{
-						$result = true;
+						// Not in the import folder: an image that the item has already is kept, with its own subfolder
+						$stored_filenames ??= array_flip($this->getStoredFilenames($field, $item));
+						$stored_name = isset($stored_filenames[$original]) && self::resolveMediaImage($original, $media_top) ? $original : '';
+						$result = file_exists($dest_file_path);
 					}
-					$v['originalname'] = $result
+					$v['originalname'] = $stored_name ?: ($result
 						? $dest_path_media . $filename  // make sure filename is WITH subfolder
-						: '';
+						: '');
 				}
 
 				elseif ($image_source === 0)
@@ -1515,6 +1538,14 @@ class plgFlexicontent_fieldsImage extends FCField
 						$file_ids = $fman->addlocal(null, $upload_err);
 						reset($file_ids);  // Reset array to point to first element
 						$v['originalname'] = key($file_ids);  // The (first) key of file_ids array is the cleaned up filename
+
+						// Not in the import folder: an image that the item has already is kept
+						if ($v['originalname'] === null)
+						{
+							$stored_filenames ??= array_flip($this->getStoredFilenames($field, $item));
+							$v['originalname'] = isset($stored_filenames[$original]) ? $original : null;
+							$import_missing = $import_missing || $v['originalname'] === null;
+						}
 					}
 				}
 				else
@@ -1633,7 +1664,7 @@ class plgFlexicontent_fieldsImage extends FCField
 
 
 		// Remove no longer used files, if limiting existing image list to current field, or if existing image list is hidden/disabled
-		if ($image_source === 0 && ($field->parameters->get('auto_delete_unused', 1) || !$field->parameters->get('list_all_media_files', 0)))
+		if ($image_source === 0 && !$import_missing && ($field->parameters->get('auto_delete_unused', 1) || !$field->parameters->get('list_all_media_files', 0)))
 		{
 			// The files that the item no longer names are checked and removed after the values are stored, see onAfterSaveField()
 			foreach ($stored_filenames !== null ? array_keys($stored_filenames) : $this->getStoredFilenames($field, $item) as $filename)

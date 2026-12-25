@@ -125,13 +125,39 @@
         const initial = fields(await request(options.countUrl), '|');
         const total = number(initial[1]), batch = number(options.batch);
         if (!batch) throw Error('Import batch must be greater than zero');
-        let done = number(initial[2]), token = initial[3];
+        let done = number(initial[2]), token = initial[3], confirmed = done, stalled = 0;
         progress(done, total);
         while (done < total) {
-          const result = fields(await request(endpoint(options.importUrl, {items_per_call: batch, itemcnt: done, [token]: 1})), '||||');
-          token = result[1];
-          node('statuslog')?.insertAdjacentHTML('beforeend', result.slice(2).join('||||'));
-          done = Math.min(total, done + batch);
+          let response;
+          try {
+            response = await request(endpoint(options.importUrl, {items_per_call: batch, itemcnt: done, [token]: 1}));
+          } catch (error) {
+            // A lost connection leaves the write outcome unknown. Consult the locked checkpoint first.
+            if (!(error instanceof TypeError)) throw error;
+            const warning = document.createElement('div');
+            warning.className = 'fc_import_warning';
+            warning.textContent = 'Connection lost. Review the import log for this batch starting at item ' + (done + 1) + '.';
+            node('statuslog')?.append(warning);
+          }
+          if (response !== undefined) {
+            const result = fields(response, '||||');
+            if (result.at(-2) === 'checkpoint-error') throw Error(result.at(-1));
+            token = result[1];
+            node('statuslog')?.insertAdjacentHTML('beforeend', result.slice(2).join('||||'));
+            done = Math.min(total, done + batch);
+          }
+          if (response === undefined || done === total) {
+            const current = fields(await request(options.countUrl), '|');
+            if (number(current[1]) !== total || number(current[2]) > total || number(current[2]) < confirmed) {
+              throw Error('Import progress changed unexpectedly');
+            }
+            done = number(current[2]);
+            token = current[3];
+            // The step after an interrupted row always gets past it, so two steps without progress are a real stop
+            stalled = done > confirmed ? 0 : stalled + 1;
+            if (stalled > 1) throw Error('The import made no progress after item ' + done);
+            confirmed = done;
+          }
           progress(done, total);
           text('statuscomment', done + ' / ' + total + ' items');
           await pause();
@@ -141,6 +167,8 @@
         if (failed) {
           text('fc_import_failed_box', failed + ' item(s) failed to import, see the red lines below');
           F.show(node('fc_import_failed_box'));
+        } else if (document.querySelector('#statuslog .fc_import_warning')) {
+          text('statuscomment', 'IMPORT FINISHED AFTER CONNECTION LOSS. Check the import log for missing results.');
         }
       } catch (error) { text('statuscomment', 'IMPORT HALTED: ' + error.message); }
     }
