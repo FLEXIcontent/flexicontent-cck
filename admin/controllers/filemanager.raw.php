@@ -82,7 +82,7 @@ class FlexicontentControllerFilemanager extends FlexicontentControllerBaseAdmin
 		$props = array();
 
 		$props['filetitle']  = $this->input->get('file-props-title', '', 'string');
-		$props['filedesc']   = mb_strcut(flexicontent_html::dataFilter($this->input->get('file-props-desc', '', 'string'), 32000, 'STRING', 0), 0, 65535, 'UTF-8');  // Limit number of characters, and to the bytes of the column
+		$props['filedesc']   = flexicontent_html::dataFilter($this->input->get('file-props-desc', '', 'string'), 32000, 'STRING', 0, 65535);  // Limit number of characters, and to the bytes of the column
 		$props['filelang']   = $this->input->get('file-props-lang', '*', 'string');
 		$props['fileaccess'] = flexicontent_html::dataFilter($this->input->get('file-props-access', 1, 'int'), 11, 'ACCESSLEVEL', 0);  // Validate access level exists (set to public otherwise)
 		$props['secure']     = $this->input->get('secure', 1, 'int') ? 1 : 0;

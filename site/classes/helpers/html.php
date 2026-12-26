@@ -2616,8 +2616,8 @@ class flexicontent_html
 	}
 
 
-	// Server-Side validation
-	static function dataFilter( $v, $maxlength=0, $validation='string', $check_callable=0 )
+	// Server-Side validation. The optional $maxbytes is the size of a database column: it counts bytes, $maxlength counts characters
+	static function dataFilter( $v, $maxlength=0, $validation='string', $check_callable=0, $maxbytes=0 )
 	{
 		// validation: Strip HTML and cut the text
 		if ($validation=='-1') return flexicontent_html::striptagsandcut( $v, $maxlength );
@@ -2717,6 +2717,14 @@ class flexicontent_html
 		}
 
 		$v = trim($v);
+
+		// Never cut inside a character. Not mb_strcut(): Joomla has no replacement for it on servers without mbstring
+		if ($maxbytes && strlen($v) > $maxbytes)
+		{
+			while ($maxbytes > 0 && (ord($v[$maxbytes]) & 0xC0) === 0x80) $maxbytes--;
+			$v = substr($v, 0, $maxbytes);
+		}
+
 		return $v;
 	}
 

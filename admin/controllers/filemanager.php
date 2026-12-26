@@ -249,7 +249,7 @@ class FlexicontentControllerFilemanager extends FlexicontentControllerBaseAdmin
 			$data['hits']     = !$isnew ? (int) $record->hits : 0;
 		}
 
-		$data['description'] = mb_strcut(flexicontent_html::dataFilter($data['description'], 32000, 'STRING', 0), 0, 65535, 'UTF-8');  // Limit description to 32000 characters, and to the bytes of the column
+		$data['description'] = flexicontent_html::dataFilter($data['description'], 32000, 'STRING', 0, 65535);  // Limit description to 32000 characters, and to the bytes of the column
 
 		// Custom (HTML) properties: only enabled ones are taken from the request, others keep their existing value
 		unset($data['custom1'], $data['custom2']);
@@ -834,7 +834,7 @@ class FlexicontentControllerFilemanager extends FlexicontentControllerBaseAdmin
 			$stamp = $stamp ? 1 : 0;
 
 			$filetitle  = $this->input->get('file-title', '', 'string');
-			$filedesc   = mb_strcut(flexicontent_html::dataFilter($this->input->get('file-desc', '', 'string'), 32000, 'STRING', 0), 0, 65535, 'UTF-8');  // Limit number of characters, and to the bytes of the column
+			$filedesc   = flexicontent_html::dataFilter($this->input->get('file-desc', '', 'string'), 32000, 'STRING', 0, 65535);  // Limit number of characters, and to the bytes of the column
 			$filelang   = $this->input->get('file-lang', '*', 'string');
 			$fileaccess = $this->input->get('file-access', 1, 'int');
 			$fileaccess = flexicontent_html::dataFilter($fileaccess, 11, 'ACCESSLEVEL', 0);  // Validate access level exists (set to public otherwise)
@@ -1359,7 +1359,7 @@ class FlexicontentControllerFilemanager extends FlexicontentControllerBaseAdmin
 
 		$altname  = $this->input->get('file-url-title', null, 'string');
 
-		$filedesc   = mb_strcut(flexicontent_html::dataFilter($this->input->get('file-url-desc', '', 'string'), 32000, 'STRING', 0), 0, 65535, 'UTF-8');  // Limit number of characters, and to the bytes of the column
+		$filedesc   = flexicontent_html::dataFilter($this->input->get('file-url-desc', '', 'string'), 32000, 'STRING', 0, 65535);  // Limit number of characters, and to the bytes of the column
 		$filelang   = $this->input->get('file-url-lang', '*', 'string');
 		$fileaccess = $this->input->get('file-url-access', 1, 'int');
 		$fileaccess = flexicontent_html::dataFilter($fileaccess, 11, 'ACCESSLEVEL', 0);  // Validate access level exists (set to public otherwise)
@@ -2208,7 +2208,7 @@ class FlexicontentControllerFilemanager extends FlexicontentControllerBaseAdmin
 		$stamp  = $Fobj ? $Fobj->stamp : $this->input->get('stamp', 1, 'int');
 		$stamp  = $stamp ? 1 : 0;
 
-		$filedesc   = mb_strcut(flexicontent_html::dataFilter($this->input->get('file-desc', '', 'string'), 32000, 'STRING', 0), 0, 65535, 'UTF-8');  // Limit number of characters, and to the bytes of the column
+		$filedesc   = flexicontent_html::dataFilter($this->input->get('file-desc', '', 'string'), 32000, 'STRING', 0, 65535);  // Limit number of characters, and to the bytes of the column
 		$filelang   = $this->input->get('file-lang', '*', 'string');
 		$fileaccess = $this->input->get('file-access', 1, 'int');
 		$fileaccess = flexicontent_html::dataFilter($fileaccess, 11, 'ACCESSLEVEL', 0);  // Validate access level exists (set to public otherwise)
