@@ -645,8 +645,11 @@ class fc_Waveform_LazyLoad
 		if (String(file.secure) === '0' && String(file.url ?? 0) === '0' && input.dataset.wfPublicRoot) {
 			input.dataset.wforiginal = input.dataset.wfPublicRoot + '/' + file.filename.split('/').map(encodeURIComponent).join('/');
 		}
-		const path = file.filename.replace(/(^|\/)([^/]+)\.[^./]+$/, '$1audio_preview/$2');
-		const hasFileExtension = path !== file.filename;
+		// The previews of an external URL are in the common preview folder of this site, not next to the remote file
+		const external = String(file.url) === '1' || /^(?:[a-z][a-z0-9+.-]*:)?\/\//i.test(file.filename);
+		const source = external ? file.filename.split('/').pop() : file.filename;
+		const path = source.replace(/(^|\/)([^/]+)\.[^./]+$/, '$1audio_preview/$2');
+		const hasFileExtension = path !== source;
 		input.dataset.wfpreview = file.waveform_preview || (hasFileExtension ? path + '.mp3' : '');
 		input.dataset.wfpeaks = file.waveform_peaks || (hasFileExtension ? path + '.json' : '');
 		loadWaveform(input, box.querySelector('.fc_mediafile_audio_spectrum'), key);

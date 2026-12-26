@@ -31,7 +31,9 @@ foreach ($field->value as $file_id)
 	$ext = strtolower(flexicontent_upload::getExt($file_data->filename));
 	$audio_extensions = ['aac', 'flac', 'm4a', 'mp3', 'oga', 'ogg', 'opus', 'wav', 'webm'];
 	$audio_file = $file_data->filename && in_array($ext, $audio_extensions, true);
-	$upload_directory = dirname($file_data->filename);
+	// The previews of an external URL are in the common preview folder of this site, not next to the remote file
+	$external_url = (isset($file_data->url) && (int) $file_data->url === 1) || preg_match('/^(?:[a-z][a-z0-9+.-]*:)?\/\//i', (string) $file_data->filename);
+	$upload_directory = $external_url ? '.' : dirname($file_data->filename);
 	$preview_base = ($upload_directory === '.' ? '' : $upload_directory . '/') . 'audio_preview/' . pathinfo($file_data->filename, PATHINFO_FILENAME);
 	$file_data->waveform_preview = $audio_file ? $preview_base . '.mp3' : '';
 	$file_data->waveform_peaks = $audio_file ? $preview_base . '.json' : '';
