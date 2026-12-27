@@ -723,8 +723,17 @@ $fc_plgs[$fieldtype] = new $className($dispatcher, array('type'=>'flexicontent_f
 		$rec_sep_start = $record_separator[0];
 		$rec_sep_size  = strlen( $record_separator );
 
+		$delimiters = $enclosure_char . $fld_sep_start . $rec_sep_start;
 		for($i=0; $i<$size;$i++)
 		{
+			// Inside a quoted field only the enclosure can change the parser state.
+			$run = strcspn($string, $isEnclosured ? $enclosure_char : $delimiters, $i);
+			if ($run > 0)
+			{
+				$fieldValue .= substr($string, $i, $run);
+				$i += $run - 1;
+				continue;
+			}
 			$char = $string[$i];
 			$addChar = "";
 
@@ -755,7 +764,6 @@ $fc_plgs[$fieldtype] = new $className($dispatcher, array('type'=>'flexicontent_f
 						$columnIndex++;
 					} else if( $char==$rec_sep_start && $i+$rec_sep_size <= $size && substr($string, $i,$rec_sep_size) == $record_separator ) {
 						$i = $i + ($rec_sep_size-1);
-						echo "\n";
 						$array[$rowIndex][$columnIndex] = $fieldValue;
 						$fieldValue="";
 						$columnIndex=0;
