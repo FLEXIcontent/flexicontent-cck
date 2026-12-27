@@ -690,10 +690,15 @@ class FlexicontentModelFilemanager extends FCModelAdminList
 
 		// Load XML file of field
 		$plugin_path = JPATH_PLUGINS . DS . 'flexicontent_fields' . DS . $field->field_type . DS . $field->field_type . '.xml';
-		$form = new \Joomla\CMS\Form\Form('com_flexicontent.field.' . $field->field_type, array('control' => 'jform', 'load_data' => false));
-		$form->load(file_get_contents($plugin_path), false, '/extension/config');
-
-		$image_source_exists = (bool) $form->getField('image_source', 'attribs');
+		// Cache only the presence of this setting. Its value belongs to the individual field.
+		static $has_image_source = array();
+		if (!isset($has_image_source[$field->field_type]))
+		{
+			$form = new \Joomla\CMS\Form\Form('com_flexicontent.field.' . $field->field_type, array('control' => 'jform', 'load_data' => false));
+			$form->load(file_get_contents($plugin_path), false, '/extension/config');
+			$has_image_source[$field->field_type] = (bool) $form->getField('image_source', 'attribs');
+		}
+		$image_source_exists = $has_image_source[$field->field_type];
 		$options['image_source'] = $image_source = $image_source_exists ? (int) $field->parameters->get('image_source') : null;
 
 		// Currently we only handle image_source '1'

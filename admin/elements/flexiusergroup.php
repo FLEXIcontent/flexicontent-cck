@@ -94,20 +94,29 @@ class JFormFieldFLEXIUsergroup extends \Joomla\CMS\Form\FormField  // \Joomla\CM
 			$extra_options[] = $tmp;
 		}
 		
-		$db = \Joomla\CMS\Factory::getContainer()->get(\Joomla\Database\DatabaseInterface::class);
-		$db->setQuery(
-			'SELECT a.id AS value, a.title AS text, COUNT(DISTINCT b.id) AS level' .
-			' FROM #__usergroups AS a' .
-			' LEFT JOIN `#__usergroups` AS b ON a.lft > b.lft AND a.rgt < b.rgt' .
-			' GROUP BY a.id' .
-			' ORDER BY a.lft ASC'
-		);
-		$options = $db->loadObjectList();
+		// Same list for every instance of this element in the request
+		static $groups = null;
+
+		if ($groups === null)
+		{
+			$db = \Joomla\CMS\Factory::getContainer()->get(\Joomla\Database\DatabaseInterface::class);
+			$groups = $db->setQuery(
+				'SELECT a.id AS value, a.title AS text, COUNT(DISTINCT b.id) AS level' .
+				' FROM #__usergroups AS a' .
+				' LEFT JOIN `#__usergroups` AS b ON a.lft > b.lft AND a.rgt < b.rgt' .
+				' GROUP BY a.id' .
+				' ORDER BY a.lft ASC'
+			)->loadObjectList() ?: array();
+		}
+
+		// Keep the stored labels unmodified when indenting each list.
+		$options = $groups;
 		
 		if ( !$options )  return null;
 		
 		for ($i = 0, $n = count($options); $i < $n; $i++)
 		{
+			$options[$i] = clone $options[$i];
 			$options[$i]->text = str_repeat('- ', $options[$i]->level) . $options[$i]->text;
 		}
 		
