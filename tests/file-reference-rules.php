@@ -23,6 +23,9 @@ namespace Joomla\CMS\Component {
 namespace Joomla\Database {
     interface DatabaseInterface {}
 }
+namespace Joomla\String {
+    class StringHelper { public static function strtolower($text) { return mb_strtolower($text); } }
+}
 namespace Joomla\Utilities {
     class ArrayHelper { public static function toInteger($array) { return array_map('intval', (array) $array); } }
 }
@@ -125,7 +128,7 @@ namespace {
      * Names are compared without regard to case and LIKE is evaluated, as the database does.
      */
     final class MemoryDb implements \Joomla\Database\DatabaseInterface {
-        public $content = array(), $files = array(), $fields = array(), $relations = array(), $usage = array(), $log = array();
+        public $content = array(), $files = array(), $fields = array(), $relations = array(), $versions = array(), $usage = array(), $log = array();
         private $sql = '';
 
         public function quote($text, $escape = true) { return "'" . ($escape ? $this->escape($text) : $text) . "'"; }
@@ -223,6 +226,25 @@ namespace {
             }
             if (preg_match('/^SELECT id, uploaded_by FROM #__flexicontent_files WHERE id=(\d+)$/', $sql, $m)) {
                 return isset($this->files[$m[1]]) ? array(array('id' => (int) $m[1], 'uploaded_by' => $this->files[$m[1]]['uploaded_by'])) : array();
+            }
+            // Versions of items: the values that are newer than the current version, and the values of one item and field
+            if ($sql === 'SELECT DISTINCT i.id FROM #__content AS i JOIN #__flexicontent_versions AS v ON v.item_id = i.id AND v.version_id > i.version') {
+                return array_map(static function ($v) { return array('id' => $v[1]); }, $this->versions);
+            }
+            if (strpos($sql, 'SELECT iv.item_id, iv.value, i.title, fi.field_type FROM #__flexicontent_items_versions AS iv JOIN #__content AS i ON i.id = iv.item_id AND iv.version > i.version') === 0) {
+                $rows = array();
+                foreach ($this->versions as $v) $rows[] = array('item_id' => $v[1], 'value' => $v[2], 'title' => 'Item ' . $v[1], 'field_type' => $this->fields[$v[0]]['field_type']);
+                return $rows;
+            }
+            if (preg_match('/^SELECT id, filename FROM #__flexicontent_files WHERE id IN \(([\d,]+)\)$/', $sql, $m)) {
+                $rows = array();
+                foreach (explode(',', $m[1]) as $id) if (isset($this->files[$id])) $rows[] = array('id' => (int) $id, 'filename' => $this->files[$id]['filename']);
+                return $rows;
+            }
+            if (preg_match("/^SELECT value FROM #__flexicontent_items_versions WHERE field_id = (\d+) AND item_id = (\d+) AND \(value = '(.*?)' OR value LIKE '(.*?)'\)$/s", $sql, $m)) {
+                $rows = array();
+                foreach ($this->versions as $v) if ($v[0] == $m[1] && $v[1] == $m[2] && (!strcasecmp($v[2], self::literal($m[3])) || self::like($v[2], self::literal($m[4])))) $rows[] = array('value' => $v[2]);
+                return $rows;
             }
             // Values of one field that name an image, in any item or in the items that the user may view
             if (preg_match("/^SELECT rel\.value FROM #__flexicontent_fields_item_relations AS rel( JOIN #__content AS c ON c\.id = rel\.item_id)?"
@@ -507,6 +529,14 @@ namespace {
             'image name: a value with another name, or with the name in another property, does not count');
         $check($image('a_b%c.jpg', $author, array(array(7, 13, $image_value('a_b%c.jpg')))) && !$image('a_b%c.jpg', $author, array(array(7, 13, $image_value('aXbYYc.jpg')))), 'image name: wildcard characters in a name are plain characters');
         $check($image('legacy.jpg', $author, array(array(7, 13, 'legacy.jpg'))), 'image name: an old value that is the name alone counts');
+        // The approver of a waiting change: the image is a value of the field in a version of that item
+        $db->relations = array();
+        $db->versions = array(array(7, 15, $image_value('other.jpg')), array(7, 15, $image_value('nofile.jpg')));
+        $version_image = static function ($name, $item_id, $field_id = 7) use ($field_object, $author) { return flexicontent_security::canAssignImageToField($field_object($field_id), $name, $author, $item_id); };
+        $check($version_image('other.jpg', 15), 'image name: an image in a version of the item is accepted when that item is saved');
+        $check(!$version_image('other.jpg', 13) && !$version_image('other.jpg', 0) && !$version_image('other.jpg', 15, 8), 'image name: not for another item, a new item or another field');
+        $check(!$version_image('nofile.jpg', 15) && !$version_image('ther.jpg', 15), 'image name: a version gives no name without a file record');
+        $db->versions = array();
         // Guests share uploaded_by 0: only an upload of the same session counts as theirs (the upload task stores the marker)
         $check(!$image('nobody.jpg', $guest) && !$image('other.jpg', $guest), 'image name: a guest does not own the uploads of other guests');
         $as($guest);
@@ -544,13 +574,13 @@ namespace {
         $check(!flexicontent_security::canDeleteFileRecord(null, new UserDouble(31, $delete_all)), 'delete right: no record, nothing to delete');
 
         // 6. The usage check of the file manager model, with and without items whose use is not counted
-        eval('use Joomla\Utilities\ArrayHelper;
+        eval('use Joomla\Utilities\ArrayHelper; use Joomla\String\StringHelper;
             final class FlexicontentModelFilemanager {
                 public $_db; public static $deleted = array();
                 public function __construct() { $this->_db = \Joomla\CMS\Factory::$db; }
                 public function getState($name) { return null; }
                 public function delete($cid) { foreach ($cid as $id) { self::$deleted[] = (int) $id; unset($this->_db->files[(int) $id]); } return true; }
-                public ' . methodSource($model, 'candelete') . ' ' . methodSource($model, 'getDeletable') . ' ' . methodSource($model, 'getItemsSingleprop') . ' '
+                public ' . methodSource($model, 'candelete') . ' ' . methodSource($model, 'getDeletable') . ' ' . methodSource($model, 'getWaitingUses') . ' ' . methodSource($model, 'getItemsSingleprop') . ' '
                 . methodSource($model, 'getItemsMultiprop') . ' ' . methodSource($model, 'getCustomLinksFileUsage') . ' ' . methodSource($model, 'getFieldsUsingDBmode')
                 . ' protected ' . methodSource($model, '_getFilePropertyRows') . ' }');
         $as($author);
@@ -559,9 +589,10 @@ namespace {
         $db->relations = array(array(20, 12, '50'));
         $ignored = array(12);
         $check(!$deletable(50), 'usage: a file that an item uses can not be deleted');
+        $before = count($db->log);
         $check($deletable(50, $ignored), 'usage: it can when that item is the only user and is not counted');
         // The statements of one check: 3 usage queries, and per image property the field IDs, the file names and the check for repeated markers
-        $log = implode("\n", array_slice($db->log, -10));
+        $log = implode("\n", array_slice($db->log, $before));
         $check(substr_count($log, 'i.id NOT IN (12)') === 3 && strpos($log, "NOT (i.id IN (12) AND i.context = 'com_content.article')") !== false && strpos($log, 'IN (0)') === false,
             'usage: all three queries leave out the given item, not item 0');
         $ignored = array(7 => 12);
@@ -587,6 +618,12 @@ namespace {
         $ignored = array(12);
         $check(!$deletable(50, $ignored), 'usage: a download link in another item still counts');
         $db->usage = array();
+        $db->versions = array(array(7, 12, $image_value('own.jpg')));
+        $ignored = array(12);
+        $check(!$deletable(50) && $deletable(50, $ignored), 'usage: an image of a change that waits for approval is in use');
+        $db->versions = array(array(20, 12, '50'));
+        $check(!$deletable(50), 'usage: a file of a change that waits for approval is in use');
+        $db->versions = array();
         $check(strpos(methodSource($model, 'candelete'), 'array_flip($cid_noauth)') === false, 'usage: the list of items is no longer flipped');
 
         // 7. File and media file fields: a removed file is deleted after the save, with the delete right, when nothing uses it
@@ -678,6 +715,12 @@ namespace {
         $app->input->data['task'] = 'save';
         try { $before($author, array(array('existingname' => '../own.jpg')), array()); $thrown = false; } catch (\InvalidArgumentException $e) { $thrown = true; }
         $check($thrown, 'image field: a path is still refused before any record is looked up');
+
+        // The approver of another author's change keeps the image
+        $db->versions = array(array(7, 12, $image_value('other.jpg')));
+        $r = $before($author, array(array('originalname' => 'other.jpg')), array());
+        $check($r->names === array('other.jpg') && $r->warnings === array(), 'image field: an image in a version of the item is kept');
+        $db->versions = array();
 
         // The images that the item no longer names: listed before the save, removed after it
         $thumbs = JPATH_SITE . DS . 'thumbs';

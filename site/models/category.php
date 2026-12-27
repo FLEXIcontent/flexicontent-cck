@@ -702,7 +702,25 @@ class FlexicontentModelCategory extends \Joomla\CMS\MVC\Model\BaseDatabaseModel 
 			$orderby = $this->_buildItemOrderBy($order);
 			$orderby_join = '';
 
-			if ($this->_id) $app->setUserState( $option.'.'.$this->_id.'.nav_orderby',  $order );
+			if ($this->_id)
+			{
+				// Keep the effective ordering of both levels. The token "field" alone loses
+				// the column, type and direction when two menus list the same category.
+				$navOrder = $order;
+				$navOrder['menu'] = (int) $jinput->get('Itemid', 0, 'int');
+				foreach (array(1 => '', 2 => '_2nd') as $level => $sfx)
+				{
+					if ($order[$level] === 'field')
+					{
+						$navOrder['fields'][$level] = array(
+							(int) $params->get('orderbycustomfieldid' . $sfx, 0),
+							(int) $params->get('orderbycustomfieldint' . $sfx, 0),
+							strtoupper($params->get('orderbycustomfielddir' . $sfx, 'ASC'))
+						);
+					}
+				}
+				$app->setUserState($option . '.' . $this->_id . '.nav_orderby', $navOrder);
+			}
 
 			// Set order array (2-level) in case it is later needed
 			$this->_category->_order_arr = $order;

@@ -101,9 +101,76 @@ class plgSystemFlexisystem extends CMSPlugin
 			});
 		}
 
+		// Joomla caches a module once for all pages and guests: do not cache the modules that differ per page or per guest
+		if (Factory::getApplication()->isClient('site'))
+		{
+			$subject->addListener('onAfterCleanModuleList', static function ($event) {
+				if (!Factory::getApplication()->get('caching')) return;
+
+				foreach ($event->getModules() as $module)
+				{
+					if (strpos((string) $module->module, 'mod_flexi') !== 0) continue;
+
+					$params = new Registry($module->params);
+
+					if ($params->get('cache') && self::moduleDiffersPerPage($module->module, $params))
+					{
+						$params->set('cache', 0);
+						$module->params = (string) $params;
+					}
+				}
+			});
+		}
+
 		if (!$this->cparams->get('bootstrap_ver', null)) {
 			$this->cparams->set('bootstrap_ver', (FLEXI_J40GE ? 5 : 2));
 		}
+	}
+
+
+	/**
+	 * Whether a module shows something else on another page or to another guest
+	 *
+	 * @param   string    $name    The module type, e.g. mod_flexicontent
+	 * @param   Registry  $params  The configuration of the module
+	 *
+	 * @return  boolean
+	 */
+	public static function moduleDiffersPerPage($name, $params)
+	{
+		// The search form repeats the words and filters of the request, the map follows the filters of the category page
+		if ($name === 'mod_flexiadvsearch' || $name === 'mod_flexigooglemap') return true;
+
+		// Shown in some views only (7 = all of them), or by a PHP rule
+		$views = array_diff(array_filter((array) $params->get('show_in_views', array())), array('__SAVED__'));
+
+		if ($views && count($views) < 7) return true;
+		if ($params->get('enable_php_rule') && trim((string) $params->get('php_rule')) !== '') return true;
+
+		// Tags of the current category or of the current type
+		if ($name === 'mod_flexitagcloud') return (int) $params->get('method', 1) === 1 || (int) $params->get('method_types', 1) === 1;
+
+		if ($name !== 'mod_flexicontent') return false;
+
+		// Even fixed lists mark the current item and category in their rendered HTML.
+		$input = Factory::getApplication()->getInput();
+		if (in_array($input->getCmd('option'), array('com_flexicontent', 'com_content'), true)
+			&& in_array($input->getCmd('view'), array('item', 'article', 'category'), true)) return true;
+
+		// Items that are selected by the current item, category or author, or by the favourites of the guest
+		foreach (array('method_curitem', 'method_curuserfavs', 'behaviour_cat', 'behaviour_types', 'behaviour_auth', 'behaviour_items', 'behaviour_filt', 'currcat_custom_display') as $option)
+		{
+			if ((int) $params->get($option, 0)) return true;
+		}
+
+		if ((int) $params->get('behaviour_dates', 0) && (int) $params->get('date_compare', 0) === 1) return true;
+
+		// Links with the current menu item
+		if ((int) $params->get('itemid_force', 0) === 1) return true;
+
+		// The favourites field shows which items the guest has chosen
+		return ($params->get('use_fields', 1) && preg_match('/\bfavourites\b/', implode(',', (array) $params->get('fields'))))
+			|| ($params->get('use_fields_feat', 1) && preg_match('/\bfavourites\b/', implode(',', (array) $params->get('fields_feat'))));
 	}
 
 
@@ -232,10 +299,15 @@ class plgSystemFlexisystem extends CMSPlugin
 
 
 		// A paused CSV import can outlive the cleanup interval while its session is active.
-		if ($app->isClient('administrator') && ($rowsId = $session->get('csvimport_rows', null, 'flexicontent')))
+		if ($app->isClient('administrator'))
 		{
-			require_once JPATH_ADMINISTRATOR . '/components/com_flexicontent/helpers/importrows.php';
-			FlexicontentImportRows::keepAlive($rowsId);
+			$rowsId = $session->get('csvimport_rows', null, 'flexicontent');
+			$jobId = $session->get('csvimport_job', null, 'flexicontent');
+			if ($rowsId || $jobId)
+			{
+				require_once JPATH_ADMINISTRATOR . '/components/com_flexicontent/helpers/importrows.php';
+				FlexicontentImportRows::keepAlive($rowsId, $jobId);
+			}
 		}
 
 		// Clear categories cache if previous page has saved FC component configuration
@@ -1609,6 +1681,9 @@ if ($document !== null && method_exists($document, 'getWebAssetManager')) {
 
 		// Keep the date range searchable. Compare legacy zero dates as text for MySQL NO_ZERO_DATE.
 		$expired = ' WHERE publish_down <= UTC_TIMESTAMP() AND CAST(publish_down AS CHAR) <> ' . $db->quote($db->getNullDate());
+
+		// Published items only: an archived item is public, a trashed, unpublished, draft or pending one must not become it
+		$expired .= ' AND state IN (1, -5)';
 		$update = ' SET state = ' . $new_state . ($clear_publish_down_date ? ', publish_down = NULL' : '') . $expired;
 
 		$db->setQuery('UPDATE #__content' . $update)->execute();
@@ -2953,6 +3028,57 @@ if ($document !== null && method_exists($document, 'getWebAssetManager')) {
 	}
 
 
+	/** Request-local snapshot. Joomla can remove association rows before the after event. */
+	private $articleImagePlans = array();
+
+	public function onContentBeforeDelete($context, $item)
+	{
+		if ($context !== 'com_content.article' || empty($item->id) || $this->_isInternalEvent()) return true;
+
+		$this->_loadFcHelpersAndLanguage();
+		require_once JPATH_ADMINISTRATOR . '/components/com_flexicontent/models/items.php';
+		$id = (int) $item->id;
+		$this->articleImagePlans[$id] = (new FlexicontentModelItems())->captureImageDeletion(array($id));
+
+		return true;
+	}
+
+
+	/**
+	 * An article was deleted in Joomla's own Articles manager or by its Web Services: remove what FLEXIcontent stored about it.
+	 * FLEXIcontent's own item manager does that itself
+	 *
+	 * @param   string  $context  The context for the content passed to the plugin.
+	 * @param   object  $item     The deleted article
+	 *
+	 * @return  void
+	 */
+	public function onContentAfterDelete($context, $item)
+	{
+		if ($context !== 'com_content.article' || empty($item->id) || $this->_isInternalEvent())
+		{
+			return;
+		}
+
+		$this->_loadFcHelpersAndLanguage();
+
+		require_once JPATH_ADMINISTRATOR . '/components/com_flexicontent/models/items.php';
+		$items_model = new FlexicontentModelItems();
+		$id = (int) $item->id;
+		$plan = $this->articleImagePlans[$id] ?? array();
+		unset($this->articleImagePlans[$id]);
+		$deleted = $items_model->finishImageDeletion(array($id), $plan);
+		if (!$deleted) return;
+
+		$items_model->deleteItemData($deleted);
+
+		if (defined('FLEXI_CACHE') && FLEXI_CACHE)
+		{
+			self::categoryTreeCache()->clean();
+		}
+	}
+
+
 	/**
 	 * Before save event.
 	 *
@@ -3709,6 +3835,38 @@ if ($document !== null && method_exists($document, 'getWebAssetManager')) {
 
 
 	/**
+	 * An article got another category in Joomla (article form, batch move, Web Services): replace the category of before
+	 * in the category assignments of the item. Its other categories stay
+	 *
+	 * @param   int  $id     The id of the article
+	 * @param   int  $catid  The category that is stored now
+	 *
+	 * @return  void
+	 */
+	private function _replaceMainCategory($id, $catid)
+	{
+		$db    = Factory::getContainer()->get(\Joomla\Database\DatabaseInterface::class);
+		$id    = (int) $id;
+		$catid = (int) $catid;
+
+		// The temporary item data are updated after this, they still have the category of before
+		$old_catid = (int) $db->setQuery('SELECT catid FROM #__flexicontent_items_tmp WHERE id = ' . $id)->loadResult();
+
+		if (!$old_catid || !$catid || $old_catid === $catid) {
+			return;
+		}
+
+		$assignments = '#__flexicontent_cats_item_relations';
+
+		if (!$db->setQuery('SELECT COUNT(*) FROM ' . $assignments . ' WHERE itemid = ' . $id . ' AND catid = ' . $catid)->loadResult()) {
+			$db->setQuery('INSERT INTO ' . $assignments . ' (catid, itemid) VALUES (' . $catid . ', ' . $id . ')')->execute();
+		}
+
+		$db->setQuery('DELETE FROM ' . $assignments . ' WHERE itemid = ' . $id . ' AND catid = ' . $old_catid)->execute();
+	}
+
+
+	/**
 	 * After save event.
 	 *
 	 * @param   string   $context  The context
@@ -3757,6 +3915,10 @@ if ($document !== null && method_exists($document, 'getWebAssetManager')) {
 		$this->_loadFcHelpersAndLanguage();
 
 		$app  = Factory::getApplication();
+
+		if (!$isNew) {
+			$this->_replaceMainCategory($item->id, $item->catid);
+		}
 
 		// Joomla's batch copy and batch move fire this event themselves: without the before save event, and with the values
 		// of Joomla's custom fields as its data instead of the article. There is no article data to give to the item model
@@ -3826,6 +3988,7 @@ if ($document !== null && method_exists($document, 'getWebAssetManager')) {
 		// a form does not show. An empty list would make it clear every field that the user may edit
 		if (!$isNew && !$custom_posted) {
 			$data['custom'] = $this->_storedCustomFieldValues($model, $data['id']);
+			$model->changedCustomFields = array();
 		}
 
 		// Save FLEXIcontent item, using the provided data. The model marks its own save as internal:

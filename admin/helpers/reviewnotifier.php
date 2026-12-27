@@ -276,11 +276,12 @@ class FlexicontentReviewNotifier
 				}
 			}
 
-			return $root . Route::_($url);
+			// The address of the site, also if the administrator sends the email
+			return $root . Route::link('site', $url, false);
 		}
 		catch (\Throwable $e)
 		{
-			return $root . Route::_('index.php?option=com_flexicontent&view=item&id=' . (int) $item->id);
+			return $root . Route::link('site', 'index.php?option=com_flexicontent&view=item&id=' . (int) $item->id, false);
 		}
 	}
 
@@ -336,6 +337,7 @@ class FlexicontentReviewNotifier
 			'sitename'          => (string) $app->get('sitename'),
 			'siteurl'           => Uri::root(),
 			'review_id'         => (string) (int) $review->id,
+			// The shared notification mailer escapes HTML values separately from the subject and plain text.
 			'review_title'      => $title,
 			'review_text'       => static::cutText($review->text),
 			'review_title_old'  => $title_old,

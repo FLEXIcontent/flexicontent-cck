@@ -471,11 +471,11 @@ class FlexicontentTasksCore
 
 		$lang_where = '';
 
-		if ($filtercat)
+		if ($filtercat && $lang !== '')
 		{
 			$lta = 'i';
 			$current_lang_tag = $this->_getLanguageTag();
-			$lang_where .= ' AND (' . $lta . '.language LIKE ' . $db->Quote($lang . '%') . ' OR ' . $lta . '.language = ' . $db->Quote($current_lang_tag) . ' OR ' . $lta . '.language="*" ) ';
+			$lang_where .= ' AND (' . $lta . '.language = ' . $db->Quote($current_lang_tag) . ' OR ' . $lta . '.language="*" ) ';
 		}
 
 		$access_where = '';
@@ -1790,6 +1790,7 @@ class FlexicontentTasksCore
 		}
 
 		$extra_folder = '';
+		class_exists('flexicontent_images', false) || require_once JPATH_SITE . '/components/com_flexicontent/classes/helpers/images.php';
 
 		if ($using_default)
 		{
@@ -1797,11 +1798,11 @@ class FlexicontentTasksCore
 		}
 		elseif ($image_source === -1)
 		{
-			$extra_folder = 'intro_full';
+			$extra_folder = flexicontent_images::thumbSubfolder('intro_full', $field->id, $image_subpath);
 		}
 		elseif ($image_source === -2)
 		{
-			$extra_folder = 'mediaman';
+			$extra_folder = flexicontent_images::thumbSubfolder('mediaman', $field->id, $image_subpath);
 		}
 		elseif ($image_source >= 1)
 		{
@@ -1851,8 +1852,6 @@ class FlexicontentTasksCore
 			$base = trim(str_replace('\\', '/', (string) $base), '/');
 			$candidates[] = $base . '/' . ($subpath ? $subpath . '/' : '') . $image_name;
 		}
-
-		class_exists('flexicontent_images', false) || require_once JPATH_SITE . '/components/com_flexicontent/classes/helpers/images.php';
 
 		foreach ($candidates as $_rel)
 		{

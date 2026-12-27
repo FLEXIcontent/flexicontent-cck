@@ -26,7 +26,10 @@ namespace Joomla\CMS\Language {
     final class Text { public static function _($key) { return $key; } public static function sprintf($key, ...$args) { return $key; } }
 }
 namespace Joomla\CMS\Session {
-    final class Session { public static function checkToken($method = 'post') { return true; } }
+    final class Session {
+        public static function checkToken($method = 'post') { return true; }
+        public static function getFormToken() { return 'token'; }
+    }
 }
 namespace Joomla\Utilities {
     final class ArrayHelper { public static function toInteger($values) { return array_map('intval', (array) $values); } }
@@ -52,6 +55,7 @@ namespace {
     mkdir($scratch . '/components/com_flexicontent/helpers/translation', 0700, true);
     file_put_contents($scratch . '/components/com_flexicontent/helpers/translation/reviewtranslator.php', "<?php\nfinal class FlexicontentReviewTranslator { public static function autoTranslate(array \$ids, array \$skip = array()) { return 0; } }\n");
     file_put_contents($scratch . '/components/com_flexicontent/helpers/reviewnotifier.php', "<?php\nfinal class FlexicontentReviewNotifier { public static \$calls = array(); public static function notify(\$review, \$item, \$user, \$isUpdate, \$stars, \$params = null) { self::\$calls[] = array(\$isUpdate, \$stars); return null; } }\n");
+    copy(JPATH_ROOT . '/admin/helpers/reviewtranslations.php', $scratch . '/components/com_flexicontent/helpers/reviewtranslations.php');
     register_shutdown_function(static function () use ($scratch) {
         array_map('unlink', array_merge(glob($scratch . '/components/com_flexicontent/tables/*.php'), glob($scratch . '/components/com_flexicontent/helpers/translation/*.php'), glob($scratch . '/components/com_flexicontent/helpers/*.php')));
         foreach (array('/components/com_flexicontent/helpers/translation', '/components/com_flexicontent/helpers', '/components/com_flexicontent/tables', '/components/com_flexicontent', '/components', '') as $dir) rmdir($scratch . $dir);
@@ -84,7 +88,10 @@ namespace {
     function jexit($payload = '') { $stop = new JexitStop('exit'); $stop->payload = $payload; throw $stop; }
 
     final class FakeInput {
-        public function __construct(public array $data = array()) {}
+        public $server;
+        public function __construct(public array $data = array()) {
+            $this->server = new class { public function get($key, $default = null, $filter = 'cmd') { return $key === 'HTTP_X_CSRF_TOKEN' ? 'token' : $default; } };
+        }
         public function get($key, $default = null, $filter = 'cmd') {
             if (!isset($this->data[$key])) return $default;
             return $filter === 'int' ? (int) $this->data[$key] : ($filter === 'array' ? (array) $this->data[$key] : $this->data[$key]);
@@ -280,7 +287,22 @@ namespace {
     final class flexicontent_items { public $type_id = 1, $id = 0; public function __construct($db = null) {} public function load($id) { $this->id = (int) $id; return isset(Factory::$db->items[(int) $id]); } public function getError() { return 'not found'; } }
 
     final class FlexicontentFields { public static function loadFieldConfig(&$field, &$item) { $field->parameters = new Registry($field->attribs); } }
-    final class FLEXIUtilities { public static function getCache($group = '', $client = 0) { return new class { public function clean($group = null) {} }; } }
+    // Simulate independent view and guest page caches, including associated routes.
+    final class FLEXIUtilities {
+        public static $cleaned = [], $pages = [];
+        public static function getCache($group = '', $client = 0) {
+            if ($client !== 0) throw new LogicException('Expected the site cache');
+            return new class {
+                public function clean($group = null) {
+                    FLEXIUtilities::$cleaned[$group] = json_encode(Factory::$db->reviews);
+                    if ($group === 'page') FLEXIUtilities::$pages = [];
+                }
+            };
+        }
+        public static function guestPage($route) {
+            return self::$pages[$route] ??= json_encode(Factory::$db->reviews);
+        }
+    }
     eval('final class flexicontent_html {
         public static function dataFilter($value, $maxlength = 0, $type = "STRING", $decode = 0) { return trim(strip_tags((string) $value)); }
         public static function getVotingFieldConfig() { return (new FakeReviewModel)->getVotingReviewsField(); }
@@ -321,7 +343,8 @@ namespace {
     // Site controller: the real review form, own delete and moderation methods
     eval('use Joomla\Database\DatabaseInterface;
         final class SiteReviews { public $input; public function __construct() { $this->input = Joomla\CMS\Factory::$app->input; } '
-        . methods('/site/controller.php', array('storereviewform', 'deletereviewform', 'trashreview', 'moderateReview', 'revertReviewVote', 'getReviewResolution',
+        . 'private function renderReviewsTemplate(...$args) { return ""; } '
+        . methods('/site/controller.php', array('storereviewform', 'deletereviewform', 'savereviewedit', 'loadReviewForModerator', 'approvereview', 'trashreview', 'moderateReview', 'cleanReviewCache', 'revertReviewVote', 'getReviewResolution',
             'getReviewStars', 'getReviewMaxLength', 'loadReviewLanguage', 'reviewPrepare', 'forgetReviewSessionVote', 'checkReviewToken')) . ' }');
 
     // One visitor: an account (or a guest), an address and a browser session
@@ -783,6 +806,35 @@ namespace {
     $check(flexicontent_html::reviewExcerpt('The battery lasts two days, the screen is bright.', 30) === 'The battery lasts two days…', 'excerpt: cut between words');
     $check(flexicontent_html::reviewExcerpt('Отличный телефон, батарея держит два дня', 16) === 'Отличный телефон…', 'excerpt: characters are counted, not bytes, and a word that ends at the limit stays');
     $check(flexicontent_html::reviewExcerpt(str_repeat('a', 90), 10) === str_repeat('a', 10) . '…', 'excerpt: a text without spaces is cut inside');
+
+    // Each change of a review on the site cleans the page cache, after the review was stored
+    $world(array('do_approval' => 1));
+    $user = new Visitor(new FakeUser(31), $ip);
+    $moderator = new Visitor(new FakeUser(42, array('core.edit.state')), '203.0.113.1');
+    $task = static function (Visitor $who, $method, array $request) use ($run) {
+        FLEXIUtilities::$cleaned = [];
+        FLEXIUtilities::$pages = ['/en/item' => 'cached', '/fr/article' => 'cached'];
+        $reply = $run($who, 'SiteReviews', $method, $request);
+        return is_array($reply) && empty($reply['error']);
+    };
+    $cleaned = static function () {
+        $current = json_encode(Factory::$db->reviews);
+        return (FLEXIUtilities::$cleaned['com_flexicontent'] ?? null) === $current
+            && (FLEXIUtilities::$cleaned['page'] ?? null) === $current
+            && FLEXIUtilities::guestPage('/en/item') === $current && FLEXIUtilities::guestPage('/fr/article') === $current;
+    };
+    $form = array('content_id' => 7, 'review_type' => 'item', 'title' => 'Title', 'text' => 'Text of the review', 'rating' => 5);
+    $check($task($user, 'storereviewform', $form) && $cleaned(), 'cache: a new review');
+    $check($task($user, 'storereviewform', array('text' => 'Other text') + $form) && $cleaned(), 'cache: a review changed by its author');
+    $id = Factory::$db->review_seq;
+    $check($task($moderator, 'approvereview', array('review_id' => $id)) && $cleaned(), 'cache: an approved review');
+    $check($task($moderator, 'savereviewedit', array('review_id' => $id, 'title' => 'Title', 'text' => 'Corrected', 'approved' => 1)) && $cleaned()
+        && Factory::$db->reviews[$id]->text === 'Corrected', 'cache: a review edited by a moderator');
+    $check(!$task($user, 'trashreview', array('review_id' => $id)) && FLEXIUtilities::$cleaned === [] && FLEXIUtilities::guestPage('/en/item') === 'cached', 'cache: a refused task leaves it alone');
+    Factory::$db->reviews[$id]->attribs = '{"vote_counted":0}';
+    $check($task($moderator, 'trashreview', array('review_id' => $id)) && $cleaned(), 'cache: a trashed review whose vote was not counted');
+    Factory::$db->reviews[$id]->state = 1;
+    $check($task($user, 'deletereviewform', array('content_id' => 7, 'review_type' => 'item')) && $cleaned(), 'cache: an own review deleted, its vote was not counted');
 
     // The reviews controller is the only place that changes votes: no other back-end controller keeps its own voting task
     foreach (glob(JPATH_ROOT . '/admin/controllers/*.php') as $controller_file) {

@@ -67,6 +67,17 @@ class FlexicontentControllerImport extends FlexicontentControllerBaseAdmin
 		if (!empty($conf))
 		{
 			$parsed_count = $conf['rows_count'] ?? count($conf['contents_parsed'] ?? []);
+			require_once JPATH_ADMINISTRATOR . '/components/com_flexicontent/helpers/importrows.php';
+			try
+			{
+				$finished = FlexicontentImportRows::finishedRow($session->get('csvimport_job', null, 'flexicontent'));
+				if ($finished < (int) $lineno || $finished > $parsed_count) throw new \RuntimeException();
+				$lineno = $finished;
+			}
+			catch (\RuntimeException $e)
+			{
+				jexit('fail|' . \Joomla\CMS\Language\Text::_($e->getCode() === 409 ? 'FLEXI_CSV_STEP_RUNNING' : 'FLEXI_CSV_CHECKPOINT_ERROR'));
+			}
 			echo 'success|' . $parsed_count . '|' . $lineno . '|' . \Joomla\CMS\Session\Session::getFormToken();
 		}
 		else

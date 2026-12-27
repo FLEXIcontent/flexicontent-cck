@@ -30,7 +30,7 @@ if ( $users_list_type )
   $query = 'SELECT '.($users_list_type==1 ? "u.username" : "u.name")
     .' FROM #__flexicontent_favourites AS ff'
     .' LEFT JOIN #__users AS u ON u.id=ff.userid '
-    .' WHERE ff.itemid=' . $item->id . ' AND type = 0';
+    .' WHERE ff.itemid=' . $item->id . ' AND ff.type = ' . (($type ?? 'item') === 'category' ? 1 : 0);
   $db->setQuery($query);
   $favusers = $db->loadColumn();
 

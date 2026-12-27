@@ -150,6 +150,8 @@ class FlexicontentControllerImport extends FlexicontentControllerBaseAdmin
 
 				$session->set('csvimport_config', $conf, 'flexicontent');
 				$session->set('csvimport_lineno', 0, 'flexicontent');
+				FlexicontentImportRows::removeJob($session->get('csvimport_job', null, 'flexicontent'));
+				$session->set('csvimport_job', null, 'flexicontent');
 
 				// Set a message that import task was cleared and redirect
 				$app->enqueueMessage('Import task cleared', 'notice');
@@ -242,6 +244,7 @@ class FlexicontentControllerImport extends FlexicontentControllerBaseAdmin
 				$conf['field_separator']  = $jinput->get('field_separator', '', 'string');
 				$conf['enclosure_char']   = $jinput->get('enclosure_char', '', 'string');
 				$conf['record_separator'] = $jinput->get('record_separator', '', 'string');
+				$conf['fc_csv_escaped']   = $jinput->getInt('fc_csv_escaped', 0);
 				$conf['debug_records']    = $jinput->get('debug_records', 0, 'int');  // Debug, print parsed data without importing
 
 				// ***
@@ -385,6 +388,18 @@ class FlexicontentControllerImport extends FlexicontentControllerBaseAdmin
 				// ***
 
 				$contents = FLEXIUtilities::csvstring_to_array(file_get_contents($csvfile), $conf['field_separator'], $conf['enclosure_char'], $conf['record_separator']);
+
+				// Only item exports using this convention can distinguish a marker from a literal apostrophe.
+				if (!empty($conf['fc_csv_escaped']))
+				{
+					array_walk_recursive($contents, static function (&$cell)
+					{
+						if (preg_match("/^'+[=+\\-@\t\r]/", (string) $cell))
+						{
+							$cell = substr($cell, 1);
+						}
+					});
+				}
 
 				// Basic error checking, for empty data
 				if (!$contents || count($contents[0]) <= 0)
@@ -785,6 +800,16 @@ class FlexicontentControllerImport extends FlexicontentControllerBaseAdmin
 
 				if ($task === 'initcsv')
 				{
+					try
+					{
+						$job = FlexicontentImportRows::createJob();
+					}
+					catch (\RuntimeException $e)
+					{
+						$app->enqueueMessage(\Joomla\CMS\Language\Text::_('FLEXI_CSV_CHECKPOINT_ERROR'), 'error');
+						$this->setRedirect($link);
+						return;
+					}
 					$previousRows = $session->get('csvimport_rows', null, 'flexicontent');
 					if (\Joomla\CMS\Component\ComponentHelper::getParams('com_flexicontent')->get('csvimport_temp_rows', 0)
 						&& !FlexicontentImportRows::save($conf, (int) $app->get('lifetime') * 60))
@@ -799,6 +824,8 @@ class FlexicontentControllerImport extends FlexicontentControllerBaseAdmin
 					);
 
 					$session->set('csvimport_lineno', 0, 'flexicontent');
+					FlexicontentImportRows::removeJob($session->get('csvimport_job', null, 'flexicontent'));
+					$session->set('csvimport_job', $job, 'flexicontent');
 
 					$session->set('csvimport_rows', $conf['rows_id'] ?? null, 'flexicontent');
 					FlexicontentImportRows::remove($previousRows);
@@ -855,8 +882,33 @@ class FlexicontentControllerImport extends FlexicontentControllerBaseAdmin
 		$jinput->set('import_media_folder', $conf['media_folder']);
 		$jinput->set('import_docs_folder', $conf['docs_folder']);
 		$jinput->set('id_col', $conf['id_col']);
+		$jinput->set('import_columns', $conf['columns']);  // A field that is not a column of the file keeps the values that the item has
 
-		$lineno  = $task === 'testcsv' ? 1 : $lineno + 1;
+		// A row that was started but not finished ended PHP (memory or time limit, exit in a plugin). Its item may exist already.
+		// If the server stopped PHP the session was not stored, then only the file of the import knows the rows
+		$interrupted = 0;
+
+		if ($task === 'importcsv')
+		{
+			try
+			{
+				list($started, $finished) = FlexicontentImportRows::resumeJob($session->get('csvimport_job', null, 'flexicontent'));
+			}
+			catch (\RuntimeException $e)
+			{
+				echo '<b style="color:red">ERROR:</b> ' . \Joomla\CMS\Language\Text::_($e->getCode() === 409 ? 'FLEXI_CSV_STEP_RUNNING' : 'FLEXI_CSV_CHECKPOINT_ERROR') . '<br/>';
+				jexit();
+			}
+
+			if ($finished < (int) $lineno || $started > $itemcount)
+			{
+				jexit('fail||||' . \Joomla\CMS\Language\Text::_('FLEXI_CSV_CHECKPOINT_ERROR'));
+			}
+			$lineno = $finished;
+			$interrupted = $started > $finished ? $started : 0;
+		}
+
+		$lineno  = $task === 'testcsv' ? 1 : max($lineno, $interrupted) + 1;
 		$linelim = $items_per_call ? $lineno + $items_per_call - 1 : $itemcount;
 		$linelim = $linelim > $itemcount ? $itemcount : $linelim;
 
@@ -880,10 +932,27 @@ class FlexicontentControllerImport extends FlexicontentControllerBaseAdmin
 
 			// The browser advances its progress on success. Validate the batch before sending this prefix.
 			echo 'success||||' . \Joomla\CMS\Session\Session::getFormToken() . '||||';
+
+			// Do not import the row again, that would add the same item twice
+			if ($interrupted)
+			{
+				$conf['failure_count']++;
+				$msg = \Joomla\CMS\Language\Text::sprintf('FLEXI_CSV_ROW_INTERRUPTED', $interrupted);
+				\Joomla\CMS\Log\Log::add($msg, \Joomla\CMS\Log\Log::WARNING, 'com_flexicontent.importcsv');
+				echo $this->_failedItemMsg($msg);
+				$this->checkpointRow($interrupted, true);
+				$session->set('csvimport_lineno', $interrupted, 'flexicontent');
+			}
 		}
 
 		for (; $lineno <= $linelim; $lineno++)
 		{
+			// Remember the row before it is stored, "finally" does not run if PHP ends inside it
+			if ($task === 'importcsv')
+			{
+				$this->checkpointRow($lineno, false);
+			}
+
 			try
 			{
 				$_d = & $conf['contents_parsed'][$lineno];
@@ -1080,6 +1149,7 @@ class FlexicontentControllerImport extends FlexicontentControllerBaseAdmin
 					$items_custom_values = FlexicontentFields::getCustomFieldValues($items, 'item');
 					$data_custom = $data['custom'];  // Backup field values from file
 					$data['custom'] = reset($items_custom_values); // Get data of first item
+					$changed_fields = array_keys($data_custom);
 
 					// Override existing item field values with those from file
 					foreach ($data_custom as $i => $v)
@@ -1121,6 +1191,7 @@ class FlexicontentControllerImport extends FlexicontentControllerBaseAdmin
 				//echo '<pre>'; print_r($data); echo '</pre>'; exit;
 
 				$isNew = $data['id'] == 0;
+				$itemmodel->changedCustomFields = !$isNew && $item ? $changed_fields : null;  // The others keep their stored value
 				$importId = $isNew && in_array($conf['id_col'], array(1, 2)) ? max(0, $c_item_id) : 0;
 
 				// If testing format then output some information
@@ -1187,7 +1258,11 @@ class FlexicontentControllerImport extends FlexicontentControllerBaseAdmin
 			finally
 			{
 				// Every attempted row counts, including permission failures and caught exceptions.
-				if ($task === 'importcsv') $session->set('csvimport_lineno', $lineno, 'flexicontent');
+				if ($task === 'importcsv')
+				{
+					$this->checkpointRow($lineno, true);
+					$session->set('csvimport_lineno', $lineno, 'flexicontent');
+				}
 			}
 		}
 
@@ -1207,6 +1282,8 @@ class FlexicontentControllerImport extends FlexicontentControllerBaseAdmin
 			FlexicontentImportRows::remove($conf['rows_id'] ?? null);
 			$session->set('csvimport_rows', null, 'flexicontent');
 			$this->clearRetainedCsv($app);
+			// The import can be asked for its last row again, the session has it now
+			$session->set('csvimport_lineno', $itemcount, 'flexicontent');
 			// Clean item's cache
 			$cache = FLEXIUtilities::getCache($group = '', 0);
 			$cache->clean('com_flexicontent_items');
@@ -1227,6 +1304,19 @@ class FlexicontentControllerImport extends FlexicontentControllerBaseAdmin
 		jexit();
 	}
 
+
+	/** A batch can already have sent the success prefix when storage fails. */
+	private function checkpointRow(int $row, bool $finished): void
+	{
+		try
+		{
+			FlexicontentImportRows::markRow($row, $finished);
+		}
+		catch (\RuntimeException $e)
+		{
+			jexit('||||checkpoint-error||||' . \Joomla\CMS\Language\Text::_('FLEXI_CSV_CHECKPOINT_ERROR'));
+		}
+	}
 
 	/** Remove only this session's temporary copy, including the previous per-user format. */
 	/**

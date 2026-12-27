@@ -49,6 +49,34 @@ class flexicontent_upload
 		return $params;
 	}
 
+	/**
+	 * Whether an image field in DB mode names this file, in an item or in a version of an item. Such a field stores the
+	 * name of the file, not the id of its record.
+	 */
+	public static function isImageFieldValue($db, $file)
+	{
+		$name = (string) $file->filename;
+		if ($name === '' || (int) $file->url !== 0) return false;
+
+		$field_ids = array();
+		foreach ($db->setQuery("SELECT id, attribs FROM #__flexicontent_fields WHERE field_type = 'image'")->loadObjectList() as $field)
+		{
+			$params = new \Joomla\Registry\Registry($field->attribs);
+			if ((int) $params->get('image_source', 0) === 0 && (int) $params->get('target_dir', 1) === (int) $file->secure) $field_ids[] = (int) $field->id;
+		}
+		if (!$field_ids) return false;
+
+		$where = ' WHERE field_id IN (' . implode(',', $field_ids) . ') AND (value = ' . $db->quote($name)
+			. ' OR value LIKE ' . $db->quote('%' . $db->escape('"originalname";s:' . strlen($name) . ':"' . $name . '";', true) . '%', false) . ')';
+
+		foreach (array('#__flexicontent_fields_item_relations', '#__flexicontent_items_versions') as $table)
+		{
+			if ($db->setQuery('SELECT 1 FROM ' . $table . $where, 0, 1)->loadResult()) return true;
+		}
+
+		return false;
+	}
+
 	/** Existing thumbnail files owned by a DB-mode image, never arbitrary directory contents. */
 	public static function getImageThumbnails($file, $fields, $includeWebp = true)
 	{
@@ -128,14 +156,15 @@ class flexicontent_upload
 		// then avoid bad looking filenames by using current time
 		if ( !$file_safe )
 		{
-			if (strlen($transformed) < 0.5 * strlen($file))
+			$ext = self::getExt($file);
+			$file_safe = preg_replace($regex, '', preg_replace('![\s]+!', '-', trim($transformed)));
+
+			// Without PHP's intl extension the letters of the name can be unchanged and are all removed above
+			$name_left = preg_replace('#\.?' . preg_quote($ext, '#') . '$#i', '', $file_safe);
+
+			if (strlen($transformed) < 0.5 * strlen($file) || !preg_match('#[A-Za-z0-9]#', $name_left))
 			{
-				$ext = self::getExt($file);
 				$file_safe = date('Y-m-d_H.i.s') .'.'. $ext;
-			}
-			else
-			{
-				$file_safe = preg_replace($regex, '', preg_replace('![\s]+!', '-', trim($transformed)));
 			}
 		}
 

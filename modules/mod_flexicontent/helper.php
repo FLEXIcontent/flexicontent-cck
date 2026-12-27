@@ -1328,6 +1328,11 @@ return $html;
 				break;
 		}
 
+		// Items without a date. Old zero dates are compared as text: MySQL 8 refuses an empty text for a date column
+		$or_no_date = $nulldates
+			? ' OR '.$comp.' IS NULL OR '.($comp === 'dfrel.value' ? $comp.'=""' : 'CAST('.$comp.' AS CHAR) = '.$db->quote($nullDate)).' '
+			: '';
+
 		// custom field scope
 		$method_filt			= (int) $params->get('method_filt', 1);  // parameter added later, maybe not to break compatibility this should be INCLUDE=3 by default ?
 		$behaviour_filt		= (int) $params->get('behaviour_filt', 0);
@@ -1495,18 +1500,18 @@ return $html;
 		 * Current language scope
 		 */
 
-		$lang = flexicontent_html::getUserCurrentLang();
+		$lang = flexicontent_html::getUserCurrentLang($short_tag = false);
 
 		// Exclude method  ---  exclude items of current language
 		if ($method_curlang === 1)
 		{
-			$where .= ' AND ie.language NOT LIKE ' . $db->Quote($lang . '%');
+			$where .= ' AND ie.language <> ' . $db->Quote($lang);
 		}
 
 		// Include method  ---  include items of current language ONLY
 		elseif ($method_curlang === 2)
 		{
-			$where .= ' AND ( ie.language LIKE ' . $db->Quote($lang . '%') . ' OR ie.language = "*" ' . ' ) ';
+			$where .= ' AND ( ie.language = ' . $db->Quote($lang) . ' OR ie.language = "*" ' . ' ) ';
 		}
 
 		// Items of any language
@@ -1526,7 +1531,7 @@ return $html;
 		// Exclude method
   	if ($method_curuserfavs === 1)
   	{
-			$join_favs = ' LEFT JOIN #__flexicontent_favourites AS fav ON fav.itemid = i.id AND fav.userid = ' . (int) $user->get('id');
+			$join_favs = ' LEFT JOIN #__flexicontent_favourites AS fav ON fav.itemid = i.id AND fav.type = 0 AND fav.userid = ' . (int) $user->get('id');
 
 			$where .= ' AND (fav.itemid IS NULL '
 				. (empty($favs) ? '' : ' AND i.id NOT IN (' . implode(',', $favs) . ')')
@@ -1536,7 +1541,7 @@ return $html;
 		// Include method
 		elseif ($method_curuserfavs === 2)
 		{
-			$join_favs = ' LEFT JOIN #__flexicontent_favourites AS fav ON fav.itemid = i.id';
+			$join_favs = ' LEFT JOIN #__flexicontent_favourites AS fav ON fav.itemid = i.id AND fav.type = 0';
 
 			$where_favs = array();
 			$where_favs[] = $user->get('id') ? 'fav.userid = ' . (int) $user->get('id') : '0';
@@ -2082,7 +2087,7 @@ return $html;
 			{
 				$where .= ' AND ( '
 					.$negate_op.' ( '.$comp.' <= '.$db->quote($edate).' )'
-					.($nulldates ? ' OR '.$comp.' IS NULL OR '.$comp.'="" ' : '')
+					.$or_no_date
 				.' )';
 			}
 
@@ -2098,7 +2103,7 @@ return $html;
 			{
 				$where .= ' AND ( '
 					.$negate_op.' ( '.$comp.' >= '.$db->quote($bdate).' )'
-					.($nulldates ? ' OR '.$comp.' IS NULL OR '.$comp.'="" ' : '')
+					.$or_no_date
 				.' )';
 			}
 		}
@@ -2132,7 +2137,7 @@ return $html;
 						{
 							$where .= ' AND ( '
 								.$comp.' < '.$db->Quote(date_time::shift_dates($cdate, $edate[0], $edate[1]))
-								.($nulldates ? ' OR '.$comp.' IS NULL OR '.$comp.'="" ' : '')
+								.$or_no_date
 							.' )';
 						}
 					}
@@ -2151,7 +2156,7 @@ return $html;
 						{
 							$where .= ' AND ( '
 								.$comp.' >= '.$db->Quote(date_time::shift_dates($cdate, $bdate[0], $bdate[1]))
-								.($nulldates ? ' OR '.$comp.' IS NULL OR '.$comp.'="" ' : '')
+								.$or_no_date
 							.' )';
 						}
 					}

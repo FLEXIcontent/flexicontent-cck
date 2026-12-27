@@ -303,6 +303,7 @@ class FlexicontentControllerItems extends FlexicontentControllerBaseAdmin
 		// Set into model: id (needed for loading correct item), and type id (e.g. needed for getting correct type parameters for new items)
 		$data['id'] = (int) $data['id'];
 		$isnew = $data['id'] == 0;
+		$form_id = $data['id'];  // The item that the form was opened for, also when a copy of it is saved
 
 		// Extra steps before creating the model
 		if ($isnew)
@@ -319,6 +320,9 @@ class FlexicontentControllerItems extends FlexicontentControllerBaseAdmin
 
 		// Load the record
 		$record = $model->getItem($data['id'], $check_view_access = false, $no_cache = true, $force_version = 0);
+
+		// The posted form replaces the data that an earlier, refused save may have left in the session
+		$model->clearFormData();
 
 
 		/**
@@ -393,7 +397,7 @@ class FlexicontentControllerItems extends FlexicontentControllerBaseAdmin
 				$app->enqueueMessage(\Joomla\CMS\Language\Text::sprintf('JLIB_APPLICATION_ERROR_CHECKIN_FAILED', $model->getError()), 'error');
 
 				// Set the POSTed form data into the session, so that they get reloaded
-				$app->setUserState('com_flexicontent.edit.' . $this->record_name . '.data', $data);      // Save the jform data in the session
+				$this->_keepFormData($form_id, $data, $custom, $jfdata, substr($this->input->get('unique_tmp_itemid', '', 'string'), 0, 1000));
 
 				// Skip redirection back to return url if inside a component-area-only view, showing error using current page, since usually we are inside a iframe modal
 				if ($this->input->getCmd('tmpl') !== 'component')
@@ -413,6 +417,7 @@ class FlexicontentControllerItems extends FlexicontentControllerBaseAdmin
 
 			// Reset the ID, the multilingual associations and then treat the request as for Apply.
 			$isnew = 1;
+			$model->copiedFieldValues = $model->getCustomFieldsValues((int) $data['id'], 0);  // For the fields that are not in the form
 			$data['id'] = 0;
 			$data['language'] = isset($data['language']) ? $data['language'] : $model->get('language');
 			$data['associations'] = array();
@@ -608,7 +613,9 @@ class FlexicontentControllerItems extends FlexicontentControllerBaseAdmin
 		}
 
 		// These need to be an array during validation
-		if (!isset($data['rules']) || !is_array($data['rules']))
+		$rules_posted = isset($data['rules']) && is_array($data['rules']);
+
+		if (!$rules_posted)
 		{
 			$data['rules'] = array();
 		}
@@ -652,10 +659,7 @@ class FlexicontentControllerItems extends FlexicontentControllerBaseAdmin
 						$app->enqueueMessage(\Joomla\CMS\Language\Text::_('FLEXI_CAPTCHA_FAILED') .' '. \Joomla\CMS\Language\Text::_('FLEXI_MUST_REFILL_SOME_FIELDS'), 'error');
 
 						// Set the POSTed form data into the session, so that they get reloaded
-						$app->setUserState($this->option.'.edit.item.data', $data);      // Save the jform data in the session.
-						$app->setUserState($this->option.'.edit.item.custom', $custom);  // Save the custom fields data in the session.
-						$app->setUserState($this->option.'.edit.item.jfdata', $jfdata);  // Save the falang translations into the session
-						$app->setUserState($this->option.'.edit.item.unique_tmp_itemid', $unique_tmp_itemid);  // Save temporary unique item id into the session
+						$this->_keepFormData($form_id, $data, $custom, $jfdata, $unique_tmp_itemid);
 
 						// Captcha error, reload edit form using referer URL
 						$this->setRedirect($this->refererURL);
@@ -723,10 +727,7 @@ class FlexicontentControllerItems extends FlexicontentControllerBaseAdmin
 			}
 
 			// Set the POSTed form data into the session, so that they get reloaded
-			$app->setUserState($this->option . '.edit.' . $this->view . '.data', $data);      // Save the jform data in the session
-			$app->setUserState($this->option . '.edit.' . $this->view . '.custom', $custom);  // Save the custom fields data in the session
-			$app->setUserState($this->option . '.edit.' . $this->view . '.jfdata', $jfdata);  // Save the falang translations into the session
-			$app->setUserState($this->option . '.edit.' . $this->view . '.unique_tmp_itemid', $unique_tmp_itemid);  // Save temporary unique item id into the session
+			$this->_keepFormData($form_id, $data, $custom, $jfdata, $unique_tmp_itemid);
 
 			// Validation error, reload edit form using referer URL
 			$this->setRedirect($this->refererURL);
@@ -739,6 +740,12 @@ class FlexicontentControllerItems extends FlexicontentControllerBaseAdmin
 			{
 				return false;
 			}
+		}
+
+		// The form did not have the permissions, e.g. their panel is hidden by configuration: keep the ones of the item
+		if (!$rules_posted && !$isnew)
+		{
+			unset($validated_data['rules']);
 		}
 
 		// Validate jfdata using same \Joomla\CMS\Form\Form
@@ -913,16 +920,13 @@ class FlexicontentControllerItems extends FlexicontentControllerBaseAdmin
 			: $model->store($validated_data);
 		if (!$stored)
 		{
-			// A required custom field was left empty: show the form again, as it is done when a core field (e.g. the title) fails validation
-			$backToForm = !empty($model->missingRequiredFields) && empty($model->abort_redirect_url);
+			// Show the form again with the posted data, as it is done when a core field (e.g. the title) fails validation
+			$backToForm = empty($model->abort_redirect_url);
 
 			if (empty($model->abort_redirect_url))
 			{
 				// Set the POSTed form data into the session, so that they get reloaded
-				$app->setUserState($this->option . '.edit.' . $this->view . '.data', $data);      // Save the jform data in the session
-				$app->setUserState($this->option . '.edit.' . $this->view . '.custom', $custom);  // Save the custom fields data in the session
-				$app->setUserState($this->option . '.edit.' . $this->view . '.jfdata', $jfdata);  // Save the falang translations into the session
-				$app->setUserState($this->option . '.edit.' . $this->view . '.unique_tmp_itemid', $unique_tmp_itemid);  // Save temporary unique item id into the session
+				$this->_keepFormData($form_id, $data, $custom, $jfdata, $unique_tmp_itemid);
 			}
 
 			// Set error message and the redirect URL (back to the record form)
@@ -2011,7 +2015,14 @@ class FlexicontentControllerItems extends FlexicontentControllerBaseAdmin
 		// Translation window of many items into many languages: the chosen texts are translated by a machine
 		if ($method == 99 && $this->input->getInt('fc_translation', 0) && $this->input->getInt('fc_ajax', 0))
 		{
-			$this->_prepareItemTranslation($model, $targets);
+			$this->_prepareItemTranslation($model, $targets, $copynr, $user);
+		}
+
+		// The window without machine translation asks if the whole batch is allowed, before it sends one request per copy
+		elseif ($method == 99 && $this->input->getInt('fc_check', 0) && $this->input->getInt('fc_ajax', 0))
+		{
+			$this->_checkBatchCopies($targets, $copynr, $user);
+			$this->_replyJson(array('ok' => true));
 		}
 
 
@@ -2181,6 +2192,27 @@ class FlexicontentControllerItems extends FlexicontentControllerBaseAdmin
 		return $this->storeWithinAuthorQuotas($db, $newItemsByAuthor, $store);
 	}
 
+	/** Refuse an AJAX batch that passes the copy limit or the item limit of an author, nothing is stored. */
+	protected function _checkBatchCopies(array $targets, int $copiesPerTarget, $user)
+	{
+		try
+		{
+			$this->storeBatchCopies($targets, $copiesPerTarget, $user, static function () { return 0; });
+		}
+		catch (\DomainException $error)
+		{
+			\Joomla\CMS\Factory::getApplication()->setHeader('status', $error->getCode(), true);
+			$this->_replyJson(array('rejected' => true, 'message' => '', 'errors' => array($error->getMessage())));
+		}
+	}
+
+	/** End the request with a JSON reply for the window of the batch copy. */
+	protected function _replyJson(array $data)
+	{
+		header('Content-Type: application/json; charset=utf-8');
+		jexit(json_encode($data + array('ok' => false, 'created' => 0)));
+	}
+
 	/**
 	 * The messages of the translation step that the reply of the request adds: skipped items, items that failed
 	 *
@@ -2191,23 +2223,21 @@ class FlexicontentControllerItems extends FlexicontentControllerBaseAdmin
 	/**
 	 * Before items are copied into languages: skip what must not be copied, and translate the chosen texts.
 	 * A skipped item, or one that cannot be translated, is removed from the targets, nothing is saved for it.
-	 * It replies (JSON) and ends the request if no target is left, or if the translation is not possible at all
+	 * It replies (JSON) and ends the request if no target is left, or if the translation is not possible at all.
+	 * The limits of the user are checked before a text is sent to the translation service, as the service may cost money
 	 *
-	 * @param   object   $model     The items model, it receives the translations
-	 * @param   array    $targets   The copies that the request makes: item id => language => target
+	 * @param   object   $model            The items model, it receives the translations
+	 * @param   array    $targets          The copies that the request makes: item id => language => target
+	 * @param   integer  $copiesPerTarget  The number of copies of every target
+	 * @param   object   $user             The user that makes the copies
 	 *
 	 * @return  void
 	 *
 	 * @since   5.3
 	 */
-	protected function _prepareItemTranslation($model, array &$targets)
+	protected function _prepareItemTranslation($model, array &$targets, int $copiesPerTarget, $user)
 	{
 		require_once JPATH_ADMINISTRATOR . '/components/com_flexicontent/helpers/translation/itemtranslator.php';
-
-		$reply = function (array $data) {
-			header('Content-Type: application/json; charset=utf-8');
-			jexit(json_encode($data + array('ok' => false, 'created' => 0)));
-		};
 
 		$db     = \Joomla\CMS\Factory::getContainer()->get(\Joomla\Database\DatabaseInterface::class);
 		$pairs  = array_sum(array_map('count', $targets));
@@ -2218,13 +2248,19 @@ class FlexicontentControllerItems extends FlexicontentControllerBaseAdmin
 		$skipped      = array();
 		$errors       = array();
 		$engine       = null;
+		$items        = array();
 
+		// A request of one item and one language is told by the progress window, a larger one is told here
+		$getLabel = static function ($id, $target) use ($pairs) {
+			return $pairs > 1 ? '#' . (int) $id . ' (' . $target . '): ' : '';
+		};
+
+		// First pass: find the copies that are not made
 		foreach ($targets as $id => $copies)
 		{
 			foreach (array_keys($copies) as $target)
 			{
-				// A request of one item and one language is told by the progress window, a larger one is told here
-				$label = $pairs > 1 ? '#' . (int) $id . ' (' . $target . '): ' : '';
+				$label = $getLabel($id, $target);
 
 				// The 3rd argument asks the Falang database driver to not translate the original, other drivers ignore it
 				$item = $db->setQuery('SELECT c.id, c.title, c.introtext, c.' . $db->quoteName('fulltext') . ', c.metadesc, c.metakey, c.attribs, c.language, e.type_id'
@@ -2268,6 +2304,34 @@ class FlexicontentControllerItems extends FlexicontentControllerBaseAdmin
 					continue;
 				}
 
+				$items[$id] = $item;
+			}
+
+			if (empty($targets[$id]))
+			{
+				unset($targets[$id]);
+			}
+		}
+
+		if ($targets)
+		{
+			$this->_checkBatchCopies($targets, $copiesPerTarget, $user);
+		}
+
+		// The window only asks if the whole batch is allowed, its next requests make one copy each
+		if ($this->input->getInt('fc_check', 0))
+		{
+			$this->_replyJson(array('ok' => true));
+		}
+
+		// Second pass: translate
+		foreach ($targets as $id => $copies)
+		{
+			$item = $items[$id];
+
+			foreach (array_keys($copies) as $target)
+			{
+				$label  = $getLabel($id, $target);
 				$fields = array_values(array_intersect(array_keys(FlexicontentItemTranslator::getTranslatableFields(array($item->type_id))), $chosen));
 
 				// Nothing to translate: the new item is a copy
@@ -2283,7 +2347,7 @@ class FlexicontentControllerItems extends FlexicontentControllerBaseAdmin
 
 				try
 				{
-					// Every translation takes time, a request of the users with a limit has several
+					// Every translation takes time, a request can have several
 					@set_time_limit(max(300, 120 * $pairs));
 
 					// The engine chosen in the window, otherwise the one selected in the configuration
@@ -2297,7 +2361,7 @@ class FlexicontentControllerItems extends FlexicontentControllerBaseAdmin
 					// The other items would fail too, nothing is saved
 					if ($e->fatal)
 					{
-						$reply(array('errors' => array($label . $e->getMessage()), 'fatal' => true));
+						$this->_replyJson(array('errors' => array($label . $e->getMessage()), 'fatal' => true));
 					}
 
 					$errors[] = $label . $e->getMessage();
@@ -2315,7 +2379,7 @@ class FlexicontentControllerItems extends FlexicontentControllerBaseAdmin
 		// Nothing is left to copy
 		if (!$targets)
 		{
-			$reply(array('ok' => !$errors, 'skipped' => implode(' ', $skipped), 'errors' => $errors, 'fatal' => false));
+			$this->_replyJson(array('ok' => !$errors, 'skipped' => implode(' ', $skipped), 'errors' => $errors, 'fatal' => false));
 		}
 
 		$model->itemTranslation  = $translations ?: null;
@@ -2524,6 +2588,7 @@ class FlexicontentControllerItems extends FlexicontentControllerBaseAdmin
 
 			$data = array('id' => $item_id, 'vstate' => 2, 'custom' => $current);
 			$changed = false;
+			$changed_names = array();
 
 			foreach ($ops as $field_id => $op)
 			{
@@ -2577,6 +2642,7 @@ class FlexicontentControllerItems extends FlexicontentControllerBaseAdmin
 					}
 
 					$data['custom'][$op->name] = $new;
+					$changed_names[] = $op->name;
 					$changed = true;
 					continue;
 				}
@@ -2620,6 +2686,7 @@ class FlexicontentControllerItems extends FlexicontentControllerBaseAdmin
 				}
 
 				$data['custom'][$op->name] = $new;
+				$changed_names[] = $op->name;
 				$changed = true;
 			}
 
@@ -2630,6 +2697,7 @@ class FlexicontentControllerItems extends FlexicontentControllerBaseAdmin
 			}
 
 			$app->input->set('unique_tmp_itemid', $item_id);
+			$record_model->changedCustomFields = $changed_names;
 			$result = $record_model->store($data, true, $excluded_ids);
 			$app->input->set('unique_tmp_itemid', null);
 
@@ -2783,7 +2851,33 @@ class FlexicontentControllerItems extends FlexicontentControllerBaseAdmin
 	 */
 	public function cancel()
 	{
-		return parent::cancel();
+		$result = parent::cancel();
+
+		// The data of a refused save are given up too
+		$this->getModel($this->record_name)->clearFormData();
+
+		return $result;
+	}
+
+
+	/**
+	 * Keep the posted data of a refused save in the session, the form of the same item will show them again
+	 *
+	 * @param   int     $form_id            The item that the form was opened for, 0 for a new one
+	 * @param   array   $data               The posted item properties
+	 * @param   array   $custom             The posted custom fields
+	 * @param   array   $jfdata             The posted translations
+	 * @param   string  $unique_tmp_itemid  The temporary id of the uploads of a new item
+	 */
+	private function _keepFormData($form_id, $data, $custom, $jfdata, $unique_tmp_itemid)
+	{
+		$app = \Joomla\CMS\Factory::getApplication();
+		$key = $this->option . '.edit.' . $this->record_name . '.';
+
+		$app->setUserState($key . 'data', array('form_id' => (int) $form_id) + $data);
+		$app->setUserState($key . 'custom', $custom);
+		$app->setUserState($key . 'jfdata', $jfdata);
+		$app->setUserState($key . 'unique_tmp_itemid', $unique_tmp_itemid);
 	}
 
 
@@ -3257,6 +3351,7 @@ class FlexicontentControllerItems extends FlexicontentControllerBaseAdmin
 
 			// Store the new / existing item and log the result in file and on screen
 			$app->input->set('unique_tmp_itemid', $validated_data['id']);
+			$record_model->changedCustomFields = array_keys($custom);
 			$result = $record_model->store($validated_data, $checkACL);
 			$app->input->set('unique_tmp_itemid', null);
 			if (!$result)

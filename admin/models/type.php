@@ -413,6 +413,19 @@ class FlexicontentModelType extends FCModelAdmin
 		{
 			$this->_addCoreFieldRelations();
 			$this->_addCorepropsFieldFields( array($this->_record->id) );
+
+			// "Save as copy": the new type gets the fields of the original type, in the same order
+			$jinput    = \Joomla\CMS\Factory::getApplication()->input;
+			$source_id = $jinput->get('task', '', 'cmd') === 'save2copy'
+				? (int) ($jinput->post->get('jform', array(), 'array')['id'] ?? 0)
+				: 0;
+
+			if ($source_id)
+			{
+				$this->_db->setQuery('REPLACE INTO #__flexicontent_fields_type_relations (field_id, type_id, ordering)'
+					. ' SELECT field_id, ' . (int) $this->_record->id . ', ordering FROM #__flexicontent_fields_type_relations'
+					. ' WHERE type_id = ' . $source_id)->execute();
+			}
 		}
 	}
 

@@ -92,16 +92,8 @@ class plgFlexicontent_fieldsDate extends FCField
 		if ($use_ingroup) $field->formhidden = 3;
 		if ($use_ingroup && empty($field->ingroup)) return;
 
-		/**
-		 * Check if using 'auto_value_code', clear 'auto_value', if function not set
-		 */
-		$auto_value = (int) $field->parameters->get('auto_value', 0);
-		if ($auto_value === 2)
-		{
-			$auto_value_code = $field->parameters->get('auto_value_code', '');
-			$auto_value_code = preg_replace('/^<\?php(.*)(\?>)?$/s', '$1', $auto_value_code);
-		}
-		$auto_value = $auto_value === 2 && !$auto_value_code ? 0 : $auto_value;
+		// Zero if the field has no custom code
+		$auto_value = $this->getAutoValue($field);
 
 		$date_source = (int) $field->parameters->get('date_source', 0);
 
@@ -808,6 +800,13 @@ class plgFlexicontent_fieldsDate extends FCField
 					'<b>' . $field->label . ' ' . \Joomla\CMS\Language\Text::_('FLEXI_FIELD') . '</b>: ' .
 					\Joomla\CMS\Language\Text::sprintf('FLEXI_CLEARING_INVALID_CALENDAR_DATE', htmlspecialchars((string) $post[$n], ENT_QUOTES, 'UTF-8'))
 				, 'warning');
+
+				// Never store a text that is not a date. In a field group keep the position of the row
+				if ($use_ingroup)
+				{
+					$newpost[$new++] = null;
+				}
+				continue;
 			}
 
 			$newpost[$new] = $post[$n];
@@ -1199,10 +1198,11 @@ class plgFlexicontent_fieldsDate extends FCField
 		$timeformat     = $timeFormatsMap[$date_allowtime];
 
 		$dt =        DateTime::createFromFormat($dt_format = $dateformat . $timeformat, $value);
-		$dt = $dt ?: DateTime::createFromFormat($dt_format = $dateformat, $value);
+		// A date without a time gets 00:00, not the time of this moment
+		$dt = $dt ?: (($dt = DateTime::createFromFormat($dt_format = $dateformat, $value)) && !preg_match('/[HhGg]/', $dateformat) ? $dt->setTime(0, 0) : $dt);
 		$dt = $dt ?: DateTime::createFromFormat($dt_format = $dateformat . ' H:i', $value);
 		$dt = $dt ?: DateTime::createFromFormat($dt_format = 'Y-m-d H:i', $value);
-		$dt = $dt ?: DateTime::createFromFormat($dt_format = 'Y-m-d', $value);
+		$dt = $dt ?: (($dt = DateTime::createFromFormat($dt_format = 'Y-m-d', $value)) ? $dt->setTime(0, 0) : false);
 
 		if ($dt)
 		{
@@ -1293,8 +1293,8 @@ class plgFlexicontent_fieldsDate extends FCField
 			{
 				foreach ($post as $v)
 				{
-					$valuecol = sprintf(' DATE_FORMAT("%s", "%s") ', $v, $date_valformat);
-					$textcol = sprintf(' DATE_FORMAT("%s", "%s") ', $v, $date_txtformat);
+					$valuecol = ' DATE_FORMAT(' . $db->quote((string) $v) . ', ' . $db->quote($date_valformat) . ') ';
+					$textcol  = ' DATE_FORMAT(' . $db->quote((string) $v) . ', ' . $db->quote($date_txtformat) . ') ';
 					$query = 'SELECT  '.$valuecol.' AS value_id, '.$textcol.' AS value';
 					$db->setQuery($query);
 					$value = $db->loadObjectList();

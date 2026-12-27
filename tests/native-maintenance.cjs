@@ -41,14 +41,46 @@ const {chromium} = require('playwright');
     await index(page);assert.equal(writes,1);assert.match(await page.locator('#statuscomment').innerText(),/HALTED/);assert.equal(await page.evaluate(()=>window.injected),undefined);
   });
   await test('CSV import resumes and follows rotated form tokens', async page => {
-    await page.route('**/count',r=>r.fulfill({body:'success|3|1|firstToken'}));
-    const calls=[];await page.route('**/import?**',r=>{calls.push(new URL(r.request().url()));return r.fulfill({body:'success||||nextToken||||<div>Saved</div>'});});
+    const calls=[];await page.route('**/count',r=>r.fulfill({body:'success|3|'+(1+calls.length)+'|firstToken'}));
+    await page.route('**/import?**',r=>{calls.push(new URL(r.request().url()));return r.fulfill({body:'success||||nextToken||||<div>Saved</div>'});});
     await runImport(page);assert.deepEqual(calls.map(u=>u.searchParams.get('itemcnt')),['1','2']);assert.equal(calls[0].searchParams.get('firstToken'),'1');assert.equal(calls[1].searchParams.get('nextToken'),'1');assert.equal(await page.locator('#statuslog > div').count(),2);assert.match(await page.locator('#statuscomment').innerText(),/FINISHED/);
   });
   await test('CSV import reports server-side partial failures', async page => {
-    await page.route('**/count',r=>r.fulfill({body:'success|1|0|token'}));
-    await page.route('**/import?**',r=>r.fulfill({body:'success||||token||||<div class="fc_import_failed">Field failed</div>'}));
+    let done=0;await page.route('**/count',r=>r.fulfill({body:'success|1|'+done+'|token'}));
+    await page.route('**/import?**',r=>{done=1;return r.fulfill({body:'success||||token||||<div class="fc_import_failed">Field failed</div>'});});
     await runImport(page);assert.match(await page.locator('#statuscomment').innerText(),/1 FAILED/);assert.equal(await page.locator('#fc_import_failed_box').isVisible(),true);
+  });
+  await test('CSV import continues after a step that ended early', async page => {
+    // The steps of 3 rows end inside rows 1 and 2, every next one reports the row and goes on
+    const steps=[[0,''],[1,'<div class="fc_import_failed">Row 1 interrupted</div>'],[3,'<div class="fc_import_failed">Row 2 interrupted</div><div>Row 3</div>']],calls=[];let done=0;
+    await page.route('**/count',r=>r.fulfill({body:'success|3|'+done+'|token'}));
+    await page.route('**/import?**',r=>{calls.push(new URL(r.request().url()).searchParams.get('itemcnt'));const step=steps.shift();done=step[0];return r.fulfill({body:'success||||token||||'+step[1]});});
+    await page.evaluate(()=>FlexiAdmin.runImport({countUrl:'/count',importUrl:'/import',batch:3}));
+    assert.deepEqual(calls,['0','0','1']);assert.equal(await page.locator('#statuslog > div').count(),3);assert.match(await page.locator('#statuscomment').innerText(),/2 FAILED/);
+  });
+  await test('CSV import halts when no row is finished', async page => {
+    await page.route('**/count',r=>r.fulfill({body:'success|2|0|token'}));let calls=0;
+    await page.route('**/import?**',r=>{calls++;return r.fulfill({body:'success||||token||||'});});
+    await runImport(page);assert.equal(calls,4);assert.match(await page.locator('#statuscomment').innerText(),/HALTED.*no progress/);
+  });
+  await test('CSV connection loss checks committed progress before continuing', async page => {
+    const calls=[];
+    await page.route('**/count',r=>r.fulfill({body:'success|2|'+calls.length+'|token'}));
+    await page.route('**/import?**',r=>{
+      calls.push(new URL(r.request().url()).searchParams.get('itemcnt'));
+      return calls.length===1 ? r.abort('failed') : r.fulfill({body:'success||||token||||Saved'});
+    });
+    await runImport(page);
+    assert.deepEqual(calls,['0','1']);
+    assert.match(await page.locator('#statuscomment').innerText(),/FINISHED AFTER CONNECTION LOSS/);
+  });
+  await test('CSV cannot continue after a checkpoint failure mid-batch', async page => {
+    let calls=0;
+    await page.route('**/count',r=>r.fulfill({body:'success|2|0|token'}));
+    await page.route('**/import?**',r=>{calls++;return r.fulfill({body:'success||||token||||Saved||||checkpoint-error||||Storage unavailable'});});
+    await runImport(page);
+    assert.equal(calls,1);
+    assert.match(await page.locator('#statuscomment').innerText(),/HALTED: Storage unavailable/);
   });
   await test('CSV HTTP failures halt without retrying a write', async page => {
     await page.route('**/count',r=>r.fulfill({body:'success|2|0|token'}));let calls=0;

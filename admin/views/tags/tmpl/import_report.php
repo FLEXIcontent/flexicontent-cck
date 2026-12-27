@@ -28,7 +28,15 @@ $groups = array(
 
 $csv_row = static function (array $values) {
 	return implode(',', array_map(static function ($value) {
-		return '"' . str_replace('"', '""', (string) $value) . '"';
+		$value = (string) $value;
+
+		// A spreadsheet runs a cell that starts with one of these characters as a formula: mark it as text. Plain numbers are left as they are
+		if ($value !== '' && strpbrk($value[0], "=+-@\t\r") !== false && !is_numeric($value))
+		{
+			$value = "'" . $value;
+		}
+
+		return '"' . str_replace('"', '""', $value) . '"';
 	}, $values));
 };
 

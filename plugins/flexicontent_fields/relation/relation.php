@@ -1149,6 +1149,35 @@ class plgFlexicontent_fieldsRelation extends FCField
 	// *** SEARCH INDEX METHODS
 	// ***
 
+	/**
+	 * The titles of the related items, for the search index
+	 *
+	 * @param   array  $post  "itemid:catid" texts, or lists of them (multiple value sets, field group)
+	 *
+	 * @return  array  item id => title, empty when there are no related items (null would index the values of the database)
+	 */
+	protected function getRelatedTitles($post)
+	{
+		$ids = array();
+		$post = (array) $post;
+		array_walk_recursive($post, static function ($v) use (&$ids)
+		{
+			$ids[] = (int) $v;  // convert itemID:catID to itemID
+		});
+		$ids = array_filter($ids);
+
+		if (!$ids)
+		{
+			return array();
+		}
+
+		$db    = Factory::getContainer()->get(\Joomla\Database\DatabaseInterface::class);
+		$query = 'SELECT i.id AS value_id, i.title AS value FROM #__content AS i WHERE i.id IN (' . implode(',', $ids) . ')';
+
+		return $db->setQuery($query)->loadAssocList('value_id', 'value') ?: array();
+	}
+
+
 	// Method to create (insert) advanced search index DB records for the field values
 	public function onIndexAdvSearch(&$field, &$post, &$item)
 	{
@@ -1162,15 +1191,9 @@ class plgFlexicontent_fieldsRelation extends FCField
 			$field->field_valuesjoin   = ' JOIN #__content AS ct ON ct.id = fi.value_integer';
 			$field->field_groupby      = ' GROUP BY fi.value_integer ';
 		}
-		else if (!empty($post))
+		else
 		{
-			$_ids = array();
-			foreach ($post as $_id) $_ids[] = (int) $_id;  // convert itemID:catID to itemID
-			$db    = Factory::getContainer()->get(\Joomla\Database\DatabaseInterface::class);
-			$query = 'SELECT i.id AS value_id, i.title AS value FROM #__content AS i WHERE i.id IN (' . implode(',', $_ids) . ')';
-			$_values = $db->setQuery($query)->loadAssocList();
-			$values  = array();
-			foreach ($_values as $v) $values[$v['value_id']] = $v['value'];
+			$values = $this->getRelatedTitles($post);
 		}
 
 		//Factory::getApplication()->enqueueMessage('ADV: '.print_r($values, true), 'notice');
@@ -1192,15 +1215,9 @@ class plgFlexicontent_fieldsRelation extends FCField
 			$field->field_valuesjoin   = ' JOIN #__content AS ct ON ct.id = fi.value_integer';
 			$field->field_groupby      = ' GROUP BY fi.value_integer ';
 		}
-		else if (!empty($post))
+		else
 		{
-			$_ids = array();
-			foreach ($post as $_id) $_ids[] = (int) $_id;  // convert itemID:catID to itemID
-			$db    = Factory::getContainer()->get(\Joomla\Database\DatabaseInterface::class);
-			$query = 'SELECT i.id AS value_id, i.title AS value FROM #__content AS i WHERE i.id IN (' . implode(',', $_ids) . ')';
-			$_values = $db->setQuery($query)->loadAssocList();
-			$values  = array();
-			foreach ($_values as $v) $values[$v['value_id']] = $v['value'];
+			$values = $this->getRelatedTitles($post);
 		}
 
 		//Factory::getApplication()->enqueueMessage('BAS: '.print_r($values, true), 'notice');

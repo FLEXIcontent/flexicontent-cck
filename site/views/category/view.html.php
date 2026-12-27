@@ -1083,8 +1083,9 @@ class FlexicontentViewCategory extends \Joomla\CMS\MVC\View\HtmlView
 			$resultsCounter = $pageNav->getResultsCounter();  // for overriding model's result counter
 
 			$_sh404sef = defined('SH404SEF_IS_RUNNING') && \Joomla\CMS\Factory::getApplication()->getConfig()->get('sef');
-			// Use the effective page size after the model has capped the request.
-			if ($_sh404sef || $jinput->getInt('limit') > 0)
+			// Use the effective page size after the model has capped the request. The model also writes its own page size
+			// into the request (a page size for "before searching / filtering"): only a size that the visitor chose is a part of the links
+			if ($_sh404sef || (!empty($model->_active_limit) && $jinput->getInt('limit') > 0))
 			{
 				$pageNav->setAdditionalUrlParam('limit', $model->getState('limit'));
 			}

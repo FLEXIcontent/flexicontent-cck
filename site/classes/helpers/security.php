@@ -171,7 +171,8 @@ class flexicontent_security
     /**
      * Check that the current user may make a file record a value of a file field of an item.
      *
-     * A file that is already a value of that field in that item is kept. Otherwise the rule of the file picker applies:
+     * A file that is already a value of that field in that item, or in a version of it (a change that waits for approval),
+     * is kept. Otherwise the rule of the file picker applies:
      * own uploads, or any file for users who may view all files. A file that the same field already offers in another
      * item that the user may view is accepted too (this is what a copy of an item needs).
      */
@@ -184,6 +185,12 @@ class flexicontent_security
         $db   = \Joomla\CMS\Factory::getContainer()->get(\Joomla\Database\DatabaseInterface::class);
 
         if ($item_id > 0 && $db->setQuery('SELECT 1 FROM #__flexicontent_fields_item_relations WHERE field_id = ' . $field_id
+            . ' AND item_id = ' . $item_id . ' AND value = ' . $db->quote((string) $file_id), 0, 1)->loadResult())
+        {
+            return true;
+        }
+
+        if ($item_id > 0 && $db->setQuery('SELECT 1 FROM #__flexicontent_items_versions WHERE field_id = ' . $field_id
             . ' AND item_id = ' . $item_id . ' AND value = ' . $db->quote((string) $file_id), 0, 1)->loadResult())
         {
             return true;
@@ -448,12 +455,12 @@ class flexicontent_security
         return substr(hash_hmac('sha256', 'flexicontent.unique_tmp_itemid|' . $owner . '|' . $base, (string) $app->get('secret')), 0, 32);
     }
 
-    public static function canViewItemState($item, $user)
+    public static function canViewItemState($item, $user, $states = array(1, -5))
     {
         $now = time();
         $up = empty($item->publish_up) || $item->publish_up === '0000-00-00 00:00:00' ? 0 : strtotime($item->publish_up . ' UTC');
         $down = empty($item->publish_down) || $item->publish_down === '0000-00-00 00:00:00' ? PHP_INT_MAX : strtotime($item->publish_down . ' UTC');
-        if (in_array((int) $item->state, array(1, -5), true) && $up <= $now && $down > $now) return true;
+        if (in_array((int) $item->state, $states, true) && $up <= $now && $down > $now) return true;
         $asset = 'com_content.article.' . (int) $item->id;
         return !$user->guest && ($user->authorise('core.edit', $asset)
             || ((int) $item->created_by === (int) $user->id && $user->authorise('core.edit.own', $asset)));
@@ -474,7 +481,8 @@ class flexicontent_security
             . ' AND c.published = 1 AND c.access IN (' . $levels . ')'
             . ' AND NOT EXISTS (SELECT 1 FROM #__categories AS p WHERE p.lft <= c.lft AND p.rgt >= c.rgt'
             . ' AND p.id <> 1 AND (p.published <> 1 OR p.access NOT IN (' . $levels . ')))')->loadObject();
-        if (!$item || !self::canViewItemState($item, $user)) throw new \RuntimeException('Item not available', 403);
+        // Archived items too: their page can be read, with its contact form and "send this file"
+        if (!$item || !self::canViewItemState($item, $user, array(1, -5, 2))) throw new \RuntimeException('Item not available', 403);
         $field = $db->setQuery('SELECT f.* FROM #__flexicontent_fields AS f'
             . ' INNER JOIN #__flexicontent_fields_type_relations AS r ON r.field_id = f.id'
             . ' WHERE f.id = ' . (int) $fieldId . ' AND r.type_id = ' . (int) $item->type_id
@@ -815,7 +823,22 @@ class flexicontent_security
         return self::viewableCategoryQuery($user, !($perms->ViewAllCats || $perms->CanCats));
     }
 
-    public static function canViewReviewedItem($id, $user)
+    /**
+     * The form token of an AJAX request. Session::checkToken() redirects a visitor whose session is new (a page from a
+     * cache, no cookie yet) to the home page: a script needs an answer with the token instead
+     */
+    public static function hasFormToken($input)
+    {
+        $token = \Joomla\CMS\Session\Session::getFormToken();
+
+        return $input->server->get('HTTP_X_CSRF_TOKEN', '', 'alnum') === $token || (bool) $input->get($token, '', 'alnum');
+    }
+
+    /**
+     * Can the user open an item and see its reviews / comments, as in the item view: published items and the ones in
+     * progress, only for reading the archived ones too
+     */
+    public static function canViewReviewedItem($id, $user, $reading = false)
     {
         $id = (int) $id;
         if ($id <= 0) return false;
@@ -833,7 +856,7 @@ class flexicontent_security
         {
             $now = $db->quote(\Joomla\CMS\Factory::getDate()->toSql());
             $null = $db->quote($db->getNullDate());
-            $query .= ' AND i.state = 1'
+            $query .= ' AND i.state IN (1, -5' . ($reading ? ', 2' : '') . ')'
                 . ' AND (i.publish_up IS NULL OR i.publish_up = ' . $null . ' OR i.publish_up <= ' . $now . ')'
                 . ' AND (i.publish_down IS NULL OR i.publish_down = ' . $null . ' OR i.publish_down >= ' . $now . ')';
         }
@@ -873,7 +896,14 @@ class flexicontent_security
         self::consumeMailSendQuota($scope, $limit, $window);
     }
 
-    private static function consumeQuotaBucket($path, $limit, $window)
+    /** Limit the emails to one address, whoever asks for them */
+    public static function consumeAddressQuota($scope, $email, $limit, $window)
+    {
+        $key = hash_hmac('sha256', 'address|' . strtolower(trim((string) $email)), \Joomla\CMS\Factory::getApplication()->get('secret'));
+        self::consumeQuotaBucket(self::mailQuotaPrefix($scope . '|address') . substr($key, 0, 3) . '.php', $limit, $window, $key);
+    }
+
+    private static function consumeQuotaBucket($path, $limit, $window, $addressKey = null)
     {
         $handle = @fopen($path, 'c+b');
         if (!$handle || !flock($handle, LOCK_EX))
@@ -883,9 +913,19 @@ class flexicontent_security
         }
         try
         {
-            $stored = stream_get_contents($handle, 4096);
+            $stored = stream_get_contents($handle);
             $state = json_decode(substr($stored, strpos($stored, "\n") + 1), true);
             $now = time();
+            if ($addressKey !== null)
+            {
+                // Keep the number of files bounded. Addresses sharing a file have independent windows.
+                $addresses = $state['addresses'] ?? array();
+                foreach ($addresses as $key => $entry)
+                {
+                    if ($now - (int) $entry['start'] >= $window) unset($addresses[$key]);
+                }
+                $state = $addresses[$addressKey] ?? null;
+            }
             if (!is_array($state) || $now - (int) ($state['start'] ?? 0) >= $window)
             {
                 $state = array('start' => $now, 'count' => 0);
@@ -895,6 +935,11 @@ class flexicontent_security
                 throw new \RuntimeException('Too many mail requests. Please try again later.', 429);
             }
             ++$state['count'];
+            if ($addressKey !== null)
+            {
+                $addresses[$addressKey] = $state;
+                $state = array('addresses' => $addresses);
+            }
             rewind($handle);
             $bytes = "<?php die('Restricted access'); ?>\n" . json_encode($state);
             if (!ftruncate($handle, 0) || fwrite($handle, $bytes) !== strlen($bytes) || !fflush($handle))
@@ -954,9 +999,10 @@ class flexicontent_security
      * item that the user may view is accepted too (this is what a copy of an item needs); users who may view all files
      * can take it from any item, unless the field is limited to the uploader.
      *
-     * Values that the item already has are not looked at here, the caller keeps them.
+     * Values that the item already has are not looked at here, the caller keeps them. An image that the field has in a
+     * version of the item $item_id is accepted, so that a user can approve the change of an author.
      */
-    public static function canAssignImageToField($field, $filename, $user = null)
+    public static function canAssignImageToField($field, $filename, $user = null, $item_id = 0)
     {
         $field_id = isset($field->id) ? (int) $field->id : 0;
         if ($field_id <= 0 || !is_string($filename) || $filename === '') return false;
@@ -992,6 +1038,13 @@ class flexicontent_security
             $data = self::unserialize($value);
             return (is_array($data) ? ($data['originalname'] ?? null) : $value) === $filename;
         };
+
+        if ((int) $item_id > 0)
+        {
+            $values = $db->setQuery('SELECT value FROM #__flexicontent_items_versions WHERE field_id = ' . $field_id . ' AND item_id = ' . (int) $item_id
+                . ' AND (value = ' . $db->quote($filename) . ' OR value LIKE ' . $like . ')')->loadColumn();
+            foreach ((array) $values as $value) if ($named($value)) return true;
+        }
 
         // Users who may view all files can take it from any item
         if ($any_file)

@@ -196,7 +196,7 @@ class modFlexiTagCloudHelper
 		// ***
 
 		$query = $db->getQuery(true)
-			->select('tag.id AS _id, jt.id, jt.title, jt.description')
+			->select('tag.id AS _id, tag.name, jt.id, jt.title, jt.description')
 			->select('CASE WHEN CHAR_LENGTH(tag.alias) THEN CONCAT_WS(\':\', tag.id, tag.alias) ELSE tag.id END as slug')
 			->from('#__flexicontent_tags AS tag')
 			->leftjoin('#__tags AS jt ON jt.id = tag.jtag_id')

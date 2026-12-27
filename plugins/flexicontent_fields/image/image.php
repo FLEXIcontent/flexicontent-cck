@@ -1049,13 +1049,13 @@ class plgFlexicontent_fieldsImage extends FCField
 		// Intro-full image mode
 		elseif ($image_source === -1)
 		{
-			$extra_folder = 'intro_full';
+			$extra_folder = flexicontent_images::thumbSubfolder('intro_full', $field->id, $image_IF['image_path']);
 		}
 
-		// Media manager mode
+		// Media manager mode, the sub-folder is calculated later inside value loop
 		elseif ($image_source === -2)
 		{
-			$extra_folder = 'mediaman';
+			$extra_folder = '';
 		}
 
 		// Various Folder-mode(s) ... TODO: $image_source > 1
@@ -1235,6 +1235,24 @@ class plgFlexicontent_fieldsImage extends FCField
 		$image_source = $image_source > 1 ? $this->nonImplementedMode($image_source, $field) : $image_source;
 		$target_dir   = (int) $field->parameters->get('target_dir', 1);
 
+		/**
+		 * CSV import that updates an item, and the file has no column for this field: the import posts the values that the item has.
+		 * They are no files to import, keep them as they are and do not look for their names in the import folder
+		 */
+		$import_columns = $is_importcsv ? $app->input->get('import_columns', array(), 'array') : array();
+
+		if ($import_columns && !in_array($field->name, $import_columns, true))
+		{
+			$post = is_array($post) ? $post : array($post);
+
+			foreach ($post as $i => $v)
+			{
+				$post[$i] = is_array($v) ? serialize($v) : $v;
+			}
+
+			return;
+		}
+
 
 		// Set a warning message for overriden/changed files: form.php (frontend) or default.php (backend)
 		if (!$is_importcsv && empty($unique_tmp_itemid))
@@ -1345,6 +1363,9 @@ class plgFlexicontent_fieldsImage extends FCField
 							? Folder::copy($temppath, $dest_path)
 							: Folder::move($temppath, $dest_path);
 						if (!$folder_saved) throw new \RuntimeException('The image folder could not be saved', 400);
+
+						// Another field can still refuse the save, see onRefusedNewItem()
+						$field->new_item_folder = array('path' => $dest_path, 'moved_from' => $save_as_copy ? '' : $temppath);
 					}
 				}
 				catch (\Exception $error)
@@ -1382,6 +1403,7 @@ class plgFlexicontent_fieldsImage extends FCField
 
 		$new_filenames = array();
 		$stored_filenames = null;  // The names that the field has in the item now, loaded when first needed
+		$import_missing = false;  // The import names an image that could not be imported
 		$newpost = array();
 		$new = 0;
 		foreach ($post as $n => $v)
@@ -1472,6 +1494,7 @@ class plgFlexicontent_fieldsImage extends FCField
 					$import_root = realpath($srcpath_original);
 					$dest_file_path = Path::clean( $dest_path_media_full . $filename );
 					$result = false;
+					$stored_name = '';
 					if ($src_file_path && $import_root
 						&& flexicontent_security::isContainedPath($src_file_path, $import_root)
 						&& self::isRasterImage($filename) && is_file($src_file_path) && @getimagesize($src_file_path))
@@ -1482,13 +1505,16 @@ class plgFlexicontent_fieldsImage extends FCField
 							chmod($dest_file_path, 0644);
 						}
 					}
-					elseif (file_exists($dest_file_path))
+					else
 					{
-						$result = true;
+						// Not in the import folder: an image that the item has already is kept, with its own subfolder
+						$stored_filenames ??= array_flip($this->getStoredFilenames($field, $item));
+						$stored_name = isset($stored_filenames[$original]) && self::resolveMediaImage($original, $media_top) ? $original : '';
+						$result = file_exists($dest_file_path);
 					}
-					$v['originalname'] = $result
+					$v['originalname'] = $stored_name ?: ($result
 						? $dest_path_media . $filename  // make sure filename is WITH subfolder
-						: '';
+						: '');
 				}
 
 				elseif ($image_source === 0)
@@ -1512,6 +1538,14 @@ class plgFlexicontent_fieldsImage extends FCField
 						$file_ids = $fman->addlocal(null, $upload_err);
 						reset($file_ids);  // Reset array to point to first element
 						$v['originalname'] = key($file_ids);  // The (first) key of file_ids array is the cleaned up filename
+
+						// Not in the import folder: an image that the item has already is kept
+						if ($v['originalname'] === null)
+						{
+							$stored_filenames ??= array_flip($this->getStoredFilenames($field, $item));
+							$v['originalname'] = isset($stored_filenames[$original]) ? $original : null;
+							$import_missing = $import_missing || $v['originalname'] === null;
+						}
 					}
 				}
 				else
@@ -1582,7 +1616,7 @@ class plgFlexicontent_fieldsImage extends FCField
 							$stored_filenames = array_flip($this->getStoredFilenames($field, $item));
 						}
 
-						if (!isset($stored_filenames[$v['originalname']]) && !flexicontent_security::canAssignImageToField($field, $v['originalname']))
+						if (!isset($stored_filenames[$v['originalname']]) && !flexicontent_security::canAssignImageToField($field, $v['originalname'], null, (int) ($item->id ?? 0)))
 						{
 							$app->enqueueMessage('Field: ' . $field->label . ' : ' . htmlspecialchars($v['originalname'], ENT_QUOTES, 'UTF-8') . ' is not an image that you can select for this field', 'warning');
 
@@ -1630,7 +1664,7 @@ class plgFlexicontent_fieldsImage extends FCField
 
 
 		// Remove no longer used files, if limiting existing image list to current field, or if existing image list is hidden/disabled
-		if ($image_source === 0 && ($field->parameters->get('auto_delete_unused', 1) || !$field->parameters->get('list_all_media_files', 0)))
+		if ($image_source === 0 && !$import_missing && ($field->parameters->get('auto_delete_unused', 1) || !$field->parameters->get('list_all_media_files', 0)))
 		{
 			// The files that the item no longer names are checked and removed after the values are stored, see onAfterSaveField()
 			foreach ($stored_filenames !== null ? array_keys($stored_filenames) : $this->getStoredFilenames($field, $item) as $filename)
@@ -1700,29 +1734,139 @@ class plgFlexicontent_fieldsImage extends FCField
 	}
 
 
-	// Method called just before the item is deleted to remove custom item data related to the field
-	public function onBeforeDeleteField(&$field, &$item)
+	/**
+	 * Method called when the save of a new item is refused after onBeforeSaveField(): the item gets another id at the next
+	 * save of the form, so the uploaded images go back to the temporary folder. A folder that was copied is removed
+	 */
+	public function onRefusedNewItem(&$field, &$item)
+	{
+		if (empty($field->new_item_folder))
+		{
+			return;
+		}
+
+		$folder = $field->new_item_folder;
+		unset($field->new_item_folder);
+
+		if (is_dir($folder['path']))
+		{
+			$folder['moved_from'] !== ''
+				? Folder::move($folder['path'], $folder['moved_from'])
+				: Folder::delete($folder['path']);
+		}
+	}
+
+
+	/** Called only after the article has gone. The model captured its translations before deletion. */
+	public function onAfterDeleteField(&$field, &$item, array $translations)
 	{
 		$app = Factory::getApplication();
 		$dir = $field->parameters->get('dir');
 
-		$image_source = (int) $field->parameters->get('image_source', 0);
-		$image_source = $image_source > 1 ? $this->nonImplementedMode($image_source, $field) : $image_source;
-		$target_dir   = (int) $field->parameters->get('target_dir', 1);
-
-		if ($image_source >= 1)
+		if ((int) $field->parameters->get('image_source', 0) >= 1)
 		{
+			$dest_path = Path::clean(JPATH_SITE . DS . $dir . DS . 'item_' . (int) $item->id . '_field_' . (int) $field->id . DS);
+			if (!is_dir($dest_path)) return;
 
-			// Delete image folder if it exists
-			$dest_path = Path::clean( JPATH_SITE .DS. $dir . DS. 'item_'.$item->id   . '_field_'.$field->id .DS);
-			//if ( $image_source > 1 ) ; // TODO
+			$keepOriginal = false;
+			foreach ($translations as $translation_id)
+			{
+				$translation_path = Path::clean( JPATH_SITE .DS. $dir . DS. 'item_'.(int) $translation_id . '_field_'.$field->id);
 
-			if (file_exists($dest_path) && !Folder::delete($dest_path))
+				try
+				{
+					$copied = Folder::copy(rtrim($dest_path, '/\\'), $translation_path, '', true);
+				}
+				catch (\Exception $e)
+				{
+					$copied = false;
+				}
+
+				if (!$copied)
+				{
+					// Still try the remaining translations. Keep the source for manual recovery.
+					$keepOriginal = true;
+					$app->enqueueMessage('Field: ' . $field->label . ': Unable to copy images to item ' . (int) $translation_id . '. Kept folder: ' . $dest_path, 'warning');
+				}
+			}
+
+			if ($keepOriginal) return false;
+
+			try
+			{
+				$removed = Folder::delete($dest_path);
+			}
+			catch (\Exception $e)
+			{
+				// A filesystem failure must not prevent cleanup of a deleted article's database records.
+				$removed = false;
+			}
+
+			if (!$removed)
 			{
 				$app->enqueueMessage('Field: ' . $field->label . ': Notice: Unable to delete folder: ' . $dest_path, 'warning');
 				return false;
 			}
 		}
+	}
+
+
+	/**
+	 * Give a copied item its own copy of the images folder. The copied field values have the file names only
+	 *
+	 * @param   object  $field   The field
+	 * @param   object  $source  The copied item: id, language
+	 * @param   object  $copy    The new item: id, language, is_translation (it will be associated with the copied item)
+	 *
+	 * @return  boolean  False if the images could not be copied
+	 */
+	public function onCopyItemField(&$field, &$source, &$copy)
+	{
+		if (!in_array($field->field_type, static::$field_types) || (int) $field->parameters->get('image_source', 0) < 1)
+		{
+			return true;
+		}
+
+		$base      = Path::clean(JPATH_SITE . DS . $field->parameters->get('dir') . DS);
+		$source_id = (int) $source->id;
+
+		// Translations use the folder of the item in the default language
+		if ($field->untranslatable || $field->parameters->get('of_usage', 0))
+		{
+			$default_lang = flexicontent_html::getSiteDefaultLang();
+			$original     = (object) array('id' => $source_id);
+			flexicontent_db::getOriginalContentItemids(array($original));
+			$source_id    = (int) $original->lang_parent_id;
+
+			if ($copy->is_translation && $copy->language !== $default_lang && ($source_id !== (int) $source->id || $source->language === $default_lang))
+			{
+				return true;
+			}
+		}
+
+		$from = $base . 'item_' . $source_id . '_field_' . (int) $field->id;
+		$to   = $base . 'item_' . (int) $copy->id . '_field_' . (int) $field->id;
+
+		if (!is_dir($from))
+		{
+			return true;
+		}
+
+		try
+		{
+			$copied = !is_link($from) && Folder::copy($from, $to);
+		}
+		catch (\Exception $e)
+		{
+			$copied = false;
+		}
+
+		if (!$copied)
+		{
+			Factory::getApplication()->enqueueMessage('Field: ' . htmlspecialchars($field->label, ENT_QUOTES, 'UTF-8') . ': Unable to copy folder: ' . $from, 'warning');
+		}
+
+		return $copied;
 	}
 
 
@@ -2489,6 +2633,12 @@ class plgFlexicontent_fieldsImage extends FCField
 
 		$thumbres = true;
 
+		// A thumbnail that is older than the original was made from a previous image of the same name.
+		// (A time in the future is not used: every view would make the thumbnails again)
+		clearstatcache(true, $file_path);
+		$original_time = (int) @filemtime($file_path);
+		$original_time = $original_time <= time() ? $original_time : 0;
+
 		foreach ($sizes as $size)
 		{
 			$check_small = $size=='_s';
@@ -2515,7 +2665,9 @@ class plgFlexicontent_fieldsImage extends FCField
 				$thumbnail_exists = false;
 			}
 
-			if ($thumbnail_exists && $check_small)
+			$outdated = $thumbnail_exists && self::isThumbnailOutdated($path, $original_time);
+
+			if ($thumbnail_exists && $check_small && !$outdated)
 			{
 				continue;
 			}
@@ -2525,7 +2677,7 @@ class plgFlexicontent_fieldsImage extends FCField
 			// 1. le thumbnail classique est déjà présent sur disque (sinon create_thumb s'en chargera)
 			// 2. generate_webp est activé dans les paramètres du champ
 			// 3. la taille fait partie des tailles WebP gérées (s, m, l)
-			if ($thumbnail_exists && !$check_small
+			if ($thumbnail_exists && !$check_small && !$outdated
 				&& (int) $field->parameters->get('generate_webp', 0)
 				&& in_array($size, static::$webp_sizes))
 			{
@@ -2543,7 +2695,8 @@ class plgFlexicontent_fieldsImage extends FCField
 			$copy_original = ($copyorg==2) || ($origsize_w == $param_w && $origsize_h == $param_h && !$usewm && $copyorg==1);
 
 			$geometry = [$crop, $origsize_w, $origsize_h, $param_w, $param_h];
-			if (!self::thumbnailFits($filesize, $geometry))
+			$fits = self::thumbnailFits($filesize, $geometry);
+			if (!$fits || $outdated)
 			{
 				$build = function () use (&$field, $filename, $size, $src_path, $dest_path, $copy_original, $check_small, $extra_prefix) {
 					return $this->create_thumb($field, $filename, $size, $src_path, $dest_path, $copy_original,
@@ -2551,9 +2704,15 @@ class plgFlexicontent_fieldsImage extends FCField
 				};
 				// Original copies have their own size rules. Only coordinate generated thumbnails.
 				$was_thumbed = $copy_original ? $build() : self::generateThumbnailOnce(
-					$path, Factory::getApplication()->get('tmp_path'), $geometry, $build
+					$path, Factory::getApplication()->get('tmp_path'), $geometry, $build, $original_time
 				);
-				$thumbres = $thumbres && $was_thumbed;
+				$thumbres = $thumbres && ($was_thumbed || $fits);  // An outdated thumbnail is better than no image
+
+				if ($outdated && $was_thumbed && !$check_small && ($filesize = @getimagesize($path)))
+				{
+					$value['size_w_' . $size] = $filesize[0];
+					$value['size_h_' . $size] = $filesize[1];
+				}
 			}
 		}
 
@@ -2575,8 +2734,14 @@ class plgFlexicontent_fieldsImage extends FCField
 		return true;
 	}
 
+	private static function isThumbnailOutdated($path, $original_time)
+	{
+		$time = $original_time ? @filemtime($path) : false;
+		return $time !== false && $time < $original_time && is_writable($path) && is_writable(dirname($path));
+	}
+
 	/** Recheck a concurrently published file before repeating the expensive encoder. */
-	private static function generateThumbnailOnce($path, $directory, $geometry, $build)
+	private static function generateThumbnailOnce($path, $directory, $geometry, $build, $original_time = 0)
 	{
 		if (!$directory || !is_dir($directory)) return $build();
 		// A bounded set of persistent lock files avoids unlink/reopen races.
@@ -2593,7 +2758,7 @@ class plgFlexicontent_fieldsImage extends FCField
 				usleep(15000);
 			}
 			clearstatcache(true, $path);
-			return self::thumbnailFits(@getimagesize($path), $geometry) || $build();
+			return (self::thumbnailFits(@getimagesize($path), $geometry) && !self::isThumbnailOutdated($path, $original_time)) || $build();
 		}
 		finally
 		{
@@ -2907,14 +3072,14 @@ class plgFlexicontent_fieldsImage extends FCField
 		// Intro-full image mode, ('image_path' is a FILE path of an intro / full image)
 		elseif ($image_source === -1)
 		{
-			$extra_folder = 'intro_full';
+			$extra_folder = flexicontent_images::thumbSubfolder('intro_full', $field->id, $value['image_path']);
 			$src_path = Path::clean( (!$rel ? JPATH_SITE . DS : '') . dirname($value['image_path']) .DS );
 		}
 
 		// Media manager mode
 		elseif ($image_source === -2)
 		{
-			$extra_folder = 'mediaman';
+			$extra_folder = flexicontent_images::thumbSubfolder('mediaman', $field->id, $value['originalname']);
 			$src_path = Path::clean( JPATH_SITE .DS );
 		}
 

@@ -78,8 +78,7 @@ abstract class FlexicontentHelperAssociation extends CategoryAssociationHelper
 
 			foreach ($associations as $tag => $assoc)
 			{
-				$lang_code    = substr($tag, 0, 2);
-				$return[$tag] = FlexicontentHelperRoute::getItemRoute($assoc->title_slug, $assoc->cat_slug, 0, $assoc) . '&lang=' . $lang_code;
+				$return[$tag] = FlexicontentHelperRoute::getItemRoute($assoc->title_slug, $assoc->cat_slug, 0, $assoc) . '&lang=' . self::_getUrlLanguageCode($tag);
 			}
 			return $return;
 		}
@@ -110,7 +109,7 @@ abstract class FlexicontentHelperAssociation extends CategoryAssociationHelper
 						// Language code must be added to the URL for categories of type ALL !!!
 						// to allow switching between languages filtering the category items according to their language
 						$return[$tag] = FlexicontentHelperRoute::getCategoryRoute($cid, 0, $urlvars, $assoc)
-							. ($category->language === '*' ? '&lang=' . substr($tag, 0, 2) : '');
+							. ($category->language === '*' ? '&lang=' . self::_getUrlLanguageCode($tag) : '');
 					}
 
 					return $return;
@@ -130,7 +129,7 @@ abstract class FlexicontentHelperAssociation extends CategoryAssociationHelper
 				$associations = self::_getMenuAssociations($view, $cid);
 				foreach ($associations as $tag => $assoc)
 				{
-					$return[$tag] = $assoc . ($category->language === '*' ? '&lang=' . substr($tag, 0, 2) : '');
+					$return[$tag] = $assoc . ($category->language === '*' ? '&lang=' . self::_getUrlLanguageCode($tag) : '');
 				}
 				return $return;
 			}
@@ -142,7 +141,7 @@ abstract class FlexicontentHelperAssociation extends CategoryAssociationHelper
 				// Language code must be added to the URL for categories of type ALL !!!
 				// to allow switching between languages filtering the category items according to their language
 				$return[$tag] = FlexicontentHelperRoute::getCategoryRoute($assoc->title_slug, 0, $urlvars, $assoc)
-					. ($category->language === '*' ? '&lang=' . substr($tag, 0, 2) : '');
+					. ($category->language === '*' ? '&lang=' . self::_getUrlLanguageCode($tag) : '');
 			}
 
 			return $return;
@@ -156,6 +155,21 @@ abstract class FlexicontentHelperAssociation extends CategoryAssociationHelper
 	}
 
 
+	/**
+	 * The code of a language in the addresses of the site: "URL Language Code" of the content language.
+	 * It is not always the start of the language tag: with en-GB and en-US the codes are e.g. "en" and "en-us"
+	 */
+	private static function _getUrlLanguageCode($tag)
+	{
+		$languages = LanguageHelper::getLanguages('lang_code');
+
+		return !empty($languages[$tag]->sef) ? $languages[$tag]->sef : substr($tag, 0, 2);
+	}
+
+
+	/**
+	 * Get the translations of an item that the item view shows to the current user, and the item itself
+	 */
 	public static function getItemAssociations($item_id)
 	{
 		if (!$item_id)
@@ -163,7 +177,22 @@ abstract class FlexicontentHelperAssociation extends CategoryAssociationHelper
 			return array();
 		}
 
-		$db = \Joomla\CMS\Factory::getContainer()->get(\Joomla\Database\DatabaseInterface::class);
+		$db   = \Joomla\CMS\Factory::getContainer()->get(\Joomla\Database\DatabaseInterface::class);
+		$user = \Joomla\CMS\Factory::getApplication()->getIdentity();
+
+		$viewable = flexicontent_security::viewableItemConditions($user, 'i', 'ty');
+
+		// As for Joomla articles: who may edit articles also gets the links to translations that are not public yet
+		if (!$user->authorise('core.edit.state', 'com_content') && !$user->authorise('core.edit', 'com_content'))
+		{
+			$now  = $db->quote(Factory::getDate()->toSql());
+			$null = $db->quote($db->getNullDate());
+
+			$viewable[] = 'i.state IN (1, -5, 2)';
+			$viewable[] = '(i.publish_up IS NULL OR i.publish_up = ' . $null . ' OR i.publish_up <= ' . $now . ')';
+			$viewable[] = '(i.publish_down IS NULL OR i.publish_down = ' . $null . ' OR i.publish_down >= ' . $now . ')';
+		}
+
 		$query = 'SELECT i.language, ie.type_id, i.id, i.catid, '
 			. '  CASE WHEN CHAR_LENGTH(i.alias) THEN CONCAT_WS(":", i.id, i.alias) ELSE i.id END as title_slug, '
 			. '  CASE WHEN CHAR_LENGTH(c.alias) THEN CONCAT_WS(":", c.id, c.alias) ELSE c.id END as cat_slug '
@@ -171,8 +200,10 @@ abstract class FlexicontentHelperAssociation extends CategoryAssociationHelper
 			. ' JOIN #__associations AS k ON a.`key`=k.`key`'
 			. ' JOIN #__content AS i ON i.id = k.id'
 			. ' JOIN #__flexicontent_items_ext AS ie ON ie.item_id = i.id '
+			. ' LEFT JOIN #__flexicontent_types AS ty ON ty.id = ie.type_id '
 			. ' JOIN #__categories AS c ON c.id = i.catid '
-			. ' WHERE a.id = '. $item_id .' AND a.context = ' . $db->Quote('com_content.item');
+			. ' WHERE a.id = '. $item_id .' AND a.context = ' . $db->Quote('com_content.item')
+			. ' AND (i.id = ' . (int) $item_id . ' OR (' . implode(' AND ', $viewable) . '))';
 
 		$translations = $db->setQuery($query)->loadObjectList('language');
 
@@ -222,6 +253,9 @@ abstract class FlexicontentHelperAssociation extends CategoryAssociationHelper
 	}
 
 
+	/**
+	 * Get the translations of a category that are published and viewable for the current user, and the category itself
+	 */
 	public static function getCatAssociations($cat_id)
 	{
 		if (!$cat_id)
@@ -229,13 +263,15 @@ abstract class FlexicontentHelperAssociation extends CategoryAssociationHelper
 			return array();
 		}
 
-		$db = \Joomla\CMS\Factory::getContainer()->get(\Joomla\Database\DatabaseInterface::class);
+		$db   = \Joomla\CMS\Factory::getContainer()->get(\Joomla\Database\DatabaseInterface::class);
+		$user = \Joomla\CMS\Factory::getApplication()->getIdentity();
 		$query = 'SELECT c.language, c.id, '
 			. '  CASE WHEN CHAR_LENGTH(c.alias) THEN CONCAT_WS(":", c.id, c.alias) ELSE c.id END as title_slug '
 			. ' FROM #__associations AS a'
 			. ' JOIN #__associations AS k ON a.`key`=k.`key`'
 			. ' JOIN #__categories AS c ON c.id = k.id '
-			. ' WHERE a.id = '. $cat_id .' AND a.context = ' . $db->Quote('com_categories.item');
+			. ' WHERE a.id = '. $cat_id .' AND a.context = ' . $db->Quote('com_categories.item')
+			. ' AND (c.id = ' . (int) $cat_id . ' OR c.id IN (' . flexicontent_security::viewableCategoryIdList($user, true) . '))';
 
 		$translations = $db->setQuery($query)->loadObjectList('language');
 
@@ -321,20 +357,18 @@ abstract class FlexicontentHelperAssociation extends CategoryAssociationHelper
 				if ($categoryLanguage !== '*' && $categoryLanguage !== $tag)
 				{
 					// The item's category cannot be routed under a menu in the other language.
-					$associations[$tag] = 'index.php?Itemid=' . (int) $menu_item->id . '&lang=' . substr($tag, 0, 2);
+					$associations[$tag] = 'index.php?Itemid=' . (int) $menu_item->id . '&lang=' . self::_getUrlLanguageCode($tag);
 					continue;
 				}
-				$lang_code  = substr($tag, 0, 2);
 
-				$associations[$tag] = FlexicontentHelperRoute::getItemRoute($title_slug, $cat_slug, $menu_item->id, $record) . '&lang=' . $lang_code;
+				$associations[$tag] = FlexicontentHelperRoute::getItemRoute($title_slug, $cat_slug, $menu_item->id, $record) . '&lang=' . self::_getUrlLanguageCode($tag);
 			}
 			elseif ($view === 'category')
 			{
 				$title_slug = $record->id . ':' . $record->alias;
 				$urlvars    = flexicontent_html::getCatViewLayoutVars($catmodel = null, $use_slug = true);
-				$lang_code  = substr($tag, 0, 2);
 
-				$associations[$tag] = FlexicontentHelperRoute::getCategoryRoute($title_slug, $menu_item->id, $urlvars, $record) . '&lang=' . $lang_code;
+				$associations[$tag] = FlexicontentHelperRoute::getCategoryRoute($title_slug, $menu_item->id, $urlvars, $record) . '&lang=' . self::_getUrlLanguageCode($tag);
 			}
 			else
 			{

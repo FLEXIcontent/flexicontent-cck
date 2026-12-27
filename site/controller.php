@@ -945,7 +945,8 @@ class FlexicontentController extends \Joomla\CMS\MVC\Controller\BaseController
 		$this->loadReviewLanguage();
 
 		// Validate title
-		$title = flexicontent_html::dataFilter($this->input->get('title', '', 'string'), $maxlength=255, 'STRING', 0);  // Decode entities, and strip HTML
+		require_once JPATH_ADMINISTRATOR . '/components/com_flexicontent/helpers/reviewtranslations.php';
+		$title = FlexicontentReviewTranslations::filter($this->input->get('title', '', 'raw'), 255);  // Plain text, escaped when displayed
 
 		// Validate name: required for guests, logged users are identified by their account (their name is not stored in the review)
 		$name = $user->id ? '' : trim(flexicontent_html::dataFilter($this->input->get('name', '', 'string'), $maxlength=100, 'STRING', 0));  // Decode entities, and strip HTML
@@ -954,7 +955,7 @@ class FlexicontentController extends \Joomla\CMS\MVC\Controller\BaseController
 		$email = $user->id ? $user->email : flexicontent_html::dataFilter($this->input->get('email', '', 'string'), $maxlength=255, 'EMAIL', 0);  // Validate email
 
 		// Validate text
-		$text = flexicontent_html::dataFilter($this->input->get('text', '', 'string'), $maxlength=10000, 'STRING', 0);  // Validate text only: decode entities and strip HTML
+		$text = FlexicontentReviewTranslations::filter($this->input->get('text', '', 'raw'), 10000);  // Plain text, escaped when displayed
 
 		// Rating (number of stars), it is validated against the field's configuration below
 		$rating = $this->input->get('rating', 0, 'int');
@@ -1380,6 +1381,9 @@ class FlexicontentController extends \Joomla\CMS\MVC\Controller\BaseController
 				// A review published without approval is translated now (if enabled in the voting field)
 				require_once JPATH_ADMINISTRATOR . '/components/com_flexicontent/helpers/translation/reviewtranslator.php';
 				FlexicontentReviewTranslator::autoTranslate(array($review->id));
+
+				// Cached pages have the old list of reviews
+				$this->cleanReviewCache();
 			}
 		}
 
@@ -1533,6 +1537,12 @@ class FlexicontentController extends \Joomla\CMS\MVC\Controller\BaseController
 				{
 					$this->revertReviewVote($field, $content_id, $old_percent, $is_own = true, $review->custom_ratings, $old_attribs);
 				}
+
+				// Cached pages have the old list of reviews
+				if (!count($errors))
+				{
+					$this->cleanReviewCache();
+				}
 			}
 		}
 
@@ -1656,7 +1666,7 @@ class FlexicontentController extends \Joomla\CMS\MVC\Controller\BaseController
 		}
 
 		// The user must be able to view the item
-		if (!count($errors) && !flexicontent_security::canViewReviewedItem($item->id, $user))
+		if (!count($errors) && !flexicontent_security::canViewReviewedItem($item->id, $user, $reading = true))
 		{
 			$errors[] = \Joomla\CMS\Language\Text::_('JERROR_ALERTNOAUTHOR');
 		}
@@ -1723,8 +1733,7 @@ class FlexicontentController extends \Joomla\CMS\MVC\Controller\BaseController
 		}
 
 		// The user must be able to view the item
-		if (!count($errors) && (!in_array((int) $item->access, $user->getAuthorisedViewLevels())
-			|| (!in_array((int) $item->state, array(1, -5), true) && !$user->authorise('core.edit.state', 'com_content.article.' . (int) $item->id))))
+		if (!count($errors) && !flexicontent_security::canViewReviewedItem((int) $item->id, $user))
 		{
 			$errors[] = \Joomla\CMS\Language\Text::_('JERROR_ALERTNOAUTHOR');
 		}
@@ -1788,7 +1797,7 @@ class FlexicontentController extends \Joomla\CMS\MVC\Controller\BaseController
 		}
 
 		// The user must be able to view the item
-		if (!count($errors) && !flexicontent_security::canViewReviewedItem($item->id, $user))
+		if (!count($errors) && !flexicontent_security::canViewReviewedItem($item->id, $user, $reading = true))
 		{
 			$errors[] = \Joomla\CMS\Language\Text::_('JERROR_ALERTNOAUTHOR');
 		}
@@ -2119,8 +2128,10 @@ class FlexicontentController extends \Joomla\CMS\MVC\Controller\BaseController
 
 		$this->loadReviewLanguage();
 
-		$title    = flexicontent_html::dataFilter($this->input->get('title', '', 'string'), $maxlength = 255, 'STRING', 0);     // Decode entities, and strip HTML
-		$text     = flexicontent_html::dataFilter($this->input->get('text', '', 'string'), $maxlength = 10000, 'STRING', 0);   // Decode entities, and strip HTML
+		// Plain text, escaped when displayed
+		require_once JPATH_ADMINISTRATOR . '/components/com_flexicontent/helpers/reviewtranslations.php';
+		$title    = FlexicontentReviewTranslations::filter($this->input->get('title', '', 'raw'), 255);
+		$text     = FlexicontentReviewTranslations::filter($this->input->get('text', '', 'raw'), 10000);
 		$approved = $this->input->get('approved', 0, 'int') ? 1 : 0;
 
 		$review = $this->loadReviewForModerator($review_id, $errors);
@@ -2164,6 +2175,9 @@ class FlexicontentController extends \Joomla\CMS\MVC\Controller\BaseController
 			{
 				require_once JPATH_ADMINISTRATOR . '/components/com_flexicontent/helpers/translation/reviewtranslator.php';
 				FlexicontentReviewTranslator::autoTranslate(array($review->id));
+
+				// Cached pages have the old list of reviews
+				$this->cleanReviewCache();
 			}
 		}
 
@@ -2301,6 +2315,12 @@ class FlexicontentController extends \Joomla\CMS\MVC\Controller\BaseController
 				// The rating of the review is also a vote, remove it from the item's rating (if it was added to it)
 				$this->revertReviewVote($field, (int) $review->content_id, $old_percent, $is_own = ((int) $review->user_id === (int) $user->id), $review->custom_ratings, $old_attribs);
 			}
+
+			// Cached pages have the old list of reviews
+			if (!count($errors))
+			{
+				$this->cleanReviewCache();
+			}
 		}
 
 		$msg = count($errors)
@@ -2313,6 +2333,18 @@ class FlexicontentController extends \Joomla\CMS\MVC\Controller\BaseController
 			'action' => $action,
 			'id'     => (int) $review_id,
 		)));
+	}
+
+
+	/**
+	 * A review can appear on several routes and translations. Joomla caches complete
+	 * guest pages under URL-based keys, separate from the component view cache.
+	 */
+	private function cleanReviewCache()
+	{
+		$cache = FLEXIUtilities::getCache('', 0);
+		$cache->clean('com_flexicontent');
+		$cache->clean('page');
 	}
 
 
@@ -2492,7 +2524,7 @@ class FlexicontentController extends \Joomla\CMS\MVC\Controller\BaseController
 	 */
 	private function checkReviewToken()
 	{
-		if (\Joomla\CMS\Session\Session::checkToken('request'))
+		if (flexicontent_security::hasFormToken($this->input))
 		{
 			return;
 		}
@@ -3310,7 +3342,7 @@ class FlexicontentController extends \Joomla\CMS\MVC\Controller\BaseController
 				: JEventDispatcher::getInstance()->trigger('onFieldValueAction_FC', array(&$field, &$item, $value_order, &$config));
 
 			// Abort on pluging event code returning value -- false --
-			if ($result === false)
+			if (in_array(false, (array) $result, true))
 			{
 				// Event should have set the warning / error message ... set none here
 				$this->setRedirect($this->refererURL);
@@ -3510,7 +3542,8 @@ class FlexicontentController extends \Joomla\CMS\MVC\Controller\BaseController
 					$item->access = $file->item_access;
 					$item->type_id = $file->item_type_id;
 					$item->language = $file->item_language;
-					$file->__item_url__ = \Joomla\CMS\Router\Route::_(FlexicontentHelperRoute::getItemRoute($file->itemslug, $file->catslug, 0, $item));
+					// The link is for a plain text mail: with the address of the site and without &amp;
+					$file->__item_url__ = \Joomla\CMS\Router\Route::_(FlexicontentHelperRoute::getItemRoute($file->itemslug, $file->catslug, 0, $item), false, \Joomla\CMS\Router\Route::TLS_IGNORE, true);
 
 					// Parse and identify language strings and then make language replacements
 					$notification_tmpl = $fields_conf[$field_id]->get('notification_tmpl');
@@ -4207,7 +4240,7 @@ class FlexicontentController extends \Joomla\CMS\MVC\Controller\BaseController
 			: JEventDispatcher::getInstance()->trigger('onFieldValueAction_FC', array(&$field, &$item, $value_order, &$config));
 
 		// Abort on pluging event code returning value -- false --
-		if ($result === false)
+		if (in_array(false, (array) $result, true))
 		{
 			// Event should have set the warning / error message ... set none here
 			$this->setRedirect($this->refererURL);

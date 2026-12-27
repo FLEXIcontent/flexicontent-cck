@@ -522,9 +522,6 @@ if ($js)
 
 			$stateIsChangeable = $row->canCheckin && $row->canEditState;
 
-			// Get orderkey
-			$orderkey = array_search($row->id, $this->ordering[$row->parent_id]);
-
 			// Get the parents of item for sorting
 			if ($row->level > 1)
 			{
@@ -620,7 +617,7 @@ if ($js)
 					<span class="icon-move"></span>
 				</span>
 				<?php if ($row->canEdit && $saveOrder) : ?>
-					<input type="text" style="display:none" name="order[]" size="5" value="<?php echo $orderkey + 1; ?>" />
+					<input type="text" style="display:none" name="order[]" size="5" value="<?php echo (int) $row->lft; /* not the position on this page: the categories of other pages keep their lft */ ?>" />
 				<?php endif; ?>
 			</td>
 

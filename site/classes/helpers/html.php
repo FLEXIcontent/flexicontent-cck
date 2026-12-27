@@ -791,7 +791,14 @@ class flexicontent_html
 			return false;
 		}
 
-		$parents = (new flexicontent_cats($item->catid))->getParentlist();
+		return self::isCategoryPathVisible($item->catid, $levels);
+	}
+
+
+	/** Whether a category and all its parents are published and in the given view levels. */
+	protected static function isCategoryPathVisible($catid, array $levels)
+	{
+		$parents = (new flexicontent_cats($catid))->getParentlist();
 		if (!$parents)
 		{
 			return false;
@@ -806,6 +813,77 @@ class flexicontent_html
 		}
 
 		return true;
+	}
+
+
+	/**
+	 * The items and categories that a shortcode may show to the current user: the rule of canEmbedItem() for many
+	 * records with one query. A user who may edit an item sees it too, so that the preview of an unpublished item works
+	 *
+	 * @param   array   $ids   The ids
+	 * @param   string  $type  'item' or 'cat'
+	 *
+	 * @return  array  The ids that may be shown
+	 */
+	public static function getEmbeddableIds(array $ids, $type = 'item')
+	{
+		$ids = array_values(array_unique(array_filter(array_map('intval', $ids))));
+		if (!$ids)
+		{
+			return array();
+		}
+
+		require_once JPATH_SITE . '/components/com_flexicontent/classes/flexicontent.categories.php';
+
+		$user    = Factory::getApplication()->getIdentity();
+		$levels  = array_map('intval', $user->getAuthorisedViewLevels());
+		$visible = array();
+		$isPathVisible = static function ($catid) use (&$visible, $levels)
+		{
+			return $visible[$catid] ??= self::isCategoryPathVisible($catid, $levels);
+		};
+
+		if ($type !== 'item')
+		{
+			return array_values(array_filter($ids, $isPathVisible));
+		}
+
+		$db   = Factory::getContainer()->get(\Joomla\Database\DatabaseInterface::class);
+		$now  = $db->quote(Factory::getDate()->toSql());
+		$null = $db->quote($db->getNullDate());
+
+		$items = $db->setQuery('SELECT i.id, i.catid, i.created_by, i.access, ty.access AS type_access,'
+			. ' CASE WHEN i.state IN (1, -5)'
+			. ' AND (i.publish_up IS NULL OR i.publish_up = ' . $null . ' OR i.publish_up <= ' . $now . ')'
+			. ' AND (i.publish_down IS NULL OR i.publish_down = ' . $null . ' OR i.publish_down >= ' . $now . ')'
+			. ' THEN 1 ELSE 0 END AS is_current'
+			. ' FROM #__content AS i'
+			. ' LEFT JOIN #__flexicontent_items_ext AS ie ON ie.item_id = i.id'
+			. ' LEFT JOIN #__flexicontent_types AS ty ON ty.id = ie.type_id'
+			. ' WHERE i.id IN (' . implode(',', $ids) . ')')->loadObjectList();
+
+		$allowed = array();
+		foreach ($items as $item)
+		{
+			if (((int) $item->is_current && in_array((int) $item->access, $levels, true)
+					&& ($item->type_access === null || in_array((int) $item->type_access, $levels, true))
+					&& $isPathVisible((int) $item->catid))
+				|| $user->authorise('core.edit', 'com_content.article.' . (int) $item->id)
+				|| ((int) $user->id && (int) $item->created_by === (int) $user->id
+					&& $user->authorise('core.edit.own', 'com_content.article.' . (int) $item->id)))
+			{
+				$allowed[] = (int) $item->id;
+			}
+		}
+
+		return $allowed;
+	}
+
+
+	/** Keep a {flexi_...} shortcode, also its closing tag, in the text of a visitor as text: it is displayed as it was typed. */
+	public static function escapeShortcodes($html)
+	{
+		return str_ireplace(array('{flexi_', '{/flexi_'), array('&#123;flexi_', '&#123;/flexi_'), (string) $html);
 	}
 
 
@@ -2600,14 +2678,16 @@ class flexicontent_html
 	}
 
 
-	// Server-Side validation
-	static function dataFilter( $v, $maxlength=0, $validation='string', $check_callable=0 )
+	// Server-Side validation. The optional $maxbytes is the size of a database column: it counts bytes, $maxlength counts characters
+	static function dataFilter( $v, $maxlength=0, $validation='string', $check_callable=0, $maxbytes=0 )
 	{
 		// validation: Strip HTML and cut the text
 		if ($validation=='-1') return flexicontent_html::striptagsandcut( $v, $maxlength );
 
+		// The limit is a number of characters, as in the 'maxlength' of the form. A cut inside a character is refused by the database
+		$v = $maxlength ? mb_substr((string) $v, 0, $maxlength, 'UTF-8') : $v;
+
 		// validation: via function call
-		$v = $maxlength ? substr((string) $v, 0, $maxlength) : $v;
 		if ($check_callable)
 		{
 			if (strpos($validation, '::') !== false && is_callable(explode('::', $validation)))
@@ -2699,6 +2779,14 @@ class flexicontent_html
 		}
 
 		$v = trim($v);
+
+		// Never cut inside a character. Not mb_strcut(): Joomla has no replacement for it on servers without mbstring
+		if ($maxbytes && strlen($v) > $maxbytes)
+		{
+			while ($maxbytes > 0 && (ord($v[$maxbytes]) & 0xC0) === 0x80) $maxbytes--;
+			$v = substr($v, 0, $maxbytes);
+		}
+
 		return $v;
 	}
 
@@ -6029,7 +6117,7 @@ class flexicontent_html
 		$displayData = array(
 			'field'      => $field,
 			'item'       => $item,
-			'type'       => 'item',
+			'type'       => $type,
 			'favourites' => $favourites,
 		);
 
@@ -6057,7 +6145,7 @@ class flexicontent_html
 		$displayData = array(
 			'field'    => $field,
 			'item'     => $item,
-			'type'     => 'item',
+			'type'     => $type,
 			'favoured' => $favoured,
 		);
 
@@ -6629,7 +6717,7 @@ class flexicontent_html
 		{
 			$perms = FlexicontentHelperPerm::getPerm();
 			$state = array_values(array_filter($state, static function ($option) use ($perms) {
-				return ($perms->SuperAdmin || !in_array((int) $option->value, array(-3, -4), true))
+				return ($perms->CanConfig || $perms->SuperAdmin || !in_array((int) $option->value, array(-3, -4), true))
 					&& ($perms->CanArchives || (int) $option->value !== 2);
 			}));
 		}

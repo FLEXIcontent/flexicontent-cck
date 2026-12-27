@@ -307,11 +307,29 @@
 			return;
 		}
 
+		var list = box.querySelector('.fcdc-list');
+		var threads = function () {
+			return Array.prototype.map.call(list.querySelectorAll(':scope > [data-id]'), function (item) {
+				return item.getAttribute('data-id');
+			});
+		};
+		var known = threads();
+
 		button.disabled = true;
 
-		request(cfg.data, 'dcList', { offset: button.getAttribute('data-offset') || 0, sort: sort ? sort.value : '' }, false)
+		// The page names its threads: other visitors can write or remove some meanwhile. The list can be long, so it is posted
+		request(cfg.data, 'dcList', { offset: known.length, known: known.join(','), sort: sort ? sort.value : '' }, true)
 			.then(function (data) {
-				box.querySelector('.fcdc-list').appendChild(html(data.html));
+				var added = html(data.html);
+
+				known = threads();
+
+				Array.prototype.slice.call(added.children).forEach(function (item) {
+					if (known.indexOf(item.getAttribute('data-id')) < 0) {
+						list.appendChild(item);
+					}
+				});
+
 				setMore(box, data);
 			})
 			.catch(alertError)

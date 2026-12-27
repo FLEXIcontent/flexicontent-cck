@@ -251,7 +251,8 @@ class FlexicontentControllerTranslations extends \Joomla\CMS\MVC\Controller\Base
 					continue;
 				}
 
-				$translated = $engine->translate(array('text' => $text), $source, $tag);
+				// Plain text with BBCode, also when somebody wrote HTML in it
+				$translated = $engine->translate(array('text' => $text), $source, $tag, false);
 
 				$translations[$tag] = array(
 					'title'  => '',

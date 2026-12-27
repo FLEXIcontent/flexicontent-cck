@@ -71,7 +71,7 @@ foreach ($field->value as $index => $value)
 		$stored_names ??= array_flip($this->getStoredFilenames($field, $item));
 		$is_stored = isset($stored_names[$image_subpath]);
 		$allow_preview = self::isSafeImagePath($image_subpath)
-			&& ($image_source !== 0 || $is_stored || flexicontent_security::canAssignImageToField($field, $image_subpath));
+			&& ($image_source !== 0 || $is_stored || flexicontent_security::canAssignImageToField($field, $image_subpath, null, (int) ($item->id ?? 0)));
 		if (!$allow_preview && !($is_stored && preg_match('#^https?://#i', $image_subpath)
 			&& flexicontent_security::safeUrl($image_subpath, false) === $image_subpath))
 		{

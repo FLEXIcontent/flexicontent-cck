@@ -1914,18 +1914,26 @@ class FlexicontentModelFlexicontent extends \Joomla\CMS\MVC\Model\BaseDatabaseMo
 			'com_flexicontent',
 			'com_flexicontent.sys',
 		// plugin files  --  flexicontent_fields
+			'plg_flexicontent_fields_account_via_submit',
 			'plg_flexicontent_fields_addressint',
+			'plg_flexicontent_fields_authoritems',
 			'plg_flexicontent_fields_checkbox',
 			'plg_flexicontent_fields_checkboximage',
 			'plg_flexicontent_fields_color',
+			'plg_flexicontent_fields_comments',
 			'plg_flexicontent_fields_core',
+			'plg_flexicontent_fields_coreprops',
 			'plg_flexicontent_fields_date',
+			'plg_flexicontent_fields_discussion',
 			'plg_flexicontent_fields_email',
 			'plg_flexicontent_fields_fcloadmodule',
 			'plg_flexicontent_fields_fcpagenav',
+			'plg_flexicontent_fields_fieldgroup',
 			'plg_flexicontent_fields_file',
 			'plg_flexicontent_fields_custom_form_html',
 			'plg_flexicontent_fields_image',
+			'plg_flexicontent_fields_item_actions',
+			'plg_flexicontent_fields_jprofile',
 			'plg_flexicontent_fields_linkslist',
 			'plg_flexicontent_fields_mediafile',
 			'plg_flexicontent_fields_phonenumbers',
@@ -1936,6 +1944,8 @@ class FlexicontentModelFlexicontent extends \Joomla\CMS\MVC\Model\BaseDatabaseMo
 			'plg_flexicontent_fields_select',
 			'plg_flexicontent_fields_selectmultiple',
 			'plg_flexicontent_fields_sharedmedia',
+			'plg_flexicontent_fields_subform',
+			'plg_flexicontent_fields_termlist',
 			'plg_flexicontent_fields_text',
 			'plg_flexicontent_fields_textarea',
 			'plg_flexicontent_fields_textselect',
@@ -1946,14 +1956,31 @@ class FlexicontentModelFlexicontent extends \Joomla\CMS\MVC\Model\BaseDatabaseMo
 			(FLEXI_J16GE ? 'plg_finder_flexicontent.sys' : ''),
 		// plugin files  --  content
 			'plg_content_flexibreak',
+			'plg_content_flexibreak.sys',
+		// plugin files  --  editors-xtd
+			'plg_editors-xtd_fccat',
+			'plg_editors-xtd_fccat.sys',
+			'plg_editors-xtd_fcfile',
+			'plg_editors-xtd_fcfile.sys',
+			'plg_editors-xtd_fcitem',
+			'plg_editors-xtd_fcitem.sys',
 		// plugin files  --  flexicontent
 			'plg_flexicontent_flexinotify',
+			'plg_flexicontent_flexinotify.sys',
+		// plugin files  --  osmap
+			'plg_osmap_com_flexicontent',
 		// plugin files  --  search
 			'plg_search_flexiadvsearch',
+			'plg_search_flexiadvsearch.sys',
 			'plg_search_flexisearch',
+			'plg_search_flexisearch.sys',
 		// plugin files  --  system
 			'plg_system_flexiadvroute',
-			'plg_system_flexisystem'
+			'plg_system_flexifieldsearch',
+			'plg_system_flexisyspro',
+			'plg_system_flexisystem',
+			'plg_system_flexisystem_common_be',
+			'plg_system_flexisystem_common_fe'
 		);
 
 		$sitepath 		= JPATH_SITE.DS.'language'.DS.$code.DS;
@@ -1963,9 +1990,17 @@ class FlexicontentModelFlexicontent extends \Joomla\CMS\MVC\Model\BaseDatabaseMo
 			'com_flexicontent',
 		// module files
 			'mod_flexiadvsearch',
+			'mod_flexiadvsearch.sys',
+			'mod_flexicategories',
+			'mod_flexicategories.sys',
 			'mod_flexicontent',
+			'mod_flexicontent.sys',
+			'mod_flexifilter',
+			'mod_flexifilter.sys',
+			'mod_flexigooglemap',
+			'mod_flexigooglemap.sys',
 			'mod_flexitagcloud',
-			'mod_flexifilter'
+			'mod_flexitagcloud.sys'
 		);
 
 		if ($method === 'create' && !is_dir($sitepath) && !\Joomla\Filesystem\Folder::create($sitepath))
@@ -2853,6 +2888,12 @@ class FlexicontentModelFlexicontent extends \Joomla\CMS\MVC\Model\BaseDatabaseMo
 
 		foreach($com_content_rules as $rule_name => $rule_data)
 		{
+			// These belong to each component: who may configure or open FLEXIcontent does not get the same for the Articles component
+			if (in_array($rule_name, array('core.admin', 'core.options', 'core.manage'), true))
+			{
+				continue;
+			}
+
 			if ( isset($fc_asset_rules[$rule_name]) && $com_content_rules[$rule_name] != $fc_asset_rules[$rule_name] )
 			{
 				$com_content_rules[$rule_name] = $fc_asset_rules[$rule_name];

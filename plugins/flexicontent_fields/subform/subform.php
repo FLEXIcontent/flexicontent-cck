@@ -149,16 +149,8 @@ class plgFlexicontent_fieldsSubform extends FCField
 		if ($use_ingroup) $field->formhidden = 3;
 		if ($use_ingroup && empty($field->ingroup)) return;
 
-		/**
-		 * Check if using 'auto_value_code', clear 'auto_value', if function not set
-		 */
-		$auto_value = (int) $field->parameters->get('auto_value', 0);
-		if ($auto_value === 2)
-		{
-			$auto_value_code = $field->parameters->get('auto_value_code', '');
-			$auto_value_code = preg_replace('/^<\?php(.*)(\?>)?$/s', '$1', $auto_value_code);
-		}
-		$auto_value = $auto_value === 2 && !$auto_value_code ? 0 : $auto_value;
+		// Zero if the field has no custom code
+		$auto_value = $this->getAutoValue($field);
 
 		// Initialize framework objects and other variables
 		$document = Factory::getApplication()->getDocument();
@@ -432,26 +424,40 @@ class plgFlexicontent_fieldsSubform extends FCField
 		// Make sure posted data is an array
 		$post = !is_array($post) ? array($post) : $post;
 
+		$is_importcsv = Factory::getApplication()->getInput()->getCmd('task', '') === 'importcsv';
+		$multiple     = (int) $field->parameters->get( 'allow_multiple', 0 );
+
+		// The form posts an array per value. The stored values, and those of a CSV file, are a list of JSON texts
+		$is_json = static function ($v) { return is_string($v) && is_array(json_decode($v, true)); };
+		$stored  = isset($field->value) ? (array) $field->value : array();
+
+		// If not multiple, the posted array is the single value. Nothing posted: there is no value to validate or to store
+		if (!$multiple && $post && !(is_int(key($post)) && is_string(reset($post))))
+		{
+			$post = array($post);
+		}
+
 		$subFormField = $this->createSubformField($field, $post);
 		$subForm      = $subFormField->loadSubForm();
-
-		/**
-		 * Filter the subform posted data
-		 */
-		$post = $subFormField->filter($post);
 
 		$newpost = array();
 		$new = 0;
 
-		// Preserve array KEY if not multiple !!!		
-		$multiple = (int) $field->parameters->get( 'allow_multiple', 0 );
-		if (!$multiple) $post = array($post);
-
 		foreach ($post as $n => $v)
 		{
+			// A stored value that is given back is kept as it is, e.g. the field is hidden in this form
+			if (is_string($v) && in_array($v, $stored, true))
+			{
+				$newpost[$new++] = $v;
+				continue;
+			}
+
 			/**
-			 * Validate every posted value of the subform (field)
+			 * Filter and validate every posted value of the subform (field)
 			 */
+			$v = $is_json($v) ? json_decode($v, true) : (array) $v;
+			$v = $multiple ? $subFormField->filter(array($n => $v))[$n] : $subFormField->filter($v);
+
 			if ($subForm->validate($v) === false) {
 				// Pass the first error that occurred on the subform validation.
 				$errors = $subForm->getErrors();
@@ -462,22 +468,18 @@ class plgFlexicontent_fieldsSubform extends FCField
 					Factory::getApplication()->enqueueMessage($errors[0]->getMessage(), 'error');
 				}
 
-				$v = null;
-			}
+				// Do not save the item without this value. A CSV import skips the value
+				if (!$is_importcsv)
+				{
+					return false;
+				}
 
-			// JSON Encode every posted value of the subform (field)
-			$v = json_encode($v);
-			$post[$n] = $v;
-
-			// Skip empty value, but if in group increment the value position
-			if (!strlen($post[$n]))
-			{
 				if ($use_ingroup) $newpost[$new++] = null;
 				continue;
 			}
 
-			$newpost[$new] = $post[$n];
-			$new++;
+			// JSON Encode every posted value of the subform (field)
+			$newpost[$new++] = json_encode($v);
 		}
 
 		$post = $newpost;

@@ -36,7 +36,7 @@ class plgFlexicontent_fieldsDiscussion extends FCField
 	static $field_types = null; // Automatic, do not remove since needed for proper late static binding
 
 	// Field's methods allowed to be called via AJAX (task=call_extfunc), every one checks its own access
-	var $task_callable = array('dcList', 'dcPost', 'dcVote', 'dcReact', 'dcModerate', 'dcUnsubscribe');
+	var $task_callable = array('dcList', 'dcPost', 'dcVote', 'dcReact', 'dcModerate', 'dcUnsubscribe', 'dcConfirm');
 
 	protected static $assets_added = false;
 
@@ -216,6 +216,18 @@ class plgFlexicontent_fieldsDiscussion extends FCField
 			$this->respond(array('html' => $renderer->box($total, $sort, false), 'total' => $total));
 		}
 
+		// The next ones for a page that names its threads
+		if ($known = array_filter(array_map('intval', explode(',', $input->getString('known', '')))))
+		{
+			$threads = FlexicontentDiscussion::getNextThreads($field, $ctx->group_ids, $known, $ctx->page_size, $sort, $ctx->readable, $more);
+
+			$this->respond(array(
+				'html'   => $renderer->threads($threads),
+				'offset' => count($known) + count($threads),
+				'more'   => $more,
+			));
+		}
+
 		$threads = FlexicontentDiscussion::getThreads($field, $ctx->group_ids, $offset, $ctx->page_size, $sort, $ctx->readable);
 		$next    = $offset + count($threads);
 
@@ -282,7 +294,8 @@ class plgFlexicontent_fieldsDiscussion extends FCField
 			'pending' => $pending,
 			'total'   => $total,
 			'label'   => $total ? $renderer->countLabel($total) : $renderer->t('ADD'),
-			'message' => $renderer->t($pending ? 'MSG_PENDING' : 'MSG_SAVED'),
+			'message' => $renderer->t($pending ? 'MSG_PENDING' : 'MSG_SAVED')
+				. (!empty($comment->confirm_email) ? ' ' . Text::_('FLEXI_DC_MSG_CONFIRM_EMAIL') : ''),
 		));
 	}
 
@@ -446,14 +459,14 @@ class plgFlexicontent_fieldsDiscussion extends FCField
 
 		// A page served from a cache (page cache of guests) has the form token of another session: the answer gives
 		// the token of this session, the script sends the request again with it (once)
-		if ($write && !Session::checkToken('request'))
+		if ($write && !flexicontent_security::hasFormToken($input))
 		{
 			$this->respond(array('error' => Text::_('FLEXI_DC_ERR_TOKEN'), 'token' => Session::getFormToken()));
 		}
 
 		$item = FlexicontentDiscussion::loadItem($input->getInt('item_id', 0));
 
-		if (!$item || !flexicontent_security::canViewReviewedItem((int) $item->id, $user))
+		if (!$item || !flexicontent_security::canViewReviewedItem((int) $item->id, $user, !$write))
 		{
 			$errors[] = Text::_('FLEXI_DC_ERR_NOT_FOUND');
 
@@ -559,6 +572,28 @@ class plgFlexicontent_fieldsDiscussion extends FCField
 	 */
 	public function dcUnsubscribe()
 	{
+		$this->subscriptionPage('unsubscribe', 'UNSUB');
+	}
+
+
+	/**
+	 * The link of the confirmation email to a guest: starts the notifications of a subscription (token s), with a button
+	 * for the same reason
+	 */
+	public function dcConfirm()
+	{
+		$this->subscriptionPage('confirm', 'CONFIRM');
+	}
+
+
+	/**
+	 * A page about a subscription that asks, and does it when its button is clicked
+	 *
+	 * @param   string  $action  The method of FlexicontentDiscussionSubscriptions that the button calls with the token
+	 * @param   string  $texts   The language strings of the page: FLEXI_DC_(UNSUB|CONFIRM)_...
+	 */
+	protected function subscriptionPage($action, $texts)
+	{
 		$app   = Factory::getApplication();
 		$input = $app->input;
 
@@ -566,6 +601,7 @@ class plgFlexicontent_fieldsDiscussion extends FCField
 
 		$token        = $input->getAlnum('s', '');
 		$subscription = FlexicontentDiscussionSubscriptions::getByToken($token);
+		$subscription = $subscription && $action === 'confirm' && FlexicontentDiscussionSubscriptions::isExpired($subscription) ? null : $subscription;
 		$item         = $subscription ? FlexicontentDiscussion::loadItem((int) $subscription->content_id) : null;
 		$title        = $item ? htmlspecialchars((string) $item->title, ENT_QUOTES, 'UTF-8') : '';
 		$home         = htmlspecialchars(Uri::root(), ENT_QUOTES, 'UTF-8');
@@ -579,19 +615,19 @@ class plgFlexicontent_fieldsDiscussion extends FCField
 
 		if (!$subscription)
 		{
-			$message = Text::_('FLEXI_DC_UNSUB_NOT_FOUND');
+			$message = Text::_('FLEXI_DC_' . $texts . '_NOT_FOUND');
 			$form    = '';
 		}
 		elseif ($input->getMethod() === 'POST')
 		{
-			FlexicontentDiscussionSubscriptions::unsubscribe($token);
-			$message = Text::sprintf('FLEXI_DC_UNSUB_DONE', $title);
+			FlexicontentDiscussionSubscriptions::$action($token);
+			$message = Text::sprintf('FLEXI_DC_' . $texts . '_DONE', $title);
 			$form    = '';
 		}
 		else
 		{
-			$message = Text::sprintf('FLEXI_DC_UNSUB_ASK', $title);
-			$form    = '<form method="post" action=""><button type="submit">' . htmlspecialchars(Text::_('FLEXI_DC_UNSUB_BUTTON'), ENT_QUOTES, 'UTF-8') . '</button></form>';
+			$message = Text::sprintf('FLEXI_DC_' . $texts . '_ASK', $title);
+			$form    = '<form method="post" action=""><button type="submit">' . htmlspecialchars(Text::_('FLEXI_DC_' . $texts . '_BUTTON'), ENT_QUOTES, 'UTF-8') . '</button></form>';
 		}
 
 		$app->setHeader('Content-Type', 'text/html; charset=utf-8', true);

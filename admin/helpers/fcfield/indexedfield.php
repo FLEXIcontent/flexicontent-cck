@@ -65,16 +65,8 @@ class FCIndexedField extends FCField
 		if ($use_ingroup) $field->formhidden = 3;
 		if ($use_ingroup && empty($field->ingroup) && !$ajax) return;
 
-		/**
-		 * Check if using 'auto_value_code', clear 'auto_value', if function not set
-		 */
-		$auto_value = (int) $field->parameters->get('auto_value', 0);
-		if ($auto_value === 2)
-		{
-			$auto_value_code = $field->parameters->get('auto_value_code', '');
-			$auto_value_code = preg_replace('/^<\?php(.*)(\?>)?$/s', '$1', $auto_value_code);
-		}
-		$auto_value = $auto_value === 2 && !$auto_value_code ? 0 : $auto_value;
+		// Zero if the field has no custom code
+		$auto_value = $this->getAutoValue($field);
 
 		// Initialize framework objects and other variables
 		$document = \Joomla\CMS\Factory::getApplication()->getDocument();
@@ -1313,8 +1305,20 @@ class FCIndexedField extends FCField
 		// Make sure posted data is an array
 		$post = !is_array($post) ? array($post) : $post;
 
+		// Given back as they are stored, e.g. the field is hidden in this form: a row with one option is a text, not an array,
+		// and an empty row of a field group is a missing key
+		$is_stored = $post && isset($field->value) && $post === $field->value;
+
+		if (static::$valueIsArr && $multiple && ($is_stored || array_filter($post, 'is_array')))
+		{
+			foreach ($post as $n => $v)
+			{
+				$post[$n] = is_array($v) ? $v : $this->unserialize_array($v, $force_array=true, $force_value=true);
+			}
+		}
+
 		// Make sure every value is an array (for multi-value per value fields)
-		if (static::$valueIsArr)
+		elseif (static::$valueIsArr)
 		{
 			$v = reset($post);  // Get first value to examine it below (by attempting unserialize) and forcing an array
 			if (!is_array($v))
@@ -1329,6 +1333,13 @@ class FCIndexedField extends FCField
 		if ( $use_ingroup )
 		{
 			$empty_value = static::$valueIsArr ? array() : null;
+
+			if ($is_stored)
+			{
+				$post += array_fill(0, max(array_keys($post)) + 1, $empty_value);
+				ksort($post);
+			}
+
 			$custom = \Joomla\CMS\Factory::getApplication()->input->get('custom', array(), 'array');
 
 			if (isset($custom['_fcfield_valueholder_'][$field->name]))

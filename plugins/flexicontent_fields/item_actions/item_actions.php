@@ -169,18 +169,8 @@ class plgFlexicontent_fieldsItem_actions extends FCField
 		$deletebutton   = $show_delete ? flexicontent_html::deletebutton($item, $params) : '';
 		$approvalbutton = $show_approval ? flexicontent_html::approvalbutton($item, $params) : '';
 
-		// Fallbacks for environments where core helpers are unavailable/disabled by legacy guards.
-		// - PDF: core helper returns empty on FLEXI_J16GE (true on J3+/J4+), but format=pdf may still be used.
-		// - Email: core helper depends on com_mailto helper file, absent on some Joomla 4+ installs.
-		if ($show_pdf && !$pdfbutton && empty($app->input->getInt('print', 0)))
-		{
-			$pdf_link = \Joomla\CMS\Router\Route::_(
-				'index.php?option=com_flexicontent&view=' . FLEXI_ITEMVIEW . '&cid=' . $item->categoryslug . '&id=' . $item->slug . '&format=pdf'
-			);
-			$pdf_label = \Joomla\CMS\Language\Text::_('FLEXI_CREATE_PDF');
-			$pdfbutton = ' <a href="' . $pdf_link . '" class="fc_pdfbutton" title="' . htmlspecialchars($pdf_label, ENT_QUOTES, 'UTF-8') . '" rel="nofollow"><span class="icon-book' . ($btn_grp_dropdown ? ' fcIconPadRight' : '') . '"></span>' . ($btn_grp_dropdown ? $pdf_label : '') . '</a> ';
-		}
-
+		// Fallback for the email button: the core helper depends on the com_mailto helper file, absent on some Joomla 4+ installs.
+		// The PDF button has none: without a PDF generator format=pdf gives the ordinary page
 		if ($show_email && !$mailbutton && empty($app->input->getInt('print', 0)))
 		{
 			$item_url_abs = \Joomla\CMS\Uri\Uri::getInstance()->toString(array('scheme', 'host', 'port'))
@@ -199,11 +189,9 @@ class plgFlexicontent_fieldsItem_actions extends FCField
 			return;
 		}
 
-		// Mark item as rendered so legacy hardcoded blocks can avoid duplicate output
-		if ($use_legacy_guard)
-		{
-			$item->_fc_actions_buttons_rendered = true;
-		}
+		// The hardcoded buttons of the templates are left out when this field is displayed. A field can also be created without
+		// being displayed (option to create all fields always): FlexicontentFields marks the item when the field is placed
+		$field->replaces_item_buttons = (bool) $use_legacy_guard;
 
 		// Get layout name
 		$viewlayout = $field->parameters->get('viewlayout', '');

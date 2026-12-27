@@ -46,4 +46,25 @@ foreach (['category', 'tags', 'favourites'] as $model)
 		throw new RuntimeException("Check request-only limits in $model");
 	}
 }
+// The links of the category pages have the page size only when the visitor chose it. The model writes its own page size
+// into the request too, and sets _active_limit before that
+$source = file_get_contents(dirname(__DIR__) . '/site/views/category/view.html.php');
+if (!preg_match('/if \((\$_sh404sef \|\| .+)\)\s*\{\s*\$pageNav->setAdditionalUrlParam\(\'limit\'/', $source, $match))
+{
+	throw new RuntimeException('The condition for the page size in the links was not found');
+}
+$jinput = new class { function getInt($name) { return 20; } };
+foreach ([[false, 0, false], [false, 2, true], [true, 0, true]] as [$_sh404sef, $active, $expected])
+{
+	$model = (object) ['_active_limit' => $active];
+	if ((bool) eval('return ' . $match[1] . ';') !== $expected)
+	{
+		throw new RuntimeException('Page size in the links: ' . json_encode([$_sh404sef, $active]));
+	}
+}
+$source = file_get_contents(dirname(__DIR__) . '/site/models/category.php');
+if (strpos($source, '$this->_active_limit = ') > strpos($source, "input->set('limit'"))
+{
+	throw new RuntimeException('_active_limit is not the choice of the visitor');
+}
 echo "Request page limits passed\n";

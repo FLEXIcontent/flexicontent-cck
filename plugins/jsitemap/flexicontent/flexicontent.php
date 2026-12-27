@@ -73,8 +73,7 @@ class JMapFilePluginFLEXIcontent implements JMapFilePlugin {
 			throw new JMapException(\Joomla\CMS\Language\Text::_('COM_JMAP_PLGFLEXICONTENT_NOUSER_OBJECT'), 'warning');
 		}
 
-		// Get access level and language
-		$accessLevel = $user->getAuthorisedViewLevels();
+		// Get language
 		$langTag = $app->getLanguage()->getTag();
 		
 		// Category scope
@@ -91,9 +90,13 @@ class JMapFilePluginFLEXIcontent implements JMapFilePlugin {
 			if(is_array($cats)) $catScopeQuery = "\n AND #__categories.id IN ( " . implode(',', $cats) . " )";
 		}
 
-		// ACL
-		$aclQueryItems = "\n AND #__content.access IN ( " . implode(',', $accessLevel) . " )";
-		$aclQueryCategories = "\n AND #__categories.access IN ( " . implode(',', $accessLevel) . " )";
+		// Only what the visitor can open: the levels of the item, of its type, and of its category with all the parents
+		require_once JPATH_SITE . '/components/com_flexicontent/classes/helpers/security.php';
+		$accessLevel = implode(',', array_map('intval', $user->getAuthorisedViewLevels()));
+		$viewableCats = flexicontent_security::viewableCategoryIdList($user, true);
+		$aclQueryItems = "\n AND #__content.access IN ( " . $accessLevel . " )" .
+						 "\n AND (ty.id IS NULL OR ty.access IN ( " . $accessLevel . " ))" .
+						 "\n AND #__content.catid IN ( " . $viewableCats . " )";
 		
 		// Retrieve records
 		$itemsQuery = "SELECT" .
@@ -109,15 +112,17 @@ class JMapFilePluginFLEXIcontent implements JMapFilePlugin {
 					  // Main category only (#__content.catid), do not use the item-category relations table: it also holds the secondary categories,
 					  // which would output the same item several times (once per assigned category)
 					  "\n JOIN " . $db->quoteName('#__categories') . " ON #__content.catid = #__categories.id" .
+					  "\n LEFT JOIN " . $db->quoteName('#__flexicontent_items_ext') . " AS ie ON ie.item_id = #__content.id" .
+					  "\n LEFT JOIN " . $db->quoteName('#__flexicontent_types') . " AS ty ON ty.id = ie.type_id" .
 					  "\n WHERE" .
-					  "\n #__categories.published = 1" .
-					  "\n AND #__content.state = 1" .
+					  "\n #__content.state = 1" .
 					  $aclQueryItems .
-					  $aclQueryCategories .
 					  $catScopeQuery . 
 					  "\n AND (#__content.language = '*' OR #__content.language = '' OR #__content.language = " . $db->quote($langTag) . ")" .
 					  //"\n AND #__content.trash = 0" .
-					  "\n AND (#__content.publish_down > NOW() OR #__content.publish_down = '0000-00-00 00:00:00' OR #__content.publish_down = '1000-01-01 00:00:00' OR ISNULL(" .  $db->quoteName('#__content.publish_down') . "))" .
+					  // The dates are stored in UTC
+					  "\n AND (#__content.publish_up IS NULL OR #__content.publish_up <= UTC_TIMESTAMP())" .
+					  "\n AND (#__content.publish_down > UTC_TIMESTAMP() OR #__content.publish_down = '0000-00-00 00:00:00' OR #__content.publish_down = '1000-01-01 00:00:00' OR ISNULL(" .  $db->quoteName('#__content.publish_down') . "))" .
 					  "\n ORDER BY" .
 					  "\n #__categories.title ASC," .
 					  "\n #__content.title ASC";
@@ -164,7 +169,7 @@ class JMapFilePluginFLEXIcontent implements JMapFilePlugin {
 						->select('modified_time AS ' . $db->qn('lastmod'))
 						->from($db->qn('#__categories'))
 						->where('extension = ' . $db->q('com_content'))
-						->where('published = 1')
+						->where('id IN (' . $viewableCats . ')')
 						->where('language in (' . $db->q($langTag) . ',' . $db->q('*') . ')');
 		
 		$totalItemsCats = $db->setQuery($catsQuery)->loadObjectList();

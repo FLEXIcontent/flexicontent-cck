@@ -11,7 +11,10 @@ namespace Joomla\CMS {
         public static $app, $db;
         public static function getApplication() { return self::$app; }
         public static function getContainer() { return new class { public function get($service) { return Factory::$db; } }; }
-        public static function getDate($when = 'now') { return new class { public function toSql() { return '2026-12-07 10:00:00'; } }; }
+        public static function getDate($when = 'now') { return new class($when) {
+            public function __construct(private $when) {}
+            public function toSql() { return (new \DateTime('2026-12-07 10:00:00'))->modify(strpos($this->when, '-') === 0 ? $this->when : '+0 days')->format('Y-m-d H:i:s'); }
+        }; }
     }
 }
 namespace Joomla\Registry {
@@ -97,6 +100,7 @@ namespace {
 
     // Doubles of the FLEXIcontent helpers used by the discussion classes
     class flexicontent_html {
+        public static function escapeShortcodes($html) { return str_ireplace('{flexi_', '&#123;flexi_', (string) $html); }
         public static function getReviewItemGroups($ids, $field) { $out = array(); foreach ($ids as $id) $out[$id] = array($id => 'en-GB'); return $out; }
         public static function dataFilter($v, $max, $type, $x) { $v = strip_tags((string) $v); if ($type === 'EMAIL') $v = filter_var($v, FILTER_VALIDATE_EMAIL) ? $v : ''; return $max ? substr($v, 0, $max) : $v; }
     }
@@ -302,12 +306,14 @@ namespace {
         return array($result, $errors);
     };
 
-    list($res, $err) = $post(array('dc_submit_by' => 1), new UserDouble(0), array('text' => '  <p></p> ', 'name' => '', 'email' => 'bad'));
+    list($res, $err) = $post(array('dc_submit_by' => 1), new UserDouble(0), array('text' => "  \x01\n ", 'name' => '', 'email' => 'bad'));
     check($res === null && in_array('FLEXI_DC_ERR_TEXT', $err) && in_array('FLEXI_DC_ERR_NAME', $err) && in_array('FLEXI_DC_ERR_EMAIL', $err), 'empty text, name and bad email are refused');
 
     list($res, $err) = $post(array('dc_submit_by' => 1, 'dc_max_length' => 10), new UserDouble(0), array('text' => 'Привет, мир!', 'name' => 'A', 'email' => 'a@x.test'));
     check(in_array('FLEXI_DC_ERR_TOO_LONG(10)', $err), 'too long (counted in characters)');
 
+    list($res, $err) = $post(array('dc_submit_by' => 1, 'dc_max_length' => 10), new UserDouble(0), array('text' => 'I <3 it, very much', 'name' => 'A', 'email' => 'a@x.test'));
+    check(in_array('FLEXI_DC_ERR_TOO_LONG(10)', $err), "the text after a '<' is not cut off");
     list($res, $err) = $post(array('dc_submit_by' => 1, 'dc_max_length' => 12), new UserDouble(0), array('text' => 'Привет, мир!', 'name' => 'A', 'email' => 'taken@x.test'));
     check($err === array('FLEXI_DC_ERR_PLEASE_LOGIN'), 'multibyte text within the limit; email of an account asks to log in');
 
@@ -579,12 +585,13 @@ namespace {
     $token = FlexicontentDiscussionSubscriptions::subscribe(7, 42, 0, ' Ann@X.test ');
     check(preg_match('/^[0-9a-f]{32}$/', $token) === 1, 'the token is 32 hex digits');
     check(count($db->inserted) === 1 && $db->inserted[0][0] === '#__flexicontent_comments_subscriptions'
-        && $db->inserted[0][1]->email === 'ann@x.test' && $db->inserted[0][1]->content_id === 42 && $db->inserted[0][1]->field_id === 7 && $db->inserted[0][1]->token === $token, 'the subscription is stored');
+        && $db->inserted[0][1]->email === 'ann@x.test' && $db->inserted[0][1]->content_id === 42 && $db->inserted[0][1]->field_id === 7 && $db->inserted[0][1]->token === $token
+        && $db->inserted[0][1]->confirmed === 1, 'the subscription of an account is stored and used at once');
     check(FlexicontentDiscussionSubscriptions::subscribe(7, 42, 0, 'not an email') === '' && count($db->inserted) === 1, 'a bad address is not stored');
     $db->handler = function ($q) { return strpos($q, 'SELECT id, token, user_id') !== false ? array((object) array('id' => 3, 'token' => str_repeat('c', 32), 'user_id' => 0)) : array(); };
     $db->inserted = array(); $db->log = array();
     check(FlexicontentDiscussionSubscriptions::subscribe(7, 42, 9, 'ann@x.test') === str_repeat('c', 32) && !$db->inserted, 'the same address again keeps its subscription and token');
-    has(implode("\n", $db->log), 'UPDATE #__flexicontent_comments_subscriptions SET user_id = 9 WHERE id = 3', 'a guest address that logged in is linked to the account');
+    has(implode("\n", $db->log), 'UPDATE #__flexicontent_comments_subscriptions SET user_id = 9, confirmed = 1 WHERE id = 3', 'a guest address that logged in is linked to the account, there is nothing left to confirm');
     check(FlexicontentDiscussionSubscriptions::getByToken('nonsense') === null, 'a token that is not hex is refused before the query');
 
     // The recipients: not the author, each address once
@@ -600,6 +607,7 @@ namespace {
     $got = FlexicontentDiscussionSubscriptions::recipients((object) array('field_id' => 7, 'user_id' => 11, 'email' => 'AUTHOR@x.test'), array(42, 43));
     check(array_column($got, 'id') === array(1, 2, 4), 'the author and the repeated address are left out');
     has(implode("\n", $db->log), 'field_id = 7 AND content_id IN (42,43)', 'the subscribers of the field, of the content and of its language versions');
+    has(implode("\n", $db->log), 'AND confirmed = 1 ORDER BY', 'a guest who has not confirmed gets no email');
     check(array_column(FlexicontentDiscussionSubscriptions::recipients((object) array('field_id' => 7, 'user_id' => 9, 'email' => ''), array(42)), 'id') === array(1, 4, 5), 'a logged author is left out by the account, even with another address');
     check(FlexicontentDiscussionSubscriptions::recipients((object) array('field_id' => 7, 'user_id' => 0, 'email' => ''), array()) === array(), 'no content: nobody');
 
@@ -612,6 +620,63 @@ namespace {
     $url = FlexicontentDiscussionSubscriptions::unsubscribeUrl(str_repeat('a', 32), 'ru-RU');
     has($url, 'extfunc=dcUnsubscribe&format=raw&s=' . str_repeat('a', 32) . '&lang=ru-RU', 'the link of the emails');
     hasNot($url, 'index.php', 'the link has no index.php');
+    has(FlexicontentDiscussionSubscriptions::confirmUrl(str_repeat('a', 32)), 'extfunc=dcConfirm&format=raw&s=' . str_repeat('a', 32), 'the link of the confirmation email');
+
+    // The address of a guest: stored, but not confirmed. $stored: the row of this address
+    $stored = null;
+    $db->handler = function ($q) use (&$stored) {
+        if (strpos($q, 'SELECT id, token, user_id') !== false || strpos($q, 'SELECT * FROM #__flexicontent_comments_subscriptions') !== false) return $stored ? array($stored) : array();
+        return array();
+    };
+    $request = function () use ($db) { $db->inserted = array(); $db->log = array(); return FlexicontentDiscussionSubscriptions::request(7, 42, ' Ann@X.test '); };
+    $token = $request();
+    check(preg_match('/^[0-9a-f]{32}$/', $token) === 1 && count($db->inserted) === 1 && $db->inserted[0][1]->confirmed === 0 && $db->inserted[0][1]->user_id === 0
+        && $db->inserted[0][1]->email === 'ann@x.test', 'the request of a guest is stored as not confirmed');
+    has(implode("\n", $db->log), 'DELETE FROM #__flexicontent_comments_subscriptions WHERE confirmed = 0 AND created < ', 'old requests that nobody confirmed are forgotten');
+    $stored = (object) array('id' => 3, 'token' => str_repeat('c', 32), 'user_id' => 0, 'confirmed' => 0, 'created' => '2026-12-07 10:00:01');
+    check($request() === '' && !$db->inserted, 'the same request again within a day sends nothing');
+    $stored->created = '2026-12-05 10:00:00';
+    check($request() === str_repeat('c', 32) && !$db->inserted, 'a day later the email is sent again, with the same link');
+    $stored->confirmed = 1;
+    check($request() === '', 'a confirmed address is not asked again');
+    check(FlexicontentDiscussionSubscriptions::request(7, 42, 'not an email') === '', 'a bad address is not asked');
+    $stored->confirmed = 0;
+    $stored->created = '2026-11-30 09:59:59';
+    $db->log = array();
+    check(FlexicontentDiscussionSubscriptions::confirm(str_repeat('c', 32)) === false && strpos(implode("\n", $db->log), 'UPDATE') === false, 'a link that is older than a week confirms nothing');
+    $stored->confirmed = 1;
+    check(FlexicontentDiscussionSubscriptions::confirm(str_repeat('c', 32)) === true, 'a confirmed subscription stays confirmed, also when its request is old');
+    $stored->confirmed = 0;
+    $stored->created = '2026-11-30 10:00:01';
+    $db->log = array();
+    check(FlexicontentDiscussionSubscriptions::confirm(str_repeat('c', 32)) === true, 'the link confirms');
+    has(implode("\n", $db->log), 'SET confirmed = 1 WHERE id = 3', 'only this subscription is confirmed');
+    check(FlexicontentDiscussionSubscriptions::confirm('nonsense') === false, 'a link that is not valid confirms nothing');
+    $db->handler = function ($q) { return array(); };
+
+    // The limit for guests, and the email that asks to confirm
+    final class flexicontent_security {
+        public static $calls = array(), $error = null;
+        public static function consumeMailAttempt($scope, $limit = 5, $window = 900) { self::$calls[] = array($scope, $limit); if (self::$error) throw self::$error; }
+        public static function consumeMailQuota($scope, $limit = 5, $window = 900) { self::consumeMailAttempt($scope, $limit, $window); }
+        public static function consumeAddressQuota($scope, $email, $limit, $window) { self::consumeMailAttempt($scope . ':' . $email, $limit); }
+    }
+    final class TestDiscussion extends FlexicontentDiscussion {
+        public static function may() { return static::guestMayPost(); }
+        public static function ask($field, $item, $email) { static::requestGuestSubscription($field, $item, 42, $email); }
+    }
+    check(TestDiscussion::may() && flexicontent_security::$calls === array(array('discussion-post', 30)), 'the comments of guests are counted');
+    flexicontent_security::$error = new \RuntimeException('Too many', 429);
+    check(TestDiscussion::may() === false, 'too many comments of guests are refused');
+    \Joomla\CMS\Log\Log::$messages = array();
+    flexicontent_security::$error = new \RuntimeException('Not writable', 503);
+    check(TestDiscussion::may() === true && count(\Joomla\CMS\Log\Log::$messages) === 1, 'comments still work when the counter cannot be stored');
+    $errors = array();
+    flexicontent_security::$error = new \RuntimeException('Too many', 429);
+    $app->user = new UserDouble(0);
+    $db->inserted = array();
+    check(FlexicontentDiscussion::post(field(array('dc_submit_by' => 1)), $item, new UserDouble(0), array('text' => 'Hi', 'name' => 'A', 'email' => 'a@x.test'), $errors) === null
+        && $errors === array('FLEXI_DC_ERR_TOO_MANY') && !$db->inserted, 'the visitor is told, nothing is stored');
 
     // The emails: a reply for the subscriber whose comment is answered, a new comment for the others
     require JPATH_ROOT . '/admin/helpers/discussion/notifier.php';
@@ -619,6 +684,7 @@ namespace {
     final class TestNotifier extends FlexicontentDiscussionNotifier {
         public static $mail = true, $sent = array();
         protected static function mailAvailable() { return static::$mail; }
+        protected static function canRead($user_id, $item, $field) { return true; }
         protected static function getItemUrl($item) { return 'https://x.test/item-' . $item->id; }
         protected static function formatDate($value) { return 'D:' . $value; }
         protected static function sendMail($type, $email, array $data, $language, array $context) { static::$sent[] = array($type, $email, $data, $language, $context); return true; }
@@ -626,7 +692,7 @@ namespace {
 
     $new  = (object) array('id' => 30, 'field_id' => 7, 'content_id' => 42, 'parent_id' => 20, 'user_id' => 11, 'name' => 'Carl', 'author_name' => 'Carl', 'email' => 'carl@x.test',
         'text' => 'I agree', 'language' => 'en-GB', 'state' => 1, 'approved' => 1, 'is_official' => 0, 'submit_date' => '2026-12-09 10:00:00');
-    $parent = (object) array('id' => 20, 'user_id' => 9, 'name' => 'Nine', 'author_name' => 'Nine', 'email' => 'u9@x.test', 'text' => 'Which battery is better?');
+    $parent = (object) array('id' => 20, 'parent_id' => 0, 'state' => 1, 'approved' => 1, 'user_id' => 9, 'name' => 'Nine', 'author_name' => 'Nine', 'email' => 'u9@x.test', 'text' => 'Which battery is better?');
     $subs = array(
         (object) array('id' => 1, 'user_id' => 9, 'email' => 'u9@x.test', 'token' => str_repeat('a', 32)),
         (object) array('id' => 2, 'user_id' => 0, 'email' => 'bob@x.test', 'token' => str_repeat('b', 32)),
@@ -656,15 +722,64 @@ namespace {
     check(TestNotifier::notifySubscribers($pending, $sub_field, $item) === 0 && !TestNotifier::$sent, 'a comment that waits for approval tells nobody');
     $trashed = clone $new; $trashed->state = -2;
     check(TestNotifier::notifySubscribers($trashed, $sub_field, $item) === 0 && !TestNotifier::$sent, 'a trashed comment tells nobody');
+    foreach (array('approved' => 0, 'state' => -2, 'parent_id' => 21) as $name => $value) {
+        $was = $parent->$name; $parent->$name = $value;
+        check(TestNotifier::notifySubscribers($new, $sub_field, $item) === 0 && !TestNotifier::$sent, "a reply that is not displayed because of the $name of the comment above it tells nobody");
+        $parent->$name = $was;
+    }
+    $parent->parent_id = 20;
+    check(!FlexicontentDiscussion::isDisplayed($new), 'a circle of comments ends');
+    $parent->parent_id = 0;
+    check(FlexicontentDiscussion::isDisplayed($new), 'a restored thread is displayed again');
     TestNotifier::$mail = false;
     check(TestNotifier::notifySubscribers($new, $sub_field, $item) === 0, 'without the mail templates nothing is sent');
     TestNotifier::$mail = true;
+
+    // The confirmation email: only the site, the content and the link, nothing that the visitor wrote
+    TestNotifier::$sent = array();
+    check(TestNotifier::sendConfirmation('ann@x.test', str_repeat('d', 32), $sub_field, $item) === true, 'the confirmation email is sent');
+    list($type, $to, $mail) = TestNotifier::$sent[0];
+    check($type === 'discussion_subscriber_confirm' && $to === 'ann@x.test', 'it goes to the address of the guest');
+    check(array_keys($mail) === FlexicontentDiscussionNotifier::getConfirmTags(), 'it has the tags of its template');
+    check(!array_filter(array_keys($mail), function ($tag) { return strpos($tag, 'author') !== false || strpos($tag, 'comment') !== false || strpos($tag, 'parent') !== false; }), 'it has no text of a visitor');
+    has($mail['confirm_url'], 'extfunc=dcConfirm&format=raw&s=' . str_repeat('d', 32), 'it has the link');
+    TestNotifier::$mail = false;
+    check(TestNotifier::sendConfirmation('ann@x.test', str_repeat('d', 32), $sub_field, $item) === false, 'without the mail templates it is not sent');
+    TestNotifier::$mail = true;
+
+    // An email that could not be sent leaves no request behind
+    flexicontent_security::$error = new \RuntimeException('Too many', 429);
+    $db->log = array(); $first = true;
+    $db->handler = function ($q) use (&$first) {
+        if (strpos($q, 'SELECT * FROM #__flexicontent_comments_subscriptions') !== false) return array((object) array('id' => 8));
+        return strpos($q, 'COUNT(*)') !== false ? array((object) array('n' => 0)) : array();
+    };
+    TestDiscussion::ask($sub_field, $item, 'ann@x.test');
+    has(implode("\n", $db->log), 'DELETE FROM #__flexicontent_comments_subscriptions WHERE id = 8', 'without the email the request is removed');
+
+    // Sent: counted for the connection, the site and the address
+    flexicontent_security::$error = null; flexicontent_security::$calls = array(); TestNotifier::$sent = array(); $db->log = array();
+    TestDiscussion::ask($sub_field, $item, 'ann@x.test');
+    check(flexicontent_security::$calls === array(array('discussion-confirm', 5), array('discussion-confirm:ann@x.test', 3)), 'the email is counted, also by address');
+
+    // The two pages of the links have their texts, a new and an upgraded site have the same column
+    $texts = parse_ini_file(JPATH_ROOT . '/plugins/flexicontent_fields/discussion/en-GB.plg_flexicontent_fields_discussion.ini');
+    foreach (array('UNSUB', 'CONFIRM') as $page) foreach (array('ASK', 'BUTTON', 'DONE', 'NOT_FOUND') as $key) check(!empty($texts['FLEXI_DC_' . $page . '_' . $key]), "the page has the text FLEXI_DC_{$page}_$key");
+    check(!empty($texts['FLEXI_DC_ERR_TOO_MANY']) && !empty($texts['FLEXI_DC_MSG_CONFIRM_EMAIL']), 'the form has its texts');
+    $texts = parse_ini_file(JPATH_ROOT . '/admin/language/en-GB/en-GB.com_flexicontent.ini');
+    preg_match_all('/\{([A-Z_]+)\}/', ($texts['FLEXI_NF_MAIL_SUBJECT_DISCUSSION_SUBSCRIBER_CONFIRM'] ?? '') . ($texts['FLEXI_NF_MAIL_BODY_DISCUSSION_SUBSCRIBER_CONFIRM'] ?? ''), $tags);
+    check(in_array('CONFIRM_URL', $tags[1], true) && !array_diff(array_map('strtolower', $tags[1]), FlexicontentDiscussionNotifier::getConfirmTags()), 'the default email uses its own tags');
+    $installer = file_get_contents(JPATH_ROOT . '/script.php');
+    has(file_get_contents(JPATH_ROOT . '/admin/installation/install.mysql.utf8.sql'), "`confirmed` tinyint(1) NOT NULL DEFAULT '1'", 'the column on a new site');
+    check(substr_count($installer, "`confirmed` tinyint(1) NOT NULL DEFAULT '1'") === 2, 'the column on an upgraded site, with and without the table');
+    flexicontent_security::$error = null;
 
     // A failure never reaches the caller
     $db->handler = function ($q) { throw new \RuntimeException('database is gone'); };
     \Joomla\CMS\Log\Log::$messages = array();
     check(TestNotifier::notifySubscribers($new, $sub_field, $item) === 0 && count(\Joomla\CMS\Log\Log::$messages) === 1, 'an error is logged and does not stop the caller');
     $db->handler = function ($q) { return array(); };
+
 
 
     /* *** Demo page for the browser check of the script *** */

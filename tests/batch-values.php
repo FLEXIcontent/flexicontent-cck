@@ -83,6 +83,11 @@ class BatchCopyControllerFixture extends FlexicontentControllerItems
     }
 }
 
+// The limits are checked before a text is sent to the translation service, which may cost money
+$prepare = substr($task = file_get_contents(__DIR__ . '/../admin/controllers/items.php'), strpos($task, 'function _prepareItemTranslation('));
+$limitAt = strpos($prepare, '$this->_checkBatchCopies(');
+if (!$limitAt || $limitAt > strpos($prepare, 'FlexicontentItemTranslator::translate(')) throw new RuntimeException('A batch is translated before its limits are checked');
+
 $db = BatchFixtureFactory::$db = new class {
     public array $counts = [], $events = [];
     private string $sql;

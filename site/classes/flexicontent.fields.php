@@ -799,6 +799,7 @@ class FlexicontentFields
 			}
 
 			$_method_html[$item->id] = $field->{$method};
+			self::markItemButtons($item, $field);
 		}
 
 		// Return field(s) HTML (in case of multiple items this will be an array indexable by item ids
@@ -1469,10 +1470,21 @@ class FlexicontentFields
 					$item->positions[$pos->position]->{$f}->name			= $field->name;
 					$item->positions[$pos->position]->{$f}->label		= $field->parameters->get('display_label') ? $field->label : '';
 					$item->positions[$pos->position]->{$f}->display	= $field->display;
+					self::markItemButtons($item, $field);
 				}
 			}
 		}
 		return $items;
+	}
+
+
+	/** A displayed field that has the buttons of the item: the templates leave out their own ones */
+	private static function markItemButtons($item, $field)
+	{
+		if (!empty($field->replaces_item_buttons))
+		{
+			$item->_fc_actions_buttons_rendered = true;
+		}
 	}
 
 
@@ -2724,12 +2736,12 @@ class FlexicontentFields
 			$posttext	= $remove_space ? $posttext : ' ' . $posttext;
 		}
 
-		// Handle multiple sub-values per value
-		if (is_array(reset($value_indexes)))
+		// Handle multiple sub-values per value: all of them, of every value
+		if (array_filter($value_indexes, 'is_array'))
 		{
 			$_v = array();
-			foreach($value_indexes as $v) $_v[] = $v;
-			$value_indexes = $v;
+			foreach($value_indexes as $v) foreach((array) $v as $val_index) $_v[] = $val_index;
+			$value_indexes = $_v;
 		}
 
 		// Get the labels of used values in an display[] array
@@ -4233,11 +4245,11 @@ class FlexicontentFields
 		{
 			/*
 			 * Faceted filter calculation when all values required
-			 * Use HAVING COUNT(DISTINCT value), only if require all is enabled
+			 * Use HAVING COUNT(DISTINCT column of the values), only if require all is enabled
 			 * this because the query is slower
 			 */
 			$query .= ''
-				. ' GROUP BY ' . $idname . ' HAVING COUNT(DISTINCT value) >= ' . count($value)
+				. ' GROUP BY ' . $idname . ' HAVING COUNT(DISTINCT ' . $colname . ') >= ' . count($value)
 				. ' ORDER BY NULL';  // THIS should remove filesort in MySQL, and improve performance issue of REQUIRE ALL
 		}
 
@@ -4341,11 +4353,11 @@ class FlexicontentFields
 		{
 			/*
 			 * Faceted filter calculation when all values required
-			 * Use HAVING COUNT(DISTINCT value), only if require all is enabled
+			 * Use HAVING COUNT(DISTINCT column of the values), only if require all is enabled
 			 * this because the query is slower
 			 */
 			$query .= ''
-				. ' GROUP BY fs.item_id ' . ' HAVING COUNT(DISTINCT value) >= ' . count($value)
+				. ' GROUP BY fs.item_id ' . ' HAVING COUNT(DISTINCT ' . $colname . ') >= ' . count($value)
 				. ' ORDER BY NULL';  // THIS should remove filesort in MySQL, and improve performance issue of REQUIRE ALL
 		}
 		//echo 'Filter ['. $filter->label .']: '. $query."<br/><br/>\n";
@@ -4554,6 +4566,7 @@ class FlexicontentFields
 			$view_join_n_text = '';
 			$view_where = '';
 			$filters_where = array();
+			$alpha_where = '';
 			$text_search = '';
 			$view_total = 0;
 
@@ -4572,6 +4585,7 @@ class FlexicontentFields
 					$view_join_n_text = @ $fc_catview['join_clauses_with_text'];
 					$view_where = @ $fc_catview['where_conf_only'];
 					$filters_where = @ $fc_catview['filters_where'];
+					$alpha_where = $fc_catview['alpha_where'] ?? '';   // The chosen letter of the alphabetical index
 					$text_search = $fc_catview['search'];
 					$view_total = isset($fc_catview['view_total']) ? $fc_catview['view_total'] : 0;
 				}
@@ -4654,13 +4668,13 @@ class FlexicontentFields
 					 * but if only a single filter is active we can get the cached result of it ...
 					 * because its own filter_where is not used for the filter itself
 					 */
-					if (!$text_search && (count($filters_where)==0 || (count($filters_where)==1 && isset($filters_where[$filter->id] )&& !$require_all_values)))
+					if (!$text_search && !$alpha_where && (count($filters_where)==0 || (count($filters_where)==1 && isset($filters_where[$filter->id] )&& !$require_all_values)))
 					{
 						$results_active = $results_page;
 					}
 					elseif (!$isSearchView)
 					{
-						$results_active = FlexicontentFields::createFilterValues($filter, $view_join_n_text, $view_where, $filters_where, $indexed_elements, $search_prop, $lang_code);
+						$results_active = FlexicontentFields::createFilterValues($filter, $view_join_n_text, $view_where . $alpha_where, $filters_where, $indexed_elements, $search_prop, $lang_code);
 					}
 					else
 					{

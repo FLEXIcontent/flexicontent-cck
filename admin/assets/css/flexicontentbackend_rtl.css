@@ -2523,6 +2523,10 @@ div.fc_mediafile_player_box div.fc_mediafile_controls .btn span:before {
   margin: 16px 0 !important;
   width: auto !important;
 }
+/* Media Manager of a file field: no preview box without a file. The box has to exist, to show the file that is selected */
+.fc_media_file_box .field-media-preview:has(> .field-media-preview-icon) {
+  display: none;
+}
 /**********************************
  * CSS for inherited values marking
  **********************************/
@@ -5993,4 +5997,20 @@ body div .fc_assoc_isuptodate {
 }
 body div .fc_assoc_isuptodate span {
   color: white;
+}
+/* Field pickers (sortable lists of fields, e.g. Items Manager custom columns): the dropdown opens above the controls below it */
+.container_fcfield-inner .choices.is-open {
+  z-index: 1000;
+}
+.container_fcfield-inner .choices__list--dropdown,
+.container_fcfield-inner .choices__list[aria-expanded] {
+  z-index: 1001;
+  width: max-content;
+  min-width: 100%;
+  max-width: min(520px, 90vw);
+}
+.container_fcfield-inner .choices__list--dropdown .choices__item {
+  white-space: normal;
+  word-break: normal;
+  overflow-wrap: break-word;
 }

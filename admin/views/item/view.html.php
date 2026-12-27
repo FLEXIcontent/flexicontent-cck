@@ -133,6 +133,7 @@ class FlexicontentViewItem extends FlexicontentViewBaseRecord
 		 * Get session data before record form is created, because during form creation the session data are loaded and then they are cleared
 		 */
 
+		$this->getModel()->dropOtherFormData();
 		$session_data = $app->getUserState('com_flexicontent.edit.item.data');
 
 
@@ -1076,12 +1077,24 @@ class FlexicontentViewItem extends FlexicontentViewBaseRecord
 			$request_cats = ArrayHelper::toInteger($request_cats);
 			$request_cats = array_values(array_filter(array_unique($request_cats)));
 
+			// Without the right to change the main category, the save always uses the default one of the type: display that one
+			$catid_locked = $page_params->get('catid_default') && !$perms['canchange_cat'];
+
 			// An explicit choice (including Save & New) wins over the list filter.
-			$maincat = $request_maincat ?: $request_catid;
+			$maincat = $catid_locked ? (int) $page_params->get('catid_default') : ($request_maincat ?: $request_catid);
 			if (!$maincat && $app->isClient('administrator'))
 			{
 				$filter = $app->getUserState($option . '.items_default.filter_cats', 0);
 				$maincat = (int) (is_array($filter) ? reset($filter) : $filter);
+
+				// Only a category that the selector of the form offers
+				$allowed_parent = (int) $page_params->get('catid_allowed_parent');
+				if ($maincat && (!$user->authorise('core.create', 'com_content.category.' . $maincat)
+					|| ($allowed_parent && !in_array($allowed_parent, (array) ($globalcats[$maincat]->ancestorsarray ?? array())))
+					|| ($allowed_parent === $maincat && $page_params->get('catid_allowed_parent_disable', 1))))
+				{
+					$maincat = 0;
+				}
 			}
 			$maincat = $maincat ?: $item->catid;
 			if ($maincat)
@@ -2166,11 +2179,17 @@ class FlexicontentViewItem extends FlexicontentViewBaseRecord
 		}
 
 		$landingCategory = (int) $app->get('flexicontent.landing_category', 0);
+		$pageLanguage    = \Joomla\CMS\Language\Multilanguage::isEnabled() ? $app->getLanguage()->getTag() : '';
+		// Pages that the category address does not have: printing, a popup, a page of a divided text, another format
+		$ownPage         = $jinput->getInt('print') || $jinput->getInt('pop') || $jinput->getCmd('tmpl') || $jinput->getInt('limitstart')
+			|| $jinput->getInt('start') || $jinput->getInt('showall') || $jinput->getCmd('format', 'html') !== 'html';
 		// Keep edit forms and version previews attached to the underlying item.
-		if (!$landingCategory && !$version && !$preview && !$jinput->getCmd('task') && !$jinput->getCmd('layout')
+		if (!$landingCategory && !$ownPage && !$version && !$preview && !$jinput->getCmd('task') && !$jinput->getCmd('layout')
 			&& in_array($jinput->getMethod(), ['GET', 'HEAD'], true)
-			&& FlexicontentCategoryLanding::translatedId((int) $item->maincatid,
-				\Joomla\CMS\Language\Multilanguage::isEnabled() ? $app->getLanguage()->getTag() : '') === (int) $item->id)
+			&& FlexicontentCategoryLanding::translatedId((int) $item->maincatid, $pageLanguage) === (int) $item->id
+			// An editor can open an item that its category does not show: archived, unpublished, outside of its dates
+			&& ($pageLanguage === '' || in_array($globalcats[$item->maincatid]->language, ['*', $pageLanguage], true))
+			&& FlexicontentCategoryLanding::isPublished((int) $item->id, (int) $item->maincatid))
 		{
 			$app->redirect(\Joomla\CMS\Router\Route::_(FlexicontentHelperRoute::getCategoryRoute($globalcats[$item->maincatid]->slug), false), 302);
 		}

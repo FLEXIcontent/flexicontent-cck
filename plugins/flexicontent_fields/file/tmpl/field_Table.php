@@ -200,7 +200,7 @@ HTML;
 			// SEE top of file: layouts/joomla/form/field/media.php
 			$jMedia_file_displayData = [
 				'disabled' => false,
-				'preview' => (!empty($file_data->filename) ? 'true' : 'none'),   // 'false', 'none', 'true', 'show', 'tooltip'
+				'preview' => 'true',   // 'false', 'none', 'true', 'show', 'tooltip'
 				'readonly' => false,
 				'class' => '',
 				'link' => $modal_url,

@@ -43,6 +43,9 @@
 	if (is_array($orig_urlpath))
 	{
 		$orig_urlpath[$i] = str_replace('\\', '/', dirname($image_subpath));
+
+		// Media manager mode: the thumbnails have a sub-folder per folder of the image
+		$thumb_urlpath = $dir_url . '/' . flexicontent_images::thumbSubfolder('mediaman', $field->id, $image_subpath);
 	}
 
 	// In other cases check for sub-path relative to the calculated 'original path'

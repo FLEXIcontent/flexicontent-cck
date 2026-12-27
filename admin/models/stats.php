@@ -288,7 +288,7 @@ class FlexicontentModelStats extends \Joomla\CMS\MVC\Model\BaseDatabaseModel
 		$query = 'SELECT i.title, i.id, COUNT(f.itemid) AS favnr'
 			. ' FROM #__content AS i'
 			. ' JOIN #__categories as c ON i.catid=c.id'
-			. ' INNER JOIN #__flexicontent_favourites AS f ON f.itemid = i.id'
+			. ' INNER JOIN #__flexicontent_favourites AS f ON f.itemid = i.id AND f.type = 0'
 			. ' WHERE c.extension="'.FLEXI_CAT_EXTENSION.'" AND c.lft >= ' . $this->_db->Quote(FLEXI_LFT_CATEGORY) . ' AND c.rgt<=' . $this->_db->Quote(FLEXI_RGT_CATEGORY)
 			. ' GROUP BY f.itemid'
 			. ' ORDER BY favnr DESC'

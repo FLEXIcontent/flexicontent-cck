@@ -155,9 +155,9 @@ namespace {
     ));
     check($db->writes === 0, 'original language, its variants and unknown languages are skipped');
 
-    // HTML in a translation is removed
+    // HTML in a translation is plain text, it is stored as it was written and escaped when it is displayed
     $T::save($comment2, array('ru-RU' => array('text' => '<b>Жирный</b> текст', 'loaded' => $T::hash('Новый текст'))));
-    check($stored(2, 'ru-RU')->text === 'Жирный текст', 'HTML is removed from a translation');
+    check($stored(2, 'ru-RU')->text === '<b>Жирный</b> текст', 'HTML in a translation is kept as text');
 
     // Nothing posted, or a comment without id
     $db->writes = 0;

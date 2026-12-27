@@ -116,7 +116,6 @@ class FlexicontentViewFlexicontent extends \Joomla\CMS\MVC\View\HtmlView
 				$cat_image_width = $params->get('cat_image_width', 80);
 				$cat_image_height = $params->get('cat_image_height', 80);
 
-				$cat 		= & $category;
 				$thumb = "";
 				if ($cat->id && $show_cat_image) {
 					$cat->image = FLEXI_J16GE ? $params->get('image') : $cat->image;

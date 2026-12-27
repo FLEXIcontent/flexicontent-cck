@@ -181,8 +181,10 @@ foreach($contenttypes as $i => $v)
 //$canseltypes = count($contenttypes) === 1 ? 0 : $canseltypes;
 
 // Type data and configuration (parameters), if no content types specified then all will be retrieved
-$moduleTypes = $contenttypes;
 $typeData = flexicontent_db::getTypeData($contenttypes, 1);
+
+// Only types that are still published limit the search, a deleted or unpublished type would make every search empty
+$moduleTypes = array_intersect($contenttypes, array_keys($typeData));
 $contenttypes = array();
 
 foreach($typeData as $tdata)
@@ -479,7 +481,7 @@ if (!empty($js)) {
 			<input type="'.($search_autocomplete==2 ? 'hidden' : 'text').'"
 				data-txt_ac_lang="' . $app->getLanguage()->getTag() . '"'.$rich_attrs.$ac_width_attr.'
 id="mod_search_searchword-'.$module->id.'" class="'.($isJ4 ? 'form-control ' : '').$text_search_class.'"
-				placeholder="'.$search_inner_prompt.'" label="'.$search_inner_prompt.'"  name="q" '.($search_autocomplete==2 ? '' : ' size="'.$search_inner_width.'" maxlength="'.$maxchars.'"').' value="'.htmlspecialchars($searchword, ENT_QUOTES, 'UTF-8').'" aria-label="'.$search_inner_prompt.'"  />';
+				placeholder="'.$search_inner_prompt.'" label="'.$search_inner_prompt.'"  name="q" '.($search_autocomplete==2 ? '' : ' size="'.$search_inner_width.'" maxlength="'.$maxchars.'"').' value="'.flexicontent_html::escapeShortcodes(htmlspecialchars($searchword, ENT_QUOTES, 'UTF-8')).'" aria-label="'.$search_inner_prompt.'"  />';
 
 		// Search's GO button
 		if ($button) :

@@ -33,6 +33,7 @@ jobs:
         run: |
           node tests/native-editor-workflows.cjs
           node tests/article-validator.cjs
+          node tests/discussion-show-more.cjs
           node tests/native-joomla-dialogs.cjs
           node tests/native-maintenance.cjs
           node tests/native-admin-workflows.cjs

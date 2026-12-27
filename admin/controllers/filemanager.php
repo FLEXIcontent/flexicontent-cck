@@ -59,6 +59,9 @@ class FlexicontentControllerFilemanager extends FlexicontentControllerBaseAdmin
 	var $exitLogTexts = array();
 	var $exitSuccess  = true;
 
+	/** The file name that a replacement upload must get, see save() */
+	protected $replacementName = '';
+
 	/**
 	 * Constructor
 	 *
@@ -246,7 +249,7 @@ class FlexicontentControllerFilemanager extends FlexicontentControllerBaseAdmin
 			$data['hits']     = !$isnew ? (int) $record->hits : 0;
 		}
 
-		$data['description'] = flexicontent_html::dataFilter($data['description'], 32000, 'STRING', 0);  // Limit description to 32000 characters
+		$data['description'] = flexicontent_html::dataFilter($data['description'], 32000, 'STRING', 0, 65535);  // Limit description to 32000 characters, and to the bytes of the column
 
 		// Custom (HTML) properties: only enabled ones are taken from the request, others keep their existing value
 		unset($data['custom1'], $data['custom2']);
@@ -321,8 +324,28 @@ class FlexicontentControllerFilemanager extends FlexicontentControllerBaseAdmin
 			}
 
 			$oldFilepath_temp = $oldFilepath . '__temp.old';
+			for ($n = 1; file_exists($oldFilepath_temp); $n++) $oldFilepath_temp = $oldFilepath . '__temp' . $n . '.old';
 			$db = Factory::getContainer()->get(DatabaseInterface::class);
 			$oldFileIsShared = flexicontent_upload::hasLocalFileReference($db, $record, array($authorised_id));
+
+			// Image fields store the name of the file, not the id of the record: the new file must get the same name
+			$this->replacementName = '';
+
+			if (!$oldFileIsShared && flexicontent_upload::isImageFieldValue($db, $record))
+			{
+				$image_type = static function ($name)
+				{
+					$ext = strtolower(flexicontent_upload::getExt((string) $name));
+					return in_array($ext, array('jpeg', 'jpe'), true) ? 'jpg' : $ext;
+				};
+
+				if (!is_string($Filedata['name'] ?? null) || $image_type($Filedata['name']) !== $image_type($record->filename))
+				{
+					return $this->_abortFileSave($app, \Joomla\CMS\Language\Text::sprintf('FLEXI_FILE_REPLACE_IMAGE_SAME_TYPE', $image_type($record->filename)), '400 Bad Request');
+				}
+
+				$this->replacementName = $record->filename;
+			}
 
 			// Rename the old file to a temporary name, to avoid conflicts with the new file
 			$existingWasRenamed = !$oldFileIsShared && file_exists($oldFilepath) && !file_exists($oldFilepath_temp);
@@ -356,26 +379,24 @@ class FlexicontentControllerFilemanager extends FlexicontentControllerBaseAdmin
 					return $this->_abortFileSave($app, 'Invalid replacement file path', '400 Bad Request');
 				}
 
-				// Delete the old file path
-			if (!$oldFileIsShared && ($newFilepath != $oldFilepath || $existingWasRenamed))
+				// The old file is deleted after the record is stored. If that is refused or fails, it is put back
+				$undoReplacement = static function () use ($existingWasRenamed, $oldFilepath_temp, $oldFilepath, $newFilepath)
 				{
-					try {
-						$path_to_delete = $existingWasRenamed ? $oldFilepath_temp : $oldFilepath;
-
-						if (file_exists($path_to_delete))
-						{
-							unlink($path_to_delete);
-						}
-						$app->enqueueMessage(\Joomla\CMS\Language\Text::_('Old file was deleted. New file was assigned to file ID: '. $__file_id), 'message');
-					}
-					catch (Throwable $e) { $app->enqueueMessage($e->getMessage(), 'warning'); }
+					if (is_file($newFilepath)) unlink($newFilepath);
+					if ($existingWasRenamed && is_file($oldFilepath_temp)) rename($oldFilepath_temp, $oldFilepath);
+				};
+			}
+			// If we failed to upload the new file, then restore the old file and tell the user
+			else
+			{
+				if ($existingWasRenamed && file_exists($oldFilepath_temp))
+				{
+					rename($oldFilepath_temp, $oldFilepath);
 				}
 
-			}
-			// If we failed to upload the new file, then restore the old file
-			elseif ($existingWasRenamed)
-			{
-				rename($oldFilepath_temp, $oldFilepath);
+				$upload_errors = array_filter(array_map(static function ($msg) { return (string) reset($msg); }, (array) $upload_errors));
+
+				return $this->_abortFileSave($app, implode(' ', $upload_errors) ?: \Joomla\CMS\Language\Text::_('FLEXI_UNABLE_TO_UPLOAD_FILE'), '400 Bad Request');
 			}
 		}
 
@@ -520,6 +541,8 @@ class FlexicontentControllerFilemanager extends FlexicontentControllerBaseAdmin
 
 		if (!isset($allowed_exts[$data['ext']]))
 		{
+			if (isset($undoReplacement)) $undoReplacement();
+
 			return $this->_abortFileSave($app, \Joomla\CMS\Language\Text::_('File extension not allowed'));
 		}
 
@@ -541,8 +564,21 @@ class FlexicontentControllerFilemanager extends FlexicontentControllerBaseAdmin
 		// Validate access level exists (set to public otherwise)
 		$data['access'] = flexicontent_html::dataFilter($data['access'], 11, 'ACCESSLEVEL', 0);
 
-		if (!$model->store($data))
+		try
 		{
+			$stored = $model->store($data);
+		}
+		catch (\Throwable $e)
+		{
+			if (isset($undoReplacement)) $undoReplacement();
+
+			throw $e;
+		}
+
+		if (!$stored)
+		{
+			if (isset($undoReplacement)) $undoReplacement();
+
 			// Set error message and the redirect URL (back to the record form)
 			$app->setHeader('status', '500 Internal Server Error', true);
 			$this->setError($model->getError() ?: \Joomla\CMS\Language\Text::_('FLEXI_ERROR_SAVING_' . $this->_NAME));
@@ -571,6 +607,22 @@ class FlexicontentControllerFilemanager extends FlexicontentControllerBaseAdmin
 			{
 				return false;
 			}
+		}
+
+		// The record names the new file now: delete the old one
+		if (isset($undoReplacement) && !$oldFileIsShared && ($newFilepath != $oldFilepath || $existingWasRenamed))
+		{
+			try
+			{
+				$path_to_delete = $existingWasRenamed ? $oldFilepath_temp : $oldFilepath;
+
+				if (file_exists($path_to_delete))
+				{
+					unlink($path_to_delete);
+				}
+				$app->enqueueMessage(\Joomla\CMS\Language\Text::_('Old file was deleted. New file was assigned to file ID: '. $__file_id), 'message');
+			}
+			catch (Throwable $e) { $app->enqueueMessage($e->getMessage(), 'warning'); }
 		}
 
 		// Clear dependent cache data
@@ -782,7 +834,7 @@ class FlexicontentControllerFilemanager extends FlexicontentControllerBaseAdmin
 			$stamp = $stamp ? 1 : 0;
 
 			$filetitle  = $this->input->get('file-title', '', 'string');
-			$filedesc   = flexicontent_html::dataFilter($this->input->get('file-desc', '', 'string'), 32000, 'STRING', 0);  // Limit number of characters
+			$filedesc   = flexicontent_html::dataFilter($this->input->get('file-desc', '', 'string'), 32000, 'STRING', 0, 65535);  // Limit number of characters, and to the bytes of the column
 			$filelang   = $this->input->get('file-lang', '*', 'string');
 			$fileaccess = $this->input->get('file-access', 1, 'int');
 			$fileaccess = flexicontent_html::dataFilter($fileaccess, 11, 'ACCESSLEVEL', 0);  // Validate access level exists (set to public otherwise)
@@ -1071,6 +1123,7 @@ class FlexicontentControllerFilemanager extends FlexicontentControllerBaseAdmin
 		$filesize = $file['size'];
 		$filename_original = strip_tags($file['name']);  // Store original filename before sanitizing the filename
 		$upload_check = flexicontent_upload::check($file, $err_text, $params);  // Check that file contents are safe, and also make the filename safe, transliterating it according to given language (this forces lowercase)
+		$custom_filename = $Fobj && $this->replacementName !== '' ? $this->replacementName : $custom_filename;  // The name that image fields store, see save()
 		$filename     = $custom_filename ?:
 			flexicontent_upload::sanitize($path, $file['name']);    // Sanitize the file name (filesystem-safe, (this should have been done above already)) and also return an unique filename for the given folder
 		$filepath 	  = \Joomla\Filesystem\Path::clean($path . $filename);
@@ -1306,7 +1359,7 @@ class FlexicontentControllerFilemanager extends FlexicontentControllerBaseAdmin
 
 		$altname  = $this->input->get('file-url-title', null, 'string');
 
-		$filedesc   = flexicontent_html::dataFilter($this->input->get('file-url-desc', '', 'string'), 32000, 'STRING', 0);  // Limit number of characters
+		$filedesc   = flexicontent_html::dataFilter($this->input->get('file-url-desc', '', 'string'), 32000, 'STRING', 0, 65535);  // Limit number of characters, and to the bytes of the column
 		$filelang   = $this->input->get('file-url-lang', '*', 'string');
 		$fileaccess = $this->input->get('file-url-access', 1, 'int');
 		$fileaccess = flexicontent_html::dataFilter($fileaccess, 11, 'ACCESSLEVEL', 0);  // Validate access level exists (set to public otherwise)
@@ -2155,7 +2208,7 @@ class FlexicontentControllerFilemanager extends FlexicontentControllerBaseAdmin
 		$stamp  = $Fobj ? $Fobj->stamp : $this->input->get('stamp', 1, 'int');
 		$stamp  = $stamp ? 1 : 0;
 
-		$filedesc   = flexicontent_html::dataFilter($this->input->get('file-desc', '', 'string'), 32000, 'STRING', 0);  // Limit number of characters
+		$filedesc   = flexicontent_html::dataFilter($this->input->get('file-desc', '', 'string'), 32000, 'STRING', 0, 65535);  // Limit number of characters, and to the bytes of the column
 		$filelang   = $this->input->get('file-lang', '*', 'string');
 		$fileaccess = $this->input->get('file-access', 1, 'int');
 		$fileaccess = flexicontent_html::dataFilter($fileaccess, 11, 'ACCESSLEVEL', 0);  // Validate access level exists (set to public otherwise)

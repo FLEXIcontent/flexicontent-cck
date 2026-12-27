@@ -6,6 +6,8 @@ DROP TABLE IF EXISTS
 `#__flexicontent_fields_item_relations`,
 `#__flexicontent_fields_type_relations`,
 `#__flexicontent_files`,
+`#__flexicontent_file_usage`,
+`#__flexicontent_mediadatas`,
 `#__flexicontent_items_ext`,
 `#__flexicontent_items_tmp`,
 `#__flexicontent_items_extravote`,

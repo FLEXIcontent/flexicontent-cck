@@ -130,6 +130,16 @@ class plgFlexicontent_fieldsFcpagenav extends FCField
 		$loc_to_ids = $app->getUserState( $option.'.'.$cid.'nav_loc_to_ids', array());
 		$ids_to_loc = array_flip($loc_to_ids);
 
+		// The order of the category list when the visitor saw it last, and the order of the location-IDs map
+		$list_order = $app->getUserState($option . '.' . $cid . '.nav_orderby');
+		$nav_order  = $app->getUserState($option . '.' . $cid . 'nav_order');
+
+		// A direct visit under another menu must not inherit the previous menu's visitor override.
+		if (($list_order['menu'] ?? null) !== (int) $app->input->get('Itemid', 0, 'int'))
+		{
+			$list_order = null;
+		}
+
 
 		/**
 		 * Get category parameters
@@ -145,12 +155,17 @@ class plgFlexicontent_fieldsFcpagenav extends FCField
 
 
 		/**
-		 * First check if location-IDs map has been already populated for this category id (for current user)
+		 * First check if location-IDs map has been already populated for this category id (for current user),
+		 * in the order of the category list, and if it has the neighbours of the item (it is a part of the list)
 		 */
 
-		if ( isset($ids_to_loc[$item->id]) )
+		$location = $list_order !== null && isset($ids_to_loc[$item->id]) && $nav_order === $list_order ? $ids_to_loc[$item->id] : false;
+
+		if ($location !== false
+			&& ($location === 0 || isset($loc_to_ids[$location - 1]))
+			&& ($location + 1 >= $item_count || isset($loc_to_ids[$location + 1])))
 		{
-			$location = $ids_to_loc[$item->id];
+			// Use the map
 		}
 
 
@@ -162,7 +177,7 @@ class plgFlexicontent_fieldsFcpagenav extends FCField
 		else
 		{
 			$ids = null;
-			$loc_to_ids = $this->getItemList($ids, $cid, $user->id);
+			$loc_to_ids = $this->getItemList($ids, $cid, $user->id, $list_order);
 
 			$ids_to_loc = array_flip($loc_to_ids);  // Item ID to location MAP
 			$item_count = count($loc_to_ids);    // Total items in category
@@ -181,6 +196,9 @@ class plgFlexicontent_fieldsFcpagenav extends FCField
 
 				$app->setUserState( $option.'.'.$cid.'nav_item_count', $item_count);
 				$app->setUserState( $option.'.'.$cid.'nav_loc_to_ids', $nav_loc_to_ids);
+
+				// The category model has just stored the order that it used
+				$app->setUserState($option . '.' . $cid . 'nav_order', $app->getUserState($option . '.' . $cid . '.nav_orderby'));
 			}
 			else
 			{
@@ -412,7 +430,7 @@ class plgFlexicontent_fieldsFcpagenav extends FCField
 	}
 
 
-	function getItemList(&$ids=null, $cid=null, &$userid=0)
+	function getItemList(&$ids=null, $cid=null, &$userid=0, $order=null)
 	{
 		$app = \Joomla\CMS\Factory::getApplication();
 		$db  = \Joomla\CMS\Factory::getContainer()->get(DatabaseInterface::class);
@@ -437,7 +455,18 @@ class plgFlexicontent_fieldsFcpagenav extends FCField
 
 			// Get/Create current category model ... according to configuration set above into the HTTP Request variables
 			$catmodel = new FlexicontentModelCategory();
+			$catmodel->mergeMenuParams = true;  // The category list uses the configuration of its menu item too
 			$category = $catmodel->getCategory($pk=null, $raiseErrors=false, $checkAccess=false, $checkPublished=false);
+
+			// Use the given order [1 => 1st level, 2 => 2nd level], it may be the choice of the visitor. The field of a 'field' order is in the configuration
+			foreach (is_array($order) ? array(1 => '', 2 => '_2nd') : array() as $level => $sfx)
+			{
+				if (isset($order[$level]) && $order[$level] !== 'field')
+				{
+					$catmodel->getParams()->set('orderby' . $sfx, $order[$level] ?: 'default');
+					$catmodel->getParams()->set('orderbycustomfield' . $sfx, 0);
+				}
+			}
 
 			$query = $catmodel->_buildQuery(false, $count_total=false);
 			$db->setQuery($query, 0, 50000);

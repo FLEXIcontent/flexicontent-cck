@@ -94,6 +94,9 @@ class com_flexicontentInstallerScript
 		// Get existing manifest data
 		$existing_manifest = $this->getExistingManifest();
 
+		// Must be known before the new files are copied
+		$this->oldDefaultHeights = $type == 'update' && $this->_hasOldDefaultHeights(JPATH_ADMINISTRATOR . '/components/com_flexicontent/config.xml');
+
 		// Get Joomla version
 		$jversion = new \Joomla\CMS\Version();
 
@@ -342,13 +345,13 @@ class com_flexicontentInstallerScript
 			$jinstaller->setUpgrade(true);
 			$jinstaller->setDatabase($db);
 
-			// A field plugin that is installed for the first time (e.g. a field type added by this version) is enabled,
-			// like the other field plugins; one that exists keeps its state, so that a plugin disabled by the admin stays disabled
-			if ($extensions[$i]['ext_folder'] === 'flexicontent_fields' && $extensions[$i]['type'] === 'plugin' && !$extensions[$i]['enabled'])
+			// A field plugin or an editor button that is installed for the first time (e.g. a field type added by this version) is
+			// enabled; one that exists keeps its state, so that a plugin disabled by the admin stays disabled
+			if (in_array($extensions[$i]['ext_folder'], array('flexicontent_fields', 'editors-xtd'), true) && $extensions[$i]['type'] === 'plugin' && !$extensions[$i]['enabled'])
 			{
 				$exists = (int) $db->setQuery('SELECT COUNT(*) FROM #__extensions'
 					. ' WHERE type = ' . $db->Quote('plugin')
-					. '  AND folder = ' . $db->Quote('flexicontent_fields')
+					. '  AND folder = ' . $db->Quote($extensions[$i]['ext_folder'])
 					. '  AND element = ' . $db->Quote($extensions[$i]['ext_name'])
 				)->loadResult();
 
@@ -544,9 +547,20 @@ class com_flexicontentInstallerScript
 		// Create the FLEXIcontent notification mail templates, without overwriting customised ones
 		$this->_createNotificationMailTemplates();
 
+		// Features of the former Pro system plugin are part of the component now: keep them working as they were set
+		if ($type == 'update')
+		{
+			$this->_adoptProPluginSettings($parent->getParent()->getPath('source'));
+		}
+
 		// Delete files of earlier versions that are no longer part of the package
 		$this->_removeObsoleteFiles();
 		$this->removeLegacyMediaOverrides();
+
+		if ($this->oldDefaultHeights)
+		{
+			$this->_forgetOldDefaultHeights();
+		}
 
 		/*
 		// always create or modify these parameters
@@ -1429,6 +1443,7 @@ class com_flexicontentInstallerScript
 						  `user_id` int(11) NOT NULL DEFAULT '0',
 						  `email` varchar(191) NOT NULL DEFAULT '',
 						  `token` char(32) NOT NULL,
+						  `confirmed` tinyint(1) NOT NULL DEFAULT '1',
 						  `created` datetime NOT NULL,
 						  PRIMARY KEY  (`id`),
 						  UNIQUE KEY `subscriber` (`content_id`, `field_id`, `email`),
@@ -1447,6 +1462,13 @@ class com_flexicontentInstallerScript
 						  `modified_by` int(11) NOT NULL DEFAULT '0',
 						  PRIMARY KEY  (`comment_id`, `language`)
 						) ENGINE=MyISAM CHARACTER SET `utf8mb4` COLLATE `utf8mb4_unicode_ci`";
+					}
+
+					// Guests confirm their address first, the subscriptions of an earlier version count as confirmed
+					if (in_array($dbprefix . 'flexicontent_comments_subscriptions', $db->getTableList(), true)
+						&& !array_key_exists('confirmed', $db->getTableColumns('#__flexicontent_comments_subscriptions')))
+					{
+						$queries[] = "ALTER TABLE `#__flexicontent_comments_subscriptions` ADD `confirmed` tinyint(1) NOT NULL DEFAULT '1' AFTER `token`";
 					}
 
 					$upgrade_count = 0;
@@ -2542,6 +2564,55 @@ class com_flexicontentInstallerScript
 	}
 
 
+	/** The files that are updated have the old default heights */
+	private $oldDefaultHeights = false;
+
+
+	/*
+	 * Up to 5.5 the default height in the options was 36. The version number is not enough: it is still 5.5 in files that
+	 * already use every saved height. There the same values were chosen, they must stay.
+	 */
+	private function _hasOldDefaultHeights($config_file)
+	{
+		return is_file($config_file)
+			&& preg_match('/<field\b[^>]*\bname="form-inp-height"[^>]*\bdefault="36"/', (string) file_get_contents($config_file)) === 1;
+	}
+
+
+	/*
+	 * Up to 5.5 the heights of form elements, buttons, filters and manager lists were used only when the core LESS files
+	 * were recompiled, otherwise 42px was displayed. Now a saved height is always used. Saving the options stored the old
+	 * defaults (36, 36, 36, 32) without anybody choosing them: forget them, so that the site keeps its look.
+	 */
+	private function _forgetOldDefaultHeights()
+	{
+		$db     = \Joomla\CMS\Factory::getContainer()->get(\Joomla\Database\DatabaseInterface::class);
+		$where  = ' WHERE type = ' . $db->quote('component') . ' AND element = ' . $db->quote('com_flexicontent');
+		$params = json_decode((string) $db->setQuery('SELECT params FROM #__extensions' . $where)->loadResult());
+		$old    = array('form-inp-height' => 36, 'ctrls-inp-height' => 36, 'filts-inp-height' => 36, 'fcman-inp-height' => 32);
+
+		if (!is_object($params) || (int) ($params->recompile_core_less ?? 0))
+		{
+			return;
+		}
+
+		foreach ($old as $name => $height)
+		{
+			if ((int) ($params->{$name} ?? 0) !== $height)
+			{
+				return;
+			}
+		}
+
+		foreach ($old as $name => $height)
+		{
+			unset($params->{$name});
+		}
+
+		$db->setQuery('UPDATE #__extensions SET params = ' . $db->quote(json_encode($params)) . $where)->execute();
+	}
+
+
 	private function _setComponentParams($param_array)
 	{
 		if ( count($param_array) > 0 )
@@ -2560,6 +2631,86 @@ class com_flexicontentInstallerScript
 			$db->quote( $paramsString ) .
 			' WHERE name = "com_flexicontent"' );
 			$db->execute();
+		}
+	}
+
+
+	/*
+	 * Take over the settings of the former Pro system plugin (flexisyspro): the emails about expiring items and the
+	 * emails to collaborators are features of the component now, and are off there by default. The plugin that has the
+	 * same name now only has the shortcodes, but its record still has the old settings.
+	 *
+	 * Runs once: a setting that the configuration of the component already has is not changed.
+	 */
+	private function _adoptProPluginSettings($source)
+	{
+		$app = \Joomla\CMS\Factory::getApplication();
+		$db  = \Joomla\CMS\Factory::getContainer()->get(\Joomla\Database\DatabaseInterface::class);
+
+		try
+		{
+			$plugin = $db->setQuery('SELECT enabled, params FROM #__extensions'
+				. ' WHERE type = ' . $db->quote('plugin') . ' AND folder = ' . $db->quote('system') . ' AND element = ' . $db->quote('flexisyspro'))->loadObject();
+			$old = $plugin ? json_decode((string) $plugin->params) : null;
+
+			// A plugin that was off did none of this. Only the former version has a setting for the expiry emails
+			if (!$plugin || !(int) $plugin->enabled || !is_object($old) || !property_exists($old, 'expiration_notifications'))
+			{
+				return;
+			}
+
+			$component = $db->setQuery('SELECT extension_id, params FROM #__extensions'
+				. ' WHERE type = ' . $db->quote('component') . ' AND element = ' . $db->quote('com_flexicontent'))->loadObject();
+			$params   = json_decode((string) $component->params);
+			$params   = is_object($params) ? $params : new \stdClass;
+			$messages = array();
+
+			if ((int) $old->expiration_notifications && !property_exists($params, 'expiration_notifications'))
+			{
+				foreach (array('expiration_notifications', 'expiration_notify_days', 'expiration_notify_owner',
+					'expiration_notify_groups', 'expiration_send_as_bcc', 'expiration_main_recipient') as $name)
+				{
+					if (property_exists($old, $name)) $params->{$name} = $old->{$name};
+				}
+
+				// The emails that the plugin has sent, so that nobody gets the same one again. 1: owner, 2: user groups
+				if (in_array($db->getPrefix() . 'content_expired_notifications', $db->getTableList(), true))
+				{
+					$db->setQuery('INSERT IGNORE INTO #__flexicontent_expiry_mail (item_id, publish_down, notify_days, audience)'
+						. ' SELECT n.item_id, n.publish_down, n.notify_days, a.audience FROM #__content_expired_notifications AS n'
+						. ' CROSS JOIN (SELECT 1 AS audience UNION ALL SELECT 2) AS a')->execute();
+				}
+
+				$messages[] = 'FLEXI_PRO_EXPIRY_SETTINGS_MOVED';
+			}
+
+			// The plugin had no setting for the collaboration button, it was there when the plugin was enabled
+			if (!property_exists($params, 'enable_collaboration_email'))
+			{
+				$params->enable_collaboration_email = '1';
+				$messages[] = 'FLEXI_PRO_COLLABORATE_SETTING_MOVED';
+			}
+
+			if (!$messages)
+			{
+				return;
+			}
+
+			$db->setQuery('UPDATE #__extensions SET params = ' . $db->quote(json_encode($params))
+				. ' WHERE extension_id = ' . (int) $component->extension_id)->execute();
+
+			// The language that is loaded may still have the strings of the previous package
+			$app->getLanguage()->load('com_flexicontent', $source . '/admin', 'en-GB', true);
+
+			foreach ($messages as $message)
+			{
+				$app->enqueueMessage(\Joomla\CMS\Language\Text::_($message), 'notice');
+			}
+		}
+		catch (\Throwable $e)
+		{
+			$app->enqueueMessage('FLEXIcontent could not take over the settings of the former Pro plugin: ' . $e->getMessage()
+				. '. Please check the notifications in the configuration of FLEXIcontent.', 'warning');
 		}
 	}
 

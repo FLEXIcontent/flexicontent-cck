@@ -114,6 +114,9 @@
 			preferredParent: settings.keepPlace ? marker.parentNode : document.body
 		}) : null;
 		const popupBody = popup?.getBody();
+		// Joomla before 6.2.2 reads the title as HTML, later versions as plain text: set the text itself
+		const popupTitle = popupBody?.closest('dialog').querySelector('.joomla-dialog-header h3');
+		if (popupTitle) { popupTitle.textContent = settings.title || ''; popupTitle.closest('dialog').ariaLabel = settings.title || ''; }
 		const dialog = popupBody ? popupBody.closest('dialog') : document.createElement('dialog');
 		if (popupBody) {
 			// Restore the live form at our marker. Joomla's inline-content restoration

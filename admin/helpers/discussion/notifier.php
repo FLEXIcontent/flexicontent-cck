@@ -40,6 +40,9 @@ class FlexicontentDiscussionNotifier extends FlexicontentReviewNotifier
 	/** Template type of the email to a commenter about a new comment of the content. */
 	const TYPE_SUBSCRIBER_NEW = 'discussion_subscriber_new';
 
+	/** Template type of the email that asks a guest to confirm the notifications. */
+	const TYPE_SUBSCRIBER_CONFIRM = 'discussion_subscriber_confirm';
+
 
 	/**
 	 * Get the tags that the comment notification templates supply.
@@ -351,8 +354,7 @@ class FlexicontentDiscussionNotifier extends FlexicontentReviewNotifier
 	{
 		try
 		{
-			if (!FlexicontentDiscussionSubscriptions::mode($field) || (int) $comment->state !== 1 || (int) $comment->approved !== 1
-				|| !static::mailAvailable())
+			if (!FlexicontentDiscussionSubscriptions::mode($field) || !static::mailAvailable() || !FlexicontentDiscussion::isDisplayed($comment))
 			{
 				return 0;
 			}
@@ -360,7 +362,11 @@ class FlexicontentDiscussionNotifier extends FlexicontentReviewNotifier
 			$group = array_keys(FlexicontentDiscussion::itemGroups(array((int) $comment->content_id), $field)[(int) $comment->content_id] ?? array());
 			$group = $group ?: array((int) $comment->content_id);
 
-			$subscribers = FlexicontentDiscussionSubscriptions::recipients($comment, $group);
+			$parent = (int) $comment->parent_id > 0 ? FlexicontentDiscussion::getComment((int) $comment->parent_id) : null;
+
+			$subscribers = FlexicontentDiscussionSubscriptions::recipients($comment, $group, $parent, function ($subscriber) use ($item, $field) {
+				return static::canRead((int) $subscriber->user_id, $item, $field);
+			});
 
 			if (!$subscribers)
 			{
@@ -372,7 +378,6 @@ class FlexicontentDiscussionNotifier extends FlexicontentReviewNotifier
 			$lang->load('com_flexicontent', JPATH_ADMINISTRATOR, null, true);
 
 			$questions = FlexicontentDiscussion::mode($field) === FlexicontentDiscussion::MODE_QUESTIONS;
-			$parent    = (int) $comment->parent_id > 0 ? FlexicontentDiscussion::getComment((int) $comment->parent_id) : null;
 			$item_url  = static::getItemUrl($item);
 			$author    = (string) ($comment->author_name ?? $comment->name ?? '');
 			$sent      = 0;
@@ -423,6 +428,78 @@ class FlexicontentDiscussionNotifier extends FlexicontentReviewNotifier
 
 			return 0;
 		}
+	}
+
+
+	/**
+	 * Get the tags that the template of the confirmation email supplies. Nothing that the visitor wrote is in it: it goes
+	 * to an address that is not confirmed yet, the form must not send texts of a visitor to other people.
+	 *
+	 * @return array
+	 */
+	public static function getConfirmTags()
+	{
+		return array('sitename', 'siteurl', 'item_title', 'item_id', 'item_url', 'field_label', 'confirm_url');
+	}
+
+
+	/**
+	 * Ask the owner of the email address that a guest wrote to confirm the notifications
+	 *
+	 * @param   string  $email  The email address
+	 * @param   string  $token  The token of the subscription
+	 * @param   object  $field  The field
+	 * @param   object  $item   The item the comment was written on
+	 *
+	 * @return  bool  True when the email was sent
+	 */
+	public static function sendConfirmation($email, $token, $field, $item)
+	{
+		if (!static::mailAvailable())
+		{
+			return false;
+		}
+
+		$lang = Factory::getApplication()->getLanguage();
+		$lang->load('com_flexicontent', JPATH_ADMINISTRATOR, 'en-GB', true);
+		$lang->load('com_flexicontent', JPATH_ADMINISTRATOR, null, true);
+
+		return static::sendMail(self::TYPE_SUBSCRIBER_CONFIRM, (string) $email, array(
+			'sitename'    => (string) Factory::getApplication()->get('sitename'),
+			'siteurl'     => Uri::root(),
+			'item_title'  => (string) $item->title,
+			'item_id'     => (string) (int) $item->id,
+			'item_url'    => static::getItemUrl($item),
+			'field_label' => Text::_((string) $field->label),
+			'confirm_url' => FlexicontentDiscussionSubscriptions::confirmUrl($token, $item->language !== '*' ? (string) $item->language : ''),
+		), (string) $item->language, array()) === true;
+	}
+
+
+	/**
+	 * Whether a subscriber can (still) open the item and see its comments: the email has the text of the comment.
+	 * An account that was removed or blocked gets nothing, a guest what the visitors can see
+	 *
+	 * @param   int  $user_id  The account of the subscriber, 0: a guest
+	 */
+	protected static function canRead($user_id, $item, $field)
+	{
+		static $known = array();
+
+		$key = $user_id . ':' . (int) $item->id . ':' . (int) $field->id;
+
+		if (!isset($known[$key]))
+		{
+			FlexicontentDiscussion::loadSecurity();
+
+			$user = Factory::getContainer()->get(\Joomla\CMS\User\UserFactoryInterface::class)->loadUserById($user_id);
+
+			$known[$key] = (int) $user->id === (int) $user_id && !(int) $user->block
+				&& in_array((int) $field->access, array_map('intval', $user->getAuthorisedViewLevels()), true)
+				&& \flexicontent_security::canViewReviewedItem((int) $item->id, $user);
+		}
+
+		return $known[$key];
 	}
 
 

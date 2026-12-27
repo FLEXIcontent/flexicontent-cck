@@ -329,7 +329,8 @@ class FlexicontentDiscussionImportJcomment
 
 
 	/**
-	 * Remove the imported comments, with their votes and translations (to import again)
+	 * Remove the imported comments, with their votes and translations (to import again). The replies that were written
+	 * on the site after the import stay: a reply to an imported comment becomes a comment, with its own replies
 	 *
 	 * @return  int  The number of removed comments
 	 */
@@ -342,6 +343,8 @@ class FlexicontentDiscussionImportJcomment
 			->where('import_source = ' . $db->quote(self::SOURCE))
 		)->loadColumn() ?: array());
 
+		static::releaseReplies($db);
+
 		foreach (array_chunk($ids, 1000) as $chunk)
 		{
 			$list = implode(',', $chunk);
@@ -352,6 +355,43 @@ class FlexicontentDiscussionImportJcomment
 		}
 
 		return count($ids);
+	}
+
+
+	/**
+	 * Make comments of the replies that visitors wrote to imported comments, before those are removed
+	 */
+	protected static function releaseReplies($db)
+	{
+		$source = $db->quote(self::SOURCE);
+		$level  = $db->setQuery('SELECT r.id, r.id AS thread_id FROM #__flexicontent_comments AS r'
+			. ' INNER JOIN #__flexicontent_comments AS p ON p.id = r.parent_id'
+			. ' WHERE r.import_source <> ' . $source . ' AND p.import_source = ' . $source
+		)->loadObjectList() ?: array();
+		$depth  = 0;
+
+		// The comments first, then their replies level by level. The number of levels ends a loop of broken data
+		while ($level && $depth < 100)
+		{
+			$threads = array();
+
+			foreach ($level as $row)
+			{
+				$threads[(int) $row->thread_id][] = (int) $row->id;
+			}
+
+			foreach ($threads as $thread_id => $ids)
+			{
+				$db->setQuery('UPDATE #__flexicontent_comments SET thread_id = ' . $thread_id . ', depth = ' . $depth
+					. ($depth ? '' : ', parent_id = 0') . ' WHERE id IN (' . implode(',', $ids) . ')')->execute();
+			}
+
+			$level = $db->setQuery('SELECT r.id, p.thread_id FROM #__flexicontent_comments AS r'
+				. ' INNER JOIN #__flexicontent_comments AS p ON p.id = r.parent_id'
+				. ' WHERE r.import_source <> ' . $source . ' AND r.parent_id IN (' . implode(',', array_merge(...array_values($threads))) . ')'
+			)->loadObjectList() ?: array();
+			$depth++;
+		}
 	}
 
 

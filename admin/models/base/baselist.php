@@ -1081,12 +1081,8 @@ abstract class FCModelAdminList extends \Joomla\CMS\MVC\Model\ListModel
 			$table->id     = $id;
 			$table->access = $accesses[$id];
 
-			if (!$table->check())
-			{
-				$this->setError($table->getError());
-
-				return false;
-			}
+			// Only the access level is changed. The checks of a record form would also make the alias unique among all
+			// records of the table, and give a category with the alias of another category a new address
 
 			if ($finder_context)
 			{

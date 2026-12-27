@@ -264,6 +264,7 @@ namespace {
     // The real permission methods and the real parameter loading of the item model; its save is recorded only.
     // The layout choice of the site (decideLayout) is a method of the site model only, as in FLEXIcontent
     eval('final class FlexicontentModelItem extends FCModelAdmin {
+        public $changedCustomFields = null;
         public static $stored = array(), $versioning = 1;
         public $type_alias = "com_content.article", $_record = null, $_id = 0, $_cid = 0, $_db = null, $layout = null;
         public $menu_matches = null, $isForm = false, $mergeMenuParams = true, $_cparams = null, $_typeid = 0;
@@ -295,7 +296,7 @@ namespace {
         final class WebServicesPlugin {
             public $_subject = null;
             private $_author_quota_lock = null;
-            private function _rememberStoredFileLinks(...$a) {} private function _updateFileUsage_FcFileBtn_DownloadLinks(...$a) {}
+            private function _rememberStoredFileLinks(...$a) {} private function _updateFileUsage_FcFileBtn_DownloadLinks(...$a) {} private function _replaceMainCategory(...$a) {}
             public function onExtensionBeforeSave(...$a) {} public function onExtensionAfterSave(...$a) {}
             ' . $methods . ' }');
     $plugin = new WebServicesPlugin;

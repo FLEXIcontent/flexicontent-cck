@@ -35,6 +35,6 @@ namespace {
     foreach (['getCategoryRoute', 'getItemRoute'] as $method) {
         $at = strpos($src, 'static function ' . $method . '(');
         $block = substr($src, $at, strpos($src, "\n\t}", $at) - $at);
-        if (!str_contains($block, '_setDefaultMenuitemId($language)')) throw new RuntimeException("$method lost its target language");
+        if (!preg_match('~DefaultMenuitemId\(\$language\b~', $block)) throw new RuntimeException("$method lost its target language");
     }
 }

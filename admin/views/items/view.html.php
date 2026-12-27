@@ -1609,7 +1609,7 @@ class FlexicontentViewItems extends FlexicontentViewBaseRecords
 			$states_applicable['IP'] = 0;
 
 			// Automatic workflow states: Pending-Approval, Draft
-			if ($perms->SuperAdmin)
+			if ($perms->CanConfig || $perms->SuperAdmin)
 			{
 				$states_applicable['PE'] = 0;
 				$states_applicable['OQ'] = 0;
@@ -1652,6 +1652,20 @@ class FlexicontentViewItems extends FlexicontentViewBaseRecords
 					$this->btn_sm_class . ' btn-fcaction ' . (FLEXI_J40GE ? '_DDI_class_ ' . $this->btn_iv_class : '') . ' ' . $this->tooltip_class, $btn_icon='icon-flag',
 					'data-placement="right" data-taskurl="' . $popup_load_url .'" data-title="' . flexicontent_html::encodeHTML(\Joomla\CMS\Language\Text::_('FLEXI_TRANSLATE_SELECTED_ITEMS_ALL_LANGUAGES'), 2) . '"', $auto_add = 0, $tag_type='button'
 				);
+
+				/**
+				 * Translations of Falang / Joomfish can be imported only by the window for 1 language
+				 */
+				if ($this->hasImportableTranslations())
+				{
+					$btn_arr[] = flexicontent_html::addToolBarButton(
+						'FLEXI_TRANSLATE_MULTIPLE_ITEMS', $btn_name = 'translate', $full_js = '',
+						$msg_alert = '', $msg_confirm = '',
+						$btn_task = $contrl . 'translate', $extra_js = '', $btn_list=true, $btn_menu=true, $btn_confirm=false,
+						$this->btn_sm_class . ' btn-fcaction ' . (FLEXI_J40GE ? '_DDI_class_ ' . $this->btn_iv_class : '') . ' ' . $this->tooltip_class, $btn_icon='icon-flag',
+						'data-placement="right" data-title="' . flexicontent_html::encodeHTML(\Joomla\CMS\Language\Text::_('FLEXI_ADD_TRANSLATIONS'), 2) . '"', $auto_add = 0, $tag_type='button'
+					);
+				}
 
 				/**
 				 * Mark translations as up to date
@@ -1829,5 +1843,19 @@ class FlexicontentViewItems extends FlexicontentViewBaseRecords
 				});
 			');
 		}
+	}
+
+
+	/**
+	 * Is there a table of Falang or of the older Joomfish, with translations that can be imported
+	 */
+	private function hasImportableTranslations()
+	{
+		$db = \Joomla\CMS\Factory::getContainer()->get(\Joomla\Database\DatabaseInterface::class);
+
+		return (bool) array_intersect(
+			array($db->getPrefix() . 'falang_content', $db->getPrefix() . 'jf_content', 'jos_jf_content'),
+			$db->getTableList()
+		);
 	}
 }

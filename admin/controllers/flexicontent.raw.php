@@ -364,23 +364,79 @@ class FlexicontentControllerFlexicontent extends FlexicontentControllerBaseAdmin
 		$db->setQuery("SELECT extension_id FROM #__extensions WHERE element='com_flexicontent' AND type='component' ");
 		$flexi_comp_id = $db->loadResult();
 
-		$db->setQuery("DELETE FROM #__menu_types WHERE menutype='flexihiddenmenu' ");
-		$db->execute();
+		// The hidden menu can have other links of the site: add what is missing, delete nothing
+		$db->setQuery("SELECT COUNT(*) FROM #__menu_types WHERE menutype='flexihiddenmenu' AND client_id=0");
 
-		$db->setQuery("INSERT INTO #__menu_types (`menutype`,`title`,`description`) " .
-			"VALUES ('flexihiddenmenu', 'FLEXIcontent Hidden Menu', 'A hidden menu to host Flexicontent needed links')"
-		);
-		$db->execute();
+		if (!$db->loadResult())
+		{
+			$db->setQuery("INSERT INTO #__menu_types (`menutype`,`title`,`description`) " .
+				"VALUES ('flexihiddenmenu', 'FLEXIcontent Hidden Menu', 'A hidden menu to host Flexicontent needed links')"
+			);
+			$db->execute();
+		}
 
-		$db->setQuery("DELETE FROM #__menu WHERE menutype='flexihiddenmenu' ");
-		$db->execute();
+		// Only repair the configured default if it still points to the directory.
+		// Aliases are shared across menus and do not identify the default item.
+		$cparams = \Joomla\CMS\Component\ComponentHelper::getParams('com_flexicontent');
+		$default_id = (int) $cparams->get('default_menu_itemid', 0);
+		$db->setQuery("SELECT parent_id, type, link FROM #__menu WHERE id=$default_id AND client_id=0 AND language='*'");
+		$default = $db->loadObject();
+		$menu_id = 0;
 
-		$query 	= "INSERT INTO #__menu ("
+		if ($default)
+		{
+			// The menu manager adds the request fields of the view to the link when the item is saved, e.g. &rootcat=1
+			parse_str((string) parse_url($default->link, PHP_URL_QUERY), $vars);
+
+			if ($default->type === 'component' && strpos($default->link, 'index.php?') === 0
+				&& ($vars['option'] ?? '') === 'com_flexicontent' && ($vars['view'] ?? '') === 'flexicontent')
+			{
+				$menu_id = $default_id;
+			}
+
+			// The item can be moved below other items. Like Joomla, do not publish it below an item that is not published
+			$parent_id = (int) $default->parent_id;
+
+			for ($level = 0; $menu_id && $parent_id > 1; $level++)
+			{
+				$db->setQuery("SELECT parent_id, published FROM #__menu WHERE id=$parent_id AND client_id=0");
+				$parent = $db->loadObject();
+
+				if (!$parent || (int) $parent->published !== 1 || $level > 100)
+				{
+					$menu_id = 0;
+					break;
+				}
+
+				$parent_id = (int) $parent->parent_id;
+			}
+		}
+
+		// A new item is for all languages, so its alias must be free in every language of the top level
+		$db->setQuery("SELECT alias FROM #__menu WHERE (alias LIKE 'content\\_page%' OR alias LIKE 'content-page%') AND parent_id=1 AND client_id=0");
+		$used  = array();
+		$alias = 'content_page';
+
+		foreach ($db->loadObjectList('alias') as $item)
+		{
+			// The menu manager changes content_page to content-page when the item is saved
+			$used[str_replace('_', '-', strtolower($item->alias))] = true;
+		}
+
+		for ($n = 2; isset($used[str_replace('_', '-', $alias)]); $n++)
+		{
+			$alias = 'content_page-' . $n;
+		}
+
+		$query = $menu_id
+			? "UPDATE #__menu SET `type`='component', `published`=1, `access`=1, `component_id`=$flexi_comp_id,"
+				. " `publish_up`=NULL, `publish_down`=NULL WHERE id=$menu_id"
+			: "INSERT INTO #__menu ("
 			. "`menutype`,`title`,`alias`,`path`,`link`,`type`,`published`,`parent_id`,`component_id`,`level`,"
 			. "`checked_out`,`checked_out_time`,`browserNav`,`access`,`params`,`lft`,`rgt`,`home`, `language`"
 			. (FLEXI_J40GE ? ", `img`" : '')
 		. ") VALUES ("
-			. "'flexihiddenmenu','Content','content_page','content_page','index.php?option=com_flexicontent&view=flexicontent','component',1,1,$flexi_comp_id,1,"
+			. "'flexihiddenmenu','Content','$alias','$alias','index.php?option=com_flexicontent&view=flexicontent','component',1,1,$flexi_comp_id,1,"
 			. "0,'0000-00-00 00:00:00',0,1,'rootcat=0',0,0,0,'*'"
 			. (FLEXI_J40GE ? ", ''" : "")
 		. ")";
@@ -395,8 +451,7 @@ class FlexicontentControllerFlexicontent extends FlexicontentControllerBaseAdmin
 		}
 
 		// Save the created menu item as default_menu_itemid for the component
-		$cparams = \Joomla\CMS\Component\ComponentHelper::getParams('com_flexicontent');
-		$cparams->set('default_menu_itemid', $db->insertid());
+		$cparams->set('default_menu_itemid', $menu_id ?: $db->insertid());
 		$cparams_str = $cparams->toString();
 
 		$flexi = \Joomla\CMS\Component\ComponentHelper::getComponent('com_flexicontent');
@@ -418,6 +473,7 @@ class FlexicontentControllerFlexicontent extends FlexicontentControllerBaseAdmin
 		// This is necessary as extension data are cached ... and just above we updated the component parameters -manually- (and (also added menu item)
 		$cache = \Joomla\CMS\Factory::getContainer()->get(\Joomla\CMS\Cache\CacheControllerFactoryInterface::class)->createCacheController('callback', ['defaultgroup' => '']);
 		$cache->clean('_system');
+		$cache->clean('com_menus');
 	}
 
 

@@ -413,7 +413,7 @@ class plgSearchFlexiadvsearch extends \Joomla\CMS\Plugin\CMSPlugin
 		// ***
 
 		// Get current frontend language (fronted user selected)
-		$lang = flexicontent_html::getUserCurrentLang();
+		$lang = flexicontent_html::getUserCurrentLang($short_tag = false);
 
 		// NULL and CURRENT dates,
 		// NOTE: the current date needs to use built-in MYSQL function, otherwise filter caching can not work because the CURRENT DATETIME is continuously different !!!
@@ -583,7 +583,7 @@ class plgSearchFlexiadvsearch extends \Joomla\CMS\Plugin\CMSPlugin
 			}
 
 			// Create JOIN for ordering items by their ordering attribute (in item's main category)
-			if ( in_array('order', $order) )
+			if ( in_array('order', $order) || in_array('rorder', $order) )
 			{
 				$orderby_join .= ' LEFT JOIN #__flexicontent_cats_item_relations AS rel ON rel.itemid = i.id AND rel.catid = i.catid';
 			}
@@ -672,7 +672,7 @@ class plgSearchFlexiadvsearch extends \Joomla\CMS\Plugin\CMSPlugin
 					( FLEXI_FISH || (FLEXI_J16GE && $app->getLanguageFilter()) ) &&
 					$filter_lang  // Language filtering enabled
 		) {
-			$andlang .= ' AND ( ie.language LIKE ' . $db->Quote( $lang .'%' ) . (FLEXI_J16GE ? ' OR ie.language="*" ' : '') . ' ) ';
+			$andlang .= ' AND ( ie.language = ' . $db->Quote( $lang ) . (FLEXI_J16GE ? ' OR ie.language="*" ' : '') . ' ) ';
 		}
 
 		// Filter by currently selected content types
