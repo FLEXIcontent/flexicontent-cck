@@ -2844,20 +2844,20 @@ class FlexicontentModelFilemanager extends FCModelAdminList
 				return false;
 			}
 
-			// Create audio preview file
+			// Create audio preview file, '-vn': without the cover image, it can be many times larger than the audio and it is loaded before it
 			if (!$full_path_prw)
 			{
 				if ($file->url == 1)
 				{
 					return false;
 					$cmd = 'wget -O - ' . escapeshellarg($file->filename) . ' | ' .
-						$ffmpeg_path . " -codec:a libmp3lame -b:a " . $preview_bitrate . "k \"" . $prv_path . '/' . $filename . ".mp3\"";
+						$ffmpeg_path . " -vn -codec:a libmp3lame -b:a " . $preview_bitrate . "k \"" . $prv_path . '/' . $filename . ".mp3\"";
 
 					$full_path_prw =  $prv_path . '/' . $filename . ".mp3";
 				}
 				else
 				{
-					$cmd = $ffmpeg_path . " -i \"" . $full_path . "\" -codec:a libmp3lame -b:a " . $preview_bitrate . "k \"" . $prv_path . '/' . $filename . ".mp3\"";
+					$cmd = $ffmpeg_path . " -i \"" . $full_path . "\" -vn -codec:a libmp3lame -b:a " . $preview_bitrate . "k \"" . $prv_path . '/' . $filename . ".mp3\"";
 				}
 				exec($cmd);
 			}

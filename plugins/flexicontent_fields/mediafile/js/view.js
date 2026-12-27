@@ -281,31 +281,52 @@ class fc_Waveform_LazyLoad
 			}
 		}
 
+		// The audio file cannot be loaded: restore the buttons and tell the visitor
+		var loadFailed = function ()
+		{
+			audio_spectrum.loaded = false;
+			audio_spectrum._loading_started_ = false;
+			audio_spectrum.start_on_ready = false;
+			stopProgressBar(0);
+			buttons.play.disabled = false;
+			buttons.pause.disabled = buttons.stop.disabled = true;
+			buttons.pause.classList.remove('is_active');
+			buttons.play.style.display = 'inline-block';
+			buttons.pause.style.display = buttons.stop.style.display = 'none';
+			if (!loadError) {
+				loadError = document.createElement('p');
+				loadError.className = 'alert alert-warning fc-mediafile-load-error';
+				loadError.setAttribute('role', 'status');
+				loadError.textContent = Joomla.Text._('FLEXI_FIELD_MEDIAFILE_PLAYBACK_LOAD_FAILED');
+				box.before(loadError);
+			}
+			loadError.hidden = false;
+		}
+
+		// With a known duration the player is ready before the audio file is loaded, so a missing file is found only here
+		var startPlayback = function ()
+		{
+			audio_spectrum.play().catch(error => {
+				if (error?.name !== 'AbortError') loadFailed();  // AbortError: paused before the playback started
+			});
+		}
+
 		var loadFile = function ()
 		{
 			if (loadError) loadError.hidden = true;
 			var url = mediaURL(preview).href;
 			var channelData = audio_spectrum._saved_peaks_ ? [audio_spectrum._saved_peaks_] : undefined;
+			var duration = channelData ? audio_spectrum._saved_duration_ : undefined;
 			audio_spectrum._loading_started_ = true;
-			audio_spectrum.load(url, channelData).catch(function ()
+
+			// Without a duration WaveSurfer draws the waveform only after the browser has read the start of the audio file.
+			// With it, draw at once from the peaks, and only then let the browser load the start of the file, for a fast playback
+			if (duration)
 			{
-				audio_spectrum._loading_started_ = false;
-				audio_spectrum.start_on_ready = false;
-				stopProgressBar(0);
-				buttons.play.disabled = false;
-				buttons.pause.disabled = buttons.stop.disabled = true;
-				buttons.pause.classList.remove('is_active');
-				buttons.play.style.display = 'inline-block';
-				buttons.pause.style.display = buttons.stop.style.display = 'none';
-				if (!loadError) {
-					loadError = document.createElement('p');
-					loadError.className = 'alert alert-warning fc-mediafile-load-error';
-					loadError.setAttribute('role', 'status');
-					loadError.textContent = Joomla.Text._('FLEXI_FIELD_MEDIAFILE_PLAYBACK_LOAD_FAILED');
-					box.before(loadError);
-				}
-				loadError.hidden = false;
-			});
+				audio_spectrum.getMediaElement().preload = 'none';
+				audio_spectrum.once('ready', () => { audio_spectrum.getMediaElement().preload = 'metadata'; });
+			}
+			audio_spectrum.load(url, channelData, duration).catch(loadFailed);
 		}
 
 
@@ -409,7 +430,7 @@ class fc_Waveform_LazyLoad
 				{
 					audio_spectrum.seekTo(audio_spectrum._position_);
 				}
-				audio_spectrum.play();
+				startPlayback();
 				audio_spectrum._position_ = null;
 
 				buttons.play.disabled  = true;
@@ -481,7 +502,8 @@ class fc_Waveform_LazyLoad
 					audio_spectrum.seekTo(audio_spectrum._position_);
 					audio_spectrum._position_ = null;
 				}
-				audio_spectrum.play();
+				if (loadError) loadError.hidden = true;
+				startPlayback();
 			}
 
 			if (!!slider) slider.parentNode.style.display    = 'inline-block';
@@ -565,9 +587,12 @@ class fc_Waveform_LazyLoad
 				updateProgressBar(Math.round(100 * fraction));
 			});
 			request.addEventListener('load', () => {
-				const data = request.response?.data;
+				const info = request.response;
+				const data = info?.data;
 				if (request.status >= 200 && request.status < 300 && Array.isArray(data) && data.length > 1 && !audio_spectrum._loading_started_) {
+					const duration = info.length * info.samples_per_pixel / info.sample_rate;
 					audio_spectrum._saved_peaks_ = [data[1], ...data];
+					audio_spectrum._saved_duration_ = duration > 0 && isFinite(duration) ? duration : undefined;
 					loadFile();
 				}
 				stopProgressBar(100);

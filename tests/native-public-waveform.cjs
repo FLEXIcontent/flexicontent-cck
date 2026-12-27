@@ -80,7 +80,54 @@ async function test() {
       assert.deepEqual(errors, []);
       await page.close();
     }
-    console.log('Passed playback with precomputed peaks, missing peaks and direct decoding');
+    // Peaks with a duration: the waveform is drawn before the audio file answers, and a missing file is reported on Play
+    for (const missing of [false, true]) {
+      const page = await browser.newPage();
+      const errors = [];
+      let release;
+      const held = new Promise(resolve => { release = resolve; });
+      let audioRequests = 0;
+      page.on('pageerror', error => errors.push(error.message));
+      await page.route('**/*', async route => {
+        const url = new URL(route.request().url());
+        if (url.origin !== origin) return route.abort();
+        if (url.pathname === '/') return route.fulfill({contentType: 'text/html', body: layout('valid.json')});
+        if (url.pathname === '/tracks/valid.json') {
+          return route.fulfill({json: {sample_rate: 8000, samples_per_pixel: 4000, length: 4, data: [-1, 1, -0.6, 0.6, -1, 1, -0.5, 0.5]}});
+        }
+        audioRequests++;
+        await held;
+        return missing ? route.fulfill({status: 404}) : route.fulfill({contentType: 'audio/wav', body: tone()});
+      });
+      await page.goto(origin);
+      for (const file of ['site/assets/js/form-utils.js', 'site/librairies/wavesurfer/wavesurfer.min.js', 'plugins/flexicontent_fields/mediafile/js/view.js']) {
+        await page.addScriptTag({path: join(root, file)});
+      }
+      await page.evaluate(() => {
+        window.Joomla = {Text: {_: key => key}};
+        audio_spectrum_conf.music = {waveColor: '#246', progressColor: '#48a'};
+        fcview_mediafile_base_url.music = '/tracks';
+        new fc_Waveform_LazyLoad(document.body);
+      });
+      await page.waitForFunction(() => window.audio_spectrum_arr[0]?.loaded, null, {timeout: 5000});
+      await page.locator('#fc_mediafile_audio_spectrum_track_0').locator('canvas').first().waitFor({state: 'visible'});
+      assert.equal(await page.evaluate(() => audio_spectrum_arr[0].getDuration()), 2);
+      // The start of the file is requested without waiting for Play
+      for (let i = 0; i < 50 && !audioRequests; i++) await page.waitForTimeout(50);
+      assert(audioRequests > 0, 'the start of the audio file is loaded in advance');
+      await page.getByRole('button', {name: 'Play'}).click();
+      release();
+      if (missing) {
+        await page.locator('.fc-mediafile-load-error').waitFor({state: 'visible'});
+        assert(await page.getByRole('button', {name: 'Play'}).isEnabled());
+      } else {
+        await page.waitForFunction(() => audio_spectrum_arr[0].getCurrentTime() > 0);
+        assert.equal(await page.locator('.fc-mediafile-load-error').count(), 0);
+      }
+      assert.deepEqual(errors, []);
+      await page.close();
+    }
+    console.log('Passed playback with precomputed peaks, missing peaks, direct decoding, drawing before the audio file and a missing file');
   } finally {
     await browser.close();
   }
