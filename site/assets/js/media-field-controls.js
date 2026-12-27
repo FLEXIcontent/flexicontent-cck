@@ -95,7 +95,9 @@ window.FlexiMediaField = (() => {
   }
 
   function hasFile(box) {
-    return !!box.querySelector('.fc_filedata_txt')?.value || Number(box.querySelector('.fc-file-id')?.value) > 0;
+    // File and Media File fields keep a name or an id, the Image field keeps the stored or the newly selected name
+    return !!box.querySelector('.fc_filedata_txt')?.value || Number(box.querySelector('.fc-file-id')?.value) > 0
+      || !!box.querySelector('.originalname')?.value || !!box.querySelector('.existingname')?.value;
   }
 
   function syncFileCard(box) {

@@ -63,8 +63,8 @@ class FlexicontentModelFields extends FCModelAdminList
 		'FLEXI_NAME' => 'name',
 		'FLEXI_LABEL' => 'label',
 	);
-	var $default_order     = 'a.ordering';
-	var $default_order_dir = 'ASC';
+	var $default_order     = 'a.id';  // Not 'a.ordering': sorting by it opens the list in ordering mode
+	var $default_order_dir = 'DESC';
 	var $order_cols        = array(
 		'a.ordering', 'typeordering', 'a.published', 'a.description', 'a.label', 'a.name', 'a.field_type',
 		'a.issearch', 'a.isfilter', 'a.isadvsearch', 'a.isadvfilter', 'nrassigned', 'a.access', 'a.id',

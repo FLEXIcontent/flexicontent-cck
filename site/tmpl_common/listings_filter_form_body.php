@@ -28,6 +28,10 @@ $orderby_selector_2nd = flexicontent_html::orderby_selector( $this->params, $for
 $clayout_selector = flexicontent_html::layout_selector( $this->params, $formname='adminForm', $autosubmit=1, 'clayout');
 
 $tooltip_class = 'hasTooltip';
+
+// Dropdown, or button with a side panel (option 'orderby_display')
+$orderby_attrs = flexicontent_html::orderby_box_attribs($this->params, '', $tooltip_class);
+$orderby_attrs_2nd = flexicontent_html::orderby_box_attribs($this->params, '_2nd', $tooltip_class);
 ?>
 
 <?php if (count($this->items) && ($this->params->get('show_item_total', 1) || $limit_selector || $orderby_selector || $orderby_selector_2nd || $clayout_selector)) : ?>
@@ -58,14 +62,14 @@ $tooltip_class = 'hasTooltip';
 		<?php endif; ?>
 
 		<?php if ($orderby_selector) : ?>
-			<div class="fc_orderby_box nowrap_box <?php echo $tooltip_class; ?>" title="<?php echo flexicontent_html::getToolTip('FLEXI_ORDERBY', 'FLEXI_ORDERBY_INFO', 1, 1); ?>">
-				<?php if ($orderby_selector_2nd) echo '<div class="label fc_orderby_level_lbl">1</div>'; ?> <div class="fc_orderby_selector"><?php echo $orderby_selector;?></div>
+			<div class="fc_orderby_box nowrap_box <?php echo $orderby_attrs['class']; ?>" <?php echo $orderby_attrs['box']; ?>>
+				<?php if ($orderby_selector_2nd) echo '<div class="label fc_orderby_level_lbl">1</div>'; ?> <div class="fc_orderby_selector<?php echo $orderby_attrs['selector']; ?>><?php echo $orderby_selector;?></div><?php echo $orderby_attrs['button']; ?>
 			</div>
 		<?php endif; ?>
 
 		<?php if ($orderby_selector_2nd) : ?>
-			<div class="fc_orderby_box fc_2nd_level nowrap_box <?php echo $tooltip_class; ?>" title="<?php echo flexicontent_html::getToolTip('FLEXI_ORDERBY_2ND', 'FLEXI_ORDERBY_INFO_2ND', 1, 1); ?>">
-				<div class="label fc_orderby_level_lbl">2</div> <div class="fc_orderby_selector"><?php echo $orderby_selector_2nd;?></div>
+			<div class="fc_orderby_box fc_2nd_level nowrap_box <?php echo $orderby_attrs_2nd['class']; ?>" <?php echo $orderby_attrs_2nd['box']; ?>>
+				<div class="label fc_orderby_level_lbl">2</div> <div class="fc_orderby_selector<?php echo $orderby_attrs_2nd['selector']; ?>><?php echo $orderby_selector_2nd;?></div><?php echo $orderby_attrs_2nd['button']; ?>
 			</div>
 		<?php endif; ?>
 

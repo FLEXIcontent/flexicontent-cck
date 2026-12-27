@@ -150,12 +150,16 @@ $js .= (!$isXtdBtn ? "" : "
 
 		/** Use the API, if editor supports it **/
 		if (!!window.parent.Joomla.editors.instances[editor]) {
-			let selectedText = window.parent.Joomla.editors.instances[editor].getSelection().trim() || title.trim();
-			let insertedHtml = ' <a' + hreflang + ' href=\"' + link + '\">' + selectedText + '</a> ';			
+			let selection = window.parent.Joomla.editors.instances[editor].getSelection() || '';
+			let selectedText = selection.trim();
+			// Add no spaces around the link, only keep the ones that were selected together with the text
+			let before = selectedText ? selection.slice(0, selection.indexOf(selectedText)) : '';
+			let after = selectedText ? selection.slice(before.length + selectedText.length) : '';
+			let insertedHtml = before + '<a' + hreflang + ' href=\"' + link + '\">' + (selectedText || title.trim()) + '</a>' + after;
 			window.parent.Joomla.editors.instances[editor].replaceSelection(insertedHtml)
 		}
 		else {
-			insertedHtml = ' <a' + hreflang + ' href=\"' + link + '\">' + title.trim() + '</a> ';
+			insertedHtml = '<a' + hreflang + ' href=\"' + link + '\">' + title.trim() + '</a>';
 			window.parent.jInsertEditorText(insertedHtml, editor);
 		}
 

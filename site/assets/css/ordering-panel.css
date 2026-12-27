@@ -1,0 +1,214 @@
+/**
+ * Ordering selectors as a button with a side panel, see ordering-panel.js
+ *
+ * Colors can be changed in the CSS of the site template, e.g.  :root { --fc-ordering-accent: #c00; }
+ * Variables: --fc-ordering-accent, --fc-ordering-bg, --fc-ordering-color, --fc-ordering-width
+ */
+#flexicontent .item_total .fc_ordering_panel .fc_orderby_selector { display: none; }
+.fc_ordering_fallback #flexicontent .item_total .fc_ordering_panel .fc_orderby_selector { display: inline-block; }
+.fc_ordering_fallback .fc_ordering_btn.fc_ordering_btn { display: none; }
+
+.fc_ordering_btn,
+.fc_ordering_dialog {
+  --fc-accent: var(--fc-ordering-accent, var(--link-color, var(--bs-link-color, #2a69b8)));
+}
+.fc_ordering_btn svg,
+.fc_ordering_dialog svg {
+  display: block;
+  flex: none;
+  width: 24px;
+  height: 24px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+
+/* The button is at the end of the row, anything else (results counter, items per page) at its start */
+#flexicontent .item_total:has(.fc_ordering_panel) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+}
+#flexicontent .item_total .fc_ordering_panel {
+  order: 1;
+  margin-inline: auto 0 !important;
+  padding-inline-end: 0;
+}
+#flexicontent .item_total .fc_ordering_panel ~ .fc_ordering_panel { margin-inline-start: 12px !important; }
+
+/* Button */
+.fc_ordering_btn.fc_ordering_btn {
+  display: inline-flex;
+  flex-direction: row-reverse;
+  align-items: center;
+  gap: 8px;
+  max-width: 100%;
+  min-height: 44px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 10px;
+  background: none;
+  box-shadow: none;
+  color: var(--fc-accent);
+  font: inherit;
+  font-size: 14px;
+  line-height: 1.2;
+  text-align: start;
+  text-transform: none;
+  cursor: pointer;
+}
+.fc_ordering_btn .fc_ordering_icon {
+  flex: none;
+  padding: 4px;
+  border-radius: 30%;
+  background: rgba(128, 128, 128, .15);
+  background: color-mix(in srgb, var(--fc-accent) 12%, transparent);
+}
+.fc_ordering_btn:hover .fc_ordering_icon {
+  background: rgba(128, 128, 128, .25);
+  background: color-mix(in srgb, var(--fc-accent) 22%, transparent);
+}
+.fc_ordering_btn.fc_ordering_chosen .fc_ordering_btn_text { font-weight: 600; }
+
+/* Panel */
+.fc_ordering_dialog {
+  position: fixed;
+  inset: 0;
+  inset-inline-start: auto;
+  box-sizing: border-box;
+  width: var(--fc-ordering-width, 256px);
+  max-width: 80vw;
+  height: 100vh;
+  height: 100dvh;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-start-start-radius: 18px;
+  border-end-start-radius: 18px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  background: var(--fc-ordering-bg, var(--bs-body-bg, #fff));
+  color: var(--fc-ordering-color, var(--bs-body-color, #212529));
+  box-shadow: 0 0 40px rgba(10, 16, 32, .28);
+}
+.fc_ordering_dialog::backdrop { background: rgba(10, 16, 32, .45); }
+html:has(.fc_ordering_dialog[open]) { overflow: hidden; }
+
+.fc_ordering_body {
+  box-sizing: border-box;
+  min-height: 100%;
+  padding-bottom: env(safe-area-inset-bottom);
+}
+.fc_ordering_head {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding-block: 14px 12px;
+  padding-inline: 20px 12px;
+  border-bottom: 1px solid rgba(128, 128, 128, .2);
+  background: var(--fc-ordering-bg, var(--bs-body-bg, #fff));
+}
+.fc_ordering_title {
+  flex: 1;
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1.2;
+}
+.fc_ordering_dialog button {
+  margin: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  color: inherit;
+  font: inherit;
+  text-transform: none;
+  cursor: pointer;
+}
+.fc_ordering_dialog .fc_ordering_close {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border-radius: 50%;
+  background: rgba(128, 128, 128, .12);
+  background: color-mix(in srgb, var(--fc-accent) 10%, transparent);
+}
+.fc_ordering_dialog .fc_ordering_close svg {
+  width: 18px;
+  height: 18px;
+}
+.fc_ordering_dialog .fc_ordering_list {
+  margin: 0;
+  padding: 10px 8px;
+  list-style: none;
+}
+.fc_ordering_dialog .fc_ordering_list > li {
+  margin: 0;
+  padding: 0;
+}
+.fc_ordering_dialog .fc_ordering_list > li + li { margin-top: 2px; }
+.fc_ordering_dialog .fc_ordering_option {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 44px;
+  padding: 8px 12px;
+  border-radius: 12px;
+  font-size: 15px;
+  font-weight: 500;
+  line-height: 1.3;
+  text-align: start;
+  transition: background-color .15s;
+}
+.fc_ordering_mark {
+  flex: none;
+  box-sizing: border-box;
+  width: 18px;
+  height: 18px;
+  border: 2px solid rgba(128, 128, 128, .6);
+  border-radius: 50%;
+}
+.fc_ordering_dialog .fc_ordering_option:hover {
+  background: rgba(128, 128, 128, .12);
+  background: color-mix(in srgb, var(--fc-accent) 8%, transparent);
+}
+.fc_ordering_dialog .fc_ordering_close:hover {
+  background: rgba(128, 128, 128, .25);
+  background: color-mix(in srgb, var(--fc-accent) 20%, transparent);
+}
+.fc_ordering_dialog .fc_ordering_option[aria-current] {
+  background: rgba(128, 128, 128, .15);
+  background: color-mix(in srgb, var(--fc-accent) 12%, transparent);
+  color: var(--fc-accent);
+  font-weight: 600;
+}
+[aria-current] > .fc_ordering_mark { border: 5px solid var(--fc-accent); }
+.fc_ordering_btn:focus-visible,
+.fc_ordering_dialog button:focus-visible {
+  outline: 2px solid var(--fc-accent);
+  outline-offset: -2px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .fc_ordering_dialog[open] { animation: fc-ordering-in .2s ease-out; }
+  [dir="rtl"] .fc_ordering_dialog[open] { animation-name: fc-ordering-in-rtl; }
+}
+@keyframes fc-ordering-in { from { transform: translateX(100%); } }
+@keyframes fc-ordering-in-rtl { from { transform: translateX(-100%); } }
+
+/* Button on mobile, dropdown on desktop */
+@media (min-width: 768px) {
+  #flexicontent .item_total:has(.fc_ordering_mobile) { display: block; }
+  #flexicontent .item_total .fc_ordering_mobile .fc_orderby_selector { display: inline-block; }
+  .fc_ordering_mobile .fc_ordering_btn.fc_ordering_btn { display: none; }
+}

@@ -721,6 +721,17 @@
 				<option value="0">FLEXI_HIDE</option>
 				<option value="1">FLEXI_SHOW</option>
 			</field>
+			<field name="orderby_ajax" type="fcradio" default="" label="FLEXI_ORDERING_MODE" description="FLEXI_ORDERING_MODE_DESC" class="btn-group group-fcinfo">
+				<option value="">FLEXI_USE_GLOBAL</option>
+				<option value="0">FLEXI_ORDERING_MODE_RELOAD</option>
+				<option value="1">FLEXI_ORDERING_MODE_AJAX</option>
+			</field>
+			<field name="orderby_display" type="fcradio" default="" label="FLEXI_ORDERING_DISPLAY" description="FLEXI_ORDERING_DISPLAY_DESC" class="btn-group group-fcinfo">
+				<option value="">FLEXI_USE_GLOBAL</option>
+				<option value="0">FLEXI_ORDERING_DISPLAY_DROPDOWN</option>
+				<option value="1">FLEXI_ORDERING_DISPLAY_PANEL</option>
+				<option value="2">FLEXI_ORDERING_DISPLAY_PANEL_MOBILE</option>
+			</field>
 			<field name="" type="separator" default="FLEXI_AVAILABLE_OPTIONS" description="" level="level3" />
 			<field name="limit_options" type="text" class="input-xxlarge" default="" size="52" label="FLEXI_NUM_PER_PAGE_OPTIONS" description="FLEXI_NUM_PER_PAGE_OPTIONS_DESC" />
 			

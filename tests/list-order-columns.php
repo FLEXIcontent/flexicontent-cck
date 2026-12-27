@@ -190,9 +190,12 @@ namespace
 	$expect($run('FieldsOrderFixture', $fields, $post('typeordering')), 'a.ordering desc', 'fields: global order');
 	foreach (['c.lft', 'a.nosuchcolumn', 'ua.password', 'a.id-1'] as $bad)
 	{
-		$expect($run('FieldsOrderFixture', $fields, $post($bad)), 'a.ordering desc', 'fields: ' . $bad . ' is not a sort key of the list');
+		$expect($run('FieldsOrderFixture', $fields, $post($bad)), 'a.id desc', 'fields: ' . $bad . ' is not a sort key of the list');
 	}
-	$expect($run('FieldsOrderFixture', $fields, $post('a.id', 'foo')), 'a.id ASC', 'fields: "foo" is not a direction');
+	$expect($run('FieldsOrderFixture', $fields, $post('a.id', 'foo')), 'a.id DESC', 'fields: "foo" is not a direction');
+	// Sorting by the order columns turns the ordering mode on, so the list must not open with it, with or without a type filter
+	$expect($run('FieldsOrderFixture', $fields, ['view' => 'fields']), 'a.id DESC', 'fields: opens outside the ordering mode');
+	$expect($run('FieldsOrderFixture', $fields, ['view' => 'fields', 'filter_type' => 2]), 'a.id DESC', 'fields: opens outside the ordering mode with a type filter');
 
 	/**
 	 * Search index list: the basic and the advanced index have different columns, an order of the other index type is cleared

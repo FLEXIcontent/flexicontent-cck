@@ -1110,6 +1110,68 @@ class flexicontent_html
 	}
 
 
+	/**
+	 * Button and attributes of the elements around an ordering selector of the item listings, according to option 'orderby_display'
+	 * 0: dropdown, 1: button with a side panel, 2: button on mobile, dropdown on desktop
+	 *
+	 * @return  array  'class': CSS classes of the box, 'box': its other attributes, 'selector': rest of the class attribute
+	 *                 of the element that contains the select, and its other attributes, 'button': HTML of the button.
+	 *                 The button is not left to the JS, because the list below would move when it appears
+	 */
+	static function orderby_box_attribs($params, $sfx = '', $tooltip_class = 'hasTooltip')
+	{
+		$label_sfx = strtoupper($sfx);
+		$display = (int) $params->get('orderby_display', 0);
+		$tooltip = 'title="' . self::getToolTip('FLEXI_ORDERBY' . $label_sfx, 'FLEXI_ORDERBY_INFO' . $label_sfx, 1, 1) . '"';
+
+		if (!$display) return array('class' => $tooltip_class, 'box' => $tooltip, 'selector' => '"', 'button' => '');
+
+		if ($params->get('orderby_override' . $sfx, 0))
+		{
+			$document = Factory::getApplication()->getDocument();
+			$assets = \Joomla\CMS\Uri\Uri::root(true) . '/components/com_flexicontent/assets/';
+			$document->addStyleSheet($assets . 'css/ordering-panel.css', array('version' => FLEXI_VHASH));
+			$document->addScript($assets . 'js/ordering-panel.js', array('version' => FLEXI_VHASH));
+		}
+
+		// Same choice as in orderby_selector()
+		$options = self::getOrderbyOptions($params, $sfx);
+		$default = (string) $params->get('orderby' . $sfx);
+		$applied = Factory::getApplication()->input->get('orderby' . $sfx, '', 'string');
+		if (!is_string($applied) || $applied === '' || !array_key_exists($applied, $options))
+		{
+			$applied = $default;
+		}
+
+		$data = array(
+			'title'  => \Joomla\CMS\Language\Text::_('FLEXI_ORDERING_PANEL_TITLE' . $label_sfx),
+			'button' => \Joomla\CMS\Language\Text::_('FLEXI_ORDERING_PANEL_BUTTON'),
+			'close'  => \Joomla\CMS\Language\Text::_('FLEXI_ORDERING_PANEL_CLOSE'),
+			'value'  => $applied,
+		);
+		$box = '';
+		foreach ($data as $name => $value)
+		{
+			$box .= ' data-fc-ordering-' . $name . '="' . htmlspecialchars($value, ENT_QUOTES, 'UTF-8') . '"';
+		}
+
+		// The button shows the ordering only if it is not the default one, see also refresh() in ordering-panel.js
+		$chosen = $applied !== '' && $applied !== $default ? trim($options[$applied]) : '';
+		$button = '<button type="button" class="fc_ordering_btn' . ($chosen !== '' ? ' fc_ordering_chosen' : '') . '" aria-haspopup="dialog"'
+			. ' aria-label="' . htmlspecialchars($data['title'] . ($chosen !== '' ? ': ' . $chosen : ''), ENT_QUOTES, 'UTF-8') . '">'
+			. '<span class="fc_ordering_icon"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 7h16M4 12h11M4 17h6"/></svg></span>'
+			. '<span class="fc_ordering_btn_text">' . htmlspecialchars($chosen !== '' ? $chosen : $data['button'], ENT_QUOTES, 'UTF-8') . '</span></button>';
+
+		return array(
+			'button'   => $button,
+			'class'    => 'fc_ordering_panel' . ($display === 2 ? ' fc_ordering_mobile' : ''),
+			'box'      => trim($box),
+			// The tooltip belongs to the dropdown, the button does not need it
+			'selector' => $display === 2 ? ' ' . $tooltip_class . '" ' . $tooltip : '"',
+		);
+	}
+
+
 	/** The configured ordering choices available to the current viewer. */
 	static function getOrderbyOptions($params, $sfx = '', $includeCustom = true)
 	{
@@ -2057,7 +2119,7 @@ class flexicontent_html
 				$document->addScript($framework_path . '/choices.min.js', $version);
 				$document->addScript($framework_path . '/sortable.min.js', $version);
 				$document->addStyleSheet($framework_path . '/choices.min.css', $version);
-				$document->addStyleSheet($css_path . '/flexi_choices.css', array('version' => '2.4'));
+				$document->addStyleSheet($css_path . '/flexi_choices.css', array('version' => '2.5'));
 				\Joomla\CMS\Language\Text::script('FLEXI_NO_RESULTS', false);
 				\Joomla\CMS\Language\Text::script('FLEXI_NO_CHOICES', false);
 				break;
