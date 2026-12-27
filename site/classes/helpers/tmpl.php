@@ -403,6 +403,11 @@ class flexicontent_tmpl
 	{
 		static $layout_params = array();
 		static $loaded = false;
+
+		// A category or item without a layout gives null, and PHP 8.5 deprecates null as an array key
+		$folder  = (string) $folder;
+		$cfgname = (string) $cfgname;
+
 		if ( !$force && isset($layout_params[$type][$folder][$cfgname]) ) return $layout_params[$type][$folder][$cfgname];
 
 		// The table was read already in this request: a key that is still missing has no row
