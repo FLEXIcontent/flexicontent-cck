@@ -315,6 +315,27 @@ class FlexicontentModelFields extends FCModelAdminList
 	 */
 	protected function getExtraStateChangeProps($state)
 	{
+		return $this->searchFlagsOnStateChange($state);
+	}
+
+
+	/**
+	 * Unpublishing switches the search and filter flags off: remember first which of them were on,
+	 * so that they can be switched back on after the fields are published again
+	 */
+	public function changestate($cid, $state = 1)
+	{
+		if ((int) $state !== 1)
+		{
+			flexicontent_fieldsearch::rememberBeforeUnpublish(array_intersect((array) $cid, array_keys($this->changeable_rows['core.edit.state'] ?? array())), $this->_db);
+		}
+
+		return parent::changestate($cid, $state);
+	}
+
+
+	protected function searchFlagsOnStateChange($state)
+	{
 		$set_properties = array();
 
 		// Force dirty properties, NOTE: for this reason only fields changing publication state are updated
