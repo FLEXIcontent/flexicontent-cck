@@ -15,12 +15,17 @@ $task = $remove ? 'removeimageusageindex' : 'installimageusageindex';
 	<?php if ($this->imageIndexStatus === 'available' || $remove) : ?>
 		<form method="post" action="index.php?option=com_flexicontent&amp;task=flexicontent.<?php echo $task; ?>&amp;format=raw">
 			<p class="alert alert-warning"><?php echo Text::_($remove ? 'FLEXI_IMAGE_INDEX_REMOVE_WARNING' : 'FLEXI_IMAGE_INDEX_AVAILABLE'); ?></p>
-			<label><input type="checkbox" name="backup_confirmed" value="1" required>
-				<?php echo Text::_('FLEXI_DBENGINE_BACKUP_CONFIRM'); ?>
-			</label>
-			<button type="submit" class="btn <?php echo $remove ? 'btn-danger' : 'btn-primary'; ?>">
-				<?php echo Text::_($remove ? 'FLEXI_IMAGE_INDEX_REMOVE' : 'FLEXI_IMAGE_INDEX_INSTALL'); ?>
-			</button>
+			<p>
+				<label for="fc-image-index-backup" style="display: inline-block;">
+					<input type="checkbox" id="fc-image-index-backup" name="backup_confirmed" value="1" required>
+					<?php echo Text::_('FLEXI_DBENGINE_BACKUP_CONFIRM'); ?>
+				</label>
+			</p>
+			<p>
+				<button type="submit" class="btn <?php echo $remove ? 'btn-danger' : 'btn-primary'; ?>">
+					<?php echo Text::_($remove ? 'FLEXI_IMAGE_INDEX_REMOVE' : 'FLEXI_IMAGE_INDEX_INSTALL'); ?>
+				</button>
+			</p>
 			<?php echo HTMLHelper::_('form.token'); ?>
 		</form>
 	<?php endif; ?>
