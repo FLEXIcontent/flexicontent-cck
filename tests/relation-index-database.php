@@ -15,9 +15,10 @@ namespace {
         getenv('FC_AUTOCOMPLETE_TEST_DATABASE') ?: throw new RuntimeException('Set FC_AUTOCOMPLETE_TEST_DATABASE'),
         (int) (getenv('FC_AUTOCOMPLETE_TEST_PORT') ?: 3306), getenv('FC_AUTOCOMPLETE_TEST_SOCKET') ?: null);
     $db = Factory::$db = new class($conn) {
-        public $sql, $log = [];
+        public $sql, $log = [], $client = 'administrator', $levels = [1];
         function __construct(public $conn) {}
         function getIdentity() { return (object) ['id'=>7]; }
+        function isClient($name) { return $this->client === $name; }
         function get($key) { return $this; }
         function setQuery($sql) { $this->sql = str_replace('#__', 'rtest_', $sql); return $this; }
         function execute() { $this->log[] = $this->sql; return $this->conn->query($this->sql); }
@@ -29,6 +30,18 @@ namespace {
             return $data;
         }
     };
+    // The conditions of the real helper, with the view levels and the viewable categories of the test visitor
+    class flexicontent_security {
+        static function viewableItemConditions($user, $item = 'i', $type = 'ty') {
+            $levels = implode(',', array_merge([0], Factory::$db->levels));
+            // A list of IDs, as the real helper gives: MySQL cannot read a temporary table twice in one statement
+            $cats = [0];
+            foreach (Factory::$db->conn->query('SELECT id FROM rtest_categories WHERE access IN (' . $levels . ')') as $row) $cats[] = (int) $row['id'];
+            return [$item . '.access IN (' . $levels . ')',
+                '(' . $type . '.id IS NULL OR (' . $type . '.published = 1 AND ' . $type . '.access IN (' . $levels . ')))',
+                $item . '.catid IN (' . implode(',', $cats) . ')'];
+        }
+    }
     class flexicontent_db {
         static function buildItemOrderBy($p, &$order) { $order = [1=>'title', 2=>'']; return ' ORDER BY i.title'; }
         static function directQuery($query) { return array_values(Factory::$db->setQuery($query)->loadObjectList('id')); }
@@ -98,5 +111,33 @@ namespace {
     $check($get([],25) === [[],0,false], 'Stale integer-only match');
     $check($get([],240) === [[2],1,false], 'Longer target remains reachable');
     $check($get(['itemcount'=>2],24,false) === [[3,4],3,true], 'List and count use the same target');
-    echo "Reverse relation migration, list, scope, later imports and total tests passed\n";
+
+    // The site lists only the items that the visitor may open: level of the item, of its type and of its main category.
+    // A hidden item does not use up the display limit, and the field option lists it as a teaser (title and link only)
+    $q("ALTER TABLE #__content ADD access INT NOT NULL DEFAULT 1, ADD introtext VARCHAR(30) NOT NULL DEFAULT 'private text'");
+    $q("ALTER TABLE #__categories ADD access INT NOT NULL DEFAULT 1");
+    $q("CREATE TEMPORARY TABLE #__flexicontent_types (id INT PRIMARY KEY, published INT, access INT)");
+    $q("INSERT INTO #__flexicontent_types VALUES (1,1,1),(2,1,2)");
+    $db->client = 'site';
+    $check($get([],22,false) === [[2,1],2,false], 'Site: public items stay listed');
+    $check($get([],23,false) === [[],0,false], 'Site: an item of a restricted type is not listed');
+    $db->levels = [1,2];
+    $check($get([],23,false) === [[4],1,false], 'Site: a member gets the item of the restricted type');
+    $db->levels = [1];
+    $q("UPDATE #__content SET access=2 WHERE id=2");
+    $check($get([],22,false) === [[1],1,false], 'Site: a restricted item is not listed or counted');
+    $check($get(['itemcount'=>1],22,false) === [[1],1,true], 'Site: a restricted item does not use up the display limit');
+    $check($get([],22,true) === [[2,1],2,false], 'The item form keeps its own rules');
+    $params->values = ['reverse_field'=>12,'samelangonly_view'=>0,'onlypublished_view'=>0,'use_publish_dates_view'=>0,'relitem_show_noauth'=>1];
+    $options = (object) ['return_items_array'=>2, 'isform'=>false];
+    $items = FlexicontentFields::getItemsList($params, null, (object) [], (object) ['id'=>22,'created_by'=>7], $options);
+    $check(array_keys($items) === [2,1] && (int) $options->total === 2, 'Site, option on: the restricted item is listed too');
+    $check(!empty($items[2]->fc_noaccess) && $items[2]->title === 'A' && !isset($items[2]->introtext) && !isset($items[2]->created_by), 'Site, option on: a restricted item keeps only what its title and link need');
+    $check(empty($items[1]->fc_noaccess) && $items[1]->introtext === 'private text', 'Site, option on: an item that the visitor may open stays complete');
+    $q("UPDATE #__content SET access=1 WHERE id=2");
+    $q("UPDATE #__categories SET access=2 WHERE id=5");
+    $check($get([],22,false) === [[],0,false], 'Site: items of a restricted main category are not listed');
+    $db->client = 'administrator';
+    $check($get([],22,false) === [[2,1],2,false], 'The backend list is not limited by view levels');
+    echo "Reverse relation migration, list, scope, later imports, total and site access tests passed\n";
 }

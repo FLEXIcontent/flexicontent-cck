@@ -238,6 +238,7 @@ jobs:
           php -d error_reporting=-1 tests/review-translation-variants.php
           php -d error_reporting=-1 tests/archived-item-field-requests.php
           php -d error_reporting=-1 tests/optional-core-fields.php
+          php -d error_reporting=-1 tests/related-items-access.php
           php -d error_reporting=-1 tests/plugin-manifest-files.php
           php -d error_reporting=-1 tests/map-module-query-params.php
           php -d error_reporting=-1 tests/map-locations-batch.php
