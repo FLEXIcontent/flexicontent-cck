@@ -79,7 +79,8 @@ class FlexicontentFields
 		if (($review && !self::optionalCoreFields()['reviews'])
 			|| (in_array($task, array('vote', 'ajaxvote'), true) && !self::optionalCoreFields()['voting']))
 		{
-			throw new \RuntimeException(Text::_('JERROR_PAGE_NOT_FOUND'), 404);
+			// Joomla has its "Page not found" text only on the site, and this check also runs in the administrator
+			throw new \RuntimeException(Text::_('FLEXI_PAGE_NOT_FOUND'), 404);
 		}
 	}
 
