@@ -301,6 +301,30 @@ namespace {
 
 		$db->setQuery('INSERT INTO #__flexicontent_fields_item_relations (field_id, item_id, valueorder, suborder, value) VALUES ' . implode(', ', $values))->execute();
 
+		// Exercise the opt-in migration on existing data and direct SQL writers.
+		$indexed = getenv('FC_TEST_IMAGE_INDEX') === '1';
+		if ($indexed)
+		{
+			$table = '#__flexicontent_fields_item_relations';
+			$db->setQuery("ALTER TABLE $table ENGINE=InnoDB, ROW_FORMAT=DYNAMIC")->execute();
+			require_once $root . '/admin/helpers/imageusageindex.php';
+			$same('available', FlexicontentImageUsageIndex::status($db), 'available on a compatible table');
+			$same('installed', FlexicontentImageUsageIndex::install($db), 'create both indexes');
+			$same('installed', FlexicontentImageUsageIndex::install($db), 'repeated request makes no schema change');
+			$read = static function () use ($db, $table) {
+				return $db->setQuery("SELECT fc_img_originalname FROM $table WHERE item_id=777")->loadColumn();
+			};
+			$db->setQuery("INSERT INTO $table (field_id,item_id,value) VALUES (1,777," . $db->quote($image('insert.jpg')) . ')')->execute();
+			$same(['insert.jpg'], $read(), 'direct insert');
+			foreach (['update.jpg', str_repeat('x', 256)] as $name)
+			{
+				$db->setQuery("UPDATE $table SET value=" . $db->quote($image($name)) . ' WHERE item_id=777')->execute();
+				$same([strlen($name) > 255 ? '' : $name], $read(), 'direct update and long name fallback');
+			}
+			$db->setQuery("DELETE FROM $table WHERE item_id=777")->execute();
+			$same([], $read(), 'direct delete');
+		}
+
 		$usage = function ($value_props, $field_props) use ($model, $names) {
 			$rows = array();
 
@@ -351,6 +375,7 @@ namespace {
 
 		foreach ($usage_queries as $query)
 		{
+			$same($indexed, strpos($query, 'rel.fc_img_') !== false, 'only narrow by image name with generated columns present');
 			$same(0, preg_match('/LIKE\s+CONCAT|LIKE[^)]*\ba\.filename/i', $query), 'usage query compares the file name by equality');
 			$same(1, preg_match("/ IN \\('photo\\.jpg','a_b\\.jpg',/", $query), 'usage query looks only at the values that name a file of the page');
 		}

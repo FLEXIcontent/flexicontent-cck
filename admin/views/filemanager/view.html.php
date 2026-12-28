@@ -869,6 +869,14 @@ class FlexicontentViewFilemanager extends FlexicontentViewBaseRecords
 			'data-placement="right" data-content="' . flexicontent_html::encodeHTML(\Joomla\CMS\Language\Text::_('FLEXI_MAINTENANCE_CHECKIN_DESC'), 2) . '"', $auto_add = 0, $tag_type='button'
 		);
 
+		if (\Joomla\CMS\Factory::getApplication()->isClient('administrator') && $user->authorise('core.admin', 'com_flexicontent'))
+		{
+			$btn_arr[] = flexicontent_html::addToolBarButton(
+				'FLEXI_IMAGE_INDEX_TITLE', 'image_usage_index', "window.location.href='index.php?option=com_flexicontent&view=flexicontent&layout=imageindex'; return false;",
+				'', '', '', '', false, true, false, 'btn btn-fcaction _DDI_class_', 'icon-database', '', 0, 'button'
+			);
+		}
+
 		if ($perms->CanConfig)
 		{
 			$popup_load_url = \Joomla\CMS\Uri\Uri::base(true) . '/index.php?option=com_flexicontent&amp;view=filemanager&amp;layout=indexer&amp;tmpl=component&amp;indexer=filemanager_stats';

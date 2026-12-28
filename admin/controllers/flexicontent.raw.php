@@ -64,6 +64,7 @@ class FlexicontentControllerFlexicontent extends FlexicontentControllerBaseAdmin
 		$this->registerTask('cleanupoldtables',				'cleanupOldTables');
 		$this->registerTask('addcurrentversiondata',	'addCurrentVersionData');
 		$this->registerTask('updateinitialpermission', 'updateInitialPermission');
+		$this->registerTask('installimageusageindex', 'installImageUsageIndex');
 		$this->registerTask('convertdbengine',				'convertDBEngine');
 
 		$this->registerTask('createlanguagepack',			'createLanguagePack');
@@ -71,6 +72,31 @@ class FlexicontentControllerFlexicontent extends FlexicontentControllerBaseAdmin
 		$this->registerTask('savedashlayout',					'saveDashLayout');
 		$this->registerTask('resetdashlayout',				'resetDashLayout');
 		$this->registerTask('fcupdateredirect',				'FCUpdateRedirect');
+	}
+
+	public function installImageUsageIndex()
+	{
+		$this->requireMaintenanceAccess();
+		$app = \Joomla\CMS\Factory::getApplication();
+		if ($app->input->getMethod() !== 'POST' || !\Joomla\CMS\Session\Session::checkToken('post')
+			|| !$app->input->post->getInt('backup_confirmed'))
+		{
+			throw new \RuntimeException(\Joomla\CMS\Language\Text::_('JERROR_ALERTNOAUTHOR'), 403);
+		}
+
+		require_once JPATH_ADMINISTRATOR . '/components/com_flexicontent/helpers/imageusageindex.php';
+		$db = \Joomla\CMS\Factory::getContainer()->get(\Joomla\Database\DatabaseInterface::class);
+		try
+		{
+			$status = FlexicontentImageUsageIndex::install($db);
+		}
+		catch (\Exception $e)
+		{
+			$status = 'failed';
+		}
+
+		$app->enqueueMessage(\Joomla\CMS\Language\Text::_('FLEXI_IMAGE_INDEX_' . strtoupper($status)), $status === 'installed' ? 'success' : 'error');
+		$app->redirect('index.php?option=com_flexicontent&view=flexicontent&layout=imageindex');
 	}
 
 	protected function requireMaintenanceAccess()

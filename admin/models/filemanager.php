@@ -2540,7 +2540,7 @@ class FlexicontentModelFilemanager extends FCModelAdminList
 	 *
 	 * @return  Generator  Rows selected from files (a) and their uses (v.item_id)
 	 */
-	protected function _getFilePropertyRows($field_type, $field_prop, $file_ids, $value_prop, $select, $suffix)
+	protected function _getFilePropertyRows($field_type, $field_prop, $file_ids, $value_prop, $select, $suffix, $displayCounts = false)
 	{
 		$db = $this->_db;
 		$file_filter = '';
@@ -2576,7 +2576,37 @@ class FlexicontentModelFilemanager extends FCModelAdminList
 		// property. SUBSTRING_INDEX(..., 2) shortens the value only when the marker occurs twice.
 		// Handle these rows separately so the filename filter cannot discard a real use.
 		$repeated = 'LENGTH(SUBSTRING_INDEX(rel.value, ' . $delimiter . ', 2)) < LENGTH(rel.value)';
-		$ambiguous = $db->setQuery('SELECT rel.item_id, rel.value' . $from . ' WHERE ' . $repeated)->loadObjectList();
+		// Optional generated columns are a pre-filter for display only. The existing
+		// parser remains authoritative, including ambiguous and malformed values.
+		$index = '';
+		if ($displayCounts && $values && $field_type === 'image' && $value_prop === 'filename'
+			&& in_array($field_prop, ['originalname', 'existingname'], true))
+		{
+			static $columns = null;
+			if ($columns === null)
+			{
+				try
+				{
+					$columns = $db->setQuery("SHOW FULL COLUMNS FROM #__flexicontent_fields_item_relations"
+						. " WHERE Field IN ('value','fc_img_originalname','fc_img_existingname')")->loadObjectList('Field');
+				}
+				catch (\Exception $e)
+				{
+					$columns = [];
+				}
+			}
+			$column = 'fc_img_' . $field_prop;
+			$info = $columns[$column] ?? null;
+			if ($info && $info->Comment === 'fc_image_usage_v1' && stripos($info->Extra, 'GENERATED') !== false
+				&& $info->Collation === ($columns['value']->Collation ?? null))
+			{
+				$index = 'rel.' . $column;
+			}
+		}
+
+		// Empty keys retain repeated or oversized property values for the slow path.
+		$ambiguous = $db->setQuery('SELECT rel.item_id, rel.value' . $from . ' WHERE '
+			. ($index ? $index . " = '' AND " : '') . $repeated)->loadObjectList();
 
 		if ($ambiguous)
 		{
@@ -2585,7 +2615,9 @@ class FlexicontentModelFilemanager extends FCModelAdminList
 
 		if ($values)
 		{
-			$where .= ' AND ' . $prop_value . ' IN (' . implode(',', array_map(array($db, 'Quote'), $values)) . ')';
+			$names = implode(',', array_map(array($db, 'Quote'), $values));
+			if ($index) $where .= ' AND ' . $index . ' IN (' . $names . ", '')";
+			$where .= ' AND ' . $prop_value . ' IN (' . $names . ')';
 		}
 
 		$prefix = 'SELECT ' . $select . ' FROM #__flexicontent_files AS a JOIN (';
@@ -2649,7 +2681,7 @@ class FlexicontentModelFilemanager extends FCModelAdminList
 		foreach ((array) $field_prop_arr as $i => $field_prop)
 		{
 			$select = 'a.id AS id, COUNT(v.item_id) AS count, GROUP_CONCAT(DISTINCT v.item_id SEPARATOR ",") AS item_list';
-			$matches = $this->_getFilePropertyRows($field_type, $field_prop, $row_ids, $value_prop_arr[$i], $select, ' GROUP BY a.id');
+			$matches = $this->_getFilePropertyRows($field_type, $field_prop, $row_ids, $value_prop_arr[$i], $select, ' GROUP BY a.id', true);
 			$assigned_data = array();
 
 			foreach ($matches as $match)

@@ -4915,6 +4915,8 @@ class ParentClassItem extends FCModelAdmin
 					$db->setQuery('DELETE FROM #__flexicontent_fields_item_relations WHERE item_id = ' . $id)->execute();
 					foreach ($previousValues as $row)
 					{
+						// The optional image usage columns are computed by the database and cannot be written
+						unset($row->fc_img_originalname, $row->fc_img_existingname);
 						$db->insertObject('#__flexicontent_fields_item_relations', $row);
 					}
 				}
