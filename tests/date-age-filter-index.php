@@ -44,4 +44,34 @@ if (strpos($source, "elseif (FLEXI_CACHE && !(\$isSearchView && self::indexedDat
 // A save of an item stores the day for created / modified too, as the indexer does
 $core = file_get_contents(__DIR__ . '/../plugins/flexicontent_fields/core/core.php');
 if (strpos($core, "if (\$field->parameters->get('filter_as_age' . \$_s, 0))") === false) throw new RuntimeException('The save of created / modified must store the day for an age filter');
+
+// The date pickers show and post the day in the label format: the search view turns it into the day that the index holds
+class DatabaseInterface {}
+class CalendarDb { public function quote($text) { return "'" . addslashes($text) . "'"; } }
+class CalendarContainer { public function get($name) { return new CalendarDb; } }
+eval('namespace Joomla\CMS; class Factory { public static function getContainer() { return new \CalendarContainer; } }');
+$start = strpos($source, 'static function searchCalendarValueFormat(');
+$end = strpos($source, 'static function getFilterValuesSearch(', $start);
+if ($start === false || $end === false) throw new RuntimeException('Missing calendar value method');
+eval('class FlexicontentCalendar { ' . substr($source, $start, $end - $start) . ' }');
+$format = static fn($type, array $params) => FlexicontentCalendar::searchCalendarValueFormat((object) array('field_type' => $type, 'parameters' => new Registry($params)));
+$want = "COALESCE(DATE_FORMAT(STR_TO_DATE(__filtervalue__, '%d/%m/%Y'), '%Y-%m-%d'), __filtervalue__)";
+foreach (array('date', 'created', 'modified') as $type)
+{
+	foreach (array(1, 3) as $picker)
+	{
+		foreach (array(0, 1) as $age)
+		{
+			if (!$same($format($type, array('display_filter_as_s' => $picker, 'filter_as_age_s' => $age, 'date_filter_label_format_s' => '%d/%m/%Y')), $want)) throw new RuntimeException("Day-first calendar of $type, mode $picker, age $age");
+		}
+		if ($format($type, array('display_filter_as_s' => $picker)) !== null || $format($type, array('display_filter_as_s' => $picker, 'date_filter_label_format_s' => '%Y-%m-%d')) !== null) throw new RuntimeException('The default format needs no conversion');
+		if ($format($type, array('display_filter_as_s' => $picker, 'date_filter_label_format' => '%d/%m/%Y')) !== null) throw new RuntimeException('Only the search view format counts');
+	}
+	if ($format($type, array('display_filter_as_s' => 0, 'date_filter_label_format_s' => '%d/%m/%Y')) !== null) throw new RuntimeException('Lists of values post the stored value');
+}
+if ($format('text', array('display_filter_as_s' => 1, 'date_filter_label_format_s' => '%d/%m/%Y')) !== null) throw new RuntimeException('Only date fields have a calendar');
+if (strpos($format('date', array('display_filter_as_s' => 3, 'date_filter_label_format_s' => "%d' OR 1=1 -- ")), "'%d\\' OR 1=1 --'") === false) throw new RuntimeException('The format must be quoted');
+if (strpos($source, 'if (!isset($filter->filter_valueformat) && ($calendar_format = self::searchCalendarValueFormat($filter)))') === false) throw new RuntimeException('The search view does not convert the picked day');
+// The indexer stores the day for the pickers, as a save of the item does
+if (strpos(substr($date, strpos($date, 'private function _prepareForSearchIndexing(')), '!in_array($display_filter_as, array(1, 3)) ? $date_valformat : $date_txtformat') !== false) throw new RuntimeException('The indexer must store the day, not the label text');
 echo "Date age filter index passed\n";

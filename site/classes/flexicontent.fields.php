@@ -4337,6 +4337,12 @@ class FlexicontentFields
 		// A date filter shown as age: the index holds the day, the age is calculated now
 		$colname = self::indexedDateAgeColumn($filter, 'fs') ?: $colname;
 
+		// The date pickers post the day in the label format of the filter: turn it into the day that the index holds
+		if (!isset($filter->filter_valueformat) && ($calendar_format = self::searchCalendarValueFormat($filter)))
+		{
+			$filter->filter_valueformat = $calendar_format;
+		}
+
 		// Create where clause for matching the filter's values
 		$valueswhere = FlexicontentFields::createFilterValueMatchSQL($filter, $value, $is_full_text=1, $is_search=1, $colname);
 		if ( !$valueswhere )  return;
@@ -5920,6 +5926,31 @@ class FlexicontentFields
 		$unit  = $units[$group] ?? 'DAY';
 
 		return ' TIMESTAMPDIFF(' . $unit . ', ' . $tbl . '.value_id, CURDATE()) ';
+	}
+
+
+	/**
+	 * How a date picker of the search view (date picker, date picker range) turns its posted text into the day that the index holds, or null.
+	 * The calendar shows and posts the day in the label format of the filter (field option 'date_filter_label_format_s'), e.g. 28/11/2026,
+	 * the index holds 2026-11-28. A value that is not in the label format (a day typed as 2026-11-28, a 'now +1 month' offset) is used as it is
+	 */
+	static function searchCalendarValueFormat($filter)
+	{
+		if (!in_array($filter->field_type, array('date', 'created', 'modified')) || !in_array((int) $filter->parameters->get('display_filter_as_s', 0), array(1, 3)))
+		{
+			return null;
+		}
+
+		$format = trim((string) $filter->parameters->get('date_filter_label_format_s', ''));
+
+		if ($format === '' || $format === '%Y-%m-%d')
+		{
+			return null;
+		}
+
+		$db = \Joomla\CMS\Factory::getContainer()->get(DatabaseInterface::class);
+
+		return ' COALESCE(DATE_FORMAT(STR_TO_DATE(__filtervalue__, ' . $db->quote($format) . '), ' . $db->quote('%Y-%m-%d') . '), __filtervalue__) ';
 	}
 
 

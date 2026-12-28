@@ -1258,7 +1258,9 @@ class plgFlexicontent_fieldsDate extends FCField
 
 			if (!$filter_as_age)
 			{
-				$valuecol = sprintf(' DATE_FORMAT('.$_value_col.', "%s") ', !in_array($display_filter_as, array(1, 3)) ? $date_valformat : $date_txtformat);
+				// The value is the day itself also for the date pickers, as a save of the item stores it (below): the label format is for display only,
+				// the search view turns the picked text into the day, see FlexicontentFields::searchCalendarValueFormat()
+				$valuecol = sprintf(' DATE_FORMAT('.$_value_col.', "%s") ', $date_valformat);
 				$textcol  = sprintf(' DATE_FORMAT('.$_value_col.', "%s") ', $date_txtformat);
 			}
 			else
