@@ -207,6 +207,7 @@ jobs:
           php -d error_reporting=-1 tests/replaced-image-file.php
           php -d error_reporting=-1 tests/webp-generation.php
           php -d error_reporting=-1 tests/media-thumbnail-folders.php
+          php -d error_reporting=-1 tests/image-first-as-intro-path.php
           php -d error_reporting=-1 tests/tags-favourites-text-filter.php
           php -d error_reporting=-1 tests/falang-inline.php
           php -d error_reporting=-1 tests/falang-inline-save.php
