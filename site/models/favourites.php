@@ -485,7 +485,9 @@ class FlexicontentModelFavourites extends \Joomla\CMS\MVC\Model\BaseDatabaseMode
 		$db     = \Joomla\CMS\Factory::getContainer()->get(\Joomla\Database\DatabaseInterface::class);
 
 		$show_owned = $this->_params->get('show_owned', 1);     // Show items owned by current user, regardless of their state
-		$show_trashed = $this->_params->get('show_trashed', 1);   // Show trashed items (to authorized users)
+		// Trashed items are listed only when this is set to Show, and only to users who may ignore the state of items.
+		// The name is not 'show_trashed': that older option worked the wrong way round, and its stored values are not read
+		$show_trashed = (int) $this->_params->get('show_trashed_items', 0);
 
 		// Date-Times are stored as UTC, we should use current UTC time to compare and not user time (requestTime),
 		//  thus the items are published globally at the time the author specified in his/her local clock
@@ -533,10 +535,12 @@ class FlexicontentModelFavourites extends \Joomla\CMS\MVC\Model\BaseDatabaseMode
 			$closed_cats = $this->_getClosedPathCats();
 			$where .= ' AND ( ( c.published = 1' . ($closed_cats ? ' AND i.catid NOT IN (' . implode(',', $closed_cats) . ')' : '') . ' ) ' . $OR_isOwner . ')';
 		}
-		else
+
+		// Trashed items are listed only to users who may list items in any state, and only when the option says Show.
+		// The exception for owned items (above) does not include them: Hide leaves them out for everybody
+		if (!$ignoreState || !$show_trashed)
 		{
-			// Include / Exclude trashed items for privileged users
-			$where .= $show_trashed ? ' AND ( i.state <> -2)' : '';
+			$where .= ' AND ( i.state <> -2)';
 		}
 
 		// ***

@@ -260,6 +260,60 @@ class FlexicontentControllerFields extends FlexicontentControllerBaseAdmin
 	public function publish()
 	{
 		parent::publish();
+
+		// Search and filter were switched off when a field was unpublished: say so, and offer to switch them back on
+		$cid = ArrayHelper::toInteger($this->input->get('cid', array(), 'array'));
+
+		if ($fields = flexicontent_fieldsearch::fieldsToRestore($cid))
+		{
+			\Joomla\CMS\Factory::getApplication()->enqueueMessage(flexicontent_fieldsearch::notice($fields), 'warning');
+		}
+	}
+
+
+	/**
+	 * Switches the search and filter of fields back on, as they were before the fields were unpublished
+	 *
+	 * @return void
+	 */
+	public function restoresearch()
+	{
+		\Joomla\CMS\Session\Session::checkToken('request') or die(\Joomla\CMS\Language\Text::_('JINVALID_TOKEN'));
+
+		$app  = \Joomla\CMS\Factory::getApplication();
+		$user = $app->getIdentity();
+		$cid  = array();
+
+		foreach (ArrayHelper::toInteger($this->input->get('cid', array(), 'array')) as $id)
+		{
+			if ($id > 0 && $user->authorise('flexicontent.publishfield', 'com_flexicontent.field.' . $id))
+			{
+				$cid[] = $id;
+			}
+		}
+
+		if (!$this->canManage || !$cid)
+		{
+			$app->enqueueMessage(\Joomla\CMS\Language\Text::_('FLEXI_ALERTNOTAUTH_TASK'), 'error');
+			$app->setHeader('status', 403, true);
+			$this->setRedirect($this->returnURL);
+
+			return;
+		}
+
+		$labels = flexicontent_fieldsearch::restore($cid, $user->get('id'));
+
+		foreach ($labels as $id => $label)
+		{
+			$labels[$id] = '<b>' . htmlspecialchars((string) $label, ENT_QUOTES, 'UTF-8') . '</b>';
+		}
+
+		// Clear dependent cache data
+		$this->_cleanCache();
+
+		$labels
+			? $this->setRedirect($this->returnURL, \Joomla\CMS\Language\Text::sprintf('FLEXI_FIELD_SEARCH_SWITCHED_BACK_ON', implode(', ', $labels)))
+			: $this->setRedirect($this->returnURL, \Joomla\CMS\Language\Text::_('FLEXI_FIELD_SEARCH_NOTHING_TO_SWITCH_ON'), 'notice');
 	}
 
 

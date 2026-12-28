@@ -73,6 +73,19 @@ foreach ([[1, 0, 1, 1, 0], [1, 1, 0, 1, 1], [0, 1, 1, 0, 0], [0, 0, 0, 0, 1]] as
 	}
 	if (Factory::$reads !== 1) throw new RuntimeException('Expected a single settings lookup');
 }
+
+// The check runs in the administrator too, where Joomla's site-only JERROR_PAGE_NOT_FOUND shows as a raw key.
+try {
+	Fields00::checkReviewRequest('reviews', '', '');
+	throw new LogicException('A closed review route was allowed');
+} catch (RuntimeException $e) {
+	$key = $e->getMessage();
+}
+foreach (['admin', 'site'] as $client)
+{
+	$strings = parse_ini_file(__DIR__ . "/../$client/language/en-GB/en-GB.com_flexicontent.ini", false, INI_SCANNER_RAW);
+	if (!str_starts_with($key, 'FLEXI_') || empty($strings[$key])) throw new RuntimeException("The $client language file has no text for $key");
+}
 echo "Optional field settings and review routes passed\n";
 
 // Exercise the actual item rendering decision. The modular layout consumes

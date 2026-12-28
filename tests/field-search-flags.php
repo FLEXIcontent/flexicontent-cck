@@ -5,6 +5,9 @@ set_error_handler(static function ($severity, $message, $file, $line) {
 	throw new ErrorException($message, 0, $severity, $file, $line);
 });
 
+defined('_JEXEC') || define('_JEXEC', 1);
+require __DIR__ . '/../site/classes/helpers/fieldsearch.php';
+
 $source = file_get_contents(__DIR__ . '/../admin/models/field.php');
 if (!preg_match('/if \(\$data\[\'id\'\]\)\s*\{.*?\R\t\t\}\R/s', $source, $match)) throw new RuntimeException('Missing dirty flag block');
 
