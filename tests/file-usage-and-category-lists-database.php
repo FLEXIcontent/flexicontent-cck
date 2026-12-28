@@ -260,7 +260,7 @@ namespace {
 		// [field, item, value order, value]
 		$relations = array(
 			// A file of 3 items, in two fields
-			array(1, 101, 1, $image('photo.jpg')),
+			array(1, 101, 1, $image('photo.jpg', array('existingname' => ''))),
 			array(1, 102, 1, $image('photo.jpg')),
 			array(2, 103, 1, $image('photo.jpg')),
 			// _ and % of a file name are characters of the name, not wildcards
@@ -346,6 +346,12 @@ namespace {
 			$same('removed', FlexicontentImageUsageIndex::remove($db), 'remove the new indexes');
 			$same('available', FlexicontentImageUsageIndex::status($db), 'removal preserves InnoDB');
 			$same('installed', FlexicontentImageUsageIndex::install($db), 'reinstall after removal');
+
+			// The form leaves the other property empty. Only ambiguous or oversized names need the fallback.
+			$same([null], $db->setQuery("SELECT fc_img_existingname FROM $table WHERE item_id=101")->loadColumn(),
+				'empty existingname must stay out of the fallback on every File Manager page');
+			$same([null], $db->setQuery("SELECT fc_img_originalname FROM $table WHERE item_id=114")->loadColumn(),
+				'empty originalname must stay out of the fallback for an older value');
 			$read = static function () use ($db, $table) {
 				return $db->setQuery("SELECT fc_img_originalname FROM $table WHERE item_id=777")->loadColumn();
 			};
