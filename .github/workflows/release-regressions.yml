@@ -74,6 +74,7 @@ jobs:
           php -d error_reporting=-1 tests/search-index.php
           php -d error_reporting=-1 tests/translated-copy-search-index.php
           php -d error_reporting=-1 tests/field-search-flags.php
+          php -d error_reporting=-1 tests/field-republish-search-flags.php
           php -d error_reporting=-1 tests/search-form-id.php
           php -d error_reporting=-1 tests/category-module-items-layout.php
           php -d error_reporting=-1 tests/module-category.php
