@@ -5932,7 +5932,7 @@ class FlexicontentFields
 	/**
 	 * How a date picker of the search view (date picker, date picker range) turns its posted text into the day that the index holds, or null.
 	 * The calendar shows and posts the day in the label format of the filter (field option 'date_filter_label_format_s'), e.g. 28/11/2026,
-	 * the index holds 2026-11-28. A value that is not in the label format (a day typed as 2026-11-28, a 'now +1 month' offset) is used as it is
+	 * the index holds 2026-11-28. A value that is not in the label format (a day typed as 2026-11-28, a 'now +1m' offset) is used as it is
 	 */
 	static function searchCalendarValueFormat($filter)
 	{
