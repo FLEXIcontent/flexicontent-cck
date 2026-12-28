@@ -1363,9 +1363,13 @@ class plgFlexicontent_fieldsFile extends FCField
 						$file_id = $fman->addurl(null, $upload_errs);
 						$file_id = !empty($file_id) ? $file_id : ($use_ingroup ? null : false);
 
-						if (empty($file_id)) foreach ($upload_errs as $err_type => $upload_err)
+						// The controller gives a list of messages, each one as array(type => text)
+						if (empty($file_id)) foreach ((array) $upload_errs as $upload_err)
 						{
-							Factory::getApplication()->enqueueMessage(print_r($upload_err, true), $err_type);
+							foreach ((array) $upload_err as $err_type => $err_text)
+							{
+								\Joomla\CMS\Factory::getApplication()->enqueueMessage($err_text, is_string($err_type) ? $err_type : 'warning');
+							}
 						}
 					}
 				}
@@ -1508,9 +1512,13 @@ class plgFlexicontent_fieldsFile extends FCField
 						}
 					}
 
-					if (empty($file_id)) foreach ($upload_errs as $err_type => $upload_err)
+					// The controller gives a list of messages, each one as array(type => text)
+					if (empty($file_id)) foreach ((array) $upload_errs as $upload_err)
 					{
-						Factory::getApplication()->enqueueMessage($upload_err, $err_type);
+						foreach ((array) $upload_err as $err_type => $err_text)
+						{
+							\Joomla\CMS\Factory::getApplication()->enqueueMessage($err_text, is_string($err_type) ? $err_type : 'warning');
+						}
 					}
 				}
 
