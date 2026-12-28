@@ -306,11 +306,46 @@ namespace {
 		if ($indexed)
 		{
 			$table = '#__flexicontent_fields_item_relations';
-			$db->setQuery("ALTER TABLE $table ENGINE=InnoDB, ROW_FORMAT=DYNAMIC")->execute();
 			require_once $root . '/admin/helpers/imageusageindex.php';
+			$alter = static fn($sql) => $db->setQuery("ALTER TABLE $table " . $sql)->execute();
+			$valuesBefore = static fn() => $db->setQuery("SELECT * FROM $table ORDER BY field_id, item_id, valueorder, suborder")->loadObjectList();
+			$beforeInstall = $valuesBefore();
+			$same('unsupported', FlexicontentImageUsageIndex::install($db), 'MyISAM is left alone');
+			$alter('ENGINE=InnoDB, ROW_FORMAT=DYNAMIC');
 			$same('available', FlexicontentImageUsageIndex::status($db), 'available on a compatible table');
 			$same('installed', FlexicontentImageUsageIndex::install($db), 'create both indexes');
 			$same('installed', FlexicontentImageUsageIndex::install($db), 'repeated request makes no schema change');
+
+			// A foreign index on either column must not disappear as a side effect of removal.
+			$alter('ADD INDEX custom_lookup (fc_img_existingname(32))');
+			$same('conflict', FlexicontentImageUsageIndex::remove($db), 'refuse to change a custom index');
+			$alter('DROP INDEX custom_lookup, DROP INDEX fc_img_existingname');
+			$same('conflict', FlexicontentImageUsageIndex::remove($db), 'refuse a partial installation');
+			$alter('ADD INDEX fc_img_existingname (fc_img_existingname(16), field_id)');
+			$same('conflict', FlexicontentImageUsageIndex::remove($db), 'refuse a different definition');
+
+			// The first version used full-length keys. These must still be removable.
+			$alter('DROP INDEX fc_img_existingname, DROP INDEX fc_img_originalname,'
+				. ' ADD INDEX fc_img_existingname (fc_img_existingname, field_id),'
+				. ' ADD INDEX fc_img_originalname (fc_img_originalname, field_id)');
+			$same('installed', FlexicontentImageUsageIndex::status($db), 'recognise original indexes');
+			$alter('MODIFY value MEDIUMTEXT CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL');
+			$same('incompatible', FlexicontentImageUsageIndex::status($db), 'changed collation still offers removal');
+			$same('removed', FlexicontentImageUsageIndex::remove($db), 'remove both indexes and generated columns');
+			$same('unsupported', FlexicontentImageUsageIndex::install($db), 'do not reinstall on incompatible collation');
+			$same('absent', FlexicontentImageUsageIndex::remove($db), 'repeat removal is harmless');
+			$alter('MODIFY value MEDIUMTEXT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL');
+			$alter('ENGINE=MyISAM');
+			$same(true, $beforeInstall == $valuesBefore(), 'all field values survive removal and MyISAM conversion');
+
+			$alter('ENGINE=InnoDB, ROW_FORMAT=COMPACT');
+			$alter('ADD COLUMN fc_img_originalname VARCHAR(20) NULL');
+			$same('conflict', FlexicontentImageUsageIndex::remove($db), 'leave an unrelated same-name column alone');
+			$alter('DROP COLUMN fc_img_originalname');
+			$same('installed', FlexicontentImageUsageIndex::install($db), 'new indexes fit COMPACT tables');
+			$same('removed', FlexicontentImageUsageIndex::remove($db), 'remove the new indexes');
+			$same('available', FlexicontentImageUsageIndex::status($db), 'removal preserves InnoDB');
+			$same('installed', FlexicontentImageUsageIndex::install($db), 'reinstall after removal');
 			$read = static function () use ($db, $table) {
 				return $db->setQuery("SELECT fc_img_originalname FROM $table WHERE item_id=777")->loadColumn();
 			};
@@ -379,6 +414,23 @@ namespace {
 			$same(0, preg_match('/LIKE\s+CONCAT|LIKE[^)]*\ba\.filename/i', $query), 'usage query compares the file name by equality');
 			$same(1, preg_match("/ IN \\('photo\\.jpg','a_b\\.jpg',/", $query), 'usage query looks only at the values that name a file of the page');
 		}
+
+		// Even when the indexed prefixes are identical, only the full file name can match.
+		$prefix = str_repeat('a', 191);
+		$long = $prefix . '-one.jpg';
+		$other = $prefix . '-two.jpg';
+		$db->setQuery("INSERT INTO #__flexicontent_files (id,filename,altname,description,ext,attribs)"
+			. " VALUES (778,'$long','long','','jpg',''),(779,'$other','other','','jpg','')")->execute();
+		$db->setQuery("INSERT INTO #__flexicontent_fields_item_relations (field_id,item_id,value) VALUES "
+			. '(1,778,' . $db->quote($image($long)) . '),(1,779,' . $db->quote(serialize(['existingname' => $other])) . ')')->execute();
+		foreach (['originalname' => [1, 0], 'existingname' => [0, 1]] as $prop => $expected)
+		{
+			$longRows = [(object) ['id' => 778], (object) ['id' => 779]];
+			$model->countFieldRelationsMultiProp($longRows, 'filename', $prop, 'image');
+			$same($expected, array_column($longRows, 'assigned_image'), 'full filename comparison for ' . $prop);
+		}
+		$db->setQuery('DELETE FROM #__flexicontent_fields_item_relations WHERE item_id IN (778,779)')->execute();
+		$db->setQuery('DELETE FROM #__flexicontent_files WHERE id IN (778,779)')->execute();
 
 		// Files without a name: nothing to look for
 		$before = count($db->log);
