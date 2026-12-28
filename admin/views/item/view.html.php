@@ -988,6 +988,9 @@ class FlexicontentViewItem extends FlexicontentViewBaseRecord
 		$this->allowbuttons  = $allowbuttons;
 		$this->allowlangmods = $allowlangmods;
 
+		// Language and translation links cannot be changed by a save that waits for approval: the form shows them locked
+		$this->lang_assoc_locked = $model->saveNeedsApproval($item);
+
 		// Frontend only
 		if ($isSite)
 		{
