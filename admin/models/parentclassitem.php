@@ -2602,6 +2602,20 @@ class ParentClassItem extends FCModelAdmin
 		// (b) Force item approval when item is not yet visible (is in states (a) Draft or (b) Pending Approval)
 		$data['vstate'] = ( $item->state==-3 || $item->state==-4 ) ? 2 : $data['vstate'];
 
+		// (c) The language and the translation links belong to the item, not to a version: a save that waits for approval
+		// does not change them. Say so when they were posted changed, instead of dropping the change without a word
+		if (!$isNew && (int) $data['vstate'] !== 2)
+		{
+			$language_changed = isset($data['language']) && is_string($data['language']) && $data['language'] !== '' && $data['language'] !== (string) $old_item->language;
+
+			if ($language_changed || (isset($data['associations']) && $this->postedAssociationsDiffer($item->id, $old_item->language, $data['associations'])))
+			{
+				$app->enqueueMessage(\Joomla\CMS\Language\Text::_('FLEXI_LANG_ASSOC_NOT_SAVED_NEED_APPROVAL'), 'warning');
+			}
+			unset($data['language'], $data['associations']);
+			$item->language = $old_item->language;
+		}
+
 		// Decide new current version for the item, this depends if versioning is ON and if versioned is approved
 		if ( !$use_versioning ) {
 			// not using versioning, increment current version numbering
@@ -6962,6 +6976,60 @@ class ParentClassItem extends FCModelAdmin
 		}
 
 		return $allowed;
+	}
+
+
+	/**
+	 * True when a save of this existing item by the current user waits for approval: versioning is on, the item is
+	 * not a draft or a pending one, and the user may neither change its state nor have changes approved automatically
+	 *
+	 * @return	boolean
+	 */
+	public function saveNeedsApproval($record = null)
+	{
+		$record = $record ?: $this->_record;
+
+		if (!$record || empty($record->id) || in_array((int) $record->state, array(-3, -4), true))
+		{
+			return false;
+		}
+		$cparams = $this->_cparams ?: \Joomla\CMS\Component\ComponentHelper::getParams('com_flexicontent');
+
+		return $cparams->get('use_versioning', 1)
+			&& !$this->canEditState($record)
+			&& !\Joomla\CMS\Factory::getApplication()->getIdentity()->authorise('flexicontent.autoapprovechanges', 'com_flexicontent');
+	}
+
+
+	/**
+	 * True when the translation links that the form posted are not the ones that are stored for the item
+	 *
+	 * @param   int     $item_id   The item
+	 * @param   string  $language  The language of the item (its own entry in the posted links does not count)
+	 * @param   mixed   $posted    The posted links: language tag => item id, empty for none
+	 */
+	protected function postedAssociationsDiffer($item_id, $language, $posted)
+	{
+		if (!flexicontent_db::useAssociations())
+		{
+			return false;
+		}
+
+		$db     = $this->_db;
+		$stored = $db->setQuery('SELECT c.language, k.id'
+			. ' FROM #__associations AS a'
+			. ' JOIN #__associations AS k ON k.' . $db->qn('key') . ' = a.' . $db->qn('key') . ' AND k.context = a.context'
+			. ' JOIN #__content AS c ON c.id = k.id'
+			. ' WHERE a.id = ' . (int) $item_id . ' AND a.context = ' . $db->quote('com_content.item') . ' AND k.id <> ' . (int) $item_id
+		)->loadAssocList('language', 'id');
+
+		$posted = array_filter(array_map('intval', array_filter((array) $posted, 'is_scalar')));
+		unset($posted[$language]);
+		$stored = array_map('intval', $stored);
+		ksort($posted);
+		ksort($stored);
+
+		return $posted !== $stored;
 	}
 
 

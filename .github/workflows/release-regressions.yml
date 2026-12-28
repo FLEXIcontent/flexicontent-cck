@@ -28,6 +28,7 @@ jobs:
           php -d error_reporting=-1 tests/manager-checkin-controls.php
           php -d error_reporting=-1 tests/discussion-hidden-replies.php
           php -d error_reporting=-1 tests/item-checkin.php
+          php -d error_reporting=-1 tests/item-language-approval-lock.php
           php -d error_reporting=-1 tests/automatic-checkin.php
           php -d error_reporting=-1 tests/discussion-subscriber-access.php
           php -d error_reporting=-1 tests/favourites-controller.php
