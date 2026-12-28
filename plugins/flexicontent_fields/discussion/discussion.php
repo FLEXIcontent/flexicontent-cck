@@ -113,6 +113,15 @@ class plgFlexicontent_fieldsDiscussion extends FCField
 			return;
 		}
 
+		// No comments, and the visitor cannot write one: nothing to display
+		if (!$renderer->hasContent($total))
+		{
+			$field->{$prop} = '';
+			$field->display_list = '';
+
+			return;
+		}
+
 		static::addAssets();
 
 		$placement = (int) $field->parameters->get('dc_placement', 0);
@@ -211,6 +220,9 @@ class plgFlexicontent_fieldsDiscussion extends FCField
 		if ($input->getInt('box', 0))
 		{
 			$total = (int) (FlexicontentDiscussion::counts($field, array((int) $item->id), $ctx->page_lang)[(int) $item->id] ?? 0);
+
+			// The login link of the guests returns to the page, not to the address of this request
+			$renderer->setReturnUrl($input->getString('page_url', ''));
 
 			// Loaded when the window is opened: only the page, search engines do not read it
 			$this->respond(array('html' => $renderer->box($total, $sort, false), 'total' => $total));

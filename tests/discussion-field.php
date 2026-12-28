@@ -27,10 +27,12 @@ namespace Joomla\Registry {
 }
 namespace Joomla\CMS\Language {
     final class Text {
-        public static function _($key) { return $key; }
+        public static $texts = array();
+        public static function _($key) { return self::$texts[$key] ?? $key; }
         public static function sprintf($key, ...$args) { return $key . '(' . implode(',', $args) . ')'; }
         public static function plural($key, $n) { return $key . ($n == 1 ? '_1' : '') . '[' . $n . ']'; }
     }
+    final class Multilanguage { public static $on = false; public static function isEnabled() { return self::$on; } }
     final class LanguageHelper {
         public static function getContentLanguages($a, $b, $c) {
             return array('en-GB' => (object) array('title' => 'English', 'sef' => 'en', 'published' => 1),
@@ -41,8 +43,22 @@ namespace Joomla\CMS\Language {
 namespace Joomla\CMS\HTML {
     final class HTMLHelper { public static function _($key, ...$args) { return $key === 'date' ? substr($args[0], 0, 10) : ''; } }
 }
+namespace Joomla\CMS\Component {
+    final class ComponentHelper {
+        public static $register = 1;
+        public static function getParams($option) { return new \Joomla\Registry\Registry($option === 'com_users' ? array('allowUserRegistration' => self::$register) : array()); }
+    }
+}
+namespace Joomla\CMS\Router {
+    final class Route { public static function _($url, $xhtml = true) { return $url; } }
+}
 namespace Joomla\CMS\Uri {
-    final class Uri { public static function root($pathonly = false) { return $pathonly ? '/site' : 'https://x.test/site/'; } }
+    final class Uri {
+        public static function getInstance() { return new self; }
+        public function toString() { return 'https://x.test/site/phone?a=1'; }
+        public static function isInternal($url) { return strpos($url, 'https://x.test/') === 0; }
+        public static function root($pathonly = false) { return $pathonly ? '/site' : 'https://x.test/site/'; }
+    }
 }
 namespace Joomla\CMS\Session {
     final class Session { public static function getFormToken() { return 'tok123'; } }
@@ -190,6 +206,34 @@ namespace {
     hasNot($html, '<form', 'no form for guests');
     $r = new FlexicontentDiscussionRenderer(field(array('dc_submit_by' => 0)), $item);
     hasNot($r->box(0), 'fcdc-login', 'read only: no login message');
+    hasNot($r->box(0), 'fcdc-empty', 'read only: nobody is invited to be the first');
+    check(!$r->hasContent(0), 'read only without comments: nothing to display');
+    check((bool) $r->hasContent(2), 'read only with comments: displayed');
+
+    // The number is not displayed when it is zero
+    has($html, '<span class="fcdc-total"></span>', 'no zero in the heading');
+    has($r->box(3), '<span class="fcdc-total">3</span>', 'the number in the heading');
+
+    // The message with the links, texts of the language file
+    \Joomla\CMS\Language\Text::$texts = parse_ini_file(JPATH_ROOT . '/plugins/flexicontent_fields/discussion/en-GB.plg_flexicontent_fields_discussion.ini', false, INI_SCANNER_RAW);
+    $login = '<a href="index.php?option=com_users&amp;view=login&amp;return=' . rawurlencode(base64_encode('https://x.test/site/phone?a=1')) . '" rel="nofollow">Log in</a>';
+    $reg   = '<a href="index.php?option=com_users&amp;view=registration" rel="nofollow">register</a>';
+    $r     = new FlexicontentDiscussionRenderer(field(array('dc_submit_by' => 2)), $item);
+    check((bool) $r->hasContent(0), 'a guest who can log in sees the box');
+    has($r->box(0), '<p class="fcdc-login">No comments yet. ' . $login . ' or ' . $reg . ' to write the first one.</p>', 'one invitation without comments');
+    hasNot($r->box(0), 'Be the first', 'no second message');
+    has($r->box(2), '<p class="fcdc-login">' . $login . ' or ' . $reg . ' to comment.</p>', 'the invitation above the comments');
+    \Joomla\CMS\Component\ComponentHelper::$register = 0;
+    has($r->box(0), 'No comments yet. ' . $login . ' to write the first one.', 'no registration link when the site does not allow it');
+    \Joomla\CMS\Component\ComponentHelper::$register = 1;
+    \Joomla\CMS\Language\Multilanguage::$on = true;
+    has($r->box(0), 'view=registration&amp;lang=en-GB"', 'the links are in the language of the page');
+    \Joomla\CMS\Language\Multilanguage::$on = false;
+    $r->setReturnUrl('https://x.test/site/other');
+    has($r->box(0), rawurlencode(base64_encode('https://x.test/site/other')), 'an AJAX box returns to the page');
+    $r = new FlexicontentDiscussionRenderer(field(array('dc_submit_by' => 2, 'dc_mode' => 'questions')), $item);
+    has($r->box(0), 'No questions yet. ', 'questions mode');
+    \Joomla\CMS\Language\Text::$texts = array();
 
 
     /* *** 3. Threads: nesting, levels, mention, collapse, own and pending comments *** */
