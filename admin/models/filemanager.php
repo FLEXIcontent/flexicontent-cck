@@ -490,6 +490,11 @@ class FlexicontentModelFilemanager extends FCModelAdminList
 	 */
 	function cleanUpFolderModeFolders($path)
 	{
+		// A single page can visit the same temporary folder through multiple fields.
+		static $done = array();
+		if (isset($done[$path])) return;
+		$done[$path] = true;
+
 		// Get file list according to filtering
 		$it = new RegexIterator(new IteratorIterator(new DirectoryIterator($path)), '#item__[0-9]{4}_[0-9]{2}_[0-9]{2}_(.*)#i');
 		$it->rewind();

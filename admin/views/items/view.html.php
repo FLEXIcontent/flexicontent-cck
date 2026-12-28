@@ -393,7 +393,7 @@ class FlexicontentViewItems extends FlexicontentViewBaseRecords
 		$authors     = $model->getAuthorslist();
 
 		// These depend on data rows and must be called after getting data
-		$extraCols   = $model->getExtraCols();
+		$extraCols   = $model->getExtraCols(is_dir(JPATH_ADMINISTRATOR . '/templates/' . $app->getTemplate() . '/html/com_flexicontent/items'));
 		$customFilts = $model->getCustomFilts();
 
 		foreach($customFilts as $filter)

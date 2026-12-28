@@ -572,8 +572,13 @@ class FlexicontentModelFlexicontent extends \Joomla\CMS\MVC\Model\BaseDatabaseMo
 		$return = false;
 
 		// Make sure basic CORE fields are published
-		$q = 'UPDATE #__flexicontent_fields SET published=1 WHERE id > 0 AND id < 7';
-		$this->_db->setQuery($q)->execute();
+		// Write only when a core field needs it: the usual page view runs one read and no write
+		$q = 'SELECT COUNT(*) FROM #__flexicontent_fields WHERE id > 0 AND id < 7 AND published <> 1';
+		if ($this->_db->setQuery($q)->loadResult())
+		{
+			$q = 'UPDATE #__flexicontent_fields SET published=1 WHERE id > 0 AND id < 7';
+			$this->_db->setQuery($q)->execute();
+		}
 
 		$query 	= 'SELECT COUNT( extension_id )'
 			. ' FROM #__extensions'
@@ -1592,12 +1597,15 @@ class FlexicontentModelFlexicontent extends \Joomla\CMS\MVC\Model\BaseDatabaseMo
 			$last_versions = FLEXIUtilities::getLastVersions();
 		}
 
+		// One lookup per item instead of a scan of all versioned items
+		$last_by_id = array();
+		foreach ($last_versions as $value2) $last_by_id[$value2['id']][] = $value2['version'];
 		$difference = $current_versions;
-		foreach($current_versions as $key1 => $value1) {
-			foreach($last_versions as $key2 => $value2) {
-				if( ($value1["id"]==$value2["id"]) && ($value1["version"]==$value2["version"]) ) {
-					unset($difference[$key1]);
-				}
+		foreach ($current_versions as $key1 => $value1)
+		{
+			if (isset($last_by_id[$value1['id']]) && in_array($value1['version'], $last_by_id[$value1['id']]))   // loose, as before
+			{
+				unset($difference[$key1]);
 			}
 		}
 		return $difference;
@@ -2595,20 +2603,14 @@ class FlexicontentModelFlexicontent extends \Joomla\CMS\MVC\Model\BaseDatabaseMo
 		 *   because the field values may still exists in the search index for some items,
 		 */
 
-		// Regardless publication state
-		$query = $db->getQuery(true)
-			->select('COUNT(*)')
+		// Regardless publication state: both counts in one pass over the fields table
+		$counts = $db->setQuery($db->getQuery(true)
+			->select('SUM(issearch IN (-1,2) OR isfilter IN (-1,2)) AS basic')
+			->select('SUM(isadvsearch IN (-1,2) OR isadvfilter IN (-1,2)) AS advanced')
 			->from('#__flexicontent_fields')
-			->where('issearch=-1 OR issearch=2 OR isfilter=-1 OR isfilter=2')
-			;
-		$dirty_basic = $db->setQuery($query)->loadResult();
-
-		$query = $db->getQuery(true)
-			->select('COUNT(*)')
-			->from('#__flexicontent_fields')
-			->where('isadvsearch=-1 OR isadvsearch=2 OR isadvfilter=-1 OR isadvfilter=2')
-			;
-		$dirty_advanced = $db->setQuery($query)->loadResult();
+		)->loadObject();
+		$dirty_basic    = (int) ($counts->basic ?? 0);
+		$dirty_advanced = (int) ($counts->advanced ?? 0);
 
 		if ($dirty_basic)
 		{
