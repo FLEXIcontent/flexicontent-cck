@@ -1228,6 +1228,12 @@ class plgFlexicontent_fieldsCore extends FCField
 			$date_filter_label_format = $field->parameters->get('date_filter_label_format'.$_s, '');
 			$date_txtformat = $date_filter_label_format ? $date_filter_label_format : $date_valformat;  // If empty then same as value
 
+			// A filter shown as age: store the day as the indexer does, the search view calculates the age (FlexicontentFields::indexedDateAgeColumn())
+			if ($field->parameters->get('filter_as_age' . $_s, 0))
+			{
+				$date_valformat = $date_txtformat = '%Y-%m-%d';
+			}
+
 			$valuecol = sprintf(' DATE_FORMAT(i.%s, "%s") ', $field->field_type, $date_valformat);
 			$textcol  = sprintf(' DATE_FORMAT(i.%s, "%s") ', $field->field_type, $date_txtformat);
 

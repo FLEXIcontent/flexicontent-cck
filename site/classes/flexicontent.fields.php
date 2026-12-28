@@ -3816,8 +3816,9 @@ class FlexicontentFields
 				}
 				else
 				{
-					$valCols[$field->field_type] = sprintf(' TIMESTAMPDIFF(' . $filter_age_type . ', i.%s, CURDATE()) ', $field->field_type);
-					$txtCols[$field->field_type] = sprintf(' TIMESTAMPDIFF(' . $filter_age_type . ', i.%s, CURDATE()) ', $field->field_type);
+					// Store the day, not the age of today: the search view calculates the age, see indexedDateAgeColumn()
+					$valCols[$field->field_type] = sprintf(' DATE_FORMAT(i.%s, "%%Y-%%m-%%d") ', $field->field_type);
+					$txtCols[$field->field_type] = $valCols[$field->field_type];
 				}
 			}
 
@@ -4333,6 +4334,9 @@ class FlexicontentFields
 			? 'fs.value_id'
 			: 'fs.search_index';
 
+		// A date filter shown as age: the index holds the day, the age is calculated now
+		$colname = self::indexedDateAgeColumn($filter, 'fs') ?: $colname;
+
 		// Create where clause for matching the filter's values
 		$valueswhere = FlexicontentFields::createFilterValueMatchSQL($filter, $value, $is_full_text=1, $is_search=1, $colname);
 		if ( !$valueswhere )  return;
@@ -4634,7 +4638,8 @@ class FlexicontentFields
 					array($filter, $view_join, $view_where, array(), $indexed_elements, $search_prop, $lang_code)
 				);
 			}
-			elseif (FLEXI_CACHE)
+			// Not the ages of a date filter of the search view: they change at midnight, a cached list would disagree with the results
+			elseif (FLEXI_CACHE && !($isSearchView && self::indexedDateAgeColumn($filter, 'ai')))
 			{
 				$results_page = $itemcache->get(
 					array('FlexicontentFields', $createFilterValues),
@@ -5895,6 +5900,29 @@ class FlexicontentFields
 
 
 	// Retrieves all available filter values of the given field according to the given VIEW'S FILTERING (Search view)
+	/**
+	 * The age column of a date filter of the search view that is shown as age (field option 'filter_as_age_s'), or null.
+	 * The index holds the day in value_id, so the age is right on every day and not only on the day of indexing.
+	 * Rows of an older index hold a number there and give no age: the index of the field must be rebuilt once.
+	 * The date pickers post calendar dates, not ages: they get no age column and compare the stored day itself
+	 */
+	static function indexedDateAgeColumn($filter, $tbl)
+	{
+		$isDate = in_array($filter->field_type, array('date','created','modified')) || $filter->parameters->get('isdate', 0);
+
+		if (!$isDate || !$filter->parameters->get('filter_as_age_s', 0) || in_array((int) $filter->parameters->get('display_filter_as_s', 0), array(1, 3)))
+		{
+			return null;
+		}
+
+		$units = array('year' => 'YEAR', 'month' => 'MONTH');
+		$group = $filter->parameters->get('date_filter_group_s', 'month');
+		$unit  = $units[$group] ?? 'DAY';
+
+		return ' TIMESTAMPDIFF(' . $unit . ', ' . $tbl . '.value_id, CURDATE()) ';
+	}
+
+
 	static function getFilterValuesSearch(&$filter, &$view_join, &$view_where, &$filters_where, &$lang_code)
 	{
 		//echo "<pre>"; debug_print_backtrace(DEBUG_BACKTRACE_IGNORE_ARGS); echo "</pre>";
@@ -5915,6 +5943,16 @@ class FlexicontentFields
 		$using_value_id = $isDate || @$filter->filter_isindexed;
 		$valuesselect = $using_value_id ? ' ai.value_id as value, ai.search_index as text ' : ' ai.search_index as value, ai.search_index as text';
 		$orderby = @$filter->filter_orderby_adv ? $filter->filter_orderby_adv : '';
+		$groupby = ' GROUP BY ai.search_index, ai.value_id';
+
+		// A date filter shown as age: the index holds the day, the age is calculated now
+		if ($agecol = self::indexedDateAgeColumn($filter, 'ai'))
+		{
+			$valuesselect = ' ' . $agecol . ' AS value, ' . $agecol . ' AS text ';
+			$groupby = ' GROUP BY ' . $agecol;
+			$orderby = ' ORDER BY value';
+		}
+
 		if ($filter->parameters->get( 'reverse_filter_order', 0) && $orderby)
 		{
 			$replace_count = null;
@@ -6005,9 +6043,10 @@ class FlexicontentFields
 			$query = 'SELECT '. $valuesselect .($faceted_filter && $show_matches ? ', COUNT(DISTINCT ai.item_id) as found ' : '')."\n"
 				. ' FROM #__'.$field_tbl.' AS ai'."\n"
 				. ' WHERE ai.field_id='.(int)$filter->id."\n"
+				. ($agecol ? ' AND ' . $agecol . ' IS NOT NULL' . "\n" : '')  // not a day: a row of an index that was built before the day was stored
 				. (empty($iids_subquery[$view_n_text]) ? '' : ' AND ai.item_id IN('.$iids_subquery[$view_n_text].')'."\n")
 				.  str_replace('i.id', 'ai.item_id', $filter_where_curr)."\n"
-				. ' GROUP BY ai.search_index, ai.value_id'."\n"
+				. $groupby . "\n"
 				. $orderby
 				;
 			//if ($filter->id==NN) echo $query."<br/><br/>";
@@ -6018,6 +6057,7 @@ class FlexicontentFields
 			$query = 'SELECT DISTINCT '. $valuesselect."\n"
 				. ' FROM #__'.$field_tbl.' AS ai'."\n"
 				. ' WHERE ai.field_id='.(int)$filter->id."\n"
+				. ($agecol ? ' AND ' . $agecol . ' IS NOT NULL' . "\n" : '')  // not a day: a row of an index that was built before the day was stored
 				. (empty($iids_subquery[$view_n_text]) ? '' : ' AND ai.item_id IN('.$iids_subquery[$view_n_text].')'."\n")
 				.  str_replace('i.id', 'ai.item_id', $filter_where_curr)."\n"
 				//. ' GROUP BY ai.search_index, ai.value_id'."\n"  // replaced by distinct, when not counting items

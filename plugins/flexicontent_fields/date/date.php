@@ -1263,8 +1263,10 @@ class plgFlexicontent_fieldsDate extends FCField
 			}
 			else
 			{
-				$valuecol = sprintf(' TIMESTAMPDIFF(' . $filter_age_type . ',  DATE_FORMAT('.$_value_col.', "%s") , CURDATE()) ', !in_array($display_filter_as, array(1, 3)) ? $date_valformat : $date_txtformat);
-				$textcol  = sprintf(' TIMESTAMPDIFF(' . $filter_age_type . ',  DATE_FORMAT('.$_value_col.', "%s") , CURDATE()) ', $date_txtformat);
+				// An age is right only on the day it was calculated: store the day itself, the same value that a save of the item stores (below).
+				// The search view calculates the age when it lists and matches the values, see FlexicontentFields::indexedDateAgeColumn()
+				$valuecol = ' DATE_FORMAT(' . $_value_col . ', "%Y-%m-%d") ';
+				$textcol  = $valuecol;
 			}
 
 			$field->field_valuesselect = ' '.$valuecol.' AS value_id, '.$textcol.' AS value';
@@ -1293,8 +1295,9 @@ class plgFlexicontent_fieldsDate extends FCField
 			{
 				foreach ($post as $v)
 				{
-					$valuecol = ' DATE_FORMAT(' . $db->quote((string) $v) . ', ' . $db->quote($date_valformat) . ') ';
-					$textcol  = ' DATE_FORMAT(' . $db->quote((string) $v) . ', ' . $db->quote($date_txtformat) . ') ';
+					// For a filter shown as age the whole day is stored, as the indexer does (above)
+					$valuecol = ' DATE_FORMAT(' . $db->quote((string) $v) . ', ' . $db->quote($filter_as_age ? '%Y-%m-%d' : $date_valformat) . ') ';
+					$textcol  = ' DATE_FORMAT(' . $db->quote((string) $v) . ', ' . $db->quote($filter_as_age ? '%Y-%m-%d' : $date_txtformat) . ') ';
 					$query = 'SELECT  '.$valuecol.' AS value_id, '.$textcol.' AS value';
 					$db->setQuery($query);
 					$value = $db->loadObjectList();
