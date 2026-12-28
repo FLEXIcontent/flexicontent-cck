@@ -205,7 +205,8 @@ class plgFlexicontent_fieldsDate extends FCField
 		{
 			if ($date_source !== 3)
 			{
-				$field_notes .= \Joomla\CMS\Language\Text::_('FLEXI_DATE_CAN_ENTER_TIME') .($date_allowtime==2 ? '<br/>'.\Joomla\CMS\Language\Text::_('FLEXI_DATE_USE_ZERO_TIME_ON_EMPTY') : '');
+				// A field that always stores 00:00 does not invite the editor to write a time
+				$field_notes .= \Joomla\CMS\Language\Text::_($date_allowtime === 2 ? 'FLEXI_DATE_USE_ZERO_TIME_ON_EMPTY' : 'FLEXI_DATE_CAN_ENTER_TIME');
 			}
 		}
 
@@ -787,6 +788,12 @@ class plgFlexicontent_fieldsDate extends FCField
 			 * Try to parse the date according to custom date format (for item form). Do not change if no match
 			 */
 			$post[$n] = $this->_customFormat_to_sqlFormat($field, $post[$n]);
+
+			// 'Always save the time as 00:00': also drop a time that the format above did not read, e.g. one with seconds
+			if ($date_allowtime === 2 && preg_match('/^(\d{4}-\d{2}-\d{2})[ T]\d{1,2}:\d{2}(?::\d{2})?$/', $post[$n], $zero_time))
+			{
+				$post[$n] = $zero_time[1];
+			}
 
 			/**
 			 * Verify that we have a valid date !! Try to parse the date, while considering timezone

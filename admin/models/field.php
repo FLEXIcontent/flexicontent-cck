@@ -106,6 +106,9 @@ class FlexicontentModelField extends FCModelAdmin
 	 */
 	protected $forced_field_type = null;
 
+	/** The state of the record before the save that is running: 1, 0, or null for a new record */
+	protected $published_before_save = null;
+
 	/**
 	 * Constructor
 	 *
@@ -414,6 +417,8 @@ class FlexicontentModelField extends FCModelAdmin
 	 */
 	protected function _prepareBind($record, & $data)
 	{
+		$this->published_before_save = $data['id'] ? (int) $record->published : null;
+
 		/**
 		 * Support for 'dirty' field properties
 		 */
@@ -431,6 +436,18 @@ class FlexicontentModelField extends FCModelAdmin
 			if (!isset($data['isadvfilter']) || $record->isadvfilter==-1 || $record->isadvfilter==2) unset($data['isadvfilter']);  // Not posted or already dirty
 			elseif ((int) $data['isadvfilter']===0 && $record->isadvfilter==1) $data['isadvfilter'] = -1; // Becomes dirty OFF
 			elseif ((int) $data['isadvfilter']===1 && $record->isadvfilter==0) $data['isadvfilter'] = 2;  // Becomes dirty ON
+
+			// The flags that were on when the field was unpublished are remembered in its configuration, so that they can be
+			// switched back on later. The form does not post them: carry them over, and renew them when unpublishing now
+			$memory = implode(',', flexicontent_fieldsearch::remembered($record->attribs ?? ''));
+			if (isset($data['published']) && $data['published']==0 && $record->published==1)
+			{
+				$memory = flexicontent_fieldsearch::memoryFor($record, $record->attribs ?? '');
+			}
+			if ($memory !== '' && isset($data['attribs']) && is_array($data['attribs']))
+			{
+				$data['attribs'][flexicontent_fieldsearch::MEMORY] = $memory;
+			}
 
 			// FORCE dirty OFF, if field is being unpublished -and- is not already normal OFF
 			if (isset($data['published']) && $data['published']==0 && $record->published==1)
@@ -474,6 +491,12 @@ class FlexicontentModelField extends FCModelAdmin
 			: array();
 
 		$this->_assignTypesToField($types);
+
+		// Published with this save, and search or filter were on before it was unpublished: offer to switch them back on
+		if (!empty($data['id']) && !empty($data['published']) && $this->published_before_save === 0 && ($fields = flexicontent_fieldsearch::fieldsToRestore(array($record->id), $this->_db)))
+		{
+			\Joomla\CMS\Factory::getApplication()->enqueueMessage(flexicontent_fieldsearch::notice($fields), 'warning');
+		}
 	}
 
 

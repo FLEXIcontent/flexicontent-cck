@@ -730,7 +730,8 @@ if ($js)
 					}
 					if ($row->field_type === 'text' || $row->field_type === 'textselect')
 					{
-						$inputmask = $row->parameters->get('inputmask');
+						// A field without an input mask gives null, and PHP 8.5 deprecates null as an array key
+						$inputmask = (string) $row->parameters->get('inputmask');
 						$ctype_desc = isset($inputmask_txts[$inputmask]) ? $inputmask_txts[$inputmask] : '';
 						echo $ctype_desc
 							? '<span class="' . $this->tooltip_class . '" title="Custom validation"><span class="icon icon-lock" style="font-size: 1.2em;"></span></span>'

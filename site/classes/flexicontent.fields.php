@@ -79,7 +79,8 @@ class FlexicontentFields
 		if (($review && !self::optionalCoreFields()['reviews'])
 			|| (in_array($task, array('vote', 'ajaxvote'), true) && !self::optionalCoreFields()['voting']))
 		{
-			throw new \RuntimeException(Text::_('JERROR_PAGE_NOT_FOUND'), 404);
+			// Joomla has its "Page not found" text only on the site, and this check also runs in the administrator
+			throw new \RuntimeException(Text::_('FLEXI_PAGE_NOT_FOUND'), 404);
 		}
 	}
 
@@ -6488,7 +6489,7 @@ class FlexicontentFields
 			{
 				foreach ($rows as $row)
 				{
-					$item_list[$row->id] = $row;
+					$item_list[$row->id] = empty($row->fc_noaccess) ? $row : self::teaserListItem($row);
 				}
 				// A short page already contains the exact total. There is no offset here.
 				$total = !empty($options->count_query) && count($rows) >= $options->list_limit
@@ -6504,6 +6505,11 @@ class FlexicontentFields
 		}
 		catch (Exception $e) {
 			$item_list = $db->setQuery($query)->loadObjectList('id');
+
+			foreach ($item_list as $id => $row)
+			{
+				if (!empty($row->fc_noaccess)) $item_list[$id] = self::teaserListItem($row);
+			}
 		}
 
 		// Check for empty array
@@ -6528,6 +6534,23 @@ class FlexicontentFields
 	}
 
 
+	/**
+	 * A listed item that the visitor may not open (field option 'relitem_show_noauth'): keep only what its title and link need,
+	 * so that no layout, replacement or field can print anything more of it
+	 */
+	protected static function teaserListItem($row)
+	{
+		$teaser = new stdClass();
+
+		foreach (array('id', 'title', 'alias', 'catid', 'language', 'type_id', 'state', 'access', 'catidlist', 'cataliaslist', 'fc_noaccess') as $name)
+		{
+			if (isset($row->$name)) $teaser->$name = $row->$name;
+		}
+
+		return $teaser;
+	}
+
+
 	// Helper method to create SQL query for retrieving items list data
 	static function createItemsListSQL($params, $itemIDs, $field, $item, $options)
 	{
@@ -6543,6 +6566,7 @@ class FlexicontentFields
 		$sfx = $isform ? '_form' : '';
 
 		$scopes_where = array();
+		$noaccess_col = '';
 
 		if (!$isform)
 		{
@@ -6584,6 +6608,24 @@ class FlexicontentFields
 			if ($onlypublished && count($states))
 			{
 				$scopes_where[] = ' i.state IN ('.implode(',',$states).')';
+			}
+
+			// A visitor gets only the items that he may open: access level of the item, of its type and of its main category,
+			// as in the category view. The field option 'relitem_show_noauth' lists the other ones too, as a teaser:
+			// these rows are marked with 'fc_noaccess' and get only their title and link
+			if (\Joomla\CMS\Factory::getApplication()->isClient('site'))
+			{
+				$access_join = ' LEFT JOIN #__flexicontent_types AS ty ON ty.id = ext.type_id ';
+				$access_conditions = flexicontent_security::viewableItemConditions($user);
+
+				if ((int) $params->get('relitem_show_noauth', 0))
+				{
+					$noaccess_col = ', MAX(CASE WHEN ' . implode(' AND ', $access_conditions) . ' THEN 0 ELSE 1 END) AS fc_noaccess';
+				}
+				else foreach ($access_conditions as $condition)
+				{
+					$scopes_where[] = ' ' . $condition . ' ';
+				}
 			}
 		}
 
@@ -6755,6 +6797,7 @@ class FlexicontentFields
 				.' SELECT 1'
 				.' FROM #__flexicontent_items_tmp AS i '
 				.' LEFT JOIN #__flexicontent_items_ext AS ext ON i.id=ext.item_id '
+				. @ $access_join
 				. @ $item_join
 				. @ $orderby_join
 				.' LEFT JOIN #__flexicontent_cats_item_relations AS rel ON i.id=rel.itemid '  // to get info for item's categories
@@ -6775,6 +6818,7 @@ class FlexicontentFields
 			$from_where_group = ''
 				.' FROM #__content AS i '
 				.' LEFT JOIN #__flexicontent_items_ext AS ext ON i.id=ext.item_id '
+				. @ $access_join
 				. @ $item_join
 				. @ $orderby_join
 				.' LEFT JOIN #__flexicontent_cats_item_relations AS rel ON i.id=rel.itemid '  // to get info for item's categories
@@ -6792,6 +6836,7 @@ class FlexicontentFields
 				.' GROUP_CONCAT(c.id SEPARATOR  ",") AS catidlist, '
 				.' GROUP_CONCAT(c.alias SEPARATOR  ",") AS  cataliaslist '
 				. @ $orderby_col
+				. $noaccess_col
 				. $from_where_group
 				. $orderby
 				// A unique last sort key, so that a limited list always holds the same items when sort values are equal
@@ -6967,6 +7012,9 @@ class FlexicontentFields
 		// Treat list creation as the 'sublist' VIEW case
 		$_view = 'sublist';
 
+		// Items that the visitor may not open (teasers) get only their title and link: no fields, no item properties
+		$full_list = array_filter($item_list, static function ($result) { return empty($result->fc_noaccess); });
+
 		foreach($custom_field_names as $i => $custom_field_name)
 		{
 			if ( isset($disallowed_fieldnames[$custom_field_name]) ) continue;
@@ -6975,7 +7023,7 @@ class FlexicontentFields
 			if ($i_slave) $start_microtime = microtime(true);
 
 			$display_var = $custom_field_methods[$i] ? $custom_field_methods[$i] : 'display';
-			FlexicontentFields::getFieldDisplay($item_list, $custom_field_name, $custom_field_values=null, $display_var, $_view, true, $options);
+			if ($full_list) FlexicontentFields::getFieldDisplay($full_list, $custom_field_name, $custom_field_values=null, $display_var, $_view, true, $options);
 
 			if ($i_slave) $fc_run_times['render_subfields'][$i_slave] += round(1000000 * 10 * (microtime(true) - $start_microtime)) / 10;
 		}
@@ -7001,6 +7049,14 @@ class FlexicontentFields
 
 			$display_text = $displayway ? $item_title_escaped : (int) $result->id;
 			$display_text = !$addlink ? $display_text : '<a href="'.$item_url.'"'.($addtooltip ? $item_tooltip : '').' >' .$display_text. '</a>';
+
+			if (!empty($result->fc_noaccess))
+			{
+				$result->ri_url  = $item_url;
+				$result->ri_html = $pretext . '<a href="' . $item_url . '" class="' . $url_class . ' fc_noaccess">' . $item_title_escaped . '</a>' . $posttext;
+				$display_html[] = $result->ri_html;
+				continue;
+			}
 
 			$curr_relitem_html = $relitem_html;
 			$curr_relitem_html = str_replace('__item_url__', $item_url, $curr_relitem_html);

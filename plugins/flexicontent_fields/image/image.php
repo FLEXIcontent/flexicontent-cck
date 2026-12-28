@@ -1904,8 +1904,11 @@ class plgFlexicontent_fieldsImage extends FCField
 				$value = flexicontent_db::unserialize(reset($p));
 				//Factory::getApplication()->enqueueMessage(print_r($value, true), 'notice');
 				list($file_path, $src_path, $dest_path, $field_index, $extra_prefix) = $this->getThumbPaths($field, $item, $value, $relative = true);
-				$thumb_M = $dest_path . 'm_' . $extra_prefix . $value['originalname'];
-				$thumb_L = $dest_path . 'l_' . $extra_prefix . $value['originalname'];
+				// The thumbnails carry the name of the file only: in media manager mode the value is a path (images/folder/file.jpg)
+				// The article stores them as URL paths, also on a server that uses the other slash for folders
+				$dest_path = str_replace('\\', '/', $dest_path);
+				$thumb_M = $dest_path . 'm_' . $extra_prefix . basename($value['originalname']);
+				$thumb_L = $dest_path . 'l_' . $extra_prefix . basename($value['originalname']);
 				/*Factory::getApplication()->enqueueMessage('<pre>Field: '
 					. $field->name . '<br>'
 					. $file_path . "\n"

@@ -658,12 +658,10 @@ class plgFlexicontent_fieldsRelation extends FCField
 			// Parse values
 			$values = $this->parseValues($values);
 
-			// Get limit of displayed items
-			$item_limit = (int) $field->parameters->get('itemcount', 0);
-
 			// Get related items IDs and their category ID
 			$itemids_sets       = null;
-			$related_items_sets = $this->parseRelatedItems($values, $item_limit, $itemids_sets);
+			// All of them: the list query applies the limit, after it has left out the items that are not listed (unpublished, no access)
+			$related_items_sets = $this->parseRelatedItems($values, 0, $itemids_sets);
 		}
 
 
