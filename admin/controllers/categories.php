@@ -312,6 +312,9 @@ class FlexicontentControllerCategories extends FlexicontentControllerBaseAdmin
 		$catscache = \Joomla\CMS\Factory::getContainer()->get(\Joomla\CMS\Cache\CacheControllerFactoryInterface::class)->createCacheController('callback', ['defaultgroup' => 'com_flexicontent_cats']);
 		$catscache->clean();
 		$catscache->clean('com_flexicontent_tree');
+		$site = FLEXIUtilities::getCache('', 0);
+		$site->clean('com_flexicontent_items');
+		$site->clean('com_flexicontent_filters');
 	}
 
 

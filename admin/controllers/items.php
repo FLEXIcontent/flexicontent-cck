@@ -1800,6 +1800,8 @@ class FlexicontentControllerItems extends FlexicontentControllerBaseAdmin
 			$app->redirect($this->returnURL);
 		}
 
+		$this->_cleanCache();
+
 		// Note we no longer set the somewhat redundant message: \Joomla\CMS\Language\Text::_('FLEXI_NEW_ORDERING_SAVED')
 		$this->setRedirect($this->returnURL);
 	}
@@ -1873,6 +1875,8 @@ class FlexicontentControllerItems extends FlexicontentControllerBaseAdmin
 			$app->enqueueMessage(\Joomla\CMS\Language\Text::_('FLEXI_ERROR_SAVING_ORDER') . ': ' . $model->getError(), 'error');
 			$app->redirect($this->returnURL);
 		}
+
+		$this->_cleanCache();
 
 		// Note we no longer set the somewhat redundant message: \Joomla\CMS\Language\Text::_('FLEXI_NEW_ORDERING_SAVED')
 		$this->setRedirect($this->returnURL);

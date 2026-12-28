@@ -311,6 +311,11 @@
 				<option value="0">FLEXI_NO</option>
 				<option value="1">FLEXI_YES</option>
 			</field>
+			<field name="cache_guest_navigation" type="fcradio" showon="advcache:1" default="0" label="FLEXI_CACHE_GUEST_NAVIGATION" description="FLEXI_CACHE_GUEST_NAVIGATION_DESC" class="btn-group btn-group-yesno">
+				<option value="0">FLEXI_NO</option>
+				<option value="1">FLEXI_YES</option>
+			</field>
+			<field name="guest_navigation_minutes" type="number" default="0" min="0" filter="uint" showon="advcache:1[AND]cache_guest_navigation:1" label="FLEXI_GUEST_NAVIGATION_MINUTES" description="FLEXI_GUEST_NAVIGATION_MINUTES_DESC" />
 			<field name="advcache_time" type="text" default="3600" label="FLEXI_ADV_CACHE_TIME" description="FLEXI_ADV_CACHE_TIME_DESC" />
 			<field name="recompile_core_less" type="fcradio" default="0" label="FLEXI_RECOMPILE_CORE_LESS" description="FLEXI_RECOMPILE_CORE_LESS_DESC" class="btn-group btn-group-yesno">
 				<option value="0">FLEXI_NO</option>

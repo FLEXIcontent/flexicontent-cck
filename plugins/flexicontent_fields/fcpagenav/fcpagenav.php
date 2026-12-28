@@ -469,8 +469,7 @@ class plgFlexicontent_fieldsFcpagenav extends FCField
 			}
 
 			$query = $catmodel->_buildQuery(false, $count_total=false);
-			$db->setQuery($query, 0, 50000);
-			$list = $db->loadColumn();
+			$list = flexicontent_db::navigationColumn($db, $query, 50000);
 			$list = is_array($list) ? $list : array();
 
 			// Restore variables

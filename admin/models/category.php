@@ -1038,6 +1038,8 @@ class FlexicontentModelCategory extends FCModelAdmin
 
 			parent::cleanCache('com_flexicontent_cats', $client_id);
 			parent::cleanCache('com_flexicontent_tree', $client_id);
+			parent::cleanCache('com_flexicontent_items', $client_id);
+			parent::cleanCache('com_flexicontent_filters', $client_id);
 
 			// Indicate to our system plugin that its category cache needs to be cleaned
 			\Joomla\CMS\Factory::getApplication()->getSession()->set('clear_cats_cache', 1, 'flexicontent');
