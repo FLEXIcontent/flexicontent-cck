@@ -28,6 +28,7 @@ jobs:
           php -d error_reporting=-1 tests/manager-checkin-controls.php
           php -d error_reporting=-1 tests/discussion-hidden-replies.php
           php -d error_reporting=-1 tests/item-checkin.php
+          php -d error_reporting=-1 tests/item-language-approval-lock.php
           php -d error_reporting=-1 tests/automatic-checkin.php
           php -d error_reporting=-1 tests/discussion-subscriber-access.php
           php -d error_reporting=-1 tests/favourites-controller.php
@@ -74,6 +75,7 @@ jobs:
           php -d error_reporting=-1 tests/search-index.php
           php -d error_reporting=-1 tests/translated-copy-search-index.php
           php -d error_reporting=-1 tests/field-search-flags.php
+          php -d error_reporting=-1 tests/field-republish-search-flags.php
           php -d error_reporting=-1 tests/search-form-id.php
           php -d error_reporting=-1 tests/category-module-items-layout.php
           php -d error_reporting=-1 tests/module-category.php
@@ -108,6 +110,7 @@ jobs:
           php -d error_reporting=-1 tests/search-category-scope.php
           php -d error_reporting=-1 tests/finder-native-visibility.php
           php -d error_reporting=-1 tests/expired-items-state.php
+          php -d error_reporting=-1 tests/trashed-items-list-option.php
           php -d error_reporting=-1 tests/finder-save-visibility.php
           php -d error_reporting=-1 tests/finder-parameters.php
           php -d error_reporting=-1 tests/date-value-check.php
@@ -124,6 +127,7 @@ jobs:
           php -d error_reporting=-1 tests/system-body-classes.php
           php -d error_reporting=-1 tests/category-menu-breadcrumbs.php
           php -d error_reporting=-1 tests/date-without-time.php
+          php -d error_reporting=-1 tests/date-always-zero-time.php
           php -d error_reporting=-1 tests/category-landing-item.php
           php -d error_reporting=-1 tests/default-menu-language.php
           php -d error_reporting=-1 tests/default-menu-item-button.php
@@ -203,6 +207,7 @@ jobs:
           php -d error_reporting=-1 tests/replaced-image-file.php
           php -d error_reporting=-1 tests/webp-generation.php
           php -d error_reporting=-1 tests/media-thumbnail-folders.php
+          php -d error_reporting=-1 tests/image-first-as-intro-path.php
           php -d error_reporting=-1 tests/tags-favourites-text-filter.php
           php -d error_reporting=-1 tests/falang-inline.php
           php -d error_reporting=-1 tests/falang-inline-save.php
@@ -238,6 +243,7 @@ jobs:
           php -d error_reporting=-1 tests/review-translation-variants.php
           php -d error_reporting=-1 tests/archived-item-field-requests.php
           php -d error_reporting=-1 tests/optional-core-fields.php
+          php -d error_reporting=-1 tests/related-items-access.php
           php -d error_reporting=-1 tests/guest-file-add-refused.php
           php -d error_reporting=-1 tests/plugin-manifest-files.php
           php -d error_reporting=-1 tests/map-module-query-params.php

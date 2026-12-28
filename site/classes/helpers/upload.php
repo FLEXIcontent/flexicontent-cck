@@ -126,7 +126,14 @@ class flexicontent_upload
 		$lang_site_default  = $lang_params->get('site', '*');
 		$lang_admin_default = $lang_params->get('admin', '*');
 
-		$langs[$language]   = $language && $language != '*';
+		$langs = array();
+
+		// Most uploads give no language, and PHP 8.5 deprecates null as an array key
+		if ($language && $language != '*')
+		{
+			$langs[$language] = true;
+		}
+
 		$langs[$lang_site_default]  = $lang_site_default != '*';
 		$langs[$lang_admin_default] = $lang_admin_default != '*';
 
@@ -419,8 +426,9 @@ class flexicontent_upload
 			else if ( !isset($ignored_exts[$format]) )
 			{
 				// if its not an image...and we're not ignoring it
-				$allowed_mime = explode(',', $params->get('upload_mime'));
-				$illegal_mime = explode(',', $params->get('upload_mime_illegal'));
+				// Both lists can be unset: explode() of null is deprecated
+				$allowed_mime = explode(',', (string) $params->get('upload_mime'));
+				$illegal_mime = explode(',', (string) $params->get('upload_mime_illegal'));
 
 				if (function_exists('finfo_open') /*&& $params->get('check_mime',1)*/)
 				{

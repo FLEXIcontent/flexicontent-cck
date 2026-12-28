@@ -284,11 +284,14 @@ if ($uselang) : ob_start();  // lang ?>
 		<div class="controls ontainer_fcfield container_fcfield_name_language">
 			<?php if (
 				(in_array('mod_item_lang', $this->allowlangmods) || $isnew) &&
-				in_array($uselang, array(1,3))
+				in_array($uselang, array(1,3)) && empty($this->lang_assoc_locked)
 			) : ?>
 				<?php echo $this->lists['languages']; ?>
 			<?php else: ?>
 				<?php echo $this->itemlang->image.' ['.htmlspecialchars((string) $this->itemlang->name, ENT_QUOTES, 'UTF-8').']'; ?>
+				<?php if (!empty($this->lang_assoc_locked) && (in_array('mod_item_lang', $this->allowlangmods) || in_array('mod_original_content_assoc', $this->allowlangmods)) && in_array($uselang, array(1,3))) : ?>
+					<div class="alert alert-info fc-small" id="fc_lang_assoc_locked"><?php echo Text::_('FLEXI_LANG_ASSOC_NEED_APPROVAL'); ?></div>
+				<?php endif; ?>
 			<?php endif; ?>
 		</div>
 
@@ -837,7 +840,7 @@ endif;
 
 
 
-$modifyLangAssocs = in_array('mod_original_content_assoc', $this->allowlangmods) && $uselang === 1;
+$modifyLangAssocs = in_array('mod_original_content_assoc', $this->allowlangmods) && $uselang === 1 && empty($this->lang_assoc_locked);
 if ( flexicontent_db::useAssociations() && $modifyLangAssocs ) : ob_start(); // lang_assocs ?>
 
 	<fieldset class="basicfields_set" id="fcform_language_container">

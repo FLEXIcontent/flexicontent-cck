@@ -245,6 +245,10 @@
 			<field name="" type="separator" default="FLEXI_RIFLD_DISPLAY_OPS_RELATED_ITEM_LIST" level="level3" class="alert alert-info fcpadded" />
 
 			<field name="itemslist_acclvl" type="accesslevel" default="1" label="FLEXI_RIFLD_ITEMS_LIST_ACCESS" description="FLEXI_RIFLD_ITEMS_LIST_ACCESS_DESC" depend_class="button-relation-mode" />
+			<field name="relitem_show_noauth" type="radio" default="0" label="FLEXI_RIFLD_SHOW_NOAUTH_ITEMS" description="FLEXI_RIFLD_SHOW_NOAUTH_ITEMS_DESC" class="btn-group btn-group-yesno">
+				<option value="0">FLEXI_NO</option>
+				<option value="1">FLEXI_YES</option>
+			</field>
 
 			<field name="" type="separator" default="" level="level_br" />
 			<field name="" type="separator" default="FLEXI_RIFLD_RELATED_ITEMS_LIST" tab_class="s-cblue" level="tabset_start" box_type="1" />
