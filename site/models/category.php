@@ -1369,10 +1369,12 @@ class FlexicontentModelCategory extends \Joomla\CMS\MVC\Model\BaseDatabaseModel 
 			$closed_cats = $this->_getClosedPathCats();
 			$where .= ' AND ( ( c.published = 1' . ($closed_cats ? ' AND i.catid NOT IN (' . implode(',', $closed_cats) . ')' : '') . ' ) ' . $OR_isOwner . ')';
 		}
-		else
+
+		// Trashed items are listed only to users who may list items in any state, and only when the option says Show.
+		// The exception for owned items (above) does not include them: Hide leaves them out for everybody
+		if (!$ignoreState || !$show_trashed)
 		{
-			// Include / Exclude trashed items for privileged users
-			$where .= $show_trashed ? '' : ' AND ( i.state <> -2)';
+			$where .= ' AND ( i.state <> -2)';
 		}
 
 		// Filter the category view with the active language
@@ -2043,10 +2045,12 @@ class FlexicontentModelCategory extends \Joomla\CMS\MVC\Model\BaseDatabaseModel 
 			$where .= ' AND ( ( i.publish_up is NULL OR i.publish_up = '.$db->Quote($nullDate).' OR i.publish_up <= '.$_nowDate.' ) ' . $OR_isOwner . ')';   // . $OR_isModifier
 			$where .= ' AND ( ( i.publish_down is NULL OR i.publish_down = '.$db->Quote($nullDate).' OR i.publish_down >= '.$_nowDate.' ) ' . $OR_isOwner . ')';   // . $OR_isModifier
 		}
-		else
+
+		// Trashed items are listed only to users who may list items in any state, and only when the option says Show.
+		// The exception for owned items (above) does not include them: Hide leaves them out for everybody
+		if (!$ignoreState || !$show_trashed)
 		{
-			// Include / Exclude trashed items for privileged users
-			$where .= $show_trashed ? '' : ' AND ( i.state <> -2)';
+			$where .= ' AND ( i.state <> -2)';
 		}
 
 		// Count items according to full depth level !!!
