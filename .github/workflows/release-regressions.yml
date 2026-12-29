@@ -39,6 +39,7 @@ jobs:
           php -d error_reporting=-1 tests/date-timestamp-save.php
           php -d error_reporting=-1 tests/discussion-requests.php
           php -d error_reporting=-1 tests/publish-schedule.php
+          php -d error_reporting=-1 tests/publication-cache.php
           php -d error_reporting=-1 tests/version-restore-rules.php
           php -d error_reporting=-1 tests/compare-full.php
           php -d error_reporting=-1 tests/phone-country-roundtrip.php
