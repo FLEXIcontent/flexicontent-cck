@@ -1351,12 +1351,18 @@ if ($document !== null && method_exists($document, 'getWebAssetManager')) {
 			}
 		}
 
-		// Apply saved sizes after the shipped stylesheet, including on module-only pages.
+		// A module can opt back into the stylesheet in the head or in its own HTML.
 		// Updating these variables must not consume a pending core LESS rebuild.
 		if ($format === 'html' && ($app->isClient('site') || $app->isClient('administrator')))
 		{
 			$document = $app->getDocument();
-			if ($document && method_exists($document, 'getWebAssetManager'))
+			$assets = $document && method_exists($document, 'getWebAssetManager') ? $document->getWebAssetManager() : null;
+			if ($assets && (
+				$app->isClient('administrator') || !$this->cparams->get('disablecss', 0)
+				|| ($assets->assetExists('style', 'flexicontent.core') && $assets->isAssetActive('style', 'flexicontent.core'))
+				|| (class_exists('flexicontent_html', false)
+					&& isset(flexicontent_html::$inline_links[Uri::base(true) . '/components/com_flexicontent/assets/css/flexicontent.css']))
+			))
 			{
 				$sizes = array();
 				foreach (array('form', 'ctrls', 'filts', 'fcman') as $prefix)
@@ -1373,7 +1379,7 @@ if ($document !== null && method_exists($document, 'getWebAssetManager')) {
 					$selector = $app->input->getCmd('option') === 'com_flexicontent'
 						? 'html:root'
 						: '.fcfilter_form_outer, .fc_filter_box, .mod_flexifilter_wrap';
-					$document->getWebAssetManager()->addInlineStyle($selector . '{' . implode(';', $sizes) . '}');
+					$assets->addInlineStyle($selector . '{' . implode(';', $sizes) . '}');
 				}
 			}
 		}

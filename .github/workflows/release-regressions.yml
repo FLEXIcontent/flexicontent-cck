@@ -80,6 +80,10 @@ jobs:
           php -d error_reporting=-1 tests/category-module-items-layout.php
           php -d error_reporting=-1 tests/module-category.php
           php -d error_reporting=-1 tests/module-cache-by-page.php
+          php -d error_reporting=-1 tests/module-layout-scripts.php
+          php -d error_reporting=-1 tests/module-layout-scripts.php yes
+          php -d error_reporting=-1 tests/module-layout-scripts.php manual
+          php -d error_reporting=-1 tests/module-layout-scripts.php admin
           php -d error_reporting=-1 tests/module-stable-order.php
           php -d error_reporting=-1 tests/search-snippets.php
           php -d error_reporting=-1 tests/admin-lookups.php
