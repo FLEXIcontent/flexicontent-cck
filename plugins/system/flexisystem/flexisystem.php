@@ -2499,6 +2499,26 @@ if ($document !== null && method_exists($document, 'getWebAssetManager')) {
 
 
 	/**
+	 * Joomla cleared the cache of its module list: a module or menu item was saved, published, moved, deleted ...
+	 * The stored pages contain the output of the modules, so they must be cleared too
+	 *
+	 * @param   string  $group  The cache group that was cleared
+	 *
+	 * @return  void
+	 */
+	public function onContentCleanCache($group = '')
+	{
+		if ($group !== 'com_modules') return;
+
+		// Use the cache directly. The cleanCache() method of a model would trigger this event again
+		$cache = Factory::getContainer()->get(CacheControllerFactoryInterface::class)->createCacheController('callback');
+		$cache->clean('com_flexicontent');
+		$cache->clean('com_content');
+		$cache->clean('page');
+	}
+
+
+	/**
 	 * Rewrite phpThumb.config_FLEXI.php (signing key, high security flag) after the component configuration was saved,
 	 * the just saved parameters are read from the table because ComponentHelper still holds the previous values
 	 *
