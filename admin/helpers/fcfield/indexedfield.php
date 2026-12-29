@@ -336,7 +336,7 @@ class FCIndexedField extends FCField
 		// Handle adding the needed JS code to CASCADE (listen to) changes of the dependent master field
 		// *********************************************************************************************
 
-		\Joomla\CMS\Language\Text::script('FLEXI_PLEASE_WAIT',true);
+		if (!defined('FLEXI_NO_SITE_ASSETS')) \Joomla\CMS\Language\Text::script('FLEXI_PLEASE_WAIT',true);
 		$js = "";
 		$css = "";
 
@@ -352,7 +352,7 @@ class FCIndexedField extends FCField
 
 				$cascadePromptJs = json_encode($cascade_prompt, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT);
 				flexicontent_html::loadFramework('flexi-lib');
-				\Joomla\CMS\Language\Text::script('FLEXI_LOADING', true);
+				if (!defined('FLEXI_NO_SITE_ASSETS')) \Joomla\CMS\Language\Text::script('FLEXI_LOADING', true);
 				$srcELid = 'custom_' . $master_field->name;
 				$trgELid = $elementid;
 				$single_master = ! $master_field->parameters->get('use_ingroup', 0) && !$master_field->parameters->get('multiple', 0);
@@ -430,8 +430,11 @@ class FCIndexedField extends FCField
 
 
 		// Added field's custom CSS / JS
-		if (!$ajax && $js)  $document->addScriptDeclaration($js);
-		if (!$ajax && $css) $document->addStyleDeclaration($css);
+		if (!defined('FLEXI_NO_SITE_ASSETS'))
+		{
+			if (!$ajax && $js)  $document->addScriptDeclaration($js);
+			if (!$ajax && $css) $document->addStyleDeclaration($css);
+		}
 
 
 		/**
@@ -623,7 +626,7 @@ class FCIndexedField extends FCField
 			if (!$multiple) break;  // multiple values disabled, break out of the loop, not adding further values even if the exist
 		}
 		if ($per_val_js)
-			$document->addScriptDeclaration('
+			if (!defined('FLEXI_NO_SITE_ASSETS')) $document->addScriptDeclaration('
 				FlexiForm.ready(function(){
 					'.$per_val_js.'
 				});

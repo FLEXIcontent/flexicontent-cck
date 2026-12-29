@@ -288,7 +288,7 @@ class plgFlexicontent_fieldsAddressint extends FCField
 		$field_name_js = str_replace('-', '_', $field->name);
 
 		flexicontent_html::loadFramework('form-utils');
-		$document->addScript(\Joomla\CMS\Uri\Uri::root(true) . '/plugins/flexicontent_fields/addressint/js/repeater.js', array('version' => 'auto'));
+		if (!defined('FLEXI_NO_SITE_ASSETS')) $document->addScript(\Joomla\CMS\Uri\Uri::root(true) . '/plugins/flexicontent_fields/addressint/js/repeater.js', array('version' => 'auto'));
 
 		// JS & CSS of current field
 		$js = '
@@ -302,7 +302,7 @@ class plgFlexicontent_fieldsAddressint extends FCField
 		// Nominatim: pass optional tile server URL
 		if ($mapapi_edit === 'nominatim')
 		{
-			\Joomla\CMS\Language\Text::script('JSEARCH_FILTER_SUBMIT');
+			if (!defined('FLEXI_NO_SITE_ASSETS')) \Joomla\CMS\Language\Text::script('JSEARCH_FILTER_SUBMIT');
 			$js .= 'fcfield_addrint.nominatim_url[' . json_encode($field_name_js) . '] = '
 				. json_encode(trim($field->parameters->get('nominatim_api_url', ''))) . ';';
 			$nominatim_tile_url = trim($field->parameters->get('nominatim_tile_url', ''));
@@ -380,21 +380,27 @@ class plgFlexicontent_fieldsAddressint extends FCField
 			if (count($js_added) === 1)
 			{
 				// Load translation strings once (shared by both engines)
-				\Joomla\CMS\Language\Text::script('PLG_FLEXICONTENT_FIELDS_ADDRESSINT_MARKER_ADDRESS_NOT_FOUND_WITHIN_TOLERANCE', false);
-				\Joomla\CMS\Language\Text::script('PLG_FLEXICONTENT_FIELDS_ADDRESSINT_MARKER_ADDRESS_FOUND_WITHIN_TOLERANCE', false);
-				\Joomla\CMS\Language\Text::script('PLG_FLEXICONTENT_FIELDS_ADDRESSINT_MARKER_ADDRESS_NOT_FOUND_AT_MARKER', false);
-				\Joomla\CMS\Language\Text::script('PLG_FLEXICONTENT_FIELDS_ADDRESSINT_MARKER_ADDRESS_ONLY_LONG_LAT', false);
-				\Joomla\CMS\Language\Text::script('PLG_FLEXICONTENT_FIELDS_ADDRESSINT_COUNTRY_NOT_ALLOWED_WARNING', false);
-				\Joomla\CMS\Language\Text::script('PLG_FLEXICONTENT_FIELDS_ADDRESSINT_PLEASE_USE_COUNTRIES', false);
+				if (!defined('FLEXI_NO_SITE_ASSETS'))
+				{
+					\Joomla\CMS\Language\Text::script('PLG_FLEXICONTENT_FIELDS_ADDRESSINT_MARKER_ADDRESS_NOT_FOUND_WITHIN_TOLERANCE', false);
+					\Joomla\CMS\Language\Text::script('PLG_FLEXICONTENT_FIELDS_ADDRESSINT_MARKER_ADDRESS_FOUND_WITHIN_TOLERANCE', false);
+					\Joomla\CMS\Language\Text::script('PLG_FLEXICONTENT_FIELDS_ADDRESSINT_MARKER_ADDRESS_NOT_FOUND_AT_MARKER', false);
+					\Joomla\CMS\Language\Text::script('PLG_FLEXICONTENT_FIELDS_ADDRESSINT_MARKER_ADDRESS_ONLY_LONG_LAT', false);
+					\Joomla\CMS\Language\Text::script('PLG_FLEXICONTENT_FIELDS_ADDRESSINT_COUNTRY_NOT_ALLOWED_WARNING', false);
+					\Joomla\CMS\Language\Text::script('PLG_FLEXICONTENT_FIELDS_ADDRESSINT_PLEASE_USE_COUNTRIES', false);
+				}
 			}
 
 			if ($mapapi_edit === 'googlemap')
 			{
-				\Joomla\CMS\Language\Text::script('PLG_FLEXICONTENT_FIELDS_ADDRESSINT_AUTOCOMPLETE_LABEL');
-				\Joomla\CMS\Language\Text::script('PLG_FLEXICONTENT_FIELDS_ADDRESSINT_PLACE_SEARCH_FAILED');
+				if (!defined('FLEXI_NO_SITE_ASSETS'))
+				{
+					\Joomla\CMS\Language\Text::script('PLG_FLEXICONTENT_FIELDS_ADDRESSINT_AUTOCOMPLETE_LABEL');
+					\Joomla\CMS\Language\Text::script('PLG_FLEXICONTENT_FIELDS_ADDRESSINT_PLACE_SEARCH_FAILED');
+				}
 
 				// Load form.js (Google Maps autocomplete + map)
-				$document->getWebAssetManager()->registerAndUseScript('plg_flexicontent_fields_addressint.form', 'plugins/flexicontent_fields/addressint/js/form.js', array('version' => FLEXI_VHASH));
+				if (!defined('FLEXI_NO_SITE_ASSETS')) $document->getWebAssetManager()->registerAndUseScript('plg_flexicontent_fields_addressint.form', 'plugins/flexicontent_fields/addressint/js/form.js', array('version' => FLEXI_VHASH));
 
 				// Load Google Maps JS API
 				flexicontent_html::loadFramework('google-maps', 'form', $field->parameters);
@@ -403,14 +409,17 @@ class plgFlexicontent_fieldsAddressint extends FCField
 			{
 				// Load form_osm.js (Nominatim autocomplete + Leaflet map)
 				// Leaflet itself is loaded dynamically by form_osm.js if not already present
-				$document->getWebAssetManager()->registerAndUseScript('plg_flexicontent_fields_addressint.form_osm', 'plugins/flexicontent_fields/addressint/js/form_osm.js', array('version' => FLEXI_VHASH));
+				if (!defined('FLEXI_NO_SITE_ASSETS')) $document->getWebAssetManager()->registerAndUseScript('plg_flexicontent_fields_addressint.form_osm', 'plugins/flexicontent_fields/addressint/js/form_osm.js', array('version' => FLEXI_VHASH));
 			}
 		}
 
 
 		// Add field's CSS / JS
-		if ($js)  $document->getWebAssetManager()->addInlineScript($js);
-		if ($css) $document->getWebAssetManager()->addInlineStyle($css);
+		if (!defined('FLEXI_NO_SITE_ASSETS'))
+		{
+			if ($js)  $document->getWebAssetManager()->addInlineScript($js);
+			if ($css) $document->getWebAssetManager()->addInlineStyle($css);
+		}
 
 
 		/**

@@ -186,8 +186,11 @@ class plgFlexicontent_fieldsColor extends FCField
 
 
 		// Add field's CSS / JS
-		if ($js)  $document->getWebAssetManager()->addInlineScript($js);
-		if ($css) $document->getWebAssetManager()->addInlineStyle($css);
+		if (!defined('FLEXI_NO_SITE_ASSETS'))
+		{
+			if ($js)  $document->getWebAssetManager()->addInlineScript($js);
+			if ($css) $document->getWebAssetManager()->addInlineStyle($css);
+		}
 
 		$classes  = ' fcfield_textval' . $required_class;
 

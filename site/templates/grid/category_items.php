@@ -10,7 +10,7 @@ defined( '_JEXEC' ) or die( 'Restricted access' );
 
 use Joomla\CMS\Factory;
 // first define the template name
-\Joomla\CMS\HTML\HTMLHelper::_('bootstrap.popover', '.hasTooltip', array('trigger' => 'click hover'));
+if (!defined('FLEXI_NO_SITE_ASSETS')) \Joomla\CMS\HTML\HTMLHelper::_('bootstrap.popover', '.hasTooltip', array('trigger' => 'click hover'));
 $tmpl = $this->tmpl;
 $app  = Factory::getApplication();
 $user = $app->getIdentity();
@@ -445,7 +445,7 @@ if (!empty($this->items) && ($load_masonry_feat || $load_masonry_std))
 	$js .= "	
 		});
 	";
-	$wa->addInlineScript($js);
+	if (!defined('FLEXI_NO_SITE_ASSETS')) $wa->addInlineScript($js);
 }
 ?>
 
@@ -1662,7 +1662,7 @@ if ($count > $leadnum) :
 	// have multiple container (1 item list container per order) being effected by JS
 	$js = ''
 		;
-	if ($js) $wa->addInline('script', $js);
+	if (!defined('FLEXI_NO_SITE_ASSETS') && $js) $wa->addInline('script', $js);
 
 	// ***********************************************************
 	// Module specific styling (we use names containing module ID)
@@ -1670,4 +1670,4 @@ if ($count > $leadnum) :
 
 	$css = '';
 
-	if ($css) $wa->addInline('css', $css);
+	if (!defined('FLEXI_NO_SITE_ASSETS') && $css) $wa->addInline('css', $css);

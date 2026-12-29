@@ -322,5 +322,5 @@ if ($dom_ready_js)
 }
 
 if ($js !== "") {
-	$document->getWebAssetManager()->addInlineScript($js);
+	if (!defined('FLEXI_NO_SITE_ASSETS')) $document->getWebAssetManager()->addInlineScript($js);
 }

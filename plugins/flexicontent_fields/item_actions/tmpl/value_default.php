@@ -27,7 +27,7 @@ if ($btn_grp_dropdown && empty($GLOBALS['__fc_item_actions_dropdown_assets']))
 {
 	$GLOBALS['__fc_item_actions_dropdown_assets'] = 1;
 
-	$document->addStyleDeclaration('
+	if (!defined('FLEXI_NO_SITE_ASSETS')) $document->addStyleDeclaration('
 		.buttons.fc-item-actions .dropdown-menu {
 			display: none;
 			top: 100% !important;
@@ -39,7 +39,7 @@ if ($btn_grp_dropdown && empty($GLOBALS['__fc_item_actions_dropdown_assets']))
 		.buttons.fc-item-actions.open > .dropdown-menu { display: block; }
 	');
 
-	$document->addScriptDeclaration("
+	if (!defined('FLEXI_NO_SITE_ASSETS')) $document->addScriptDeclaration("
 		(function () {
 			if (window.bootstrap && window.bootstrap.Dropdown) return;
 

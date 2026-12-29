@@ -140,7 +140,7 @@ if (!empty($this->items) && ($this->params->get('cols_placement', 1)==1))
 	$js .= "	
 		});
 	";
-	$wa->addInlineScript($js);
+	if (!defined('FLEXI_NO_SITE_ASSETS')) $wa->addInlineScript($js);
 }
 ?>
 

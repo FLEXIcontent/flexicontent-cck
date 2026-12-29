@@ -8,6 +8,19 @@ $app = Factory::getApplication();
 $form_id = $this->form_id;
 $form_name = $this->form_name;
 
+// Keep a plain search available without the advanced JavaScript controls.
+if (defined('FLEXI_NO_SITE_ASSETS'))
+{
+	?>
+	<form action="<?php echo $this->action; ?>" method="post" role="search">
+		<input type="search" name="q" aria-label="<?php echo Text::_('JSEARCH_FILTER'); ?>" value="<?php echo htmlspecialchars((string) $this->searchword, ENT_QUOTES, 'UTF-8'); ?>">
+		<button type="submit"><?php echo Text::_('FLEXI_GO'); ?></button>
+	</form>
+	<?php
+	return;
+}
+
+
 $txtmode = $this->params->get('txtmode', 0);
 $show_search_label = $this->params->get('show_search_label', 1);
 $search_autocomplete = $this->params->get( 'search_autocomplete', 1 );

@@ -4,8 +4,11 @@
 use Joomla\CMS\HTML\HTMLHelper;
 use Joomla\CMS\Language\Text;
 
-HTMLHelper::_('bootstrap.tooltip', '.hasTooltip');
-HTMLHelper::_('bootstrap.alert', '.alert-dismissable');
+if (!defined('FLEXI_NO_SITE_ASSETS'))
+{
+	HTMLHelper::_('bootstrap.tooltip', '.hasTooltip');
+	HTMLHelper::_('bootstrap.alert', '.alert-dismissable');
+}
 
 /**
  * Placement configuration

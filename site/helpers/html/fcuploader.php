@@ -8,7 +8,7 @@
  */
 
 defined('_JEXEC') or die;
-\Joomla\CMS\HTML\HTMLHelper::_('bootstrap.tooltip');
+if (!defined('FLEXI_NO_SITE_ASSETS')) \Joomla\CMS\HTML\HTMLHelper::_('bootstrap.tooltip');
 
 
 /**
@@ -152,11 +152,14 @@ abstract class JHtmlFcuploader
 		require_once JPATH_SITE . '/components/com_flexicontent/librairies/uppy/language.php';
 		FlexicontentUppyLanguage::register($document);
 		$dashboardPath = \Joomla\CMS\Uri\Uri::root(true) . '/components/com_flexicontent/librairies/uppy/dist/dashboard.min';
-		$document->addStyleSheet($dashboardPath . '.css', $version);
-		$document->addScript($dashboardPath . '.js', $version);
-		$document->addStyleSheet($assetPath . 'css/fc-uploader.css', $version);
-		$document->addScript($assetPath . 'js/fc-upload-transport.js', $version);
-		$document->addScript($assetPath . 'js/fc-uploader.js', $version);
+		if (!defined('FLEXI_NO_SITE_ASSETS'))
+		{
+			$document->addStyleSheet($dashboardPath . '.css', $version);
+			$document->addScript($dashboardPath . '.js', $version);
+			$document->addStyleSheet($assetPath . 'css/fc-uploader.css', $version);
+			$document->addScript($assetPath . 'js/fc-upload-transport.js', $version);
+			$document->addScript($assetPath . 'js/fc-uploader.js', $version);
+		}
 
 		foreach (array('FLEXI_UPLOAD', 'FLEXI_START_UPLOAD', 'FLEXI_REMOVE_FILE', 'FLEXI_THUMBNAILS',
 			'FLEXI_OFFICE_PREVIEW_UNAVAILABLE', 'FLEXI_OFFICE_PREVIEW_LIMIT', 'FLEXI_OFFICE_PREVIEW_SHEETS', 'FLEXI_OFFICE_PREVIEW_SLIDE',
@@ -169,7 +172,7 @@ abstract class JHtmlFcuploader
 			'FLEXI_UPLOAD_TYPE_REJECTED', 'FLEXI_UPLOAD_LIMIT_REACHED', 'FLEXI_UPLOAD_ASSIGN_FAILED',
 			'JLIB_HTML_MOVE_UP', 'JLIB_HTML_MOVE_DOWN') as $key)
 		{
-			\Joomla\CMS\Language\Text::script($key, true);
+			if (!defined('FLEXI_NO_SITE_ASSETS')) \Joomla\CMS\Language\Text::script($key, true);
 		}
 
 		$configuration = $uops + array(
@@ -193,7 +196,7 @@ abstract class JHtmlFcuploader
 		}));
 		window.addEventListener("resize", fc_debounce_exec(' . $up_tag_id . '.autoResize, 200, false, ' . $up_tag_id . '));
 		';
-		\Joomla\CMS\Factory::getApplication()->getDocument()->addScriptDeclaration($js);
+		if (!defined('FLEXI_NO_SITE_ASSETS')) \Joomla\CMS\Factory::getApplication()->getDocument()->addScriptDeclaration($js);
 	}
 
 

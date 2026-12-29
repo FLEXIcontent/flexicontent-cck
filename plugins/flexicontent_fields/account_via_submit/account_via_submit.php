@@ -129,8 +129,11 @@ class plgFlexicontent_fieldsAccount_via_submit extends FCField
 			float: left !important;
 		}
 		';
-		if ($js)  $document->getWebAssetManager()->addInlineScript($js);
-		if ($css) $document->getWebAssetManager()->addInlineStyle($css);
+		if (!defined('FLEXI_NO_SITE_ASSETS'))
+		{
+			if ($js)  $document->getWebAssetManager()->addInlineScript($js);
+			if ($css) $document->getWebAssetManager()->addInlineStyle($css);
+		}
 
 
 		/**

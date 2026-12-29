@@ -93,7 +93,7 @@ class plgFlexicontent_fieldsComments extends FCField
 
 				// The URL is printed inside a JS block comment, as a JSON string its slashes are escaped and it cannot end the comment
 				$page_url = json_encode((string) $page_url, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP | JSON_INVALID_UTF8_SUBSTITUTE);
-				$document->addCustomTag('
+				if (!defined('FLEXI_NO_SITE_ASSETS')) $document->addCustomTag('
 				<script>
 				    /**
 				     *  RECOMMENDED CONFIGURATION VARIABLES: EDIT AND UNCOMMENT
@@ -143,7 +143,7 @@ class plgFlexicontent_fieldsComments extends FCField
 					static::$css_added[$field->id] = true;
 
 					$style = '.flexi.value.field_'.$field->name.' {float: none;};';
-					$document->getWebAssetManager()->addInlineStyle($style);
+					if (!defined('FLEXI_NO_SITE_ASSETS')) $document->getWebAssetManager()->addInlineStyle($style);
 				}
 			}
 		}
@@ -159,7 +159,7 @@ class plgFlexicontent_fieldsComments extends FCField
 		if($fdatawidth){$fdatawidth = "data-width='".$fdatawidth."'"; }
 		if($fdatacolorscheme)  { $fdatacolorscheme = "data-colorscheme='".$fdatacolorscheme."'"; }
 
-		$document->addCustomTag('
+		if (!defined('FLEXI_NO_SITE_ASSETS')) $document->addCustomTag('
 			<script>(function(d, s, id) {
 				  var js, fjs = d.getElementsByTagName(s)[0];
 				  if (d.getElementById(id)) return;

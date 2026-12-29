@@ -1,4 +1,6 @@
 <?php
+if (defined('FLEXI_NO_SITE_ASSETS')) return;
+
 if ($params->get('display_favlist', 0))
 {
 	$wa->registerAndUseScript('mod_flexicontent.favlist', 'modules/mod_flexicontent/tmpl_common/js/favlist.js', [], [], ['core']);

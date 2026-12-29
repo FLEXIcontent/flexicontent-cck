@@ -155,7 +155,7 @@ endif;
 ?>
 
 
-<?php if ($this->params->get('togglable_table_cols', 1)) : ?>
+<?php if (!defined('FLEXI_NO_SITE_ASSETS') && $this->params->get('togglable_table_cols', 1)) : ?>
 	<div class="btn-group" style="margin: 2px 32px 6px -3px; display:inline-block;">
 		<input type="button" id="fc_mainChooseColBox_btn" class="<?php echo $btn_class; ?>" onclick="fc_toggle_box_via_btn('mainChooseColBox', this, 'btn-primary');" value="<?php echo \Joomla\CMS\Language\Text::_( 'FLEXI_TMPL_DEFAULT_COLUMNS_FE' ); ?>" />
 	</div>

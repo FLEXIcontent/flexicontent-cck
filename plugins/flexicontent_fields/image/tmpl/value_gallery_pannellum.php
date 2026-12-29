@@ -115,7 +115,8 @@ foreach ($values as $n => $value)
 		$hots_spots_list = '';
 	}
 
-	$img_legend_custom = '
+	// Without the script of the viewer show the plain image
+	$img_legend_custom = defined('FLEXI_NO_SITE_ASSETS') ? $img_legend : '
 	<div id="panorama_' . $uniqueid . '" style="width: ' . $w . 'px; height: ' . $w . 'px; max-width: 100%; max-height: ' . $vp_max_height  . 'vh;"></div>
 	<script>
 		pannellum.viewer(\'panorama_' . $uniqueid . '\', {
@@ -145,7 +146,7 @@ if (!isset(static::$js_added[$field->id][__FILE__]) )
 
 	$js = "";
 
-	if ($js) \Joomla\CMS\Factory::getApplication()->getDocument()->getWebAssetManager()->addInlineScript($js);
+	if (!defined('FLEXI_NO_SITE_ASSETS') && $js) \Joomla\CMS\Factory::getApplication()->getDocument()->getWebAssetManager()->addInlineScript($js);
 
 	static::$js_added[$field->id][__FILE__] = true;
 }

@@ -301,7 +301,7 @@ class plgFlexicontent_fieldsLinkslist extends FCField
 		if ($js_code_added === null)
 		{
 			$js_code = $field->parameters->get( 'js_code', '' ) ;
-			if ($js_code)  \Joomla\CMS\Factory::getApplication()->getDocument()->getWebAssetManager()->addInlineScript($js_code);
+			if (!defined('FLEXI_NO_SITE_ASSETS') && $js_code)  \Joomla\CMS\Factory::getApplication()->getDocument()->getWebAssetManager()->addInlineScript($js_code);
 			$js_code_added = true;
 		}
 
@@ -310,7 +310,7 @@ class plgFlexicontent_fieldsLinkslist extends FCField
 		if ($css_code_added === null)
 		{
 			$css_code = $field->parameters->get( 'css_code', '' ) ;
-			if ($css_code) \Joomla\CMS\Factory::getApplication()->getDocument()->getWebAssetManager()->addInlineStyle($css_code);
+			if (!defined('FLEXI_NO_SITE_ASSETS') && $css_code) \Joomla\CMS\Factory::getApplication()->getDocument()->getWebAssetManager()->addInlineStyle($css_code);
 			$css_code_added = true;
 		}
 

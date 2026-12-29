@@ -15,6 +15,9 @@ defined('_JEXEC') or die;
 $infiniteMode   = (int) $this->params->get('infinite_scroll', 0);
 // 0 = classique, 1 = bouton "Charger plus", 2 = auto-scroll
 
+// Loading more items needs the script below
+if (defined('FLEXI_NO_SITE_ASSETS')) $infiniteMode = 0;
+
 $showPagination = (int) $this->params->get('show_pagination', 2);
 
 // ── Pagination data ───────────────────────────────────────────────────────────

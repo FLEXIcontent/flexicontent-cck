@@ -154,7 +154,7 @@ class plgFlexicontent_fieldsDiscussion extends FCField
 	 */
 	protected static function addAssets()
 	{
-		if (static::$assets_added)
+		if (defined('FLEXI_NO_SITE_ASSETS') || static::$assets_added)
 		{
 			return;
 		}

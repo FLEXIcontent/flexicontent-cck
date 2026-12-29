@@ -126,7 +126,7 @@ if (!isset(static::$js_added[$field->id][__FILE__][$item->id]))
 	$selector_json = json_encode('#fb_gallery_' . $uid . ' a.fb_gallery');
 	$js = "jQuery(function($) { $($selector_json).fancybox($options_json); });";
 
-	if ($js) \Joomla\CMS\Factory::getApplication()->getDocument()->getWebAssetManager()->addInlineScript($js);
+	if (!defined('FLEXI_NO_SITE_ASSETS') && $js) \Joomla\CMS\Factory::getApplication()->getDocument()->getWebAssetManager()->addInlineScript($js);
 	static::$js_added[$field->id][__FILE__][$item->id] = true;
 }
 

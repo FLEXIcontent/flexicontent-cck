@@ -1,6 +1,9 @@
 <?php
-\Joomla\CMS\HTML\HTMLHelper::_('behavior.formvalidator');
-\Joomla\CMS\HTML\HTMLHelper::_('bootstrap.modal');
+if (!defined('FLEXI_NO_SITE_ASSETS'))
+{
+	\Joomla\CMS\HTML\HTMLHelper::_('behavior.formvalidator');
+	\Joomla\CMS\HTML\HTMLHelper::_('bootstrap.modal');
+}
 
 // Create field's HTML
 $field->{$prop} = array();
@@ -54,7 +57,7 @@ foreach ($values as $value)
 	// Add styles for label position
 	$document = \Joomla\CMS\Factory::getApplication()->getDocument();
 	$styleurl = 'plugins/flexicontent_fields/email/css/style.css';
-	$document->getWebAssetManager()->registerAndUseStyle('plg_flexicontent_fields_email.style', $styleurl);
+	if (!defined('FLEXI_NO_SITE_ASSETS')) $document->getWebAssetManager()->registerAndUseStyle('plg_flexicontent_fields_email.style', $styleurl);
 
 	// Use paremeters to decide if email should be cloaked and if we need a mailto: link
 
@@ -331,7 +334,7 @@ foreach ($values as $value)
 				'.\Joomla\CMS\HTML\HTMLHelper::_("form.token").'
 			</fieldset>
 		</form>
-		'.$modal_footer.'
+		'.$modal_footer.(defined('FLEXI_NO_SITE_ASSETS') ? '' : '
         <script>
         (function () {
             const form = document.getElementById("contact-form-'.$formid.'");
@@ -349,7 +352,7 @@ foreach ($values as $value)
             });
         })();
         </script>
-    ';
+    ');
 
 	// Add prefix / suffix
 	$field->{$prop}[$n]	= $pretext . $html . $posttext;

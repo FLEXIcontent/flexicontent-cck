@@ -47,6 +47,8 @@ class flexicontent_favs extends flexicontent_state
 	 */
 	public static function buttonAssets($toggle_style, $status_info, $toggle_info, $defer)
 	{
+		if (defined('FLEXI_NO_SITE_ASSETS')) return;
+
 		static $loaded = false, $listening = false;
 		if ($loaded) return;
 

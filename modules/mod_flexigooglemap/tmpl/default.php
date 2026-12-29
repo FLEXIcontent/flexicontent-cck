@@ -17,6 +17,11 @@ use Joomla\CMS\Uri\Uri;
 defined('_JEXEC') or die('Restricted access');
 
 
+// The map consists of scripts and styles
+if (defined('FLEXI_NO_SITE_ASSETS')) {
+	return;
+}
+
 flexicontent_html::loadFramework('flexi-lib');
 
 // Check if having at least 1 location, otherwise skip showing the map

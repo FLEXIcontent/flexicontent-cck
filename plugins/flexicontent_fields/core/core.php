@@ -893,14 +893,14 @@ class plgFlexicontent_fieldsCore extends FCField
 					switch ($display_filter_as)
 					{
 						case 1:
-							$document->getWebAssetManager()->addInlineScript("
+							if (!defined('FLEXI_NO_SITE_ASSETS')) $document->getWebAssetManager()->addInlineScript("
 										FlexiForm.ready(function(){
 											document.getElementById('".$filter_ffid."')?.setAttribute('readonly', 'readonly');
 										});
 									");
 						break;
 						case 3:
-							$document->getWebAssetManager()->addInlineScript("
+							if (!defined('FLEXI_NO_SITE_ASSETS')) $document->getWebAssetManager()->addInlineScript("
 										FlexiForm.ready(function(){
 											document.getElementById('".$filter_ffid."1')?.setAttribute('readonly', 'readonly');
 											document.getElementById('".$filter_ffid."2')?.setAttribute('readonly', 'readonly');

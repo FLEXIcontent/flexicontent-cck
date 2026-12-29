@@ -70,4 +70,4 @@ defined('_JEXEC') or die('Restricted access');
 
 <?php
 //keep session alive while editing
-\Joomla\CMS\HTML\HTMLHelper::_('behavior.keepalive');
+if (!defined('FLEXI_NO_SITE_ASSETS')) \Joomla\CMS\HTML\HTMLHelper::_('behavior.keepalive');

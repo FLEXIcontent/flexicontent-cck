@@ -122,13 +122,13 @@ class plgFlexicontent_fieldsToolbar extends FCField
 		$opentag 		= $field->parameters->get('opentag');
 		$closetag 		= $field->parameters->get('closetag');
 
-		$spacer				= ' style="width:'.$spacer_size.'px;"';
+		$spacer = defined('FLEXI_NO_SITE_ASSETS') ? '' : ' style="width:'.$spacer_size.'px;"';
 
 		static $css_loaded = false;
 		if ($load_css && !$css_loaded)
 		{
 			$css_loaded = true;
-			$document->getWebAssetManager()->registerAndUseStyle('plg_flexicontent_fields_toolbar.style', 'plugins/flexicontent_fields/toolbar/toolbar/toolbar.css');
+			if (!defined('FLEXI_NO_SITE_ASSETS')) $document->getWebAssetManager()->registerAndUseStyle('plg_flexicontent_fields_toolbar.style', 'plugins/flexicontent_fields/toolbar/toolbar/toolbar.css');
 		}
 
 

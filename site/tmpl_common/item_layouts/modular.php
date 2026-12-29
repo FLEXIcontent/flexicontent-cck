@@ -18,7 +18,7 @@ $menu = \Joomla\CMS\Factory::getApplication()->getMenu()->getActive();
 /** tooltip in front */
 $cparams = \Joomla\CMS\Component\ComponentHelper::getParams( 'com_flexicontent' );
 // Load tooltips JS
-if ($cparams->get('add_tooltips', 1)) \Joomla\CMS\HTML\HTMLHelper::_('bootstrap.popover', '.hasTooltip', array('trigger' => 'click hover'));
+if (!defined('FLEXI_NO_SITE_ASSETS') && $cparams->get('add_tooltips', 1)) \Joomla\CMS\HTML\HTMLHelper::_('bootstrap.popover', '.hasTooltip', array('trigger' => 'click hover'));
 $useTabs = (bool) $cparams->get('load_tabber_always', 1);
 if (!$useTabs)
 {
@@ -42,7 +42,7 @@ if (!$useTabs)
 		}
 	}
 }
-if ($useTabs)
+if (!defined('FLEXI_NO_SITE_ASSETS') && $useTabs)
 {
 	\Joomla\CMS\Factory::getApplication()->getDocument()->addScript(\Joomla\CMS\Uri\Uri::base(true).'/components/com_flexicontent/assets/js/tabber-minimized.js', array('version' => FLEXI_VHASH));
 	\Joomla\CMS\Factory::getApplication()->getDocument()->addStyleSheet(\Joomla\CMS\Uri\Uri::base(true).'/components/com_flexicontent/assets/css/tabber.css', array('version' => FLEXI_VHASH));
@@ -121,7 +121,7 @@ $microdata_itemtype_code = 'itemscope itemtype="http://schema.org/'.$microdata_i
 	<?php if (\Joomla\CMS\Factory::getApplication()->input->getInt('print', 0)) : ?>
 		<!-- BOF Print handling -->
 		<?php if ($this->params->get('print_behaviour', 'auto') == 'auto') : ?>
-			<script>window.addEventListener('load', () => window.print(), {once: true});</script>
+			<?php if (!defined('FLEXI_NO_SITE_ASSETS')) : ?><script>window.addEventListener('load', () => window.print(), {once: true});</script><?php endif; ?>
 		<?php	elseif ($this->params->get('print_behaviour') == 'button') : ?>
 			<input type='button' id='printBtn' name='printBtn' value='<?php echo \Joomla\CMS\Language\Text::_('Print');?>' class='btn btn-info' onclick='this.style.display="none"; window.print(); return false;'>
 		<?php endif; ?>
@@ -378,7 +378,7 @@ $microdata_itemtype_code = 'itemscope itemtype="http://schema.org/'.$microdata_i
 			<?php endif; ?>
 
 		</div>
-		<style>#flexicontent .flexi.topblock{overflow:hidden;width:100%;margin-bottom:10px}#flexicontent .topblock .flexi.image{display:flex;flex-direction:column}@media(max-width:768px){#flexicontent .flexi.topblock{flex-direction:column !important}#flexicontent .flexi.topblock > *{flex:1 1 100% !important}}</style>
+		<?php if (!defined('FLEXI_NO_SITE_ASSETS')) : ?><style>#flexicontent .flexi.topblock{overflow:hidden;width:100%;margin-bottom:10px}#flexicontent .topblock .flexi.image{display:flex;flex-direction:column}@media(max-width:768px){#flexicontent .flexi.topblock{flex-direction:column !important}#flexicontent .flexi.topblock > *{flex:1 1 100% !important}}</style><?php endif; ?>
 		<!-- EOF image/top  -->
 	<?php endif; ?>
 

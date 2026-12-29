@@ -47,6 +47,8 @@ class JFormFieldSeparator extends JFormFieldSpacer
 		
 	function add_css_js()
 	{
+		if (defined('FLEXI_NO_SITE_ASSETS')) return;
+
 		self::$css_js_added = true;
 
 		$app = \Joomla\CMS\Factory::getApplication();
@@ -98,6 +100,8 @@ class JFormFieldSeparator extends JFormFieldSpacer
 
 	function add_tab_css_js()
 	{
+		if (defined('FLEXI_NO_SITE_ASSETS')) return;
+
 		self::$tab_css_js_added = true;
 		$document = \Joomla\CMS\Factory::getApplication()->getDocument();
 		

@@ -291,7 +291,7 @@ else
 		});
 	";
 
-	\Joomla\CMS\Factory::getApplication()->getDocument()->addScriptDeclaration($js);
+	if (!defined('FLEXI_NO_SITE_ASSETS')) \Joomla\CMS\Factory::getApplication()->getDocument()->addScriptDeclaration($js);
 	//\Joomla\CMS\Factory::getDocument()->addStyleDeclaration("");
 }
 

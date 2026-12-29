@@ -250,12 +250,15 @@ class plgFlexicontent_fieldsWeblink extends FCField
 		{
 			\Joomla\CMS\Form\FormHelper::loadFieldClass('media');   // \Joomla\CMS\Form\Field\MediaField
 
-			\Joomla\CMS\Language\Text::script("FLEXI_FIELD_WEBLINK_ENTER_MEDIA_URL", true);
-			\Joomla\CMS\Language\Text::script("FLEXI_FIELD_WEBLINK_ENTER_MEDIA_URL_WARNING", true);
-			\Joomla\CMS\Language\Text::script("FLEXI_FIELD_MEDIA_URL", true);
-			\Joomla\CMS\Language\Text::script("FLEXI_ERROR", true);
+			if (!defined('FLEXI_NO_SITE_ASSETS'))
+			{
+				\Joomla\CMS\Language\Text::script("FLEXI_FIELD_WEBLINK_ENTER_MEDIA_URL", true);
+				\Joomla\CMS\Language\Text::script("FLEXI_FIELD_WEBLINK_ENTER_MEDIA_URL_WARNING", true);
+				\Joomla\CMS\Language\Text::script("FLEXI_FIELD_MEDIA_URL", true);
+				\Joomla\CMS\Language\Text::script("FLEXI_ERROR", true);
+			}
 			flexicontent_html::loadFramework('media-metadata');
-			$document->getWebAssetManager()->registerAndUseScript('plg_flexicontent_fields_weblink.form', 'plugins/flexicontent_fields/weblink/js/form.js', array('version' => FLEXI_VHASH));
+			if (!defined('FLEXI_NO_SITE_ASSETS')) $document->getWebAssetManager()->registerAndUseScript('plg_flexicontent_fields_weblink.form', 'plugins/flexicontent_fields/weblink/js/form.js', array('version' => FLEXI_VHASH));
 
 			$mm_mode_common_js_added = true;
 		}
@@ -349,8 +352,11 @@ class plgFlexicontent_fieldsWeblink extends FCField
 		}
 
 		// Add field's CSS / JS
-		if ($js)  $document->getWebAssetManager()->addInlineScript($js);
-		if ($css) $document->getWebAssetManager()->addInlineStyle($css);
+		if (!defined('FLEXI_NO_SITE_ASSETS'))
+		{
+			if ($js)  $document->getWebAssetManager()->addInlineScript($js);
+			if ($css) $document->getWebAssetManager()->addInlineStyle($css);
+		}
 
 
 		// Do not convert the array to string if field is in a group

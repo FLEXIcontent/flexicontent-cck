@@ -330,7 +330,7 @@ if ($format === 'html')
 	if ( $cparams->get('add_tooltips', 1) )
 	{
 		// J3.0+ tooltips (bootstrap based)
-		\Joomla\CMS\HTML\HTMLHelper::_('bootstrap.tooltip');
+		if (!defined('FLEXI_NO_SITE_ASSETS')) \Joomla\CMS\HTML\HTMLHelper::_('bootstrap.tooltip');
 	}
 
 	// Add flexi-lib JS
@@ -340,11 +340,11 @@ if ($format === 'html')
 	$js = '
 		var fc_validateOnSubmitForm = 1;
 	';
-	$document->addScriptDeclaration( $js );
+	if (!defined('FLEXI_NO_SITE_ASSETS')) $document->addScriptDeclaration( $js );
 
 	// Load bootstrap CSS
 	if ( $cparams->get('loadfw_bootstrap_css', 2)==1 )
-		\Joomla\CMS\HTML\HTMLHelper::_('bootstrap.loadCss', true);
+		if (!defined('FLEXI_NO_SITE_ASSETS')) \Joomla\CMS\HTML\HTMLHelper::_('bootstrap.loadCss', true);
 
 	// Load icon font (frontend only), see loadfw_icons
 	flexicontent_html::loadFramework('icons');

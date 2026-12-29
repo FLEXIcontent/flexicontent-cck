@@ -75,6 +75,13 @@ if (ini_get('date.timezone') == '')
 
 // Set file manager paths
 $params = \Joomla\CMS\Component\ComponentHelper::getParams('com_flexicontent');
+
+// Request-wide opt-out. Only the site client can define this flag. Never alter Joomla's document or asset registry.
+if (!defined('FLEXI_NO_SITE_ASSETS') && (int) $params->get('disable_site_assets', 0) === 1 && \Joomla\CMS\Factory::getApplication()->isClient('site'))
+{
+	define('FLEXI_NO_SITE_ASSETS', true);
+}
+
 if (!defined('COM_FLEXICONTENT_FILEPATH'))	define('COM_FLEXICONTENT_FILEPATH',		\Joomla\Filesystem\Path::clean( JPATH_ROOT.DS.$params->get('file_path', 'components/com_flexicontent/uploads') ) );
 if (!defined('COM_FLEXICONTENT_MEDIAPATH'))	define('COM_FLEXICONTENT_MEDIAPATH',	\Joomla\Filesystem\Path::clean( JPATH_ROOT.DS.$params->get('media_path', 'components/com_flexicontent/medias') ) );
 

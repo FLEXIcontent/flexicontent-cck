@@ -1,5 +1,9 @@
 <?php
 defined( '_JEXEC' ) or die( 'Restricted access' );
+
+// The stock controls require FLEXIcontent's form handlers.
+if (defined('FLEXI_NO_SITE_ASSETS')) return;
+
 if ( \Joomla\CMS\Factory::getApplication()->input->getInt('print', 0) ) return;
 
 ob_start();

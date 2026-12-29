@@ -1,5 +1,9 @@
 <?php // no direct access
 defined('_JEXEC') or die('Restricted access');
+
+// The stock controls require FLEXIcontent's form handlers.
+if (defined('FLEXI_NO_SITE_ASSETS')) return;
+
 use Joomla\CMS\Factory;
 
 $wa = Factory::getApplication()->getDocument()->getWebAssetManager();

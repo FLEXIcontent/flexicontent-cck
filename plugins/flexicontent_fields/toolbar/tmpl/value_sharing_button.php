@@ -30,7 +30,7 @@ if ($display_comments)
 }
 
 // text resizer
-if ($display_resizer && $view == 'item')  // *** Item view only
+if (!defined('FLEXI_NO_SITE_ASSETS') && $display_resizer && $view == 'item')  // *** Item view only
 {
 	$document->getWebAssetManager()->addInlineScript('var textsize = '.$default_size.';
 			var lineheight = '.$default_line.';
@@ -74,12 +74,12 @@ if ($display_resizer && $view == 'item')  // *** Item view only
 //}
 
 // print button
-if ($display_print)
+if ($display_print && (!defined('FLEXI_NO_SITE_ASSETS') || !$app->input->getInt('print')))
 {
 	$print = $app->input->get('pop', 0, 'int') || $app->input->get('print', 0, 'int');
 	$pstatus = 'status=no,toolbar=no,scrollbars=yes,titlebar=no,menubar=no,resizable=yes,width=640,height=480,directories=no,location=no';
 	$print_link = $print ? '#' : ( $item_url_abs .(strstr($item_url_abs, '?') ? '&amp;'  : '?') . 'pop=1&amp;tmpl=component&amp;print=1' );
-	$js_link = $print ? 'onclick="window.print();return false;"' : 'onclick="window.open(this.href,\'win2\',\''.$pstatus.'\'); return false;"';
+	$js_link = defined('FLEXI_NO_SITE_ASSETS') ? '' : ($print ? 'onclick="window.print();return false;"' : 'onclick="window.open(this.href,\'win2\',\''.$pstatus.'\'); return false;"');
 	$ops[] = '
 			<div class="flexi-print toolbar-element">
 				<a rel="nofollow" href="'. $print_link .'" '.$js_link.' title="'.\Joomla\CMS\Language\Text::_('FLEXI_FIELD_TOOLBAR_PRINT').'"><svg xmlns="http://www.w3.org/2000/svg" height="1em" viewBox="0 0 512 512"><!--! Font Awesome Free 6.4.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license (Commercial License) Copyright 2023 Fonticons, Inc. --><path d="M128 0C92.7 0 64 28.7 64 64v96h64V64H354.7L384 93.3V160h64V93.3c0-17-6.7-33.3-18.7-45.3L400 18.7C388 6.7 371.7 0 354.7 0H128zM384 352v32 64H128V384 368 352H384zm64 32h32c17.7 0 32-14.3 32-32V256c0-35.3-28.7-64-64-64H64c-35.3 0-64 28.7-64 64v96c0 17.7 14.3 32 32 32H64v64c0 35.3 28.7 64 64 64H384c35.3 0 64-28.7 64-64V384zM432 248a24 24 0 1 1 0 48 24 24 0 1 1 0-48z"/></svg>
@@ -407,6 +407,9 @@ elseif ($view === 'category')
 }
 
 
+
+// SVG icons would otherwise expand to the full container without the toolbar stylesheet.
+if (defined('FLEXI_NO_SITE_ASSETS')) $value = str_replace('<svg xmlns=', '<svg width="1em" height="1em" xmlns=', $value);
 
 // Create field's HTML
 switch ($view)

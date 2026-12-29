@@ -124,7 +124,7 @@ class FLEXIcontentViewSearch extends \Joomla\CMS\MVC\View\HtmlView
 		flexicontent_html::loadFramework('flexi_tmpl_common');
 
 		// Add css files to the document <head> section (also load CSS joomla template override)
-		if (!$params->get('disablecss', ''))
+		if (!defined('FLEXI_NO_SITE_ASSETS') && !$params->get('disablecss', ''))
 		{
 			$document->addStyleSheet($this->baseurl.'/components/com_flexicontent/assets/css/flexicontent.css', array('version' => FLEXI_VHASH));
 			$document->addStyleSheet($this->baseurl.'/components/com_flexicontent/assets/css/flexi_filters.css', array('version' => FLEXI_VHASH));
@@ -144,7 +144,7 @@ class FLEXIcontentViewSearch extends \Joomla\CMS\MVC\View\HtmlView
 
 		// Auto-disable "Flexicontent" search AREA if no type are clicked
 		// NOTE: if zero search areas are posted then search model will search in ALL areas (including flexicontent)
-		$document->addScriptDeclaration("
+		if (!defined('FLEXI_NO_SITE_ASSETS')) $document->addScriptDeclaration("
 			var _toggle_content_area = function() {
 				var contenttypes_filter_list = document.getElementById('contenttypes_filter_list');
 				var area = document.getElementById('area_flexicontent');

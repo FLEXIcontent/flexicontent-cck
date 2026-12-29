@@ -21,6 +21,8 @@ class modFlexicontentHelper
 	/** Request the shared libraries for this layout without changing any other module's assets. */
 	public static function loadLayoutScripts($layout_file, $params, $flexiparams)
 	{
+		if (defined('FLEXI_NO_SITE_ASSETS')) return;
+
 		// In manual mode skip the whole group, including the indirect request via flexi_tmpl_common.
 		$mode = (string) $params->get('add_flexi_js', '');
 		$manual = (int) $flexiparams->get('loadfw_flexi_lib', 1) === 2;
@@ -3160,7 +3162,7 @@ return $html;
 		flexicontent_html::loadframework('grapesjs_view');
 
 		$wa = \Joomla\CMS\Factory::getApplication()->getDocument()->getWebAssetManager();
-		$wa->registerAndUseStyle(
+		if (!defined('FLEXI_NO_SITE_ASSETS')) $wa->registerAndUseStyle(
 			'mod_flexicontent.builder.' . $module->id,
 			ltrim($location . $css_file, '/'),
 			array('version' => $params->get($layout_name . '_hash'))

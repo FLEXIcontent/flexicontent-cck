@@ -242,7 +242,7 @@ modFlexicontentHelper::loadLayoutScripts($layout_file, $params, $flexiparams);
 // Add tooltips
 if ($add_tooltips)
 {
-	\Joomla\CMS\HTML\HTMLHelper::_('bootstrap.tooltip');
+	if (!defined('FLEXI_NO_SITE_ASSETS')) \Joomla\CMS\HTML\HTMLHelper::_('bootstrap.tooltip');
 }
 
 // Add css
@@ -252,19 +252,19 @@ if ($add_ccs && $layout)
 	if ($add_ccs === 2)
 	{
 		// Active module layout css (optional)
-		if (file_exists(dirname(__FILE__).DS.'tmpl'.DS.$layout.DS.$layout.'.css'))
+		if (flexicontent_html::loadModuleLayoutAssets($modulename, $layout) && file_exists(dirname(__FILE__).DS.'tmpl'.DS.$layout.DS.$layout.'.css'))
 		{
 			echo flexicontent_html::getInlineLinkOnce(\Joomla\CMS\Uri\Uri::base(true).'/modules/'.$modulename.'/tmpl/'.$layout.'/'.$layout.'.css', array('version'=>FLEXI_VHASH));
 		}
 
 		// Module 's core CSS
-		if (file_exists(dirname(__FILE__).DS.'tmpl_common'.DS.'module.css'))
+		if (!defined('FLEXI_NO_SITE_ASSETS') && file_exists(dirname(__FILE__).DS.'tmpl_common'.DS.'module.css'))
 		{
 			echo flexicontent_html::getInlineLinkOnce(\Joomla\CMS\Uri\Uri::base(true).'/modules/'.$modulename.'/tmpl_common/module.css', array('version'=>FLEXI_VHASH));
 		}
 
 		// Component CSS with optional override
-		echo flexicontent_html::getInlineLinkOnce(\Joomla\CMS\Uri\Uri::base(true).'/components/com_flexicontent/assets/css/flexicontent.css', array('version'=>FLEXI_VHASH));
+		if (!defined('FLEXI_NO_SITE_ASSETS')) echo flexicontent_html::getInlineLinkOnce(\Joomla\CMS\Uri\Uri::base(true).'/components/com_flexicontent/assets/css/flexicontent.css', array('version'=>FLEXI_VHASH));
 
 		if (FLEXI_J40GE && file_exists(JPATH_SITE.DS.'media/templates/site'.DS.$app->getTemplate().DS.'css'.DS.'flexicontent.css'))
 		{
@@ -280,19 +280,19 @@ if ($add_ccs && $layout)
 	else
 	{
 		// Active module layout css (optional)
-		if (file_exists(dirname(__FILE__).DS.'tmpl'.DS.$layout.DS.$layout.'.css'))
+		if (flexicontent_html::loadModuleLayoutAssets($modulename, $layout) && file_exists(dirname(__FILE__).DS.'tmpl'.DS.$layout.DS.$layout.'.css'))
 		{
 			$wa->registerAndUseStyle($modulename.'.layout.'.$layout, 'modules/'.$modulename.'/tmpl/'.$layout.'/'.$layout.'.css', array('version' => FLEXI_VHASH));
 		}
 
 		// Module 's core CSS
-		if (file_exists(dirname(__FILE__).DS.'tmpl_common'.DS.'module.css'))
+		if (!defined('FLEXI_NO_SITE_ASSETS') && file_exists(dirname(__FILE__).DS.'tmpl_common'.DS.'module.css'))
 		{
 			$wa->registerAndUseStyle($modulename.'.module', 'modules/'.$modulename.'/tmpl_common/module.css', array('version' => FLEXI_VHASH));
 		}
 
 		// Component CSS with optional override
-		$wa->registerAndUseStyle('flexicontent.core', 'components/com_flexicontent/assets/css/flexicontent.css', array('version' => FLEXI_VHASH));
+		if (!defined('FLEXI_NO_SITE_ASSETS')) $wa->registerAndUseStyle('flexicontent.core', 'components/com_flexicontent/assets/css/flexicontent.css', array('version' => FLEXI_VHASH));
 		if (FLEXI_J40GE && file_exists(JPATH_SITE.DS.'media/templates/site'.DS.$app->getTemplate().DS.'css'.DS.'flexicontent.css'))
 		{
 			$wa->registerAndUseStyle('flexicontent.template.'.$app->getTemplate(), 'media/templates/site/'.$app->getTemplate().'/css/flexicontent.css', array('version' => FLEXI_VHASH));

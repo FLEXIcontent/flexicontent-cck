@@ -236,7 +236,7 @@ class plgFlexicontent_fieldsMediafile extends FCField
 					elem_container_prefix: '".$resize_cfg->element_class_prefix."'
 				}";
 
-			$document->getWebAssetManager()->addInlineScript("
+			if (!defined('FLEXI_NO_SITE_ASSETS')) $document->getWebAssetManager()->addInlineScript("
 			FlexiForm.ready(function()
 			{
 				fc_attachSingleSlider(".$thumb_size_slider_cfg.", ".$thumb_size_resizer.");
@@ -382,7 +382,7 @@ class plgFlexicontent_fieldsMediafile extends FCField
 				'previewAlways' => $form_file_preview === 1,
 				'defaults' => array('file-access' => '1', 'secure' => (string) $secure_default, 'stamp' => (string) $stamp_default),
 			);
-			$document->addScript(\Joomla\CMS\Uri\Uri::root(true) . '/components/com_flexicontent/assets/js/media-repeater.js', array('version' => FLEXI_VHASH));
+			if (!defined('FLEXI_NO_SITE_ASSETS')) $document->addScript(\Joomla\CMS\Uri\Uri::root(true) . '/components/com_flexicontent/assets/js/media-repeater.js', array('version' => FLEXI_VHASH));
 			$js .= $this->buildValueRepeater($field, $elementid, $fieldname, $max_values, $add_ctrl_btns, $config, 'fcfield_media_rows');
 
 			$remove_button = '
@@ -454,10 +454,13 @@ class plgFlexicontent_fieldsMediafile extends FCField
 		{
 			$js_added = true;
 
-			\Joomla\CMS\Language\Text::script('PLG_FLEXICONTENT_FIELDS_MEDIAFILE_RESPONSE_PARSING_FAILED', true);
-			\Joomla\CMS\Language\Text::script('PLG_FLEXICONTENT_FIELDS_MEDIAFILE_FILE_NOT_FOUND', true);
-			\Joomla\CMS\Language\Text::script('FLEXI_FIELD_MEDIAFILE_LOADING_PERCENT');
-			\Joomla\CMS\Language\Text::script('FLEXI_PLEASE_UPLOAD_A_FILE', true);
+			if (!defined('FLEXI_NO_SITE_ASSETS'))
+			{
+				\Joomla\CMS\Language\Text::script('PLG_FLEXICONTENT_FIELDS_MEDIAFILE_RESPONSE_PARSING_FAILED', true);
+				\Joomla\CMS\Language\Text::script('PLG_FLEXICONTENT_FIELDS_MEDIAFILE_FILE_NOT_FOUND', true);
+				\Joomla\CMS\Language\Text::script('FLEXI_FIELD_MEDIAFILE_LOADING_PERCENT');
+				\Joomla\CMS\Language\Text::script('FLEXI_PLEASE_UPLOAD_A_FILE', true);
+			}
 
 			//flexicontent_html::loadFramework('wavesurfer');
 			flexicontent_html::loadFramework('flexi-lib');
@@ -465,10 +468,10 @@ class plgFlexicontent_fieldsMediafile extends FCField
 			if (!\Joomla\CMS\HTML\HTMLHelper::getServiceRegistry()->hasService('fcuploader')) {
 				\Joomla\CMS\HTML\HTMLHelper::getServiceRegistry()->register('fcuploader', 'JHtmlFcuploader');
 			}
-			$document->getWebAssetManager()->registerAndUseScript('plg_flexicontent_fields_mediafile.wavesurfer', 'components/com_flexicontent/librairies/wavesurfer/wavesurfer.min.js', array('version' => '7.12.12'));
+			if (!defined('FLEXI_NO_SITE_ASSETS')) $document->getWebAssetManager()->registerAndUseScript('plg_flexicontent_fields_mediafile.wavesurfer', 'components/com_flexicontent/librairies/wavesurfer/wavesurfer.min.js', array('version' => '7.12.12'));
 			flexicontent_html::loadFramework('icons');
 			flexicontent_html::loadFramework('media-field-controls');
-			$document->getWebAssetManager()->registerAndUseScript('plg_flexicontent_fields_mediafile.form', 'plugins/flexicontent_fields/mediafile/js/form.js', array('version' => filemtime(JPATH_ROOT . '/plugins/flexicontent_fields/mediafile/js/form.js')));
+			if (!defined('FLEXI_NO_SITE_ASSETS')) $document->getWebAssetManager()->registerAndUseScript('plg_flexicontent_fields_mediafile.form', 'plugins/flexicontent_fields/mediafile/js/form.js', array('version' => filemtime(JPATH_ROOT . '/plugins/flexicontent_fields/mediafile/js/form.js')));
 
 			$js .= "
 			FlexiForm.ready(function()
@@ -490,8 +493,11 @@ class plgFlexicontent_fieldsMediafile extends FCField
 		}
 
 		// Add field's CSS / JS
-		if ($js)  $document->getWebAssetManager()->addInlineScript($js);
-		if ($css) $document->getWebAssetManager()->addInlineStyle($css);
+		if (!defined('FLEXI_NO_SITE_ASSETS'))
+		{
+			if ($js)  $document->getWebAssetManager()->addInlineScript($js);
+			if ($css) $document->getWebAssetManager()->addInlineStyle($css);
+		}
 
 
 		/**
@@ -519,7 +525,7 @@ class plgFlexicontent_fieldsMediafile extends FCField
 
 		// Use inline media field
 		if ($use_myfiles == 4) {
-			$document->getWebAssetManager()->addInlineScript('
+			if (!defined('FLEXI_NO_SITE_ASSETS')) $document->getWebAssetManager()->addInlineScript('
 				function jInsertFieldValue(value, id)
 				{
 					var box = FlexiMediaField.row(document.getElementById(id));
@@ -713,7 +719,7 @@ class plgFlexicontent_fieldsMediafile extends FCField
 		if ( empty($tooltips_added[$field->id]) )
 		{
 			$add_tooltips = ComponentHelper::getParams( 'com_flexicontent' )->get('add_tooltips', 1);
-			if ($add_tooltips) \Joomla\CMS\HTML\HTMLHelper::_('bootstrap.tooltip');
+			if (!defined('FLEXI_NO_SITE_ASSETS') && $add_tooltips) \Joomla\CMS\HTML\HTMLHelper::_('bootstrap.tooltip');
 			$tooltips_added[$field->id] = true;
 		}
 
@@ -798,9 +804,9 @@ class plgFlexicontent_fieldsMediafile extends FCField
 			$wam = \Joomla\CMS\Factory::getApplication()->getDocument()->getWebAssetManager();
 			if (!$wam->assetExists('script', 'fcfile_glightbox'))
 			{
-				$wam->registerScript('fcfile_glightbox', 'components/com_flexicontent/assets/js/fcfile_glightbox.js', array('version' => FLEXI_VHASH));
+				if (!defined('FLEXI_NO_SITE_ASSETS')) $wam->registerScript('fcfile_glightbox', 'components/com_flexicontent/assets/js/fcfile_glightbox.js', array('version' => FLEXI_VHASH));
 			}
-			$wam->useScript('fcfile_glightbox');
+			if (!defined('FLEXI_NO_SITE_ASSETS')) $wam->useScript('fcfile_glightbox');
 		}
 
 		// Add needed JS/CSS
@@ -810,11 +816,14 @@ class plgFlexicontent_fieldsMediafile extends FCField
 			$js_added = true;
 			$document = Factory::getApplication()->getDocument();
 
-			\Joomla\CMS\Language\Text::script('PLG_FLEXICONTENT_FIELDS_MEDIAFILE_RESPONSE_PARSING_FAILED', false);
-			\Joomla\CMS\Language\Text::script('PLG_FLEXICONTENT_FIELDS_MEDIAFILE_FILE_NOT_FOUND', false);
-			\Joomla\CMS\Language\Text::script('FLEXI_FIELD_MEDIAFILE_LOADING_PERCENT');
-			\Joomla\CMS\Language\Text::script('FLEXI_FIELD_MEDIAFILE_PREVIEW_MISSING');
-			\Joomla\CMS\Language\Text::script('FLEXI_FIELD_MEDIAFILE_PLAYBACK_LOAD_FAILED');
+			if (!defined('FLEXI_NO_SITE_ASSETS'))
+			{
+				\Joomla\CMS\Language\Text::script('PLG_FLEXICONTENT_FIELDS_MEDIAFILE_RESPONSE_PARSING_FAILED', false);
+				\Joomla\CMS\Language\Text::script('PLG_FLEXICONTENT_FIELDS_MEDIAFILE_FILE_NOT_FOUND', false);
+				\Joomla\CMS\Language\Text::script('FLEXI_FIELD_MEDIAFILE_LOADING_PERCENT');
+				\Joomla\CMS\Language\Text::script('FLEXI_FIELD_MEDIAFILE_PREVIEW_MISSING');
+				\Joomla\CMS\Language\Text::script('FLEXI_FIELD_MEDIAFILE_PLAYBACK_LOAD_FAILED');
+			}
 
 			//flexicontent_html::loadFramework('wavesurfer');
 			flexicontent_html::loadFramework('flexi-lib');
@@ -822,13 +831,16 @@ class plgFlexicontent_fieldsMediafile extends FCField
 			if (!\Joomla\CMS\HTML\HTMLHelper::getServiceRegistry()->hasService('fcuploader')) {
 				\Joomla\CMS\HTML\HTMLHelper::getServiceRegistry()->register('fcuploader', 'JHtmlFcuploader');
 			}
-			$document->getWebAssetManager()->registerAndUseScript('plg_flexicontent_fields_mediafile.wavesurfer', 'components/com_flexicontent/librairies/wavesurfer/wavesurfer.min.js', array('version' => '7.12.12'));
-			$document->getWebAssetManager()->registerAndUseScript('plg_flexicontent_fields_mediafile.view', 'plugins/flexicontent_fields/mediafile/js/view.js', array('version' => filemtime(JPATH_ROOT . '/plugins/flexicontent_fields/mediafile/js/view.js')));
+			if (!defined('FLEXI_NO_SITE_ASSETS'))
+			{
+				$document->getWebAssetManager()->registerAndUseScript('plg_flexicontent_fields_mediafile.wavesurfer', 'components/com_flexicontent/librairies/wavesurfer/wavesurfer.min.js', array('version' => '7.12.12'));
+				$document->getWebAssetManager()->registerAndUseScript('plg_flexicontent_fields_mediafile.view', 'plugins/flexicontent_fields/mediafile/js/view.js', array('version' => filemtime(JPATH_ROOT . '/plugins/flexicontent_fields/mediafile/js/view.js')));
+			}
 			//$document->addScript(\Joomla\CMS\Uri\Uri::root(true) . '/components/com_flexicontent/assets/js/pako.min.js', array('version' => FLEXI_VHASH));
 			//$document->addScript(\Joomla\CMS\Uri\Uri::root(true) . '/components/com_flexicontent/assets/js/pako_deflate.min.js', array('version' => FLEXI_VHASH));
 			//$document->addScript(\Joomla\CMS\Uri\Uri::root(true) . '/components/com_flexicontent/assets/js/pako_inflate.min.js', array('version' => FLEXI_VHASH));
 
-			$document->getWebAssetManager()->addInlineScript("
+			if (!defined('FLEXI_NO_SITE_ASSETS')) $document->getWebAssetManager()->addInlineScript("
 			FlexiForm.ready(function()
 			{
 				audio_spectrum_conf['" . $field_name_js . "'] = [];
@@ -982,9 +994,9 @@ class plgFlexicontent_fieldsMediafile extends FCField
 			$wam = \Joomla\CMS\Factory::getApplication()->getDocument()->getWebAssetManager();
 			if (!$wam->assetExists('script', 'fcfile_glightbox'))
 			{
-				$wam->registerScript('fcfile_glightbox', 'components/com_flexicontent/assets/js/fcfile_glightbox.js', array('version' => FLEXI_VHASH));
+				if (!defined('FLEXI_NO_SITE_ASSETS')) $wam->registerScript('fcfile_glightbox', 'components/com_flexicontent/assets/js/fcfile_glightbox.js', array('version' => FLEXI_VHASH));
 			}
-			$wam->useScript('fcfile_glightbox');
+			if (!defined('FLEXI_NO_SITE_ASSETS')) $wam->useScript('fcfile_glightbox');
 		}
 
 		// Do not convert the array to string if field is in a group, and do not add: FIELD's opentag, closetag, value separator
@@ -1017,7 +1029,7 @@ class plgFlexicontent_fieldsMediafile extends FCField
 			}
 
 			$is_csv_export = $prop == 'csv_export';
-			if ($values_list_placement && !$is_csv_export)
+			if (!defined('FLEXI_NO_SITE_ASSETS') && $values_list_placement && !$is_csv_export)
 			{
 				$ff_slider_tagid = 'fcfile_slider_' . $item->id . '_' . $field->id;
 				$ff_slider_title = \Joomla\CMS\Language\Text::_($values_slider_title);
@@ -2100,7 +2112,7 @@ class plgFlexicontent_fieldsMediafile extends FCField
 		$data->desc    = $desc;
 		$data->mailto  = $mailto;
 
-		$document->getWebAssetManager()->registerAndUseStyle('plg_flexicontent_fields_mediafile.flexicontent', 'components/com_flexicontent/assets/css/flexicontent.css', array('version' => FLEXI_VHASH));
+		if (!defined('FLEXI_NO_SITE_ASSETS')) $document->getWebAssetManager()->registerAndUseStyle('plg_flexicontent_fields_mediafile.flexicontent', 'components/com_flexicontent/assets/css/flexicontent.css', array('version' => FLEXI_VHASH));
 		include('file'.DS.'share_form.php');
 		$session->set('com_flexicontent.formtime', time());
 	}
@@ -2329,7 +2341,7 @@ class plgFlexicontent_fieldsMediafile extends FCField
 			return $this->share_file_form();
 		}
 
-		$document->getWebAssetManager()->registerAndUseStyle('plg_flexicontent_fields_mediafile.flexicontent', 'components/com_flexicontent/assets/css/flexicontent.css', array('version' => FLEXI_VHASH));
+		if (!defined('FLEXI_NO_SITE_ASSETS')) $document->getWebAssetManager()->registerAndUseStyle('plg_flexicontent_fields_mediafile.flexicontent', 'components/com_flexicontent/assets/css/flexicontent.css', array('version' => FLEXI_VHASH));
 		include('file'.DS.'share_result.php');
 	}
 

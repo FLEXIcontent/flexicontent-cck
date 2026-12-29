@@ -456,5 +456,5 @@ $js = ""
 	});
 ");
 
-if ($js) $document->getWebAssetManager()->addInlineScript($js);
+if (!defined('FLEXI_NO_SITE_ASSETS') && $js) $document->getWebAssetManager()->addInlineScript($js);
 

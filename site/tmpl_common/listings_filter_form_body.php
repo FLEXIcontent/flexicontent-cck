@@ -22,10 +22,17 @@ if ($this->params->get('show_alpha', 1)) :
 	echo $this->loadTemplate('alpha');
 endif;
 
-$limit_selector = flexicontent_html::limit_selector( $this->params, $formname='adminForm', $autosubmit=1 );
-$orderby_selector = flexicontent_html::orderby_selector( $this->params, $formname='adminForm', $autosubmit=1, $extra_order_types=array(), $sfx='');
-$orderby_selector_2nd = flexicontent_html::orderby_selector( $this->params, $formname='adminForm', $autosubmit=1, $extra_order_types=array(), $sfx='_2nd');
-$clayout_selector = flexicontent_html::layout_selector( $this->params, $formname='adminForm', $autosubmit=1, 'clayout');
+if (defined('FLEXI_NO_SITE_ASSETS'))
+{
+	$limit_selector = $orderby_selector = $orderby_selector_2nd = $clayout_selector = '';
+}
+else
+{
+	$limit_selector = flexicontent_html::limit_selector( $this->params, $formname='adminForm', $autosubmit=1 );
+	$orderby_selector = flexicontent_html::orderby_selector( $this->params, $formname='adminForm', $autosubmit=1, $extra_order_types=array(), $sfx='');
+	$orderby_selector_2nd = flexicontent_html::orderby_selector( $this->params, $formname='adminForm', $autosubmit=1, $extra_order_types=array(), $sfx='_2nd');
+	$clayout_selector = flexicontent_html::layout_selector( $this->params, $formname='adminForm', $autosubmit=1, 'clayout');
+}
 
 $tooltip_class = 'hasTooltip';
 
