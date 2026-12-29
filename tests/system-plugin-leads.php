@@ -189,7 +189,7 @@ namespace {
         final class SystemPluginFixture {
             public $extension = "com_flexicontent", $cparams, $params;
             public function __construct() { $this->cparams = new Registry(array("autoflogin" => 1)); $this->params = new Registry; }
-            private function handleSerialized() {} private function checkinRecords() {} private function handleExpiredItems() {}
+            private function handleSerialized() {} private function checkinRecords() {} private function handleScheduledItems() {} private function handleExpiredItems() {}
             private function handleFileTranfers() {} private function _loadFcHelpersAndLanguage() {}
             public $_new_file_link_records, $_stored_file_links = array(), $_file_link_rule = array("stored" => null, "owner" => 0), $users = array();
             public function _getUserById($id) { return isset($this->users[$id]) ? $this->users[$id] : null; }

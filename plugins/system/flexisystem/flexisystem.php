@@ -357,10 +357,14 @@ class plgSystemFlexisystem extends CMSPlugin
 		// (a.1) (Auto) Check-in DB table records according to time limits set
 		$this->checkinRecords();
 
-		// (a.2) (Auto) Change item state, e.g. archive expired items (publish_down date exceeded)
+		// (a.2) (Auto) Clear the stored pages if the publication of an item or module has started or ended.
+		// Do this before (a.3), which may remove the end date
+		$this->handleScheduledItems();
+
+		// (a.3) (Auto) Change item state, e.g. archive expired items (publish_down date exceeded)
 		$this->handleExpiredItems();
 
-		// (a.3) (Auto) Transfer files to external servers
+		// (a.4) (Auto) Transfer files to external servers
 		$this->handleFileTranfers();
 
 		if ($print_logging_info) $fc_run_times['auto_checkin_auto_state'] = round(1000000 * 10 * (microtime(true) - $start_microtime)) / 10;
@@ -1641,6 +1645,70 @@ if ($document !== null && method_exists($document, 'getWebAssetManager')) {
 
 	/**
 	 * Utility function:
+	 * Clears the stored pages after the publication of an item or module has started or ended. Nothing is saved at that
+	 * time, so without this the pages stay as they are until their cache lifetime ends
+	 *
+	 * @param   bool  $changed  True if the caller knows that something changed: clear now
+	 *
+	 * @return 	void
+	 */
+	function handleScheduledItems($changed = false)
+	{
+		$app = Factory::getApplication();
+		if (!$changed && !$app->isClient('site')) return;
+		if (!$app->get('caching') && !PluginHelper::isEnabled('system', 'cache')) return;
+
+		// Do not use the lifetime of the pages for the timer, it can be very short. Memcached allows 30 days at most
+		$cache = Factory::getContainer()->get(CacheControllerFactoryInterface::class)->createCacheController('output', [
+			'defaultgroup' => 'plg_' . $this->_name . '_' . __FUNCTION__, 'caching' => true, 'lifetime' => 30 * 24 * 60
+		]);
+		$now = time();
+		list($last, $again) = $cache->get('last_check') ?: array(0, false);
+
+		// Execute every 5 minutes
+		if (!$changed && $now - $last < 5 * 60) return;
+		$cache->store(array($now, true), 'last_check');
+
+		if (!$changed) {
+			// Without a last check, look back over the lifetime of the pages
+			$db   = Factory::getContainer()->get(\Joomla\Database\DatabaseInterface::class);
+			$from = $db->quote(Factory::getDate($last ?: $now - 60 * max(24 * 60, (int) $app->get('cachetime')))->toSql());
+			$to   = $db->quote(Factory::getDate($now)->toSql());
+
+			foreach (array('#__content', '#__modules') as $table) {
+				$changed = $changed || $db->setQuery('SELECT id FROM ' . $table
+					. ' WHERE (publish_up > ' . $from . ' AND publish_up <= ' . $to . ')'
+					. ' OR (publish_down >= ' . $from . ' AND publish_down < ' . $to . ')'
+					. ' LIMIT 1')->loadResult();
+			}
+		}
+
+		// Clear a second time at the next check. A page that was being built during the first time may be stored after it
+		if ($changed || $again) $this->_clearStoredPages();
+		$cache->store(array($now, (bool) $changed), 'last_check');
+	}
+
+
+	/**
+	 * Clears the stored pages, and the parts that they are built from: the views, the filters and the output of the modules
+	 *
+	 * @return 	void
+	 */
+	private function _clearStoredPages()
+	{
+		$db      = Factory::getContainer()->get(\Joomla\Database\DatabaseInterface::class);
+		$modules = $db->setQuery('SELECT DISTINCT module FROM #__modules WHERE client_id = 0')->loadColumn();
+		$cache   = Factory::getContainer()->get(CacheControllerFactoryInterface::class)->createCacheController('callback');
+
+		// The pages must be the last
+		foreach (array_merge($modules, array('com_modules', 'com_flexicontent_items', 'com_flexicontent_filters', 'com_flexicontent', 'com_content', 'page')) as $group) {
+			$cache->clean($group);
+		}
+	}
+
+
+	/**
+	 * Utility function:
 	 * Changes state of items, e.g archives content items when some conditions (e.g. time) are applicable
 	 *
 	 * @return 	void
@@ -1687,7 +1755,10 @@ if ($document !== null && method_exists($document, 'getWebAssetManager')) {
 		$update = ' SET state = ' . $new_state . ($clear_publish_down_date ? ', publish_down = NULL' : '') . $expired;
 
 		$db->setQuery('UPDATE #__content' . $update)->execute();
+		$changed = $db->getAffectedRows();
 		$db->setQuery('UPDATE #__flexicontent_items_tmp' . $update)->execute();
+
+		if ($changed) $this->handleScheduledItems(true);
 	}
 
 
