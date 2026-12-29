@@ -39,11 +39,21 @@ $action = Route::_(FlexicontentHelperRoute::getSearchRoute(0, $itemid), true);
 $form_id = "default_form_".$module->id;
 $form_name = "default_form_".$module->id;
 
+// Both forms submit the module's configured types that are still published.
+$contenttypes = $params->get('contenttypes', array(), 'array');
+$contenttypes = array_unique(array_filter(ArrayHelper::toInteger($contenttypes)));
+$typeData = flexicontent_db::getTypeData($contenttypes, 1);
+$moduleTypes = array_intersect($contenttypes, array_keys($typeData));
+$contenttypes = array_keys($typeData);
+
 // Keep a plain search available without the advanced JavaScript controls.
 if (defined('FLEXI_NO_SITE_ASSETS'))
 {
 	?>
 	<form action="<?php echo $action; ?>" method="post" role="search">
+		<?php foreach ($moduleTypes as $typeId) : ?>
+			<input type="hidden" name="searchtypes[]" value="<?php echo (int) $typeId; ?>" />
+		<?php endforeach; ?>
 		<input type="search" name="q" aria-label="<?php echo Text::_('JSEARCH_FILTER'); ?>" value="<?php echo htmlspecialchars((string) $app->input->getString('q', ''), ENT_QUOTES, 'UTF-8'); ?>">
 		<button type="submit"><?php echo Text::_('FLEXI_GO'); ?></button>
 	</form>
@@ -166,44 +176,6 @@ $type_based_search = $show_filters === 1 || $show_txtfields === 1;
 $canseltypes = $type_based_search ? 1 : $canseltypes;
 */
 
-
-/**
- * Get Content Types allowed for user selection in the Search Form
- * Also retrieve their configuration, plus the currently selected types
- */
-
-// Get them from configuration
-$contenttypes = $params->get('contenttypes', array(), 'array');
-
-// Sanitize them as integers and as an array
-$contenttypes = ArrayHelper::toInteger($contenttypes);
-
-// Make sure these are unique too
-$contenttypes = array_unique($contenttypes);
-
-// Check for zero content types (can occur during sanitizing content ids to integers)
-foreach($contenttypes as $i => $v)
-{
-	if (!$contenttypes[$i])
-	{
-		unset($contenttypes[$i]);
-	}
-}
-
-// Force hidden content type selection if only 1 content type was initially configured
-//$canseltypes = count($contenttypes) === 1 ? 0 : $canseltypes;
-
-// Type data and configuration (parameters), if no content types specified then all will be retrieved
-$typeData = flexicontent_db::getTypeData($contenttypes, 1);
-
-// Only types that are still published limit the search, a deleted or unpublished type would make every search empty
-$moduleTypes = array_intersect($contenttypes, array_keys($typeData));
-$contenttypes = array();
-
-foreach($typeData as $tdata)
-{
-	$contenttypes[] = $tdata->id;
-}
 
 // Get Content Types to use either those currently selected in the Search Form, or those hard-configured in the search menu item
 if ($canseltypes)

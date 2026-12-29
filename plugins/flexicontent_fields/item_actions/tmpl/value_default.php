@@ -9,7 +9,7 @@ $editbutton      = $editbutton ?? '';
 $statebutton     = $statebutton ?? '';
 $deletebutton    = $deletebutton ?? '';
 $approvalbutton  = $approvalbutton ?? '';
-$btn_grp_dropdown= !empty($btn_grp_dropdown);
+$btn_grp_dropdown = !defined('FLEXI_NO_SITE_ASSETS') && !empty($btn_grp_dropdown);
 $btn_grp_class   = !empty($btn_grp_class) ? $btn_grp_class : 'icon-options';
 $container_class = !empty($container_class) ? ' ' . htmlspecialchars($container_class, ENT_QUOTES, 'UTF-8') : '';
 
@@ -27,7 +27,7 @@ if ($btn_grp_dropdown && empty($GLOBALS['__fc_item_actions_dropdown_assets']))
 {
 	$GLOBALS['__fc_item_actions_dropdown_assets'] = 1;
 
-	if (!defined('FLEXI_NO_SITE_ASSETS')) $document->addStyleDeclaration('
+	$document->addStyleDeclaration('
 		.buttons.fc-item-actions .dropdown-menu {
 			display: none;
 			top: 100% !important;
@@ -39,7 +39,7 @@ if ($btn_grp_dropdown && empty($GLOBALS['__fc_item_actions_dropdown_assets']))
 		.buttons.fc-item-actions.open > .dropdown-menu { display: block; }
 	');
 
-	if (!defined('FLEXI_NO_SITE_ASSETS')) $document->addScriptDeclaration("
+	$document->addScriptDeclaration("
 		(function () {
 			if (window.bootstrap && window.bootstrap.Dropdown) return;
 

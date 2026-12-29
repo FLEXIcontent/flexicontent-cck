@@ -795,7 +795,13 @@ class plgFlexicontent_fieldsFile extends FCField
 		$viewtext  = $allowview==2 ? $field->parameters->get( 'viewtext', 'FLEXI_FIELD_FILE_VIEW' ) : 'FLEXI_FIELD_FILE_VIEW';
 		$viewtext  = \Joomla\CMS\Language\Text::_($viewtext);
 		$viewinfo  = \Joomla\CMS\Language\Text::_('FLEXI_FIELD_FILE_VIEW_INFO', true);
-		$viewinside= $field->parameters->get( 'viewinside', 1 ) ;
+		$viewinside = $field->parameters->get('viewinside', 1);
+
+		// The GLightbox layout uses a real link. Fancybox buttons require jQuery.
+		if (defined('FLEXI_NO_SITE_ASSETS') && $viewinside == 0)
+		{
+			$viewinside = 1;
+		}
 
 		$mediapath = static::$cparams->get('media_path', 'components/com_flexicontent/medias');
 		$docspath  = static::$cparams->get('file_path', 'components/com_flexicontent/uploads');
@@ -806,22 +812,6 @@ class plgFlexicontent_fieldsFile extends FCField
 
 		// JS safe Field name
 		$field_name_js = str_replace('-', '_', $field->name);
-
-		// GLightbox is a vanilla JS lightbox: the "View inside" modal no longer needs jQuery
-		static $fc_glightbox_added = false;
-		if ($viewinside==1 && !$fc_glightbox_added)
-		{
-			$fc_glightbox_added = true;
-
-			flexicontent_html::loadFramework('glightbox');
-
-			$wam = \Joomla\CMS\Factory::getApplication()->getDocument()->getWebAssetManager();
-			if (!$wam->assetExists('script', 'fcfile_glightbox'))
-			{
-				if (!defined('FLEXI_NO_SITE_ASSETS')) $wam->registerScript('fcfile_glightbox', 'components/com_flexicontent/assets/js/fcfile_glightbox.js', array('version' => FLEXI_VHASH));
-			}
-			if (!defined('FLEXI_NO_SITE_ASSETS')) $wam->useScript('fcfile_glightbox');
-		}
 
 		// flexi-lib / jQuery is still needed by the (unchanged) e-mail sharing modal
 		static $fc_lib_added = false;
@@ -967,15 +957,16 @@ class plgFlexicontent_fieldsFile extends FCField
 		include(self::getViewPath($field->field_type, $viewlayout));
 
 		if (!empty($fancybox_needed)) flexicontent_html::loadFramework('fancybox');
-		if (!empty($glightbox_needed))
+		// Only the layout knows whether it actually rendered a view link.
+		if (!defined('FLEXI_NO_SITE_ASSETS') && !empty($glightbox_needed))
 		{
 			flexicontent_html::loadFramework('glightbox');
 			$wam = \Joomla\CMS\Factory::getApplication()->getDocument()->getWebAssetManager();
 			if (!$wam->assetExists('script', 'fcfile_glightbox'))
 			{
-				if (!defined('FLEXI_NO_SITE_ASSETS')) $wam->registerScript('fcfile_glightbox', 'components/com_flexicontent/assets/js/fcfile_glightbox.js', array('version' => FLEXI_VHASH));
+				$wam->registerScript('fcfile_glightbox', 'components/com_flexicontent/assets/js/fcfile_glightbox.js', array('version' => FLEXI_VHASH));
 			}
-			if (!defined('FLEXI_NO_SITE_ASSETS')) $wam->useScript('fcfile_glightbox');
+			$wam->useScript('fcfile_glightbox');
 		}
 
 		// Do not convert the array to string if field is in a group, and do not add: FIELD's opentag, closetag, value separator

@@ -35,7 +35,7 @@ if ($menu) $page_classes .= ' menuitem'.$menu->id;
 
 	<?php if ( $_add_btn || $_print_btn || $_mail_btn || $_csv_btn || $_feed_btn ) : ?>
 	
-		<?php if ($this->params->get('btn_grp_dropdown')) : ?>
+		<?php if (!defined('FLEXI_NO_SITE_ASSETS') && $this->params->get('btn_grp_dropdown')) : ?>
 		
 		<div class="buttons btn-group">
 		  <button type="button" class="btn dropdown-toggle" data-toggle="dropdown">

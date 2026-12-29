@@ -145,7 +145,7 @@ $microdata_itemtype_code = 'itemscope itemtype="http://schema.org/'.$microdata_i
 		<?php if ($pdfbutton || $mailbutton || $printbutton || $editbutton || $deletebutton || $statebutton || $approvalbutton) : ?>
 
 			<!-- BOF buttons -->
-			<?php if ($this->params->get('btn_grp_dropdown')) : ?>
+			<?php if (!defined('FLEXI_NO_SITE_ASSETS') && $this->params->get('btn_grp_dropdown')) : ?>
 
 			<div class="buttons btn- ">
 			  <button type="button" class="btn dropdown-toggle" data-toggle="dropdown">

@@ -2649,6 +2649,12 @@ if ($document !== null && method_exists($document, 'getWebAssetManager')) {
 			return true;
 		}
 
+		// Leave Joomla's frontend form intact. Omit the entire field wrapper, including
+		// unique_tmp_itemid, so onContentAfterSave preserves unsubmitted field values.
+		if ($app->isClient('site') && defined('FLEXI_NO_SITE_ASSETS')) {
+			return true;
+		}
+
 		// Check for empty data, create empty object
 		if (!$data) {
 			$data = new stdClass();

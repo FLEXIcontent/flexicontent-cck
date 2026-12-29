@@ -35,4 +35,40 @@ namespace {
     $start = strpos($src, 'if (trim($directory');
     eval(substr($src, $start, strpos($src, "\n\t\t}", $start) + 4 - $start));
     if ($value !== 'sharing_button') throw new RuntimeException('Toolbar default is not a file name');
+
+    // A file value alone does not imply that the layout will show a View link.
+    $fields = dirname(__DIR__) . '/plugins/flexicontent_fields/';
+    foreach (['file', 'mediafile'] as $type) {
+        $source = file_get_contents($fields . "$type/$type.php");
+        $render = strpos($source, 'include(self::getViewPath', strpos($source, '$viewinside'));
+        $loader = strpos($source, "loadFramework('glightbox')");
+        if (!$render || !$loader || $loader < $render || strpos($source, "'fcfile_glightbox'") < $render) {
+            throw new RuntimeException("$type loads GLightbox before the layout decides whether it needs it");
+        }
+    }
+
+    // Run the field's view-mode selection and the actual View button markup with no frontend assets.
+    define('FLEXI_NO_SITE_ASSETS', true);
+    foreach (['file/InlineBoxes', 'mediafile/InlineBoxes', 'mediafile/InlineBoxes_fa'] as $case) {
+        [$type, $layout] = explode('/', $case);
+        $source = file_get_contents($fields . "$type/$type.php");
+        $field = (object) ['parameters' => new class {
+            public function get($name, $default) { return $name === 'viewinside' ? '0' : $default; }
+        }];
+        $start = strpos($source, '$viewinside');
+        eval(substr($source, $start, strpos($source, '$mediapath', $start) - $start));
+        $template = file_get_contents($fields . "$type/tmpl/value_$layout.php");
+        $start = strpos($template, '$view_link = $dl_link');
+        $actions_arr = [];
+        $dl_link = '/download?id=1';
+        $viewtext = $viewinfo = 'View';
+        $lightbox_title = $file_classes = '';
+        $compact_display = 0;
+        eval(substr($template, $start, strpos($template, '$fancybox_needed', $start) - $start));
+        $link = $actions_arr[0] ?? '';
+        if (!str_contains($link, '<a href="/download?id=1&amp;method=view"')
+            || !str_contains($link, 'fcfile_glightbox') || str_contains($link, 'onclick=')) {
+            throw new RuntimeException("$case needs a working link without Fancybox");
+        }
+    }
 }

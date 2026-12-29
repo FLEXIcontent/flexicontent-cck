@@ -48,15 +48,39 @@ foreach (['site/views/search/view.html.php', 'plugins/search/flexiadvsearch/flex
     }
 }
 
-// The search module sends its types that are still published. No type is sent if none is left, or if none was selected
-$src = str_replace("\r\n", "\n", file_get_contents($root . '/modules/mod_flexiadvsearch/tmpl/default.php'));
-$start = strpos($src, '$typeData = flexicontent_db::getTypeData($contenttypes, 1);');
-$code = substr($src, $start, strpos($src, '$contenttypes = array();', $start) - $start);
-foreach ([[[2], [2]], [[2, 7], [2]], [[7], []], [[], []]] as [$contenttypes, $expected]) {
-    if (eval($code . 'return array_values($moduleTypes);') !== $expected) {
-        throw new RuntimeException('The search module sends wrong types for ' . json_encode($contenttypes));
+// Submit the plain form and then search again from the results page.
+// A type excluded by the module must stay excluded on both requests.
+define('FLEXI_NO_SITE_ASSETS', true);
+class Text {
+    public static function _($key) { return $key; }
+}
+class PlainSearch {
+    public $action = '/search', $searchword = 'catalog', $searchTypeScope;
+    public function __construct(public array $types) {}
+    public function get($name, ...$args) { return $this->types; }
+    public function getString($name, $fallback) { return $this->searchword; }
+    public function submit($file, $start) {
+        $src = file_get_contents(dirname(__DIR__) . '/' . $file);
+        $offset = strpos($src, $start);
+        $params = $this;
+        $app = (object) ['input' => $this];
+        $action = $this->action;
+        ob_start();
+        eval(substr($src, $offset, strpos($src, '$txtmode =', $offset) - $offset));
+        $html = ob_get_clean();
+        if (!str_contains($html, 'name="q"') || str_contains($html, '<script')) {
+            throw new RuntimeException("Expected a plain search form in $file");
+        }
+        preg_match_all('/name="searchtypes\[\]"\s+value="(\d+)"/', $html, $matches);
+        return array_map('intval', $matches[1]);
     }
 }
-if (strpos($src, 'foreach ($moduleTypes as $typeId)') === false) {
-    throw new RuntimeException('The search module does not send its types');
+foreach ([[[2], [2]], [[2, 7, 3, 2], [2, 3]], [[7], []], [[], []]] as [$types, $expected]) {
+    $plain = new PlainSearch($types);
+    $scope = $plain->submit('modules/mod_flexiadvsearch/tmpl/default.php', '$contenttypes = $params->get(');
+    [, , , $plain->searchTypeScope] = flexicontent_db::searchTypes(flexicontent_db::getTypeData(), $scope, []);
+    $again = $plain->submit('site/views/search/tmpl/default_form.php', "if (defined('FLEXI_NO_SITE_ASSETS'))");
+    if ($scope !== $expected || $again !== $expected) {
+        throw new RuntimeException('Plain search lost its types ' . json_encode([$types, $scope, $again]));
+    }
 }

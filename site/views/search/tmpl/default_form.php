@@ -13,6 +13,9 @@ if (defined('FLEXI_NO_SITE_ASSETS'))
 {
 	?>
 	<form action="<?php echo $this->action; ?>" method="post" role="search">
+		<?php foreach ($this->searchTypeScope as $typeId) : ?>
+			<input type="hidden" name="searchtypes[]" value="<?php echo (int) $typeId; ?>" />
+		<?php endforeach; ?>
 		<input type="search" name="q" aria-label="<?php echo Text::_('JSEARCH_FILTER'); ?>" value="<?php echo htmlspecialchars((string) $this->searchword, ENT_QUOTES, 'UTF-8'); ?>">
 		<button type="submit"><?php echo Text::_('FLEXI_GO'); ?></button>
 	</form>

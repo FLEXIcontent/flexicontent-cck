@@ -492,6 +492,9 @@ namespace {
         'after save: empty form defaults do not overwrite the creator or creation time stored by Joomla');
     $check(count(FlexicontentModelItem::$stored) === 1 && FlexicontentModelItem::$stored[0]['id'] === 96 && FlexicontentModelItem::$stored[0]['type_id'] === 2, 'after save: a new article gets the type of the article form');
 
+    define('FLEXI_NO_SITE_ASSETS', true);
+    $check($prepare('site') === 'left alone', 'form: the frontend opt-out skips the field wrapper and its hidden upload ID');
+
     restore_error_handler();
     if ($failures) { fwrite(STDERR, implode(PHP_EOL, $failures) . PHP_EOL . count($failures) . ' of ' . $checks . " checks failed\n"); exit(1); }
     echo $checks . " checks passed\n";

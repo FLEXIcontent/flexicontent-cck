@@ -431,6 +431,13 @@ namespace {
     $check($custom(95, array(), true) === array(), 'fields: a new article has none either');
     $check($custom(95, array('custom' => array('subtitle' => array('Posted'))), true) === array('subtitle' => array('Posted')), 'fields: posted values of a new article are used');
 
+    define('FLEXI_NO_SITE_ASSETS', true);
+    $app->client = 'site';
+    $app->input->post->data = array('jform' => array('title' => 'Changed'));
+    FlexicontentModelItem::$stored = array();
+    $plugin->onContentAfterSave('com_content.form', new FixtureArticle($edit(70)), false, $edit(70, array('title' => 'Changed')));
+    $check(FlexicontentModelItem::$stored[0]['custom'] === $stored, 'fields: the plain Joomla frontend form preserves the subtitle and both gallery values');
+
     if ($failures) { fwrite(STDERR, implode(PHP_EOL, $failures) . PHP_EOL . count($failures) . ' of ' . $checks . " checks failed\n"); exit(1); }
     echo $checks . " checks passed\n";
 }

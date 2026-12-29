@@ -128,6 +128,20 @@ namespace {
 			throw new RuntimeException('Incorrect ownership of a template or module asset');
 		}
 
+		// A configured dropdown still has to expose its links without Bootstrap.
+		$field = new stdClass;
+		$prop = 'display';
+		$btn_grp_dropdown = true;
+		$printbutton = '<a href="/print">Print</a>';
+		$mailbutton = '<a href="/email">Email</a>';
+		$editbutton = '<a href="/edit">Edit</a>';
+		require __DIR__ . '/../plugins/flexicontent_fields/item_actions/tmpl/value_default.php';
+		$actions = $field->display[0];
+		if (str_contains($actions, 'dropdown') || !str_contains($actions, $printbutton)
+			|| !str_contains($actions, $mailbutton) || !str_contains($actions, $editbutton)) {
+			throw new RuntimeException('The site opt-out must show the item actions inline');
+		}
+
 		$display_comments = $display_pdf = $display_print = false;
 		$display_resizer = true;
 		$view = 'item';
