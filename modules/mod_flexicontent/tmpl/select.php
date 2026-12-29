@@ -49,19 +49,14 @@ $container_id = $module->id . (count($catdata_arr)>1 && $catdata ? '_'.$catdata-
 	<form class="mod_flexicontent<?php echo htmlspecialchars((string) $params->get('moduleclass_sfx'), ENT_QUOTES, 'UTF-8'); ?>" name="select_form_<?php echo $module->id; ?>" id="select_form_<?php echo $module->id; ?>">
 	<?php
 	$attribs = array('class' => 'use_select2_lib', 'onchange' => 'window.location=this.form.select_list_'.$module->id.'.value;');
-	$options = array();
-	$options[] = \Joomla\CMS\HTML\HTMLHelper::_('select.option', '', \Joomla\CMS\Language\Text::_('FLEXI_PLEASE_SELECT'));
-	
-	$ord_count = 0;
+
+	// One entry per ordering. An entry without 'text' is listed without a group title, 'select.groupedlist' encodes the titles
+	$groups = array();
+	$groups[] = array('items' => array(\Joomla\CMS\HTML\HTMLHelper::_('select.option', '', \Joomla\CMS\Language\Text::_('FLEXI_PLEASE_SELECT'))));
+
 	foreach ($ordering as $ord) :
-		$ord_count++;
-		
-		if ($ordering_addtitle && $ord) :
-			if ($ord_count > 1)
-				$options[] = \Joomla\CMS\HTML\HTMLHelper::_('select.optgroup', '' );
-			$options[] = \Joomla\CMS\HTML\HTMLHelper::_('select.optgroup', (isset($ord_titles[$ord]) ? $ord_titles[$ord] : $ord) );
-		endif;
-		
+		$options = array();
+
 		if (isset($list[$ord]['featured'])) :
 			foreach ($list[$ord]['featured'] as $item) :
 				$options[] = \Joomla\CMS\HTML\HTMLHelper::_('select.option', $item->link, $item->title);
@@ -73,10 +68,16 @@ $container_id = $module->id . (count($catdata_arr)>1 && $catdata ? '_'.$catdata-
 				$options[] = \Joomla\CMS\HTML\HTMLHelper::_('select.option', $item->link, $item->title);
 			endforeach;
 		endif;
-		
+
+		$group = array('items' => $options);
+		if ($ordering_addtitle && $ord) :
+			$group['text'] = html_entity_decode(isset($ord_titles[$ord]) ? $ord_titles[$ord] : $ord, ENT_QUOTES, 'UTF-8');
+		endif;
+		$groups[] = $group;
+
 	endforeach;
-	
-	echo \Joomla\CMS\HTML\HTMLHelper::_('select.genericlist', $options, 'select_list_'.$module->id, $attribs, 'value', 'text', null);
+
+	echo \Joomla\CMS\HTML\HTMLHelper::_('select.groupedlist', $groups, 'select_list_'.$module->id, array('list.attr' => $attribs));
 	?>
 	</form>
 

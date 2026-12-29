@@ -81,6 +81,7 @@ jobs:
           php -d error_reporting=-1 tests/module-category.php
           php -d error_reporting=-1 tests/module-cache-by-page.php
           php -d error_reporting=-1 tests/module-stable-order.php
+          php -d error_reporting=-1 tests/module-select-groups.php
           php -d error_reporting=-1 tests/search-snippets.php
           php -d error_reporting=-1 tests/admin-lookups.php
           php -d error_reporting=-1 tests/field-list-lookups.php
