@@ -1208,6 +1208,19 @@ return $html;
 	}
 
 
+	private static function useCategoryRanking($db)
+	{
+		if (!method_exists($db, 'isMariaDb')) return false;
+
+		$version = $db->getVersion();
+		if (!$db->isMariaDb()) return version_compare($version, '8.0.0', '>=');
+
+		// On MariaDB 11.4, 11.8 and 13.0, ranking all matches was slower on large lists
+		// than the existing limited queries. Keep ranking on the MariaDB 10 series only.
+		return version_compare($version, '10.2.0', '>=') && version_compare($version, '11.0', '<');
+	}
+
+
 	/**
 	 * Rank each published category assignment independently. A shared item can
 	 * occupy a place in several lists. Preserve the configured order and empty lists.
@@ -2816,8 +2829,7 @@ return $html;
 		if (count($multiquery_cats) > 1 && $count >= 0 && !$orderby_join
 			&& trim($idOrder) !== '' && stripos($idOrder, 'RAND(') === false
 			&& !array_intersect(['rated', 'commented', 'field'], $ordering)
-			&& method_exists($db, 'isMariaDb')
-			&& version_compare($db->getVersion(), $db->isMariaDb() ? '10.2.0' : '8.0.0', '>='))
+			&& self::useCategoryRanking($db))
 		{
 			$idsByCategory = self::categoryPageIds($db, array_keys($multiquery_cats), $idFrom, $idOrder, $offset_items, $count, $totals,
 				$joinaccess || $join_favs || $join_date || $join_field_filters);

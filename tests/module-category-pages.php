@@ -61,6 +61,26 @@ if (PHP_VERSION_ID < 80100)
 	$fields->setAccessible(true);
 }
 
+// Keep the original per-category queries where ranking is unavailable or slower.
+$ranking = new ReflectionMethod(modFlexicontentHelper::class, 'useCategoryRanking');
+if (PHP_VERSION_ID < 80100) $ranking->setAccessible(true);
+if ($ranking->invoke(null, new stdClass)) throw new RuntimeException('Unknown driver enabled ranking');
+$driver = new class {
+	public $maria;
+	public $version;
+	public function isMariaDb() { return $this->maria; }
+	public function getVersion() { return $this->version; }
+};
+foreach ([
+	[false, '5.7.44', false], [false, '8.0.0', true], [false, '9.7.4', true],
+	[true, '10.1.48-MariaDB', false], [true, '10.2.1-MariaDB', true], [true, '10.11.19-MariaDB', true],
+	[true, '11.0.2-MariaDB', false], [true, '11.4.14-MariaDB', false], [true, '11.8.9-MariaDB', false],
+	[true, '13.0.2-MariaDB', false],
+] as [$driver->maria, $driver->version, $expected])
+{
+	if ($ranking->invoke(null, $driver) !== $expected) throw new RuntimeException('Wrong query path for ' . $driver->version);
+}
+
 // Item 1 is second in category 20 but belongs primarily to 10. With a limit of
 // two, main-only selection must return item 6 in its place, including at offset one.
 $assignments = [20 => [3, 1, 6], 30 => [], 10 => [1, 2, 3], 40 => []];
