@@ -182,6 +182,12 @@ if (!function_exists('fc_cat_make_picture')) {
 		$src_webp = str_replace([' ', '&amp;'], ['%20', '&'], $src_webp);
 		// $raw_src is passed to phpThumb as given: flexicontent_images::phpThumbURL() encodes it
 
+		// Reserve the space of the bundled fallback without resizing custom images.
+		if (!$img_w && !$img_h && !$raw_src && ($src === 'components/com_flexicontent/assets/images/image.png' || $src === '/components/com_flexicontent/assets/images/image.png')) {
+			$img_w = 230;
+			$img_h = 232;
+		}
+
 		$size_attrs = '';
 		if ($img_w) $size_attrs .= ' width="' . (int)$img_w . '"';
 		if ($img_h) $size_attrs .= ' height="' . (int)$img_h . '"';
