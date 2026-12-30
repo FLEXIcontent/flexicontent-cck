@@ -1684,17 +1684,27 @@ if ($document !== null && method_exists($document, 'getWebAssetManager')) {
 			if (!$changed && $this->pageCacheVersion && $now >= $state[0] && $now - $state[0] < 300) return;
 
 			// Only the writer can advance the clock or consume a pending retry.
+			$checkGroup = $group . '_checks';
 			$lock = $timer->lock('writer', $group . '_lock', 60);
 			if (!$lock->locked) {
 				// Never let a simultaneous save consume another writer's retry.
 				if ($changed) {
 					$this->_clearStoredPages();
+					$timer->clean($checkGroup);
 					$timer->remove('last_check');
 				}
 				return;
 			}
 
 			try {
+				// Saves cancel all active checks, even while the timer is being replaced.
+				// Give each check its own key so concurrent readers cannot cancel each other.
+				if (!$changed) {
+					$checkId = bin2hex(random_bytes(12));
+					// If the check cannot be protected, refresh conservatively.
+					if (!$timer->store(true, $checkId, $checkGroup)) $changed = true;
+				}
+
 				$state = $timer->get('last_check');
 				$now = time();
 				list($last, $again, $version) = (is_array($state) ? $state : []) + [0, true, null];
@@ -1724,19 +1734,36 @@ if ($document !== null && method_exists($document, 'getWebAssetManager')) {
 					$again = $changed || !$cleared;
 				}
 
-				// Joomla's Memcached driver appends an index entry even on overwrite.
-				// Remove all previous entries for this dedicated group before storing.
-				if ($app->get('cache_handler') === 'memcached' && !$timer->clean($group)) {
-					$timer->remove('last_check');
-					return;
+				// A cache backend may grant a second writer the lock after a timeout.
+				if ($changed) $timer->clean($checkGroup);
+
+				$store = function ($again) use ($timer, $group, $app, $now) {
+					// Joomla's Memcached driver appends an index entry even on overwrite.
+					// Remove previous entries for this dedicated group before storing.
+					if ($app->get('cache_handler') === 'memcached' && !$timer->clean($group)) {
+						$timer->remove('last_check');
+						return;
+					}
+
+					$next = [$now, $again, $this->pageCacheVersion];
+					if (!$timer->store($next, 'last_check') || $timer->get('last_check') !== $next) {
+						$timer->remove('last_check');
+					}
+				};
+
+				// Check both sides of the write. A save during either the queries or
+				// the write must leave a fresh page key and a pending follow-up.
+				if ($changed || (($timer->get('last_check')[2] ?? null) === $version
+					&& $timer->get($checkId, $checkGroup))) {
+					$store($again);
+					if ($changed || $timer->get($checkId, $checkGroup)) return;
 				}
 
-				$next = [$now, $again, $this->pageCacheVersion];
-				if (!$timer->store($next, 'last_check') || $timer->get('last_check') !== $next) {
-					$timer->remove('last_check');
-				}
+				$this->pageCacheVersion = bin2hex(random_bytes(12));
+				$store(true);
 			} finally {
 				$timer->unlock('writer', $group . '_lock');
+				if (isset($checkId)) $timer->remove($checkId, $checkGroup);
 			}
 		} catch (\Joomla\CMS\Cache\Exception\CacheExceptionInterface $e) {
 			// An exception must not turn a failed write into a successful check.

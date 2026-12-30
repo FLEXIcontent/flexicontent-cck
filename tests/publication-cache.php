@@ -44,30 +44,40 @@ namespace ScheduleTest {
 	class Database extends \PDO
 	{
 		private $sql;
-		public $queries = 0;
+		public $queries = 0, $during;
 		public function setQuery($sql, $offset = 0, $limit = 0) {
 			$this->queries++;
 			$this->sql = str_replace('#__', 'fc_', $sql) . ($limit ? ' LIMIT ' . $limit : '');
 			return $this;
 		}
 		public function loadColumn() { return $this->query($this->sql)->fetchAll(\PDO::FETCH_COLUMN); }
-		public function loadResult() { return $this->query($this->sql)->fetchColumn(); }
+		public function loadResult() {
+			$result = $this->query($this->sql)->fetchColumn();
+			if ($run = $this->during) { $this->during = null; $run(); }
+			return $result;
+		}
 	}
 
 	class Cache
 	{
-		public $groups = [], $timer = false, $rows = 0, $fail = '', $locked = false;
-		public function get($key) {
+		public $groups = [], $timer = false, $rows = 0, $fail = '', $locked = false, $beforeStore, $checks = [], $concurrent = false;
+		public function get($key, $group = null) {
+			if ($group) return $this->checks[$key] ?? false;
 			check(!Factory::$app->get('cache_platformprefix'), 'Device split the timer');
 			return $this->timer;
 		}
 		public function lock($key, $group, $timeout) {
-			$result = (object) ['locked' => !$this->locked];
+			$result = (object) ['locked' => !$this->locked || $this->concurrent];
 			$this->locked = true;
 			return $result;
 		}
 		public function unlock($key, $group) { $this->locked = false; }
 		public function clean($group) {
+			if ($group === 'plg_flexisystem_handleScheduledItems_checks') {
+				if ($this->fail === 'cancel') return false;
+				$this->checks = [];
+				return true;
+			}
 			if ($group === 'plg_flexisystem_handleScheduledItems') {
 				if ($this->fail === 'index') return false;
 				$this->rows = 0;
@@ -78,8 +88,19 @@ namespace ScheduleTest {
 			if ($this->fail === 'throw' && $group === 'mod_news') throw new CacheFailure;
 			return $group !== $this->fail;
 		}
-		public function remove($key) { $this->timer = false; $this->rows = 0; }
-		public function store($data, $key) {
+		public function remove($key, $group = null) {
+			if ($group) { unset($this->checks[$key]); return; }
+			$this->timer = false;
+			$this->rows = 0;
+		}
+		public function store($data, $key, $group = null) {
+			if ($group) {
+				check($group === 'plg_flexisystem_handleScheduledItems_checks', 'Check must survive timer replacement');
+				if ($this->fail === 'guard') return false;
+				$this->checks[$key] = $data;
+				return true;
+			}
+			if ($run = $this->beforeStore) { $this->beforeStore = null; $run(); }
 			if ($this->fail === 'write') return false;
 			if ($this->fail === 'exception') throw new CacheFailure;
 			$this->rows++;
@@ -108,6 +129,7 @@ namespace ScheduleTest {
 		$cache->groups = [];
 		$plugin = new Plugin;
 		$plugin->handleScheduledItems();
+		check(!$cache->checks && !$cache->locked, 'Check left a token or lock behind');
 		check(Factory::$app->get('cache_platformprefix') === true, 'Platform setting leaked');
 		return $plugin->onPageCacheGetKey();
 	};
@@ -155,6 +177,42 @@ namespace ScheduleTest {
 	check(in_array('mod_news', $cache->groups, true) && end($cache->groups) === 'page', 'Missing follow-up for late component writes');
 	$visit();
 	check(!$cache->groups, 'More than one successful follow-up');
+
+	$refresh = static function ($case) use ($visit, $cache) {
+		$old = $visit(0);
+		$new = $visit();
+		check($new && $new !== $old && $visit(0) === $new, "$case did not keep a fresh page key");
+		$cache->fail = '';
+		$visit();
+		check(in_array('mod_news', $cache->groups, true) && end($cache->groups) === 'page', "$case lost the follow-up");
+		$visit();
+		check(!$cache->groups && $cache->rows === 1, "$case kept clearing or left extra timers");
+	};
+
+	// A save can finish during the queries or after the final read, just before the write.
+	$saveModule = static function () use ($save) { $save->onContentCleanCache('com_modules'); };
+	$db->during = $saveModule;
+	$refresh('Save during a quiet check');
+	$cache->beforeStore = $saveModule;
+	$refresh('Save during the timer write');
+
+	// Joomla's fallback lock can admit two writers. Only a change should expire pages.
+	$cache->concurrent = true;
+	$old = $visit(0);
+	$db->during = static function () { (new Plugin)->handleScheduledItems(); };
+	check($visit() === $old && !$cache->groups && $visit(0) === $old, 'Concurrent quiet checks expired a page');
+	$db->during = $saveModule;
+	$refresh('Concurrent writer saving a module');
+	$cache->concurrent = false;
+
+	$saveModule();
+	$db->during = static function () use ($save) { $save->handleScheduledItems(true); };
+	$refresh('Second save during a follow-up');
+	$cache->fail = 'cancel';
+	$db->during = $saveModule;
+	$refresh('Failed check cancellation');
+	$cache->fail = 'guard';
+	$refresh('Failed check registration');
 
 	foreach (['write', 'index', 'exception'] as $failure) {
 		$cache->fail = $failure;
