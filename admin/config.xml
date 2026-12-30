@@ -312,6 +312,11 @@
 				<option value="1">FLEXI_YES</option>
 			</field>
 			<field name="advcache_time" type="text" default="3600" label="FLEXI_ADV_CACHE_TIME" description="FLEXI_ADV_CACHE_TIME_DESC" />
+			<field name="" type="separator" default="FLEXI_CACHE_TRACKING_LINKS_INFO" label="" level="level4" class="alert alert-info fcpadded" />
+			<field name="cache_tracking_links" type="fcradio" default="0" label="FLEXI_CACHE_TRACKING_LINKS" description="FLEXI_CACHE_TRACKING_LINKS_DESC" class="btn-group btn-group-yesno">
+				<option value="0">FLEXI_NO</option>
+				<option value="1">FLEXI_YES</option>
+			</field>
 			<field name="recompile_core_less" type="fcradio" default="0" label="FLEXI_RECOMPILE_CORE_LESS" description="FLEXI_RECOMPILE_CORE_LESS_DESC" class="btn-group btn-group-yesno">
 				<option value="0">FLEXI_NO</option>
 				<option value="1">FLEXI_YES</option>
