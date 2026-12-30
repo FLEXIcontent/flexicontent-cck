@@ -1201,6 +1201,13 @@ return $html;
 	}
 
 
+	// Apply the same eligibility rule before limits and totals in both query paths.
+	private static function categoryCondition($perCategory, $mainOnly)
+	{
+		return 'c.published = 1' . ($perCategory && $mainOnly ? ' AND i.catid = c.id' : '');
+	}
+
+
 	/**
 	 * Rank each published category assignment independently. A shared item can
 	 * occupy a place in several lists. Preserve the configured order and empty lists.
@@ -1422,7 +1429,7 @@ return $html;
 		// *** Filter by publication state, (except for item state which is a special scope, below)
 		// ***
 
-		$categoryCondition = 'c.published = 1';
+		$categoryCondition = self::categoryCondition($apply_config_per_category, (int) $params->get('main_category_only', 0));
 		$where  = ' WHERE i.catid IN (' . flexicontent_security::viewableCategoryIdList($user, true, (bool) $show_noauth) . ')';
 		$where .= FLEXI_J16GE ? '' : ' AND i.sectionid = ' . FLEXI_SECTION;
 

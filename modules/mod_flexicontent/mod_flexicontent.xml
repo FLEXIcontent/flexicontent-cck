@@ -116,6 +116,10 @@
 				<option value="0" show_list="" hide_list="confpercat">FLEXI_NO</option>
 				<option value="1" show_list="confpercat" hide_list="">FLEXI_YES</option>
 			</field>
+			<field name="main_category_only" type="radio" default="0" label="FLEXI_MOD_MAIN_CATEGORY_ONLY" description="FLEXI_MOD_MAIN_CATEGORY_ONLY_DESC" class="confpercat btn-group">
+				<option value="0">FLEXI_NO</option>
+				<option value="1">FLEXI_YES</option>
+			</field>
 			<field name="skip_category_if_noitems" type="radio" default="0" label="FLEXI_MOD_SKIP_CATEGORY_IF_NOITEMS" description="FLEXI_MOD_SKIP_CATEGORY_IF_NOITEMS_DESC" class="confpercat btn-group">
 				<option value="0">FLEXI_NO</option>
 				<option value="1">FLEXI_YES</option>

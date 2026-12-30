@@ -39,41 +39,54 @@ $db = new class extends PDO {
 		return $this->query($this->sql)->fetchAll(PDO::FETCH_OBJ);
 	}
 };
-$db->exec('CREATE TABLE items (id INTEGER PRIMARY KEY, published INTEGER);
+$db->exec('CREATE TABLE items (id INTEGER PRIMARY KEY, published INTEGER, catid INTEGER);
 	CREATE TABLE categories (id INTEGER PRIMARY KEY, published INTEGER);
 	CREATE TABLE assignments (itemid INTEGER, catid INTEGER, ordering INTEGER);
-	INSERT INTO items VALUES (1,1),(2,1),(3,1),(4,1),(5,0);
+	INSERT INTO items VALUES (1,1,10),(2,1,10),(3,1,20),(4,1,50),(5,0,10),(6,1,20);
 	INSERT INTO categories VALUES (10,1),(20,1),(30,1),(40,0),(50,1);
 	INSERT INTO assignments VALUES (1,10,1),(2,10,1),(3,10,2),(3,10,2),(5,10,0),
-		(3,20,1),(1,20,2),(4,40,0),(4,50,0);');
+		(3,20,1),(1,20,2),(6,20,3),(4,40,0),(4,50,0);');
 
 $from = ' FROM items AS i JOIN assignments AS rel ON rel.itemid = i.id'
-	. ' JOIN categories AS c ON c.id = rel.catid WHERE i.published = 1 AND c.published = 1 __CID_WHERE__';
+	. ' JOIN categories AS c ON c.id = rel.catid WHERE i.published = 1 AND ';
 $order = modFlexicontentHelper::stableOrderBy(' ORDER BY rel.ordering');
 $groups = [20, 30, 10, 40];
-$all = [20 => [3, 1], 30 => [], 10 => [1, 2, 3], 40 => []];
+$condition = new ReflectionMethod(modFlexicontentHelper::class, 'categoryCondition');
 $pages = new ReflectionMethod(modFlexicontentHelper::class, 'categoryPageIds');
 $fields = new ReflectionMethod(modFlexicontentHelper::class, 'loadCategoryFields');
 if (PHP_VERSION_ID < 80100)
 {
+	$condition->setAccessible(true);
 	$pages->setAccessible(true);
 	$fields->setAccessible(true);
 }
 
-foreach ([[0, 2], [1, 1], [2, 2], [5, 2], [0, 0], [7, 0]] as [$offset, $limit])
+// Item 1 is second in category 20 but belongs primarily to 10. With a limit of
+// two, main-only selection must return item 6 in its place, including at offset one.
+$assignments = [20 => [3, 1, 6], 30 => [], 10 => [1, 2, 3], 40 => []];
+$main = [20 => [3, 6], 30 => [], 10 => [1, 2], 40 => []];
+if ($condition->invoke(null, false, true) !== $condition->invoke(null, false, false))
 {
-	foreach ([true, false] as $show)
+	throw new RuntimeException('Main category only affected a single combined list');
+}
+foreach ([$assignments, $main] as $mainOnly => $all)
+{
+	$queryFrom = $from . $condition->invoke(null, true, $mainOnly) . ' __CID_WHERE__';
+	foreach ([[0, 2], [1, 1], [2, 2], [5, 2], [0, 0], [7, 0]] as [$offset, $limit])
 	{
-		if (!$show && !$limit) continue; // getItems exits before querying in this case.
-		$totals = $show ? [90 => 5] : null;
-		$db->calls = 0;
-		$ids = $pages->invokeArgs(null, [$db, $groups, $from, $order, $offset, $limit, &$totals]);
-		$expected = array_map(static function ($items) use ($offset, $limit) {
-			return array_slice($items, $offset, $limit);
-		}, $all);
-		if ($ids !== $expected || $db->calls !== 1) throw new RuntimeException("Wrong page at $offset, limit $limit");
-		if ($totals !== ($show ? [90 => 5] + array_map('count', $all) : null)) throw new RuntimeException('Wrong totals');
-		if (!$show && strpos($db->sql, 'COUNT(') !== false) throw new RuntimeException('Unrequested count');
+		foreach ([true, false] as $show)
+		{
+			if (!$show && !$limit) continue; // getItems exits before querying in this case.
+			$totals = $show ? [90 => 5] : null;
+			$db->calls = 0;
+			$ids = $pages->invokeArgs(null, [$db, $groups, $queryFrom, $order, $offset, $limit, &$totals]);
+			$expected = array_map(static function ($items) use ($offset, $limit) {
+				return array_slice($items, $offset, $limit);
+			}, $all);
+			if ($ids !== $expected || $db->calls !== 1) throw new RuntimeException("Wrong page at $offset, limit $limit");
+			if ($totals !== ($show ? [90 => 5] + array_map('count', $all) : null)) throw new RuntimeException('Wrong totals');
+			if (!$show && strpos($db->sql, 'COUNT(') !== false) throw new RuntimeException('Unrequested count');
+		}
 	}
 }
 
