@@ -836,8 +836,7 @@ class FlexicontentControllerFilemanager extends FlexicontentControllerBaseAdmin
 			$filetitle  = $this->input->get('file-title', '', 'string');
 			$filedesc   = flexicontent_html::dataFilter($this->input->get('file-desc', '', 'string'), 32000, 'STRING', 0, 65535);  // Limit number of characters, and to the bytes of the column
 			$filelang   = $this->input->get('file-lang', '*', 'string');
-			$fileaccess = $this->input->get('file-access', 1, 'int');
-			$fileaccess = flexicontent_html::dataFilter($fileaccess, 11, 'ACCESSLEVEL', 0);  // Validate access level exists (set to public otherwise)
+			$fileaccess = $this->input->get('file-access', null, 'raw');
 
 			$fieldid    = $this->input->get('fieldid', 0, 'int');
 			$u_item_id  = $this->input->get('u_item_id', 0, 'cmd');
@@ -853,6 +852,9 @@ class FlexicontentControllerFilemanager extends FlexicontentControllerBaseAdmin
 			$field->parameters = new \Joomla\Registry\Registry($field->attribs);
 			$field->item_id = $u_item_id;
 		}
+
+		// The submitted access level, or the default of the field if none was submitted
+		$fileaccess = flexicontent_upload::getNewFileAccess($fileaccess, $field);
 
 		$default_dir = 2;
 
@@ -1361,8 +1363,7 @@ class FlexicontentControllerFilemanager extends FlexicontentControllerBaseAdmin
 
 		$filedesc   = flexicontent_html::dataFilter($this->input->get('file-url-desc', '', 'string'), 32000, 'STRING', 0, 65535);  // Limit number of characters, and to the bytes of the column
 		$filelang   = $this->input->get('file-url-lang', '*', 'string');
-		$fileaccess = $this->input->get('file-url-access', 1, 'int');
-		$fileaccess = flexicontent_html::dataFilter($fileaccess, 11, 'ACCESSLEVEL', 0);  // Validate access level exists (set to public otherwise)
+		$fileaccess = $this->input->get('file-url-access', null, 'raw');
 
 		$fieldid   = $this->input->get('fieldid', 0, 'int');
 		$u_item_id = $this->input->get('u_item_id', 0, 'cmd');
@@ -1440,6 +1441,9 @@ class FlexicontentControllerFilemanager extends FlexicontentControllerBaseAdmin
 			$field->parameters = new \Joomla\Registry\Registry($field->attribs);
 			$field->item_id = $u_item_id;
 		}
+
+		// The submitted access level, or the default of the field if none was submitted
+		$fileaccess = flexicontent_upload::getNewFileAccess($fileaccess, $field);
 
 		$default_dir = 2;
 		$secure      = 1;
@@ -2210,8 +2214,7 @@ class FlexicontentControllerFilemanager extends FlexicontentControllerBaseAdmin
 
 		$filedesc   = flexicontent_html::dataFilter($this->input->get('file-desc', '', 'string'), 32000, 'STRING', 0, 65535);  // Limit number of characters, and to the bytes of the column
 		$filelang   = $this->input->get('file-lang', '*', 'string');
-		$fileaccess = $this->input->get('file-access', 1, 'int');
-		$fileaccess = flexicontent_html::dataFilter($fileaccess, 11, 'ACCESSLEVEL', 0);  // Validate access level exists (set to public otherwise)
+		$fileaccess = flexicontent_upload::getNewFileAccess(isset($Fobj->access) ? $Fobj->access : $this->input->get('file-access', null, 'raw'));
 
 		// Get the filename regexp
 		$regexp   = $Fobj ? $Fobj->file_filter_re : $this->input->get('file-filter-re', '.', 'string');

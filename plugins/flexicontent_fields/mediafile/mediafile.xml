@@ -147,6 +147,9 @@
 				<option value="1">FLEXI_YES</option>
 			</field-->
 
+			<field name="" type="separator" default="FLEXI_NEW_FILES" description="" level="level2"/>
+			<field name="iform_access_default" type="accesslevel" default="1" label="FLEXI_NEW_FILES_ACCESS" description="FLEXI_NEW_FILES_ACCESS_DESC" />
+
 			<field name="" type="separator" default="FLEXI_EDIT_PROPERTIES" description="" level="level2"/>
 			<field name="inputmode" type="multilist" subtype="radio" toggle_related="1" default="1" label="FLEXI_ENABLE" description="Select to allow editing file properties elements" class="btn-group group-fcmethod">
 				<option value="1" show_list="inline-edit-off" hide_list="inline-edit-on,client-resize">FLEXI_NO</option>
@@ -181,7 +184,6 @@
 			<field name="iform_title_default" type="text" default="" label="FLEXI_TITLE" description="FLEXI_FIELD_DEFAULT_VALUE" depend_class="inline-edit-on" class="btn-group btn-group-yesno" />
 			<field name="iform_desc_default" type="text" default="" label="FLEXI_DESCRIPTION" description="FLEXI_FIELD_DEFAULT_VALUE" depend_class="inline-edit-on" class="btn-group btn-group-yesno" />
 			<field name="iform_lang_default" type="fclanguage" default="*" label="FLEXI_LANGUAGE" description="FLEXI_FIELD_DEFAULT_VALUE" depend_class="inline-edit-on" class="btn-group btn-group-yesno" />
-			<field name="iform_access_default" type="accesslevel" default="1" label="FLEXI_ACCESS" description="FLEXI_FIELD_DEFAULT_VALUE" depend_class="inline-edit-on" />
 			<!--field name="iform_dir_default" type="radio" default="0" label="FLEXI_TARGET_DIRECTORY" description="FLEXI_FIELD_DEFAULT_VALUE" depend_class="inline-edit-on" class="btn-group group-fcinfo">
 				<option value="0">FLEXI_MEDIA</option>
 				<option value="1">FLEXI_SECURE</option>

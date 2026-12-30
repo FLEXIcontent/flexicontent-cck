@@ -326,7 +326,7 @@ class plgFlexicontent_fieldsFile extends FCField
 				'stamp' => (!$iform_stamp ? 1 : (int) $field->parameters->get('iform_stamp_default', 1)),
 				'ext' => '', 'published' => 1,
 				'language' => $field->parameters->get('iform_lang_default', '*'),
-				'access' => (int) $field->parameters->get('iform_access_default', 1),
+				'access' => flexicontent_upload::getNewFileAccess(null, $field),
 				'hits' => 0,
 				'uploaded' => '', 'uploaded_by' => 0, 'checked_out' => false, 'checked_out_time' => ''
 			);
@@ -398,7 +398,7 @@ class plgFlexicontent_fieldsFile extends FCField
 			$config = array(
 				'kind' => 'file', 'fieldKey' => $field_name_js,
 				'previewAlways' => $form_file_preview === 1,
-				'defaults' =>  $custom_prop_defaults + array('file-access' => '1', 'secure' => (string) $secure_default, 'stamp' => (string) $stamp_default),
+				'defaults' =>  $custom_prop_defaults + array('file-access' => (string) flexicontent_upload::getNewFileAccess(null, $field), 'secure' => (string) $secure_default, 'stamp' => (string) $stamp_default),
 			);
 			$document->addScript(\Joomla\CMS\Uri\Uri::root(true) . '/components/com_flexicontent/assets/js/media-repeater.js', array('version' => FLEXI_VHASH));
 			$js .= $this->buildValueRepeater($field, $elementid, $fieldname, $max_values, $add_ctrl_btns, $config, 'fcfield_media_rows');
@@ -1167,7 +1167,7 @@ class plgFlexicontent_fieldsFile extends FCField
 						$_fo->description       = $_desc;
 						foreach ($_custom as $_cname => $_cvalue) $_fo->$_cname = $_cvalue;
 						$_fo->language          = '*';
-						$_fo->access            = 1;
+						$_fo->access            = flexicontent_upload::getNewFileAccess(null, $field);
 						$_fo->hits              = 0;
 						$_fo->size              = 0;
 						$_fo->uploaded          = Factory::getDate('now')->toSql();
@@ -1195,6 +1195,7 @@ class plgFlexicontent_fieldsFile extends FCField
 						$Fobj->file_filter_re = '^' . preg_quote($filename, '/') . '$';  // Whole name, e.g. report.pdf must not match 2025-report.pdf
 						$Fobj->secure = (int) $field->parameters->get('iform_dir_default', 1);
 						$Fobj->stamp  = (int) $field->parameters->get('iform_stamp_default', 1);
+						$Fobj->access = flexicontent_upload::getNewFileAccess(null, $field);
 						$Fobj->keep   = 1;
 
 						$upload_errs = null;
@@ -1287,7 +1288,7 @@ class plgFlexicontent_fieldsFile extends FCField
 				$v['file-title'] = !$iform_title  ? '' : flexicontent_html::dataFilter(isset($v['file-title']) ? $v['file-title'] : '',  1000, 'STRING', 0);
 				$v['file-desc']  = !$iform_desc   ? '' : flexicontent_html::dataFilter(isset($v['file-desc'])  ? $v['file-desc']  : '', 10000, 'STRING', 0);
 				$v['file-lang']  = !$iform_lang   ? '' : flexicontent_html::dataFilter(isset($v['file-lang'])  ? $v['file-lang']  : $field->parameters->get('iform_lang_default', '*'), 9, 'STRING', 0);
-				$v['file-access']= !$iform_access ? '' : flexicontent_html::dataFilter(isset($v['file-access']) ? $v['file-access'] : (int) $field->parameters->get('iform_access_default', 1), 9, 'ACCESSLEVEL', 0);
+				$v['file-access']= flexicontent_upload::getNewFileAccess($iform_access && isset($v['file-access']) ? $v['file-access'] : null, $field);
 				$v['stamp']      = !$iform_stamp  ? 1 : ((int) (isset($v['stamp']) ? $v['stamp'] : $field->parameters->get('iform_stamp_default', 1)) ? 1 : 0);
 				foreach ($custom_props as $cn => $cp)
 				{

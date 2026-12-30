@@ -128,6 +128,7 @@ jobs:
           php -d error_reporting=-1 tests/category-menu-breadcrumbs.php
           php -d error_reporting=-1 tests/date-without-time.php
           php -d error_reporting=-1 tests/date-always-zero-time.php
+          php -d error_reporting=-1 tests/new-file-access.php
           php -d error_reporting=-1 tests/category-landing-item.php
           php -d error_reporting=-1 tests/default-menu-language.php
           php -d error_reporting=-1 tests/default-menu-item-button.php
