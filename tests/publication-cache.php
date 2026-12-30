@@ -60,7 +60,7 @@ namespace ScheduleTest {
 
 	class Cache
 	{
-		public $groups = [], $timer = false, $rows = 0, $fail = '', $locked = false, $beforeStore, $checks = [], $concurrent = false;
+		public $groups = [], $timer = false, $rows = 0, $fail = '', $locked = false, $beforeStore, $beforeRegister, $checks = [], $concurrent = false;
 		public function get($key, $group = null) {
 			if ($group) return $this->checks[$key] ?? false;
 			check(!Factory::$app->get('cache_platformprefix'), 'Device split the timer');
@@ -97,13 +97,14 @@ namespace ScheduleTest {
 			if ($group) {
 				check($group === 'plg_flexisystem_handleScheduledItems_checks', 'Check must survive timer replacement');
 				if ($this->fail === 'guard') return false;
+				if ($run = $this->beforeRegister) { $this->beforeRegister = null; $run(); }
 				$this->checks[$key] = $data;
 				return true;
 			}
 			if ($run = $this->beforeStore) { $this->beforeStore = null; $run(); }
 			if ($this->fail === 'write') return false;
 			if ($this->fail === 'exception') throw new CacheFailure;
-			$this->rows++;
+			$this->rows = Factory::$app->get('cache_handler') === 'memcached' ? $this->rows + 1 : 1;
 			$this->timer = $data;
 			return true;
 		}
@@ -197,13 +198,31 @@ namespace ScheduleTest {
 	$refresh('Save during the timer write');
 
 	// Joomla's fallback lock can admit two writers. Only a change should expire pages.
+	Factory::$app->set('cache_handler', 'redis');
 	$cache->concurrent = true;
 	$old = $visit(0);
 	$db->during = static function () { (new Plugin)->handleScheduledItems(); };
 	check($visit() === $old && !$cache->groups && $visit(0) === $old, 'Concurrent quiet checks expired a page');
 	$db->during = $saveModule;
 	$refresh('Concurrent writer saving a module');
+
+	// Pause the save just before it publishes its key. Let the check register
+	// and read the old key, then finish the save immediately before the check writes.
+	$cache->beforeRegister = static function () use ($cache, $saveModule) {
+		$save = new \Fiber($saveModule);
+		$cache->beforeStore = static function () { \Fiber::suspend(); };
+		$save->start();
+		check($save->isSuspended(), 'Save did not reach the timer write');
+		$cache->beforeStore = static function () use ($save) { $save->resume(); };
+	};
+	$refresh('Check registering during a concurrent save');
 	$cache->concurrent = false;
+	Factory::$app->set('cache_handler', 'memcached');
+
+	// Memcached removes the timer before replacing it. Keep the retry if it
+	// disappears between the two reads, even when the check marker survives.
+	$cache->beforeRegister = static function () use ($cache) { $cache->remove('last_check'); };
+	$refresh('Timer disappearing during a check');
 
 	$saveModule();
 	$db->during = static function () use ($save) { $save->handleScheduledItems(true); };
