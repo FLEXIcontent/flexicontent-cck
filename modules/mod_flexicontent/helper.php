@@ -1212,7 +1212,7 @@ return $html;
 	 * Rank each published category assignment independently. A shared item can
 	 * occupy a place in several lists. Preserve the configured order and empty lists.
 	 */
-	private static function categoryPageIds($db, $categories, $from, $order, $offset, $count, &$totals)
+	private static function categoryPageIds($db, $categories, $from, $order, $offset, $count, &$totals, $repeats = true)
 	{
 		$ids = array_fill_keys($categories, []);
 		$condition = ' AND c.id IN (' . implode(',', array_map('intval', $categories)) . ')';
@@ -1220,7 +1220,8 @@ return $html;
 			. ', ROW_NUMBER() OVER (PARTITION BY c.id' . $order . ') AS fc_position'
 			. ($totals !== null ? ', COUNT(*) OVER (PARTITION BY c.id) AS fc_list_total' : '')
 			. str_replace('__CID_WHERE__', $condition, $from)
-			. ' GROUP BY i.id, c.id';
+			// An assignment is unique. Group only if another join can repeat it: grouping a long list is slow on MariaDB 11
+			. ($repeats ? ' GROUP BY i.id, c.id' : '');
 
 		$query = 'SELECT * FROM (' . $ranked . ') AS fc_ranked'
 			. ($count ? ' WHERE fc_position BETWEEN ' . ($offset + 1) . ' AND ' . ($offset + $count) : ' WHERE fc_position = 1');
@@ -2818,7 +2819,8 @@ return $html;
 			&& method_exists($db, 'isMariaDb')
 			&& version_compare($db->getVersion(), $db->isMariaDb() ? '10.2.0' : '8.0.0', '>='))
 		{
-			$idsByCategory = self::categoryPageIds($db, array_keys($multiquery_cats), $idFrom, $idOrder, $offset_items, $count, $totals);
+			$idsByCategory = self::categoryPageIds($db, array_keys($multiquery_cats), $idFrom, $idOrder, $offset_items, $count, $totals,
+				$joinaccess || $join_favs || $join_date || $join_field_filters);
 		}
 		else
 		{

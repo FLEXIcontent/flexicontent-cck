@@ -72,6 +72,7 @@ if ($condition->invoke(null, false, true) !== $condition->invoke(null, false, fa
 foreach ([$assignments, $main] as $mainOnly => $all)
 {
 	$queryFrom = $from . $condition->invoke(null, true, $mainOnly) . ' __CID_WHERE__';
+	$uniqueFrom = str_replace('JOIN assignments AS rel', 'JOIN (SELECT DISTINCT * FROM assignments) AS rel', $queryFrom);
 	foreach ([[0, 2], [1, 1], [2, 2], [5, 2], [0, 0], [7, 0]] as [$offset, $limit])
 	{
 		foreach ([true, false] as $show)
@@ -86,6 +87,13 @@ foreach ([$assignments, $main] as $mainOnly => $all)
 			if ($ids !== $expected || $db->calls !== 1) throw new RuntimeException("Wrong page at $offset, limit $limit");
 			if ($totals !== ($show ? [90 => 5] + array_map('count', $all) : null)) throw new RuntimeException('Wrong totals');
 			if (!$show && strpos($db->sql, 'COUNT(') !== false) throw new RuntimeException('Unrequested count');
+			if (strpos($db->sql, 'GROUP BY') === false) throw new RuntimeException('A repeated row was not grouped');
+
+			// Assignments are unique in the real table. Without another join the list needs no grouping.
+			$totals = $show ? [90 => 5] : null;
+			$ids = $pages->invokeArgs(null, [$db, $groups, $uniqueFrom, $order, $offset, $limit, &$totals, false]);
+			if ($ids !== $expected || $totals !== ($show ? [90 => 5] + array_map('count', $all) : null)) throw new RuntimeException("Wrong ungrouped page at $offset, limit $limit");
+			if (strpos($db->sql, 'GROUP BY') !== false) throw new RuntimeException('Unneeded grouping');
 		}
 	}
 }
