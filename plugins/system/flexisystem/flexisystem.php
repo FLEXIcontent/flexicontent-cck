@@ -400,15 +400,17 @@ class plgSystemFlexisystem extends CMSPlugin
 
 		// Users with core.admin on templates ARE ALREADY ABLE TO EDIT PHP FILES
 		// these are typically administrators and super admins roles
-		$hasTemplates = Factory::getApplication()->getIdentity()->authorise('core.admin', 'com_templates');
+		// The permissions matter only for a request that carries the PHP rule of a form. Asking them only then keeps the
+		// asset rules unread on requests that ask no other permission, e.g. pages answered by Joomla's Page Cache plugin
+		$hasPhpRule = isset($_POST['jform']['params']['php_rule']) || isset($_REQUEST['jform']['params']['php_rule']);
 
 		if (!Factory::getApplication()->isClient('administrator')) {
-			if (!Factory::getApplication()->getIdentity()->authorise('core.admin') && (isset($_POST['jform']['params']['php_rule']) || isset($_REQUEST['jform']['params']['php_rule']))) {
+			if ($hasPhpRule && !Factory::getApplication()->getIdentity()->authorise('core.admin')) {
 				Factory::getApplication()->enqueueMessage('You can not edit this in frontend. Please login as a super admin', 'warning');
 				Factory::getApplication()->redirect(Route::_('index.php'));
 			}
-		} else if (!$hasTemplates) {
-			if (isset($_POST['jform']['params']['php_rule']) || isset($_REQUEST['jform']['params']['php_rule'])) {
+		} else if ($hasPhpRule) {
+			if (!Factory::getApplication()->getIdentity()->authorise('core.admin', 'com_templates')) {
 				Factory::getApplication()->enqueueMessage(
 					'In order to avoid configuration loss, form was not saved.' .
 						' Templates privilege is need to save php code of the form',
