@@ -134,6 +134,7 @@ jobs:
           php -d error_reporting=-1 tests/language-switcher-links.php
           php -d error_reporting=-1 tests/site-missing-controller.php
           php -d error_reporting=-1 tests/authoritems-route.php
+          php -d error_reporting=-1 tests/category-short-links-one-query.php
           php -d error_reporting=-1 tests/too-many-item-categories.php
           php -d error_reporting=-1 tests/relation-values.php
           php -d error_reporting=-1 tests/relation-associations.php
