@@ -105,10 +105,12 @@ class modFlexicontentHelper
 		$srcset_img  = [];
 		$srcset_webp = [];
 		$fallback_url = $main_url;
+		$main_dimensions = null;
 
 		// Pour original : on affiche juste l'image originale, pas de srcset multi-tailles
 		if ($size === 'original') {
-			$srcset_img[] = $_srcset_url($main_url) . ' ' . ($display_w ?: 1200) . 'w';
+			$main_dimensions = @getimagesize($main_fs);
+			$srcset_img[] = $_srcset_url($main_url);
 			if ($use_webp && !$_src_is_webp) {
 				$webp_fs  = preg_replace('/\.(jpe?g|png|gif)$/i', '.webp', $main_fs);
 				$webp_url = preg_replace('/\.(jpe?g|png|gif)$/i', '.webp', $main_url);
@@ -151,6 +153,7 @@ class modFlexicontentHelper
 					}
 				} else {
 					// Taille demandée : desktop / taille de base
+					$main_dimensions = $dimensions;
 					$srcset_img[$w] = $_srcset_url($main_url) . ' ' . $w . 'w';
 					$fallback_url  = $main_url;
 					if ($use_webp && !$_src_is_webp) {
@@ -170,6 +173,17 @@ class modFlexicontentHelper
 			return '';
 		}
 
+		// Hidden resize settings can reserve a square box until the thumbnail loads.
+		// Keep a configured display size if it preserves the image ratio to the nearest pixel.
+		$display_w = (int) $display_w;
+		$display_h = (int) $display_h;
+		if (!empty($main_dimensions[0]) && !empty($main_dimensions[1])) {
+			$scaled_height = (int) round($display_w * $main_dimensions[1] / $main_dimensions[0]);
+			if ($display_w <= 0 || $display_h <= 0 || $display_h !== $scaled_height) {
+				[$display_w, $display_h] = $main_dimensions;
+			}
+		}
+
 		// These lazy images fill their CSS container, which may override the width attribute.
 		$sizes_str = 'auto, 100vw';
 		$_style = 'width:100%;height:auto;display:block!important;border:0!important;';
@@ -179,8 +193,8 @@ class modFlexicontentHelper
 			. ' alt="' . $alt . '"'
 			. (count($srcset_img) > 1 ? ' srcset="' . implode(', ', $srcset_img) . '"' : '')
 			. (count($srcset_img) > 1 ? ' sizes="' . $sizes_str . '"' : '')
-			. ($display_w  ? ' width="'  . (int)$display_w  . '"' : '')
-			. ($display_h  ? ' height="' . (int)$display_h . '"' : '')
+			. ($display_w ? ' width="' . $display_w . '"' : '')
+			. ($display_h ? ' height="' . $display_h . '"' : '')
 			. ' style="' . $_style . '"'
 			. ' loading="lazy" decoding="async" />';
 
