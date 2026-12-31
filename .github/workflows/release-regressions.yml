@@ -271,6 +271,7 @@ jobs:
           php -d error_reporting=-1 tests/flexisyspro-split.php
           php -d error_reporting=-1 tests/audit-side-bugs.php
           php -d error_reporting=-1 tests/old-default-heights-update.php
+          php -d error_reporting=-1 tests/icon-setting-update.php
           php -d error_reporting=-1 tests/thumbnail-replacement.php
           php -d error_reporting=-1 tests/thumbnail-parallel.php
           php -d error_reporting=-1 tests/layout-output-encoding.php
