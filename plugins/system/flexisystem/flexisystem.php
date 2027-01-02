@@ -358,10 +358,14 @@ class plgSystemFlexisystem extends CMSPlugin
 		// (a.1) (Auto) Check-in DB table records according to time limits set
 		$this->checkinRecords();
 
-		// (a.2) (Auto) Change item state, e.g. archive expired items (publish_down date exceeded)
+		// (a.2) (Auto) Clear the stored pages if the publication of an item or module has started or ended.
+		// Do this before (a.3), which may remove the end date
+		$this->handleScheduledItems();
+
+		// (a.3) (Auto) Change item state, e.g. archive expired items (publish_down date exceeded)
 		$this->handleExpiredItems();
 
-		// (a.3) (Auto) Transfer files to external servers
+		// (a.4) (Auto) Transfer files to external servers
 		$this->handleFileTranfers();
 
 		if ($print_logging_info) $fc_run_times['auto_checkin_auto_state'] = round(1000000 * 10 * (microtime(true) - $start_microtime)) / 10;
@@ -1648,6 +1652,159 @@ if ($document !== null && method_exists($document, 'getWebAssetManager')) {
 	}
 
 
+	private $pageCacheVersion;
+
+
+	/**
+	 * Joomla uses the same key to read a page and to store it after rendering. A request
+	 * already rendering at the time of a change can only write to the previous version.
+	 */
+	public function onPageCacheGetKey()
+	{
+		return $this->pageCacheVersion;
+	}
+
+
+	/**
+	 * Check publication boundaries before Joomla serves a cached page. Saves and
+	 * automatic archiving also enter here, without waiting for the next check.
+	 */
+	function handleScheduledItems($changed = false)
+	{
+		$app = Factory::getApplication();
+		if (!$changed && !$app->isClient('site')) return;
+		if (!$app->get('caching') && !PluginHelper::isEnabled('system', 'cache')) return;
+
+		// One timer for all languages, clients and devices. Its lifetime is independent
+		// of page expiry and within Memcached's limit for relative expiration times.
+		$group = 'plg_' . $this->_name . '_' . __FUNCTION__;
+		$timer = Factory::getContainer()->get(CacheControllerFactoryInterface::class)->createCacheController('output', [
+			'defaultgroup' => $group, 'caching' => true, 'language' => '*', 'lifetime' => 30 * 24 * 60,
+			// Do not derive the timer key from client-specific paths to configuration.php.
+			'application' => md5($app->get('db') . ':' . $app->get('dbprefix'))
+		]);
+		$platform = $app->get('cache_platformprefix');
+		if ($platform) $app->set('cache_platformprefix', false);
+
+		try {
+			$state = $timer->get('last_check');
+			$this->pageCacheVersion = $state[2] ?? null;
+			$now = time();
+			if (!$changed && $this->pageCacheVersion && $now >= $state[0] && $now - $state[0] < 300) return;
+
+			// A competing check can wait. A save must publish a fresh key and a
+			// pending retry even if the current check outlasts the lock wait.
+			$checkGroup = $group . '_checks';
+			$lock = $timer->lock('writer', $group . '_lock', 60);
+			if (!$lock->locked && !$changed) return;
+
+			try {
+				// Saves cancel all active checks, even while the timer is being replaced.
+				// Give each check its own key so concurrent readers cannot cancel each other.
+				if (!$changed) {
+					$checkId = bin2hex(random_bytes(12));
+					// If the check cannot be protected, refresh conservatively.
+					if (!$timer->store(true, $checkId, $checkGroup)) $changed = true;
+				}
+
+				$state = $timer->get('last_check');
+				$now = time();
+				list($last, $again, $version) = (is_array($state) ? $state : []) + [0, true, null];
+				// A timer that disappeared while we waited may be halfway through a save.
+				if (!$version && $this->pageCacheVersion) $changed = true;
+				$this->pageCacheVersion = $version;
+				if (!$changed && $version && $now >= $last && $now - $last < 300) return;
+
+				// A missing timer may also mean a failed write or a lost retry. Rebuild
+				// once, even if the original change is older than the page lifetime.
+				if (!$version || $last > $now) {
+					$again = true;
+				} elseif (!$changed) {
+					$db = Factory::getContainer()->get(\Joomla\Database\DatabaseInterface::class);
+					$from = $db->quote(Factory::getDate($last)->toSql());
+					$to   = $db->quote(Factory::getDate($now)->toSql());
+					$window = '((publish_up > ' . $from . ' AND publish_up <= ' . $to . ')'
+						. ' OR (publish_down >= ' . $from . ' AND publish_down < ' . $to . '))';
+
+					$changed = $db->setQuery('SELECT id FROM #__content WHERE ' . $window, 0, 1)->loadResult()
+						|| $db->setQuery('SELECT id FROM #__modules WHERE client_id = 0 AND published = 1 AND ' . $window, 0, 1)->loadResult();
+				}
+
+				// Repeat once for in-flight module and view writes. A failed pass
+				// stays pending until every group has been cleared successfully.
+				if ($changed || $again) {
+					$this->pageCacheVersion = bin2hex(random_bytes(12));
+					$cleared = $this->_clearStoredPages();
+					$again = $changed || !$cleared;
+				}
+
+				$store = function ($again) use ($timer, $group, $app, $now, $changed, $checkGroup, $version) {
+					// Joomla's Memcached driver appends an index entry even on overwrite.
+					$ready = $app->get('cache_handler') !== 'memcached' || $timer->clean($group);
+					$next = [$now, $again, $this->pageCacheVersion];
+					$stored = $ready && $timer->store($next, 'last_check');
+
+					// Cancel checks after publishing the new key. A check registering
+					// between cancellation and publication could restore the old key.
+					if ($changed) $timer->clean($checkGroup);
+					if (!$stored) return false;
+
+					// Another writer may already have published a fresh key with a retry.
+					$current = $timer->get('last_check');
+					return $current === $next || (!empty($current[1]) && !empty($current[2]) && $current[2] !== $version);
+				};
+
+				// Check both sides of the write. A save during either the queries or
+				// the write must leave a fresh page key and a pending follow-up.
+				if ($changed || (($timer->get('last_check')[2] ?? null) === $version
+					&& $timer->get($checkId, $checkGroup))) {
+					if ($store($again) && ($changed || $timer->get($checkId, $checkGroup))) return;
+				}
+
+				$this->pageCacheVersion = bin2hex(random_bytes(12));
+				if (!$store(true)) $timer->remove('last_check');
+			} finally {
+				if ($lock->locked) $timer->unlock('writer', $group . '_lock');
+				if (isset($checkId)) $timer->remove($checkId, $checkGroup);
+			}
+		} catch (\Joomla\CMS\Cache\Exception\CacheExceptionInterface $e) {
+			// An exception must not turn a failed write into a successful check.
+			// A missing timer forces recovery as soon as storage is available.
+			if ($changed && !isset($cleared)) $this->_clearStoredPages();
+			try {
+				$timer->remove('last_check');
+			} catch (\Joomla\CMS\Cache\Exception\CacheExceptionInterface $unavailable) {
+				// Storage is still unavailable. Leave the previous check time intact.
+			}
+		} finally {
+			if ($platform) $app->set('cache_platformprefix', $platform);
+		}
+	}
+
+
+	/**
+	 * Clear the page last so it cannot be rebuilt from stale module or view data.
+	 * A failure in one group must not prevent clearing the remaining groups.
+	 */
+	private function _clearStoredPages()
+	{
+		$db      = Factory::getContainer()->get(\Joomla\Database\DatabaseInterface::class);
+		$modules = $db->setQuery('SELECT DISTINCT module FROM #__modules WHERE client_id = 0')->loadColumn();
+		$cache   = Factory::getContainer()->get(CacheControllerFactoryInterface::class)->createCacheController('callback');
+		$cleared = true;
+
+		foreach (array_merge($modules, array('com_modules', 'com_flexicontent_items', 'com_flexicontent_filters', 'com_flexicontent', 'com_content', 'page')) as $group) {
+			try {
+				if (!$cache->clean($group)) $cleared = false;
+			} catch (\Joomla\CMS\Cache\Exception\CacheExceptionInterface $e) {
+				$cleared = false;
+			}
+		}
+
+		return $cleared;
+	}
+
+
 	/**
 	 * Utility function:
 	 * Changes state of items, e.g archives content items when some conditions (e.g. time) are applicable
@@ -1696,7 +1853,10 @@ if ($document !== null && method_exists($document, 'getWebAssetManager')) {
 		$update = ' SET state = ' . $new_state . ($clear_publish_down_date ? ', publish_down = NULL' : '') . $expired;
 
 		$db->setQuery('UPDATE #__content' . $update)->execute();
+		$changed = $db->getAffectedRows();
 		$db->setQuery('UPDATE #__flexicontent_items_tmp' . $update)->execute();
+
+		if ($changed) $this->handleScheduledItems(true);
 	}
 
 
@@ -2516,6 +2676,22 @@ if ($document !== null && method_exists($document, 'getWebAssetManager')) {
 			// Reflect the 'phpthumb_high_security' setting into the phpThumb configuration file managed by FLEXIcontent
 			$this->_syncPhpThumbConfig($table);
 		}
+	}
+
+
+	/**
+	 * Joomla cleared the cache of its module list: a module or menu item was saved, published, moved, deleted ...
+	 * The stored pages contain the output of the modules, so they must be cleared too
+	 *
+	 * @param   string  $group  The cache group that was cleared
+	 *
+	 * @return  void
+	 */
+	public function onContentCleanCache($group = '')
+	{
+		if ($group !== 'com_modules') return;
+
+		$this->handleScheduledItems(true);
 	}
 
 
