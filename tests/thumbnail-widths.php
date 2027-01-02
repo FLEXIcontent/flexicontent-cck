@@ -67,6 +67,30 @@ namespace {
                 }
             }
         }
+        // Before a lazy image loads, the browser reserves space using the img attributes.
+        pngFixture(JPATH_SITE.'/card.png', 640, 336);
+        $cards = clone $field;
+        $cards->thumbs_src['small'] = array('/card.png');
+        $cards->thumbs_src['original'] = array('/second.png');
+        $imageCases = array(
+            'single thumbnail with hidden resize defaults' => array('small', 80, 80, 640, 336),
+            'matching display size' => array('small', 320, 168, 320, 168),
+            'rounded display size' => array('small', 250, 131, 250, 131),
+            'missing height' => array('small', 320, 0, 640, 336),
+            'missing width' => array('small', 0, 168, 640, 336),
+            'medium with a different crop from small' => array('medium', 110, 110, 90, 160),
+            'large with WebP and duplicate widths' => array('large', 160, 90, 90, 160),
+            'original' => array('original', 80, 80, 180, 160),
+        );
+        foreach ($imageCases as $name => [$size, $w, $h, $expectedW, $expectedH]) {
+            $html = modFlexicontentHelper::makePictureFromThumbs($cards, $size, 'Fixture', $w, $h, true);
+            if (!preg_match('/<img\b[^>]*\swidth="'.$expectedW.'"/', $html)
+                || !preg_match('/<img\b[^>]*\sheight="'.$expectedH.'"/', $html)) {
+                $failures[] = "$name expected img dimensions $expectedW x $expectedH, got $html";
+            }
+            ++$checks;
+        }
+
         // JPEG candidates can collapse to one width while WebP widths still differ.
         // getimagesize reads the RIFF VP8X canvas without requiring the GD extension.
         $vp8x = static function ($width) {
