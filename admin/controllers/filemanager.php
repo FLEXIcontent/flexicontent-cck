@@ -755,13 +755,14 @@ class FlexicontentControllerFilemanager extends FlexicontentControllerBaseAdmin
 
 		// Calculate access
 		$canuploadfile = $user->authorise('flexicontent.uploadfiles', 'com_flexicontent');
-		$is_authorised = $canuploadfile;
+		// A visitor who is not logged in never adds files, whatever the Public group was given
+		$is_authorised = $canuploadfile && !$user->guest;
 
 		// Check access
 		if (!$is_authorised)
 		{
 			$this->exitHttpHead = array( 0 => array('status' => '403 Forbidden') );
-			$this->exitMessages = array( 0 => array('error' => 'FLEXI_YOUR_ACCOUNT_CANNOT_UPLOAD') );
+			$this->exitMessages = array( 0 => array('error' => $user->guest ? 'FLEXI_UPLOAD_LOGIN_REQUIRED' : 'FLEXI_YOUR_ACCOUNT_CANNOT_UPLOAD') );
 			$this->exitLogTexts = array();
 			$this->exitSuccess  = false;
 
@@ -1323,6 +1324,17 @@ class FlexicontentControllerFilemanager extends FlexicontentControllerBaseAdmin
 		// Force interactive run mode, if given parameters
 		$this->runMode = $Fobj ? 'interactive' : $this->runMode;
 		$file_id = 0;
+
+		// A visitor who is not logged in never adds files, also not as a link
+		if (\Joomla\CMS\Factory::getApplication()->getIdentity()->guest)
+		{
+			$this->exitHttpHead = array(0 => array('status' => '403 Forbidden'));
+			$this->exitMessages = array(0 => array('error' => 'FLEXI_UPLOAD_LOGIN_REQUIRED'));
+			$this->exitLogTexts = array();
+			$this->exitSuccess  = false;
+
+			return $this->terminate($file_id, $exitMessages);
+		}
 
 		// 2: File Link (JMedia) , 1: URL Link
 		$linktype = $this->input->get('file-link-type', 1, 'int');
@@ -2169,10 +2181,10 @@ class FlexicontentControllerFilemanager extends FlexicontentControllerBaseAdmin
 		$file_ids = array();
 		$this->runMode = $Fobj ? 'interactive' : $this->runMode;
 		$user = \Joomla\CMS\Factory::getApplication()->getIdentity();
-		if (!$user->authorise('flexicontent.uploadfiles', 'com_flexicontent'))
+		if ($user->guest || !$user->authorise('flexicontent.uploadfiles', 'com_flexicontent'))
 		{
 			$this->exitHttpHead = array(array('status' => '403 Forbidden'));
-			$this->exitMessages = array(array('error' => 'FLEXI_YOUR_ACCOUNT_CANNOT_UPLOAD'));
+			$this->exitMessages = array(array('error' => $user->guest ? 'FLEXI_UPLOAD_LOGIN_REQUIRED' : 'FLEXI_YOUR_ACCOUNT_CANNOT_UPLOAD'));
 			$this->exitLogTexts = array();
 			$this->exitSuccess = false;
 			return $this->terminate($file_ids, $exitMessages);

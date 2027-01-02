@@ -1336,9 +1336,13 @@ class plgFlexicontent_fieldsMediafile extends FCField
 						$file_id = $fman->addurl(null, $upload_errs);
 						$file_id = !empty($file_id) ? $file_id : ($use_ingroup ? null : false);
 
-						if (empty($file_id)) foreach ($upload_errs as $err_type => $upload_err)
+						// The controller gives a list of messages, each one as array(type => text)
+						if (empty($file_id)) foreach ((array) $upload_errs as $upload_err)
 						{
-							Factory::getApplication()->enqueueMessage(print_r($upload_err, true), $err_type);
+							foreach ((array) $upload_err as $err_type => $err_text)
+							{
+								\Joomla\CMS\Factory::getApplication()->enqueueMessage($err_text, is_string($err_type) ? $err_type : 'warning');
+							}
 						}
 					}
 				}
@@ -1462,9 +1466,13 @@ class plgFlexicontent_fieldsMediafile extends FCField
 					// The previous file is deleted only when its replacement arrived
 					if (!empty($file_id) && $replaced_file_id) $field->delete_file_ids[] = $replaced_file_id;
 
-					if (empty($file_id)) foreach ($upload_errs as $err_type => $upload_err)
+					// The controller gives a list of messages, each one as array(type => text)
+					if (empty($file_id)) foreach ((array) $upload_errs as $upload_err)
 					{
-						Factory::getApplication()->enqueueMessage($upload_err, $err_type);
+						foreach ((array) $upload_err as $err_type => $err_text)
+						{
+							\Joomla\CMS\Factory::getApplication()->enqueueMessage($err_text, is_string($err_type) ? $err_type : 'warning');
+						}
 					}
 				}
 
