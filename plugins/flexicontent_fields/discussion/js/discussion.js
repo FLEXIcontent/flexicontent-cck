@@ -111,7 +111,7 @@
 		});
 
 		document.querySelectorAll('[data-fcdc-dialog-key="' + key + '"] .fcdc-dialog-title .fcdc-total').forEach(function (el) {
-			el.textContent = total;
+			el.textContent = Number(total) || '';
 		});
 
 		document.querySelectorAll('[data-fcdc]').forEach(function (root) {
@@ -119,7 +119,7 @@
 
 			if (cfg && cfg.data.key === key) {
 				root.querySelectorAll('.fcdc-total').forEach(function (el) {
-					el.textContent = total;
+					el.textContent = Number(total) || '';
 				});
 			}
 		});
@@ -233,11 +233,11 @@
 			body.innerHTML = '';
 			body.appendChild(wrapper);
 
-			// The number of comments is displayed in the title of the window
+			// The number of comments is displayed in the title of the window, zero is not displayed
 			var total = document.createElement('span');
 
 			total.className = 'fcdc-total';
-			total.textContent = count || 0;
+			total.textContent = Number(count) || '';
 			title.appendChild(document.createTextNode(' '));
 			title.appendChild(total);
 		}
@@ -258,7 +258,7 @@
 			return;
 		}
 
-		request(cfg.data, 'dcList', { box: 1 }, false)
+		request(cfg.data, 'dcList', { box: 1, page_url: window.location.href.split('#')[0] }, false)
 			.then(function (data) {
 				fill(html(data.html), data.total);
 			})

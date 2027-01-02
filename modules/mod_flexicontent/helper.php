@@ -207,6 +207,31 @@ class modFlexicontentHelper
 	}
 
 	/**
+	 * Remove the given categories, and all their subcategories, from a list of category ids
+	 *
+	 * @param   array  $catids    The category ids to filter
+	 * @param   array  $excluded  The category ids to leave out
+	 *
+	 * @return  array  The remaining category ids
+	 */
+	private static function withoutCategories ($catids, $excluded)
+	{
+		global $globalcats;
+
+		$remove = $excluded;
+
+		foreach ($excluded as $cid)
+		{
+			if (isset($globalcats[$cid]->descendantsarray))
+			{
+				$remove = array_merge($remove, $globalcats[$cid]->descendantsarray);
+			}
+		}
+
+		return $remove ? array_values(array_diff($catids, $remove)) : $catids;
+	}
+
+	/**
 	 * Convertit une URL de thumb FLEXIcontent en chemin filesystem absolu.
 	 * Gère les installations en sous-répertoire et les URLs avec ou sans domaine.
 	 *
@@ -1248,6 +1273,11 @@ return $html;
 		$treeinclude 		= (int) $params->get('treeinclude');
 		$cat_combine    = (int) $params->get('cat_combine', 0);
 
+		// Categories to leave out, only when child categories are added to an INCLUDE (static) or to a "same category" (dynamic) scope
+		$exclude_catids = in_array($treeinclude, array(1, 3, 5), true) && ($behaviour_cat ? in_array($behaviour_cat, array(1, 3), true) : $method_cat === 3)
+			? self::integerList($params->get('exclude_catids', array()))
+			: array();
+
 		// types scope parameters
 		$method_types 	= (int) $params->get('method_types', 1);
 		$types 					= implode(',', self::integerList($params->get('types')));
@@ -1656,7 +1686,7 @@ return $html;
 			}
 
 			// Retrieve extra categories, such children or parent categories
-			$catids_arr = flexicontent_cats::getExtraCats($catids, $treeinclude, array());
+			$catids_arr = self::withoutCategories(flexicontent_cats::getExtraCats($catids, $treeinclude, array()), $exclude_catids);
 
 			if (empty($catids_arr))
 			{
@@ -1749,7 +1779,10 @@ return $html;
 			}
 
 			// Retrieve extra categories, such children or parent categories
-			$catids_arr = flexicontent_cats::getExtraCats(array($cid), $treeinclude, $isflexi_itemview ? $curritemcats : array());
+			$catids_arr = self::withoutCategories(
+				flexicontent_cats::getExtraCats(array($cid), $treeinclude, $isflexi_itemview ? $curritemcats : array()),
+				$exclude_catids
+			);
 
 			if (empty($catids_arr))
 			{

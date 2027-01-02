@@ -10,9 +10,12 @@
 
 defined('_JEXEC') or die('Restricted access');
 
+use Joomla\CMS\Component\ComponentHelper;
 use Joomla\CMS\Factory;
 use Joomla\CMS\HTML\HTMLHelper;
+use Joomla\CMS\Language\Multilanguage;
 use Joomla\CMS\Language\Text;
+use Joomla\CMS\Router\Route;
 use Joomla\CMS\Session\Session;
 use Joomla\CMS\Uri\Uri;
 
@@ -26,6 +29,9 @@ class FlexicontentDiscussionRenderer
 {
 	/** The rendering context: field, item, user and the values used by every comment */
 	protected $ctx;
+
+	/** The page to return to after the login, empty: the current address */
+	protected $return_url = '';
 
 
 	/**
@@ -168,21 +174,27 @@ class FlexicontentDiscussionRenderer
 		}
 
 		$threads_total = $this->threadsTotal();
+		$is_empty      = !$total && !$threads;
+
+		// Only who can write is invited to be the first, a guest who has to log in is invited by the login message
+		$empty_html = $ctx->can_post
+			? '<p class="fcdc-empty"' . ($threads ? ' hidden' : '') . '>' . htmlspecialchars($this->t('EMPTY'), ENT_QUOTES, 'UTF-8') . '</p>'
+			: '';
 
 		// The comments and the names in them are typed by visitors
 		return flexicontent_html::escapeShortcodes('
 			<div class="fcdc-box">
 				<div class="fcdc-head">
 					<h3 class="fcdc-title">' . htmlspecialchars($this->t('TITLE'), ENT_QUOTES, 'UTF-8')
-						. ' <span class="fcdc-total">' . (int) $total . '</span></h3>
+						. ' <span class="fcdc-total">' . ((int) $total ?: '') . '</span></h3>
 					<label class="fcdc-sort"' . ($threads_total > 1 ? '' : ' hidden') . '>
 						<span class="fcdc-visually-hidden">' . htmlspecialchars(Text::_('FLEXI_DC_SORT'), ENT_QUOTES, 'UTF-8') . '</span>
 						<select class="fcdc-sort-select">' . $sorts . '</select>
 					</label>
 				</div>
-				' . $this->form() . '
+				' . $this->form(false, $is_empty) . '
 				<ol class="fcdc-list">' . $this->threads($threads, $ctx->page_size) . '</ol>
-				<p class="fcdc-empty"' . ($threads ? ' hidden' : '') . '>' . htmlspecialchars($this->t('EMPTY'), ENT_QUOTES, 'UTF-8') . '</p>
+				' . $empty_html . '
 				<button type="button" class="fcdc-btn fcdc-more"' . ($threads_total > min(count($threads), $ctx->page_size) ? '' : ' hidden')
 					. ' data-offset="' . count($threads) . '" data-more="' . ($threads_total > count($threads) ? 1 : 0) . '">' . htmlspecialchars($this->t('MORE'), ENT_QUOTES, 'UTF-8') . '</button>
 				<template class="fcdc-reply-tpl">' . $this->form(true) . '</template>
@@ -207,23 +219,86 @@ class FlexicontentDiscussionRenderer
 
 
 	/**
-	 * The form of a new comment, or (template) of a reply
+	 * Guests are asked to log in, when logged users may write
 	 */
-	public function form($reply = false)
+	public function loginNeeded()
+	{
+		return !$this->ctx->can_post && !$this->ctx->closed && !$this->ctx->user->id
+			&& (int) $this->ctx->field->parameters->get('dc_submit_by', 2) === 2;
+	}
+
+
+	/**
+	 * Is there something to display: comments, the form, or the invitation to log in
+	 */
+	public function hasContent($total)
+	{
+		return $total || $this->ctx->can_post || $this->loginNeeded() || $this->threadsTotal();
+	}
+
+
+	/**
+	 * Set the page to return to after the login (an AJAX answer: its own address is not a page).
+	 * Only an address of this site is accepted, otherwise the address of the item is used
+	 */
+	public function setReturnUrl($url)
+	{
+		$url = (string) $url;
+
+		if ($url === '' || !preg_match('#^https?://#i', $url) || !Uri::isInternal($url))
+		{
+			require_once __DIR__ . '/notifier.php';
+			$url = FlexicontentDiscussionNotifier::itemUrl($this->ctx->item);
+		}
+
+		$this->return_url = $url;
+	}
+
+
+	/**
+	 * The message for a guest who has to log in, with the links to log in and (when the site allows it) to register
+	 *
+	 * @param   bool  $is_empty  There are no comments yet
+	 */
+	protected function loginMessage($is_empty)
+	{
+		$lang     = Multilanguage::isEnabled() && $this->ctx->page_lang !== '' && $this->ctx->page_lang !== '*' ? '&lang=' . $this->ctx->page_lang : '';
+		$register = (int) ComponentHelper::getParams('com_users')->get('allowUserRegistration', 0) === 1;
+
+		$login_url = ComponentHelper::getParams('com_flexicontent')->get('login_page', '') ?: 'index.php?option=com_users&view=login';
+		$return    = $this->return_url !== '' ? $this->return_url : Uri::getInstance()->toString();
+		$login_url .= (strpos($login_url, '?') === false ? '?' : '&') . 'return=' . rawurlencode(base64_encode($return));
+
+		// The language is only for the addresses that Joomla builds
+		$login_url .= strpos($login_url, 'index.php?') === 0 ? $lang : '';
+
+		$link = function ($url) {
+			return '<a href="' . htmlspecialchars(Route::_($url, false), ENT_QUOTES, 'UTF-8') . '" rel="nofollow">';
+		};
+
+		$text = $this->t('LOGIN' . ($register ? '_REGISTER' : '') . ($is_empty ? '_FIRST' : ''));
+
+		return '<p class="fcdc-login">' . strtr(htmlspecialchars($text, ENT_QUOTES, 'UTF-8'), array(
+			'%1$s' => $link($login_url),
+			'%2$s' => '</a>',
+			'%3$s' => $register ? $link('index.php?option=com_users&view=registration' . $lang) : '',
+		)) . '</p>';
+	}
+
+
+	/**
+	 * The form of a new comment, or (template) of a reply
+	 *
+	 * @param   bool  $reply     The form of a reply
+	 * @param   bool  $is_empty  There are no comments yet (for the message to the guests who have to log in)
+	 */
+	public function form($reply = false, $is_empty = false)
 	{
 		$ctx = $this->ctx;
 
 		if (!$ctx->can_post)
 		{
-			if ($reply)
-			{
-				return '';
-			}
-
-			// Guests are asked to log in, when logged users may write
-			$login = !$ctx->closed && !$ctx->user->id && (int) $ctx->field->parameters->get('dc_submit_by', 2) === 2;
-
-			return $login ? '<p class="fcdc-login">' . htmlspecialchars($this->t('LOGIN'), ENT_QUOTES, 'UTF-8') . '</p>' : '';
+			return !$reply && $this->loginNeeded() ? $this->loginMessage($is_empty) : '';
 		}
 
 		$max   = FlexicontentDiscussion::maxLength($ctx->field);
