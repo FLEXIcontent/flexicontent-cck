@@ -89,7 +89,33 @@ class flexicontent_images
 			->get(\Joomla\CMS\Cache\CacheControllerFactoryInterface::class)
 			->createCacheController('callback', array('defaultgroup' => ''));
 
+		// Only file storage clears every group here. Clear this site's groups by name for the other storages.
+		// Never use the mode 'notgroup': on Redis and APCu it also deletes sessions and the data of other sites.
 		$cache->clean();
+
+		// The page cache plugin stores pages even with caching off, but getAll() then lists nothing
+		$cache->setCaching(true);
+
+		try
+		{
+			$groups = array_column($cache->getAll() ?: array(), 'group');
+		}
+		catch (\Joomla\CMS\Cache\Exception\CacheExceptionInterface $e)
+		{
+			// Caching is off and its storage is not available: clean() accepts that too
+			return;
+		}
+
+		foreach ($groups as $group)
+		{
+			$cache->clean($group);
+		}
+
+		// Pages last: a visitor may have rebuilt one from module output that was not cleared yet
+		if ($groups)
+		{
+			$cache->clean('page');
+		}
 	}
 
 

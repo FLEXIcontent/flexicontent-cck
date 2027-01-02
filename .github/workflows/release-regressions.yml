@@ -220,6 +220,7 @@ jobs:
           php -d error_reporting=-1 tests/search-exact-language.php
           php -d error_reporting=-1 tests/category-ignored-words-notice.php
           php -d error_reporting=-1 tests/thumbnail-widths.php
+          php -d error_reporting=-1 tests/clear-cache-every-storage.php
           php -d error_reporting=-1 tests/replaced-image-file.php
           php -d error_reporting=-1 tests/webp-generation.php
           php -d error_reporting=-1 tests/media-thumbnail-folders.php
