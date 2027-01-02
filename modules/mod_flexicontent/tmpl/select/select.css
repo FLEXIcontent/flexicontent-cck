@@ -1,0 +1,5 @@
+/* The open list is taller than the module: do not cut it off, and let it lie above the modules and form controls below it */
+.select.mod_flexicontent_wrapper {
+	overflow: visible;
+	z-index: auto;
+}

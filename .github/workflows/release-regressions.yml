@@ -86,6 +86,7 @@ jobs:
           php -d error_reporting=-1 tests/module-layout-scripts.php admin
           php -d error_reporting=-1 tests/module-layout-scripts.php disabled
           php -d error_reporting=-1 tests/module-stable-order.php
+          php -d error_reporting=-1 tests/module-select-groups.php
           php -d error_reporting=-1 tests/search-snippets.php
           php -d error_reporting=-1 tests/admin-lookups.php
           php -d error_reporting=-1 tests/admin-workflows.php
