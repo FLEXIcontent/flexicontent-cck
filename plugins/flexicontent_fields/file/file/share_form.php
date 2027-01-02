@@ -2,9 +2,10 @@
 // no direct access
 defined('_JEXEC') or die;
 flexicontent_html::loadFramework('flexi-lib');
-\Joomla\CMS\HTML\HTMLHelper::_('behavior.keepalive');
+if (!defined('FLEXI_NO_SITE_ASSETS')) \Joomla\CMS\HTML\HTMLHelper::_('behavior.keepalive');
 ?>
 
+<?php if (!defined('FLEXI_NO_SITE_ASSETS')) : ?>
 <script>
 	Joomla.submitbutton = function(pressbutton) {
 		var form = document.getElementById('mailtoForm');
@@ -17,6 +18,7 @@ flexicontent_html::loadFramework('flexi-lib');
 		form.submit();
 	}
 </script>
+<?php endif; ?>
 <?php
 //$data	= $this->get('data');
 ?>

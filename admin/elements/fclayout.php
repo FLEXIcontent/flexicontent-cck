@@ -31,10 +31,13 @@ use Joomla\Utilities\ArrayHelper;
 require_once JPATH_ROOT . DIRECTORY_SEPARATOR . 'components' . DIRECTORY_SEPARATOR . 'com_flexicontent' . DIRECTORY_SEPARATOR . 'classes' . DIRECTORY_SEPARATOR . 'flexicontent.helper.php';
 
 // Load JS tabber lib
-$doc = \Joomla\CMS\Factory::getApplication()->getDocument();
-$doc->addScript(Uri::root(true) . '/components/com_flexicontent/assets/js/tabber-minimized.js', ['version' => FLEXI_VHASH]);
-$doc->addStyleSheet(Uri::root(true) . '/components/com_flexicontent/assets/css/tabber.css', ['version' => FLEXI_VHASH]);
-$doc->addScriptDeclaration(' document.write(\'<style type="text/css">.fctabber{display:none;}<\/style>\'); ');
+if (!defined('FLEXI_NO_SITE_ASSETS'))
+{
+	$doc = \Joomla\CMS\Factory::getApplication()->getDocument();
+	$doc->addScript(Uri::root(true) . '/components/com_flexicontent/assets/js/tabber-minimized.js', ['version' => FLEXI_VHASH]);
+	$doc->addStyleSheet(Uri::root(true) . '/components/com_flexicontent/assets/css/tabber.css', ['version' => FLEXI_VHASH]);
+	$doc->addScriptDeclaration(' document.write(\'<style type="text/css">.fctabber{display:none;}<\/style>\'); ');
+}
 
 /**
  * Renders an HTML select list of FLEXIcontent layouts.
@@ -304,24 +307,27 @@ class JFormFieldFclayout extends GroupedlistField
 		$tmpl_container = (string) ($attributes['tmpl_container'] ?? '');
 		$params_source  = (string) ($attributes['params_source']  ?? '');
 
-		flexicontent_html::loadFramework('flexi-lib');
-		Factory::getApplication()->getDocument()->addScript(Uri::root(true) . '/components/com_flexicontent/assets/js/layout-params.js', array('version' => 'auto'));
-		Factory::getApplication()->getDocument()->addScript(Uri::root(true) . '/components/com_flexicontent/assets/js/color-input.js', array('version' => 'auto'), array('defer' => true));
-		if (empty($attributes['skipparams']))
+		if (!defined('FLEXI_NO_SITE_ASSETS'))
 		{
-			$options = json_encode(array(
-				'remote' => $params_source === 'file', 'container' => $tmpl_container,
-				'stripPrefix' => $stripPrefix, 'trimDisplayName' => $trimDisplayname,
-				'layouts' => $layout_files, 'label' => $layout_label,
-				'url' => 'index.php?' . http_build_query(array(
-					'option' => 'com_flexicontent', 'task' => 'templates.getlayoutparams',
-					'ext_option' => $ext_option, 'ext_view' => $ext_view, 'ext_type' => $ext_type,
-					'ext_name' => $ext_name, 'layout_pfx' => $layout_pfx, 'ext_id' => $pk,
-					'directory' => $directory, 'layout_sfx' => $layout_sfx, 'format' => 'raw', Session::getFormToken() => 1,
-				)),
-			));
-			$attribs .= ' data-fc-layout-params="' . htmlspecialchars($options, ENT_QUOTES, 'UTF-8') . '"';
-			Text::script('FLEXI_PLEASE_WAIT');
+			flexicontent_html::loadFramework('flexi-lib');
+			Factory::getApplication()->getDocument()->addScript(Uri::root(true) . '/components/com_flexicontent/assets/js/layout-params.js', array('version' => 'auto'));
+			Factory::getApplication()->getDocument()->addScript(Uri::root(true) . '/components/com_flexicontent/assets/js/color-input.js', array('version' => 'auto'), array('defer' => true));
+			if (empty($attributes['skipparams']))
+			{
+				$options = json_encode(array(
+					'remote' => $params_source === 'file', 'container' => $tmpl_container,
+					'stripPrefix' => $stripPrefix, 'trimDisplayName' => $trimDisplayname,
+					'layouts' => $layout_files, 'label' => $layout_label,
+					'url' => 'index.php?' . http_build_query(array(
+						'option' => 'com_flexicontent', 'task' => 'templates.getlayoutparams',
+						'ext_option' => $ext_option, 'ext_view' => $ext_view, 'ext_type' => $ext_type,
+						'ext_name' => $ext_name, 'layout_pfx' => $layout_pfx, 'ext_id' => $pk,
+						'directory' => $directory, 'layout_sfx' => $layout_sfx, 'format' => 'raw', Session::getFormToken() => 1,
+					)),
+				));
+				$attribs .= ' data-fc-layout-params="' . htmlspecialchars($options, ENT_QUOTES, 'UTF-8') . '"';
+				Text::script('FLEXI_PLEASE_WAIT');
+			}
 		}
 
 		// Compute the current selected values

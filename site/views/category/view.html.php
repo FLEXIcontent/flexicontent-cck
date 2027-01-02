@@ -193,7 +193,7 @@ class FlexicontentViewCategory extends \Joomla\CMS\MVC\View\HtmlView
 		flexicontent_html::loadFramework('flexi_tmpl_common');
 
 		// Add css files to the document <head> section (also load CSS joomla template override)
-		if (!$params->get('disablecss', ''))
+		if (!defined('FLEXI_NO_SITE_ASSETS') && !$params->get('disablecss', ''))
 		{
 			$document->addStyleSheet($this->baseurl.'/components/com_flexicontent/assets/css/flexicontent.css', array('version' => FLEXI_VHASH));
 			!\Joomla\CMS\Factory::getApplication()->getLanguage()->isRtl()
@@ -525,13 +525,13 @@ class FlexicontentViewCategory extends \Joomla\CMS\MVC\View\HtmlView
 		if ($clayout)
 		{
 			// Add the templates css files if availables
-			if (isset($themes->category->{$clayout}->css)) {
+			if (isset($themes->category->{$clayout}->css) && flexicontent_html::loadLayoutAssets($clayout)) {
 				foreach ($themes->category->{$clayout}->css as $css) {
 					$document->addStyleSheet($this->baseurl.'/'.$css);
 				}
 			}
 			// Add the templates js files if availables
-			if (isset($themes->category->{$clayout}->js)) {
+			if (isset($themes->category->{$clayout}->js) && flexicontent_html::loadLayoutAssets($clayout)) {
 				foreach ($themes->category->{$clayout}->js as $js) {
 					$document->addScript($this->baseurl.'/'.$js);
 				}

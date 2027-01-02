@@ -4,7 +4,7 @@ use \Joomla\CMS\Factory;
 use \Joomla\CMS\Language\Text;
 
 /** tooltip in front */
-\Joomla\CMS\HTML\HTMLHelper::_('bootstrap.popover', '.hasTooltip', array('trigger' => 'click hover'));
+if (!defined('FLEXI_NO_SITE_ASSETS')) \Joomla\CMS\HTML\HTMLHelper::_('bootstrap.popover', '.hasTooltip', array('trigger' => 'click hover'));
 
 $page_classes  = '';
 $page_classes .= $this->pageclass_sfx ? ' page'.$this->pageclass_sfx : '';
@@ -30,7 +30,7 @@ if ($menu) $page_classes .= ' menuitem'.$menu->id;
 	<?php
 	if (Factory::getApplication()->input->getInt('print', 0)) {
 	if ($this->params->get('print_behaviour', 'auto') == 'auto') : ?>
-		<script>FlexiForm.ready(function(){ window.print(); });</script>
+		<?php if (!defined('FLEXI_NO_SITE_ASSETS')) : ?><script>FlexiForm.ready(function(){ window.print(); });</script><?php endif; ?>
 	<?php	elseif ($this->params->get('print_behaviour') == 'button') : ?>
 	<input type='button' id='printBtn' name='printBtn' value='<?php echo Text::_('Print');?>' class='btn btn-info' onclick='this.style.display="none"; window.print(); return false;'>
 	<?php endif;

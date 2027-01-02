@@ -55,6 +55,7 @@ class plgSystemFlexisystem extends CMSPlugin
 	var $autoloadLanguage = false;
 
 	private $previousUpdateChannel = null;
+	private $previousSiteAssets = null;
 
 	/**
 	 * Constructor
@@ -448,7 +449,7 @@ class plgSystemFlexisystem extends CMSPlugin
 		}
 
 		if (
-			$isAdmin && ($isFC_Config || $isBE_Module_Edit) || ($option == 'com_flexicontent' && ($isAdmin || $task == 'edit'))  // frontend task does not include 'controller.'
+			$isAdmin && ($isFC_Config || $isBE_Module_Edit) || (!defined('FLEXI_NO_SITE_ASSETS') && $option == 'com_flexicontent' && ($isAdmin || $task == 'edit'))  // frontend task does not include 'controller.'
 		) {
 			// WORKAROUNDs for slow chosen JS in component configuration form
 			if ($isFC_Config) {
@@ -513,13 +514,13 @@ if ($document !== null && method_exists($document, 'getWebAssetManager')) {
 				});
 			";
 		}
-		if ($js && $document !== null) {
+		if (!defined('FLEXI_NO_SITE_ASSETS') && $js && $document !== null) {
 			$document->getWebAssetManager()->addInlineScript($js);
 		}
 
 
 		// Detect resolution we will do this regardless of ... using mobile layouts
-		if ($this->cparams->get('use_mobile_layouts') || $app->isClient('administrator')) {
+		if (!defined('FLEXI_NO_SITE_ASSETS') && ($this->cparams->get('use_mobile_layouts') || $app->isClient('administrator'))) {
 			$this->detectClientResolution($this->cparams);
 		}
 
@@ -1351,12 +1352,20 @@ if ($document !== null && method_exists($document, 'getWebAssetManager')) {
 			}
 		}
 
-		// Apply saved sizes after the shipped stylesheet, including on module-only pages.
+		if (defined('FLEXI_NO_SITE_ASSETS')) return;
+
+		// A module can opt back into the stylesheet in the head or in its own HTML.
 		// Updating these variables must not consume a pending core LESS rebuild.
 		if ($format === 'html' && ($app->isClient('site') || $app->isClient('administrator')))
 		{
 			$document = $app->getDocument();
-			if ($document && method_exists($document, 'getWebAssetManager'))
+			$assets = $document && method_exists($document, 'getWebAssetManager') ? $document->getWebAssetManager() : null;
+			if ($assets && (
+				$app->isClient('administrator') || !$this->cparams->get('disablecss', 0)
+				|| ($assets->assetExists('style', 'flexicontent.core') && $assets->isAssetActive('style', 'flexicontent.core'))
+				|| (class_exists('flexicontent_html', false)
+					&& isset(flexicontent_html::$inline_links[Uri::base(true) . '/components/com_flexicontent/assets/css/flexicontent.css']))
+			))
 			{
 				$sizes = array();
 				foreach (array('form', 'ctrls', 'filts', 'fcman') as $prefix)
@@ -1373,7 +1382,7 @@ if ($document !== null && method_exists($document, 'getWebAssetManager')) {
 					$selector = $app->input->getCmd('option') === 'com_flexicontent'
 						? 'html:root'
 						: '.fcfilter_form_outer, .fc_filter_box, .mod_flexifilter_wrap';
-					$document->getWebAssetManager()->addInlineStyle($selector . '{' . implode(';', $sizes) . '}');
+					$assets->addInlineStyle($selector . '{' . implode(';', $sizes) . '}');
 				}
 			}
 		}
@@ -2224,6 +2233,7 @@ if ($document !== null && method_exists($document, 'getWebAssetManager')) {
 			)->loadResult();
 			$previous = new Registry($storedParams);
 			$this->previousUpdateChannel = $previous->get('update_channel', 'stable');
+			$this->previousSiteAssets = (int) $previous->get('disable_site_assets', 0);
 
 			// This option affects the whole site, including content managed outside FLEXIcontent.
 			if ((bool) $previous->get('frontend_smart_search', 1) !== (bool) (new Registry($table->params))->get('frontend_smart_search', 1)
@@ -2492,6 +2502,17 @@ if ($document !== null && method_exists($document, 'getWebAssetManager')) {
 		) {
 			$this->_switchUpdateChannel($table);
 
+			// Cached HTML and its document assets must agree with the saved switch in both directions.
+			if ($this->previousSiteAssets !== null && $this->previousSiteAssets !== (int) (new Registry($table->params))->get('disable_site_assets', 0))
+			{
+				$cache = $this->getCache('', 0);
+				foreach (array('page', 'com_flexicontent', 'com_modules', 'mod_flexicontent', 'mod_flexiadvsearch',
+					'mod_flexicategories', 'mod_flexifilter', 'mod_flexigooglemap', 'mod_flexitagcloud') as $group)
+				{
+					$cache->clean($group);
+				}
+			}
+
 			// Reflect the 'phpthumb_high_security' setting into the phpThumb configuration file managed by FLEXIcontent
 			$this->_syncPhpThumbConfig($table);
 		}
@@ -2625,6 +2646,12 @@ if ($document !== null && method_exists($document, 'getWebAssetManager')) {
 		// The fields of the item are added to the article form that the site and the back end show. Other applications
 		// (Web Services) load this form only to validate the data that they save, they have no page to show the fields in
 		if (!$app->isClient('site') && !$app->isClient('administrator')) {
+			return true;
+		}
+
+		// Leave Joomla's frontend form intact. Omit the entire field wrapper, including
+		// unique_tmp_itemid, so onContentAfterSave preserves unsubmitted field values.
+		if ($app->isClient('site') && defined('FLEXI_NO_SITE_ASSETS')) {
 			return true;
 		}
 

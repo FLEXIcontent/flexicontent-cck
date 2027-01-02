@@ -36,7 +36,7 @@ foreach ($values as $n => $value)
 	}
 
 	// CASE: Link to URL that opens inside a popup via multibox
-	elseif ($url_target === 'multibox')
+	elseif ($url_target === 'multibox' && !defined('FLEXI_NO_SITE_ASSETS'))
 	{
 		// Every piece of markup is a JSON-encoded JavaScript string, a stored value cannot end the string or the script element
 		$mb_open = '<a style="'.$style.'" href="'.$urllink_attr.'" id="mb'.$uniqueid.'" class="fc_image_thumb mb field_' . (int) $field->id . '" data-rel="width:';
@@ -52,7 +52,7 @@ foreach ($values as $n => $value)
 	}
 
 	// CASE: Link to URL that opens inside a popup via fancybox
-	elseif ($url_target === 'fancybox')
+	elseif ($url_target === 'fancybox' && !defined('FLEXI_NO_SITE_ASSETS'))
 	{
 		$fb_js = 'jQuery.fancybox.open([{ type: "iframe", src: ' . json_encode($urllink, $fc_js_flags)
 			. ', topRatio: 0.9, leftRatio: 0.9, title: ' . json_encode($desc_encoded ? $title_encoded . ': ' . $desc_encoded : $title_encoded, $fc_js_flags)
@@ -70,7 +70,7 @@ foreach ($values as $n => $value)
 	else
 	{
 		$field->{$prop}[] = $pretext.'
-		<a href="'.$urllink_attr.'" target="'.htmlspecialchars((string) $url_target, ENT_QUOTES, 'UTF-8').'">
+		<a href="'.$urllink_attr.'" target="'.htmlspecialchars(in_array($url_target, array('multibox', 'fancybox'), true) ? '_blank' : (string) $url_target, ENT_QUOTES, 'UTF-8').'">
 			'.$img_legend.'
 		</a>
 		'.$inline_info.$posttext;
@@ -126,7 +126,7 @@ if ( !isset(static::$js_added[$field->id][__FILE__]) )
 		flexicontent_html::loadFramework('fancybox');
 	}
 
-	if ($js) \Joomla\CMS\Factory::getApplication()->getDocument()->getWebAssetManager()->addInlineScript($js);
+	if (!defined('FLEXI_NO_SITE_ASSETS') && $js) \Joomla\CMS\Factory::getApplication()->getDocument()->getWebAssetManager()->addInlineScript($js);
 
 	static::$js_added[$field->id][__FILE__] = true;
 }

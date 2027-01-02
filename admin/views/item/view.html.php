@@ -343,59 +343,61 @@ class FlexicontentViewItem extends FlexicontentViewBaseRecord
 		// *** Load JS/CSS files
 		// ***
 
-		// Add css to document
-		if ($isAdmin)
+		if (!defined('FLEXI_NO_SITE_ASSETS'))
 		{
+			// Add css to document
+			if ($isAdmin)
+			{
+				!\Joomla\CMS\Factory::getApplication()->getLanguage()->isRtl()
+					? $document->addStyleSheet(\Joomla\CMS\Uri\Uri::base(true).'/components/com_flexicontent/assets/css/flexicontentbackend.css', array('version' => FLEXI_VHASH))
+					: $document->addStyleSheet(\Joomla\CMS\Uri\Uri::base(true).'/components/com_flexicontent/assets/css/flexicontentbackend_rtl.css', array('version' => FLEXI_VHASH));
+			}
 			!\Joomla\CMS\Factory::getApplication()->getLanguage()->isRtl()
-				? $document->addStyleSheet(\Joomla\CMS\Uri\Uri::base(true).'/components/com_flexicontent/assets/css/flexicontentbackend.css', array('version' => FLEXI_VHASH))
-				: $document->addStyleSheet(\Joomla\CMS\Uri\Uri::base(true).'/components/com_flexicontent/assets/css/flexicontentbackend_rtl.css', array('version' => FLEXI_VHASH));
+				? $document->addStyleSheet(\Joomla\CMS\Uri\Uri::base(true).'/components/com_flexicontent/assets/css/' . (FLEXI_J40GE ? 'j4x.css' : 'j3x.css'), array('version' => FLEXI_VHASH))
+				: $document->addStyleSheet(\Joomla\CMS\Uri\Uri::base(true).'/components/com_flexicontent/assets/css/' . (FLEXI_J40GE ? 'j4x_rtl.css' : 'j3x_rtl.css'), array('version' => FLEXI_VHASH));
+
+			// Fields common CSS
+			$document->addStyleSheet(\Joomla\CMS\Uri\Uri::root(true).'/components/com_flexicontent/assets/css/flexi_form_fields.css', array('version' => FLEXI_VHASH));
+
+			// Version history table (loaded after j3x/j4x so it is not affected by their overrides).
+			// Use the backend path: the site-side copies are symlinks and may be blocked (403).
+			$version_assets = \Joomla\CMS\Uri\Uri::root(true).'/administrator/components/com_flexicontent/assets';
+			$document->addStyleSheet($version_assets.'/css/flexi_versions.css', array('version' => FLEXI_VHASH));
+
+			// Add JS frameworks
+			// The item form loads the native controls. A legacy widget can still request its own assets.
+			flexicontent_html::loadFramework('select2');
+			flexicontent_html::loadFramework('flexi-lib');
+			flexicontent_html::loadFramework('flexi-lib-form');
+
+			// Load custom behaviours: form validation, popup tooltips
+			\Joomla\CMS\HTML\HTMLHelper::_('behavior.formvalidator');  // load default validation JS to make sure it is overriden
+			\Joomla\CMS\HTML\HTMLHelper::_('bootstrap.tooltip');
+
+			// Add js function to overload the joomla submitform validation
+			$document->addScript(\Joomla\CMS\Uri\Uri::root(true).'/components/com_flexicontent/assets/js/admin.js', array('version' => FLEXI_VHASH));
+			$document->addScript(\Joomla\CMS\Uri\Uri::root(true).'/components/com_flexicontent/assets/js/item-form.js', array('version' => (string) filemtime(JPATH_SITE.'/components/com_flexicontent/assets/js/item-form.js')), array('defer' => true));
+			$document->addScript(\Joomla\CMS\Uri\Uri::root(true).'/components/com_flexicontent/assets/js/validate.js', array('version' => FLEXI_VHASH));
+
+			// Add js function for custom code used by FLEXIcontent item form
+			$document->addScript(\Joomla\CMS\Uri\Uri::root(true).'/components/com_flexicontent/assets/js/itemscreen.js', array('version' => FLEXI_VHASH));
+
+			// Version history panel: table, pagination, permanent backup
+			$document->addScript($version_assets.'/js/flexi_versions.js', array('version' => FLEXI_VHASH));
+
+			// Joomla dialog is used by the version comparison link in popup mode
+			if ($isAdmin)
+			{
+				$document->getWebAssetManager()->useScript('joomla.dialog-autocreate');
+			}
 		}
-		!\Joomla\CMS\Factory::getApplication()->getLanguage()->isRtl()
-			? $document->addStyleSheet(\Joomla\CMS\Uri\Uri::base(true).'/components/com_flexicontent/assets/css/' . (FLEXI_J40GE ? 'j4x.css' : 'j3x.css'), array('version' => FLEXI_VHASH))
-			: $document->addStyleSheet(\Joomla\CMS\Uri\Uri::base(true).'/components/com_flexicontent/assets/css/' . (FLEXI_J40GE ? 'j4x_rtl.css' : 'j3x_rtl.css'), array('version' => FLEXI_VHASH));
-
-		// Fields common CSS
-		$document->addStyleSheet(\Joomla\CMS\Uri\Uri::root(true).'/components/com_flexicontent/assets/css/flexi_form_fields.css', array('version' => FLEXI_VHASH));
-
-		// Version history table (loaded after j3x/j4x so it is not affected by their overrides).
-		// Use the backend path: the site-side copies are symlinks and may be blocked (403).
-		$version_assets = \Joomla\CMS\Uri\Uri::root(true).'/administrator/components/com_flexicontent/assets';
-		$document->addStyleSheet($version_assets.'/css/flexi_versions.css', array('version' => FLEXI_VHASH));
-
-		// Add JS frameworks
-		// The item form loads the native controls. A legacy widget can still request its own assets.
-		flexicontent_html::loadFramework('select2');
-		flexicontent_html::loadFramework('flexi-lib');
-		flexicontent_html::loadFramework('flexi-lib-form');
-
-		// Load custom behaviours: form validation, popup tooltips
-		\Joomla\CMS\HTML\HTMLHelper::_('behavior.formvalidator');  // load default validation JS to make sure it is overriden
-		\Joomla\CMS\HTML\HTMLHelper::_('bootstrap.tooltip');
-
-		// Add js function to overload the joomla submitform validation
-		$document->addScript(\Joomla\CMS\Uri\Uri::root(true).'/components/com_flexicontent/assets/js/admin.js', array('version' => FLEXI_VHASH));
-		$document->addScript(\Joomla\CMS\Uri\Uri::root(true).'/components/com_flexicontent/assets/js/item-form.js', array('version' => (string) filemtime(JPATH_SITE.'/components/com_flexicontent/assets/js/item-form.js')), array('defer' => true));
-		$document->addScript(\Joomla\CMS\Uri\Uri::root(true).'/components/com_flexicontent/assets/js/validate.js', array('version' => FLEXI_VHASH));
-
-		// Add js function for custom code used by FLEXIcontent item form
-		$document->addScript(\Joomla\CMS\Uri\Uri::root(true).'/components/com_flexicontent/assets/js/itemscreen.js', array('version' => FLEXI_VHASH));
-
-		// Version history panel: table, pagination, permanent backup
-		$document->addScript($version_assets.'/js/flexi_versions.js', array('version' => FLEXI_VHASH));
-
-		// Joomla dialog is used by the version comparison link in popup mode
-		if ($isAdmin)
-		{
-			$document->getWebAssetManager()->useScript('joomla.dialog-autocreate');
-		}
-
 
 		if ($isSite)
 		{
 			/**
 			 * Add frontend CSS override files to the document (also load CSS joomla template override)
 			 */
-			$document->addStyleSheet($this->baseurl.'/components/com_flexicontent/assets/css/flexicontent.css', array('version' => FLEXI_VHASH));
+			if (!defined('FLEXI_NO_SITE_ASSETS')) $document->addStyleSheet($this->baseurl.'/components/com_flexicontent/assets/css/flexicontent.css', array('version' => FLEXI_VHASH));
 			if (FLEXI_J40GE && file_exists(JPATH_SITE.DS.'media/templates/site'.DS.$app->getTemplate().DS.'css'.DS.'flexicontent.css'))
 			{
 				$document->addStyleSheet($this->baseurl.'/media/templates/site/'.$app->getTemplate().'/css/flexicontent.css', array('version' => FLEXI_VHASH));
@@ -453,6 +455,12 @@ class FlexicontentViewItem extends FlexicontentViewBaseRecord
 			// ***
 			// *** CHECK EDIT / CREATE PERMISSIONS
 			// ***
+
+			// The stock form needs JavaScript to submit safely. Resolve overrides before checking out a record.
+			$skipEditor = defined('FLEXI_NO_SITE_ASSETS') && !$tpl
+				&& in_array($page_params->get('form_ilayout_fe', 'tabs'), array('tabs', 'flat', 'default'), true)
+				&& \Joomla\Filesystem\Path::find($this->_path['template'], 'form.php')
+					=== realpath(JPATH_SITE . '/components/com_flexicontent/views/item/tmpl/form.php');
 
 			// Component / Menu Item parameters
 			$unauthorized_page  = $page_params->get('unauthorized_page', '');   // page URL for unauthorized users (via global configuration)
@@ -554,7 +562,7 @@ class FlexicontentViewItem extends FlexicontentViewBaseRecord
 				}
 
 				//Checkout the item
-				if ( !$model->checkout() )
+				if (!$skipEditor && !$model->checkout())
 				{
 					$app->setHeader('status', '500 Error', true);
 					$app->enqueueMessage(\Joomla\CMS\Language\Text::_('FLEXI_OPERATION_FAILED') . ' : Cannot checkout file for editing', 'error');
@@ -644,6 +652,12 @@ class FlexicontentViewItem extends FlexicontentViewBaseRecord
 				}
 
 			}
+
+			if ($skipEditor)
+			{
+				echo '<p>' . \Joomla\CMS\Language\Text::_('FLEXI_SITE_EDITOR_UNAVAILABLE') . '</p>';
+				return;
+			}
 		}
 
 
@@ -680,8 +694,11 @@ class FlexicontentViewItem extends FlexicontentViewBaseRecord
 		if ($buttons_placement >= 0)
 		{
 			// Not important just save space
-			$this->document->addStyleDeclaration('#toolbar, #isisJsData{display:none !important;} div.container-main {margin-top: 16px;}');
-			$this->document->addScriptDeclaration('FlexiForm.ready(function(){ const toolbar = document.getElementById(\'toolbar\')?.closest(\'.subhead-collapse\'); toolbar?.previousElementSibling?.remove(); FlexiForm.show(toolbar, false); });');
+			if (!defined('FLEXI_NO_SITE_ASSETS'))
+			{
+				$this->document->addStyleDeclaration('#toolbar, #isisJsData{display:none !important;} div.container-main {margin-top: 16px;}');
+				$this->document->addScriptDeclaration('FlexiForm.ready(function(){ const toolbar = document.getElementById(\'toolbar\')?.closest(\'.subhead-collapse\'); toolbar?.previousElementSibling?.remove(); FlexiForm.show(toolbar, false); });');
+			}
 		}
 
 
@@ -1299,7 +1316,7 @@ class FlexicontentViewItem extends FlexicontentViewBaseRecord
 		if (empty($level_name))
 		{
 			\Joomla\CMS\Factory::getApplication()->enqueueMessage(\Joomla\CMS\Language\Text::sprintf('FLEXI_ABOUT_INVALID_ACCESS_LEVEL_PLEASE_SAVE_NEW', $item->access, 'Public'), 'warning');
-			$document->addScriptDeclaration("FlexiForm.ready(function() { const access = document.getElementById('jform_access'); if (access) { access.value = '1'; access.fc_choices_instance?.refresh(); FlexiForm.change(access); } });");
+			if (!defined('FLEXI_NO_SITE_ASSETS')) $document->addScriptDeclaration("FlexiForm.ready(function() { const access = document.getElementById('jform_access'); if (access) { access.value = '1'; access.fc_choices_instance?.refresh(); FlexiForm.change(access); } });");
 		}
 
 
@@ -1360,11 +1377,11 @@ class FlexicontentViewItem extends FlexicontentViewBaseRecord
 
 		// Get author's maximum allowed categories per item and set js limitation
 		$max_cat_assign = !$authorparams ? 0 : intval($authorparams->get('max_cat_assign',0));
-		$document->addScriptDeclaration('
+		if (!defined('FLEXI_NO_SITE_ASSETS')) $document->addScriptDeclaration('
 			max_cat_assign_fc = '.$max_cat_assign.';
 			existing_cats_fc  = ["'.implode('","', $form_cid).'"];
 		');
-		\Joomla\CMS\Language\Text::script('FLEXI_TOO_MANY_ITEM_CATEGORIES',true);
+		if (!defined('FLEXI_NO_SITE_ASSETS')) \Joomla\CMS\Language\Text::script('FLEXI_TOO_MANY_ITEM_CATEGORIES',true);
 
 
 		// Creating categorories tree for item assignment, we use the 'create' privelege
@@ -1476,7 +1493,7 @@ class FlexicontentViewItem extends FlexicontentViewBaseRecord
 
 			// Get author's maximum allowed categories per item and set js limitation
 			$max_cat_assign = !$authorparams ? 0 : intval($authorparams->get('max_cat_assign',0));
-			$document->addScriptDeclaration('
+			if (!defined('FLEXI_NO_SITE_ASSETS')) $document->addScriptDeclaration('
 				max_cat_assign_fc = '.$max_cat_assign.';
 				existing_cats_fc  = ["'.implode('","', $form_cid).'"];
 			');
@@ -2214,7 +2231,7 @@ class FlexicontentViewItem extends FlexicontentViewBaseRecord
 		flexicontent_html::loadFramework('jQuery');  // for other views this is done at entry point
 
 		// Add css files to the document <head> section (also load CSS joomla template override)
-		if (!$params->get('disablecss', ''))
+		if (!defined('FLEXI_NO_SITE_ASSETS') && !$params->get('disablecss', ''))
 		{
 			$document->addStyleSheet($this->baseurl.'/components/com_flexicontent/assets/css/flexicontent.css', array('version' => FLEXI_VHASH));
 			!\Joomla\CMS\Factory::getApplication()->getLanguage()->isRtl()
@@ -2388,7 +2405,7 @@ class FlexicontentViewItem extends FlexicontentViewBaseRecord
 		if ($ilayout)
 		{
 			// Add the templates css files if availables
-			if (isset($themes->items->{$ilayout}->css))
+			if (isset($themes->items->{$ilayout}->css) && flexicontent_html::loadLayoutAssets($ilayout))
 			{
 				foreach ($themes->items->{$ilayout}->css as $css)
 				{
@@ -2397,7 +2414,7 @@ class FlexicontentViewItem extends FlexicontentViewBaseRecord
 			}
 
 			// Add the templates js files if availables
-			if (isset($themes->items->{$ilayout}->js))
+			if (isset($themes->items->{$ilayout}->js) && flexicontent_html::loadLayoutAssets($ilayout))
 			{
 				foreach ($themes->items->{$ilayout}->js as $js)
 				{

@@ -209,7 +209,7 @@ if ( !isset(static::$js_added['glightbox'][__FILE__]) )
 	";
 
 	if ($js !== "") {
-		\Joomla\CMS\Factory::getApplication()->getDocument()->getWebAssetManager()->addInlineScript($js);
+		if (!defined('FLEXI_NO_SITE_ASSETS')) \Joomla\CMS\Factory::getApplication()->getDocument()->getWebAssetManager()->addInlineScript($js);
 	}
 
 	static::$js_added['glightbox'][__FILE__] = array();

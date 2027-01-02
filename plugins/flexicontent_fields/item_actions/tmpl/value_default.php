@@ -9,7 +9,7 @@ $editbutton      = $editbutton ?? '';
 $statebutton     = $statebutton ?? '';
 $deletebutton    = $deletebutton ?? '';
 $approvalbutton  = $approvalbutton ?? '';
-$btn_grp_dropdown= !empty($btn_grp_dropdown);
+$btn_grp_dropdown = !defined('FLEXI_NO_SITE_ASSETS') && !empty($btn_grp_dropdown);
 $btn_grp_class   = !empty($btn_grp_class) ? $btn_grp_class : 'icon-options';
 $container_class = !empty($container_class) ? ' ' . htmlspecialchars($container_class, ENT_QUOTES, 'UTF-8') : '';
 

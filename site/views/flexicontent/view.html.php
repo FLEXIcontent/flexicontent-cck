@@ -72,7 +72,7 @@ class FlexicontentViewFlexicontent extends \Joomla\CMS\MVC\View\HtmlView
 		// ***
 
 		// Add css files to the document <head> section (also load CSS joomla template override)
-		if (!$params->get('disablecss', ''))
+		if (!defined('FLEXI_NO_SITE_ASSETS') && !$params->get('disablecss', ''))
 		{
 			$document->addStyleSheet($this->baseurl.'/components/com_flexicontent/assets/css/flexicontent.css', array('version' => FLEXI_VHASH));
 			!\Joomla\CMS\Factory::getApplication()->getLanguage()->isRtl()

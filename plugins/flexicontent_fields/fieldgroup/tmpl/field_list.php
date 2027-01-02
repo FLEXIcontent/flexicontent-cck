@@ -84,7 +84,7 @@ for ($n = 0; $n < $max_count; $n++)
 			if (!$_shown_added)
 			{
 				$_shown_added = true;
-				Factory::getApplication()->getDocument()->getWebAssetManager()->useScript('showon');
+				if (!defined('FLEXI_NO_SITE_ASSETS')) Factory::getApplication()->getDocument()->getWebAssetManager()->useScript('showon');
 			}
 		}
 

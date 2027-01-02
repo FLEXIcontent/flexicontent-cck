@@ -38,6 +38,18 @@ class flexicontent_html
 	static $option = 'com_flexicontent';
 	static $inline_links = array();
 
+	/** A site-defined template can declare its own files in its layout XML. */
+	static function loadLayoutAssets($layout)
+	{
+		return !defined('FLEXI_NO_SITE_ASSETS') || !in_array($layout, array('grid', 'faq', 'items-tabbed', 'table'), true);
+	}
+
+	static function loadModuleLayoutAssets($module, $layout)
+	{
+		return !defined('FLEXI_NO_SITE_ASSETS') || $module !== 'mod_flexicontent'
+			|| !in_array($layout, array('default', 'carousel', 'news', 'select'), true);
+	}
+
 	static function getInlineLinkOnce($link, $options)
 	{
 		// Check if already added
@@ -609,7 +621,7 @@ class flexicontent_html
 		$jinput = $app->input;
 
 		// Note of the column chooser, about the columns hidden on smaller screens
-		\Joomla\CMS\Language\Text::script('FLEXI_COLUMNS_SCREEN_HIDDEN');
+		if (!defined('FLEXI_NO_SITE_ASSETS')) \Joomla\CMS\Language\Text::script('FLEXI_COLUMNS_SCREEN_HIDDEN');
 
 		// Clear legacy cookie
 		$legacy_cookie = $jinput->cookie->get('columnchoose_'.$data_tbl_id, null);
@@ -634,7 +646,7 @@ class flexicontent_html
 			create_column_choosers('$container_div_id', '$data_tbl_id', $firstload, '".$start_html."', '".$end_html."', " . (int) $toggle_on_init . ");
 		});
 		";
-		$document->addScriptDeclaration($js);
+		if (!defined('FLEXI_NO_SITE_ASSETS')) $document->addScriptDeclaration($js);
 	}
 
 
@@ -673,7 +685,7 @@ class flexicontent_html
 		);
 
 		// Same options as the field editor, its labels use the same selector
-		\Joomla\CMS\HTML\HTMLHelper::_('bootstrap.popover', '.hasPopover', array('trigger' => 'click hover focus'));
+		if (!defined('FLEXI_NO_SITE_ASSETS')) \Joomla\CMS\HTML\HTMLHelper::_('bootstrap.popover', '.hasPopover', array('trigger' => 'click hover focus'));
 
 		$img     = (string) $img ?: 'comments.png';
 		$preview = (string) $preview;
@@ -1202,7 +1214,7 @@ class flexicontent_html
 		$display = (int) $params->get('orderby_display', 0);
 		$tooltip = 'title="' . self::getToolTip('FLEXI_ORDERBY' . $label_sfx, 'FLEXI_ORDERBY_INFO' . $label_sfx, 1, 1) . '"';
 
-		if (!$display) return array('class' => $tooltip_class, 'box' => $tooltip, 'selector' => '"', 'button' => '');
+		if (defined('FLEXI_NO_SITE_ASSETS') || !$display) return array('class' => $tooltip_class, 'box' => $tooltip, 'selector' => '"', 'button' => '');
 
 		if ($params->get('orderby_override' . $sfx, 0))
 		{
@@ -1607,6 +1619,8 @@ class flexicontent_html
 	 */
 	static function loadJQuery( $add_jquery = 1, $add_jquery_ui = 1, $add_jquery_ui_css = 1, $add_remote = 1, $params = null )
 	{
+		if (defined('FLEXI_NO_SITE_ASSETS')) return;
+
 		static $jquery_added = false;
 		static $jquery_ui_added = false;
 		static $jquery_ui_css_added = false;
@@ -1755,6 +1769,8 @@ class flexicontent_html
 	/** Load the shared tag picker for an item or import form. */
 	static function loadTagPicker($fieldName, $assignTask, $itemLanguage = false)
 	{
+		if (defined('FLEXI_NO_SITE_ASSETS')) return;
+
 		$app = \Joomla\CMS\Factory::getApplication();
 		$document = $app->getDocument();
 		$root = \Joomla\CMS\Uri\Uri::root(true);
@@ -1818,6 +1834,8 @@ class flexicontent_html
 	 */
 	static function addDeferrableScript($url, array $options = array(), $asset_name = '')
 	{
+		if (defined('FLEXI_NO_SITE_ASSETS')) return;
+
 		$document   = Factory::getApplication()->getDocument();
 		$attributes = self::deferAssets() ? array('defer' => true) : array();
 
@@ -1844,6 +1862,8 @@ class flexicontent_html
 	 */
 	static function addDeferrableStyle($url, array $options = array(), $asset_name = '')
 	{
+		if (defined('FLEXI_NO_SITE_ASSETS')) return;
+
 		$document = Factory::getApplication()->getDocument();
 		$defer    = self::deferAssets();
 
@@ -1933,6 +1953,8 @@ class flexicontent_html
 
 	static function loadFramework( $framework, $mode='', $params=null )
 	{
+		if (defined('FLEXI_NO_SITE_ASSETS')) return false;
+
 		// Detect already loaded framework
 		static $_loaded = array();
 		if ( isset($_loaded[$framework]) ) return $_loaded[$framework];
@@ -3172,7 +3194,7 @@ class flexicontent_html
 		$tooltip_title = flexicontent_html::getToolTip($text, $overlib, 0);
 
 		// $link as set above
-		$output	= ' <a href="'.$link.'" class="'.$button_classes.'" data-placement="' . $tooltip_placement . '" title="'.$tooltip_title.'" onclick="'.$onclick.'" >'.$image.$caption.'</a>';
+		$output	= ' <a href="'.$link.'" class="'.$button_classes.'" data-placement="' . $tooltip_placement . '" title="'.$tooltip_title.'"' . (!defined('FLEXI_NO_SITE_ASSETS') ? ' onclick="' . $onclick . '"' : '') . ' >'.$image.$caption.'</a>';
 		$output = \Joomla\CMS\Language\Text::_('FLEXI_ICON_SEP') . $output . \Joomla\CMS\Language\Text::_('FLEXI_ICON_SEP');
 
 		return $output;
@@ -3187,6 +3209,8 @@ class flexicontent_html
 	 */
 	static function deletebutton($item, &$params)
 	{
+		if (defined('FLEXI_NO_SITE_ASSETS')) return '';
+
 		if ( !$params->get('show_deletebutton', 0) ||Factory::getApplication()->input->getInt('print', 0) ) return;
 
 		$user	=Factory::getApplication()->getIdentity();
@@ -3368,7 +3392,7 @@ class flexicontent_html
 
 		// Export current page
 		$output = \Joomla\CMS\Language\Text::_('FLEXI_ICON_SEP')
-			. ' <a href="'.$link.'" class="'.$button_classes.'" data-placement="' . $tooltip_placement . '" title="'.$tooltip_title.'" onclick="'.$onclick.'" >'
+			. ' <a href="'.$link.'" class="'.$button_classes.'" data-placement="' . $tooltip_placement . '" title="'.$tooltip_title.'"' . (!defined('FLEXI_NO_SITE_ASSETS') ? ' onclick="' . $onclick . '"' : '') . ' >'
 				. $image . ($has_export_all_btn? '<span class="icon-file"></span> ' : '')
 				. $caption // . ($has_export_all_btn? ' (Current page)' : '')
 				. '</a>'
@@ -3381,7 +3405,7 @@ class flexicontent_html
 			$tooltip_title = flexicontent_html::getToolTip($text, $overlib, 0);
 
 			$output .= \Joomla\CMS\Language\Text::_('FLEXI_ICON_SEP')
-				. ' <a href="'.$link_all_pages.'" class="'.$button_classes.'" data-placement="' . $tooltip_placement . '" title="'.$tooltip_title.'" onclick="'.$onclick.'" >'
+				. ' <a href="'.$link_all_pages.'" class="'.$button_classes.'" data-placement="' . $tooltip_placement . '" title="'.$tooltip_title.'"' . (!defined('FLEXI_NO_SITE_ASSETS') ? ' onclick="' . $onclick . '"' : '') . ' >'
 					. $image . ($has_export_all_btn? '<span class="icon-book"></span> ' : '')
 					. $caption // . ($has_export_all_btn? ' (All pages)' : '')
 					. '</a>'
@@ -3441,7 +3465,7 @@ class flexicontent_html
 		$tooltip_title = flexicontent_html::getToolTip($text, $overlib, 0);
 
 		// $link as set above
-		$output	= ' <a href="'.$link.'" class="'.$button_classes.'" data-placement="' . $tooltip_placement . '" title="'.$tooltip_title.'" onclick="'.$onclick.'" rel="nofollow">'.$image.$caption.'</a>';
+		$output	= ' <a href="'.$link.'" class="'.$button_classes.'" data-placement="' . $tooltip_placement . '" title="'.$tooltip_title.'"' . (!defined('FLEXI_NO_SITE_ASSETS') ? ' onclick="' . $onclick . '"' : '') . ' rel="nofollow">'.$image.$caption.'</a>';
 		$output = \Joomla\CMS\Language\Text::_('FLEXI_ICON_SEP') . $output . \Joomla\CMS\Language\Text::_('FLEXI_ICON_SEP');
 
 		return $output;
@@ -3528,7 +3552,7 @@ class flexicontent_html
 		$tooltip_title = flexicontent_html::getToolTip($text, $overlib, 0);
 
 		// emailed link was set above
-		$output	= ' <a href="'.$mail_to_url.'" class="'.$button_classes.'" data-placement="' . $tooltip_placement . '" title="'.$tooltip_title.'" onclick="'.$onclick.'" rel="nofollow">'.$image.$caption.'</a>';
+		$output	= ' <a href="'.$mail_to_url.'" class="'.$button_classes.'" data-placement="' . $tooltip_placement . '" title="'.$tooltip_title.'"' . (!defined('FLEXI_NO_SITE_ASSETS') ? ' onclick="' . $onclick . '"' : '') . ' rel="nofollow">'.$image.$caption.'</a>';
 		$output = \Joomla\CMS\Language\Text::_('FLEXI_ICON_SEP') . $output . \Joomla\CMS\Language\Text::_('FLEXI_ICON_SEP');
 
 		return $output;
@@ -3596,6 +3620,8 @@ class flexicontent_html
 	 */
 	static function statebutton($record, $params = null, $config = null)
 	{
+		if (defined('FLEXI_NO_SITE_ASSETS')) return '';
+
 		$config = $config ?: (object) array(
 			'controller'     => 'items',
 			'record_name'    => 'item',
@@ -3995,6 +4021,8 @@ class flexicontent_html
 	 */
 	static function approvalbutton($item, &$params)
 	{
+		if (defined('FLEXI_NO_SITE_ASSETS')) return '';
+
 		if (Factory::getApplication()->input->getInt('print', 0) ) return;
 
 		static $user = null, $requestApproval = null;
@@ -4347,7 +4375,7 @@ class flexicontent_html
 		$tooltip_title = flexicontent_html::getToolTip($btn_title, $btn_desc, 0);
 
 		$output = ' <a href="' . $link . '" class="' . $button_classes . '" data-placement="' . $tooltip_placement . '" title="' . $tooltip_title . '"
-		' . (!$menu_typeid
+		' . (!defined('FLEXI_NO_SITE_ASSETS') && !$menu_typeid
 			? 'onclick="var url = this.getAttribute(\'href\'); fc_showDialog(url, \'fc_modal_popup_container\', 0, 1200, 0, false, {\'title\': \''.flexicontent_html::encodeHTML(\Joomla\CMS\Language\Text::_('FLEXI_TYPE'), 2).'\'}); return false;" '
 			: '') . '
 		>' . $image.$caption . '</a>';
@@ -5613,6 +5641,8 @@ class flexicontent_html
 	 */
 	static function ItemVoteDisplay($field, $id, $rating_sum, $rating_count, $xid, $xiddata='', $stars_override=0, $allow_vote=true, $vote_counter='default', $counter_show_label=true, $add_review_form=0, $xids=array(), $review_type='item', $display_context='')
 	{
+		if (defined('FLEXI_NO_SITE_ASSETS')) return '';
+
 		static $acclvl_names  = null;
 		static $star_tooltips = null;
 		static $star_classes  = null;
@@ -5997,7 +6027,7 @@ class flexicontent_html
 					: '';
 
 				$html_vote_links .= '
-					<li class="voting-links"><a onclick="'.$onclick.'" href="'.$href.'"'.$tip_attrs.' class="'.$dovote_class.' '.$star_classes[$i].'" data-rel="'.$id.'_'.$xid.'">'.$i.'</a></li>';
+					<li class="voting-links"><a' . (!defined('FLEXI_NO_SITE_ASSETS') ? ' onclick="' . $onclick . '"' : '') . ' href="'.$href.'"'.$tip_attrs.' class="'.$dovote_class.' '.$star_classes[$i].'" data-rel="'.$id.'_'.$xid.'">'.$i.'</a></li>';
 			}
 		}
 
@@ -6133,6 +6163,8 @@ class flexicontent_html
 	 */
 	static function favicon($field, & $favoured, $item, $type='item')
 	{
+		if (defined('FLEXI_NO_SITE_ASSETS')) return '';
+
 		$layouts_path = null;
 
 		/**
@@ -7340,7 +7372,7 @@ class flexicontent_html
 	// * Create a drop down button menu inside Joomla Toolbar
 	static function addToolBarDropMenu($btn_arr, $btn_group_name, $drop_btn = null, $ops = array(), $tbname = 'toolbar')
 	{
-		\Joomla\CMS\HTML\HTMLHelper::_('bootstrap.dropdown');
+		if (!defined('FLEXI_NO_SITE_ASSETS')) \Joomla\CMS\HTML\HTMLHelper::_('bootstrap.dropdown');
 				if (FLEXI_J40GE) {
 		$toolbar = \Joomla\CMS\Toolbar\Toolbar::getInstance($tbname);
 		} else {

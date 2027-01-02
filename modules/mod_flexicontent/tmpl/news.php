@@ -174,7 +174,7 @@ $img_auto_dims_css=" width: 100%; height: auto; display: block !important; borde
  * Featured
  * item placement 0: cleared, 1: as masonry tiles, 2: tabs, 3: accordion (sliders)
  */
-$item_placement_feat = (int) $params->get($layout.'_item_placement_feat', 0);
+$item_placement_feat = defined('FLEXI_NO_SITE_ASSETS') ? 0 : (int) $params->get($layout.'_item_placement_feat', 0);
 $item_columns_feat   = max(1, (int) $params->get('item_columns_feat', 3));
 $column_width_feat = $item_column_mode_feat ? $item_width_feat : intdiv(100, $item_columns_feat) . '%';
 /** add column class or no class for grid mode */
@@ -188,7 +188,7 @@ if ($item_columns_feat  >= 1 && $item_column_mode_feat == 1 ){
  * Standard
  * item placement 0: cleared, 1: as masonry tiles, 2: tabs, 3: accordion (sliders)
  */
-$item_placement_std = (int) $params->get($layout.'_item_placement', 0);
+$item_placement_std = defined('FLEXI_NO_SITE_ASSETS') ? 0 : (int) $params->get($layout.'_item_placement', 0);
 $item_columns_std   = max(1, (int) $params->get('item_columns', 4));
 $column_width_std = $item_column_mode_std ? $item_width_std : intdiv(100, $item_columns_std) . '%';
 /** add column class or no class for grid mode */
@@ -747,8 +747,7 @@ if ($std_builder_layout_num)
 
 			<!-- BOF item -->	
 			<div class="mod_flexicontent_standard_wrapper<?php echo $mod_do_hlight; ?><?php echo ' '.$oe_class .($item->is_active_item ? ' fcitem_active' : '') ; ?> <?php echo ($item_placement_std == 1) ? 'masonry' : '';?> "
-				onmouseover=""
-				onmouseout=""
+				<?php if (!defined('FLEXI_NO_SITE_ASSETS')) : ?>onmouseover="" onmouseout=""<?php endif; ?>
 			>
 			<div class="mod_flexicontent_standard_wrapper_innerbox <?php echo $img_container_class;?>">
 
@@ -956,7 +955,7 @@ if ($std_builder_layout_num)
 	// have multiple container (1 item list container per order) being effected by JS
 	$js = ''
 		;
-	if ($js) $wa->addInlineScript($js);
+	if (!defined('FLEXI_NO_SITE_ASSETS') && $js) $wa->addInlineScript($js);
 
 	// ***********************************************************
 	// Module specific styling (we use names containing module ID)
@@ -1052,7 +1051,7 @@ if ($std_builder_layout_num)
 	''
 	;
 
-	if ($css) $wa->addInlineStyle($css);
+	if (!defined('FLEXI_NO_SITE_ASSETS') && $css) $wa->addInlineStyle($css);
 
 	if ($masonry_feat)
 	{
@@ -1069,7 +1068,7 @@ if ($std_builder_layout_num)
 			}
 		});
 		";
-		if ($js) $wa->addInlineScript($js);
+		if (!defined('FLEXI_NO_SITE_ASSETS') && $js) $wa->addInlineScript($js);
 	}
 	if ($masonry_std)
 	{
@@ -1086,7 +1085,7 @@ if ($std_builder_layout_num)
 			}
 		});
 		";
-		if ($js) $wa->addInlineScript($js);
+		if (!defined('FLEXI_NO_SITE_ASSETS') && $js) $wa->addInlineScript($js);
 	}
 	?>
 

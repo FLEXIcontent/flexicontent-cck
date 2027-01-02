@@ -939,7 +939,7 @@ $fc_plgs[$fieldtype] = new $className($dispatcher, array('type'=>'flexicontent_f
 
 			if (file_exists($reviews_path) && $perms->CanReviews && FlexicontentFields::optionalCoreFields()['reviews'])
 			{
-				\Joomla\CMS\Factory::getApplication()->getDocument()->addStyleSheet(\Joomla\CMS\Uri\Uri::base(true).'/components/com_flexicontent/assets/css/fc_icons.css', array('version' => FLEXI_VHASH));
+				if (!defined('FLEXI_NO_SITE_ASSETS')) \Joomla\CMS\Factory::getApplication()->getDocument()->addStyleSheet(\Joomla\CMS\Uri\Uri::base(true).'/components/com_flexicontent/assets/css/fc_icons.css', array('version' => FLEXI_VHASH));
 				call_user_func($addEntry, '<span class="fcsb-icon-reviews icon-fc-review"></span>'.\Joomla\CMS\Language\Text::_( 'FLEXI_REVIEWS' ), 'index.php?option=com_flexicontent&view=reviews', $view=='reviews');
 			}
 

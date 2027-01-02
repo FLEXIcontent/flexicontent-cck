@@ -8,7 +8,7 @@
  */
 
 defined('_JEXEC') or die;
-\Joomla\CMS\HTML\HTMLHelper::_('bootstrap.tooltip');
+if (!defined('FLEXI_NO_SITE_ASSETS')) \Joomla\CMS\HTML\HTMLHelper::_('bootstrap.tooltip');
 
 
 /**
@@ -209,7 +209,7 @@ abstract class JHtmlFclayoutbuilder
 			$document = \Joomla\CMS\Factory::getApplication()->getDocument();
 			flexicontent_html::loadframework('grapejs');
 
-			$document->addStyleDeclaration('
+			if (!defined('FLEXI_NO_SITE_ASSETS')) $document->addStyleDeclaration('
 
 		/* We can remove the border we have set at the beginning */
 		#gjs {

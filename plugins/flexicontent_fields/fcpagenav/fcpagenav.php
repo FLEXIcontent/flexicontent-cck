@@ -314,11 +314,11 @@ class plgFlexicontent_fieldsFcpagenav extends FCField
 
 		if ($add_tooltips && $use_tooltip)
 		{
-			\Joomla\CMS\HTML\HTMLHelper::_('bootstrap.tooltip');
+			if (!defined('FLEXI_NO_SITE_ASSETS')) \Joomla\CMS\HTML\HTMLHelper::_('bootstrap.tooltip');
 		}
 		if ($load_css)
 		{
-			\Joomla\CMS\Factory::getApplication()->getDocument()->getWebAssetManager()->registerAndUseStyle('plg_flexicontent_fields_fcpagenav.style', 'plugins/flexicontent_fields/fcpagenav/'.(FLEXI_J16GE ? 'fcpagenav/' : '').'fcpagenav.css');
+			if (!defined('FLEXI_NO_SITE_ASSETS')) \Joomla\CMS\Factory::getApplication()->getDocument()->getWebAssetManager()->registerAndUseStyle('plg_flexicontent_fields_fcpagenav.style', 'plugins/flexicontent_fields/fcpagenav/'.(FLEXI_J16GE ? 'fcpagenav/' : '').'fcpagenav.css');
 		}
 
 		// $html variable , should be set by the layout file

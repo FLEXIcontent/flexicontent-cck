@@ -191,9 +191,12 @@ if ($this->params->get('form_extra_js'))     $this->document->addScriptDeclarati
 if ($this->params->get('form_extra_js' . $CFGsfx))  $this->document->addScriptDeclaration($this->params->get('form_extra_js' . $CFGsfx));
 
 // Load JS tabber lib
-$this->document->addScript(\Joomla\CMS\Uri\Uri::root(true).'/components/com_flexicontent/assets/js/tabber-minimized.js', array('version' => FLEXI_VHASH));
-$this->document->addStyleSheet(\Joomla\CMS\Uri\Uri::root(true).'/components/com_flexicontent/assets/css/tabber.css', array('version' => FLEXI_VHASH));
-$this->document->addScriptDeclaration(' document.write(\'<style type="text/css">.fctabber{display:none;}<\/style>\'); ');  // temporarily hide the tabbers until javascript runs
+if (!defined('FLEXI_NO_SITE_ASSETS'))
+{
+	$this->document->addScript(\Joomla\CMS\Uri\Uri::root(true).'/components/com_flexicontent/assets/js/tabber-minimized.js', array('version' => FLEXI_VHASH));
+	$this->document->addStyleSheet(\Joomla\CMS\Uri\Uri::root(true).'/components/com_flexicontent/assets/css/tabber.css', array('version' => FLEXI_VHASH));
+	$this->document->addScriptDeclaration(' document.write(\'<style type="text/css">.fctabber{display:none;}<\/style>\'); ');  // temporarily hide the tabbers until javascript runs
+}
 
 
 if ($tags_editable)
@@ -206,29 +209,32 @@ if ($tags_editable)
 
 
 // ITEM SCREEN
-$this->document->addScriptDeclaration
-("
-	function reseter(task, id, div)
-	{
-		var res = new itemscreen();
-		task = '".$ctrl_items."' + task;
-		res.reseter(task, id, div, '" . \Joomla\CMS\Uri\Uri::base(true) . "/index.php?option=com_flexicontent&controller=items&" . \Joomla\CMS\Session\Session::getFormToken() . "=1');
-	}
+if (!defined('FLEXI_NO_SITE_ASSETS'))
+{
+	$this->document->addScriptDeclaration
+	("
+		function reseter(task, id, div)
+		{
+			var res = new itemscreen();
+			task = '".$ctrl_items."' + task;
+			res.reseter(task, id, div, '" . \Joomla\CMS\Uri\Uri::base(true) . "/index.php?option=com_flexicontent&controller=items&" . \Joomla\CMS\Session\Session::getFormToken() . "=1');
+		}
 
-	function clickRestore(link)
-	{
-		FlexiForm.confirm('".\Joomla\CMS\Language\Text::_( 'FLEXI_CONFIRM_VERSION_RESTORE',true )."').then(accepted => {
-			if (accepted) location.href=link;
-		});
+		function clickRestore(link)
+		{
+			FlexiForm.confirm('".\Joomla\CMS\Language\Text::_( 'FLEXI_CONFIRM_VERSION_RESTORE',true )."').then(accepted => {
+				if (accepted) location.href=link;
+			});
 
-		return false;
-	}
-");
+			return false;
+		}
+	");
+}
 
 
 if ($permsplacement && $this->perms['canright'] && $permsplacement === 2)
 {
-	$this->document->addScriptDeclaration("
+	if (!defined('FLEXI_NO_SITE_ASSETS')) $this->document->addScriptDeclaration("
 		FlexiForm.ready(function()
 		{
 			document.querySelectorAll('fieldset.flexiaccess legend + #tabacces').forEach(panel => FlexiForm.show(panel, false));

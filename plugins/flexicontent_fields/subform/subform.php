@@ -233,8 +233,11 @@ class plgFlexicontent_fieldsSubform extends FCField
 		$js = '';
 		$css = '';
 
-		if ($js)  $document->getWebAssetManager()->addInlineScript($js);
-		if ($css) $document->getWebAssetManager()->addInlineStyle($css);
+		if (!defined('FLEXI_NO_SITE_ASSETS'))
+		{
+			if ($js)  $document->getWebAssetManager()->addInlineScript($js);
+			if ($css) $document->getWebAssetManager()->addInlineStyle($css);
+		}
 
 		$classes  = ' fcfield_textval' . $required_class;
 
@@ -260,7 +263,7 @@ class plgFlexicontent_fieldsSubform extends FCField
 		$jfield_html = $jfield->input;
 		if (FLEXI_J40GE && $multiple && !$use_ingroup)
 		{
-			$document->getWebAssetManager()->registerAndUseStyle(
+			if (!defined('FLEXI_NO_SITE_ASSETS')) $document->getWebAssetManager()->registerAndUseStyle(
 				'plg_flexicontent_fields_subform.row-controls',
 				'plugins/flexicontent_fields/subform/css/form.css',
 				['version' => 'auto']

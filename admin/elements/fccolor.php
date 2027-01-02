@@ -8,8 +8,11 @@ class JFormFieldFccolor extends \Joomla\CMS\Form\Field\ColorField
 
 	protected function getInput()
 	{
-		$document = \Joomla\CMS\Factory::getApplication()->getDocument();
-		$document->addScript(\Joomla\CMS\Uri\Uri::root(true) . '/components/com_flexicontent/assets/js/color-input.js', array('version' => 'auto'), array('defer' => true));
+		if (!defined('FLEXI_NO_SITE_ASSETS'))
+		{
+			$document = \Joomla\CMS\Factory::getApplication()->getDocument();
+			$document->addScript(\Joomla\CMS\Uri\Uri::root(true) . '/components/com_flexicontent/assets/js/color-input.js', array('version' => 'auto'), array('defer' => true));
+		}
 		$escape = static fn($value) => htmlspecialchars((string) $value, ENT_QUOTES, 'UTF-8');
 		$disabled = $this->disabled ? ' disabled' : '';
 		$readonly = $this->readonly ? ' readonly' : '';

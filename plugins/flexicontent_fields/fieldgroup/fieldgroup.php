@@ -121,15 +121,18 @@ class plgFlexicontent_fieldsFieldgroup extends FCField
 		{
 			flexicontent_html::loadFramework('flexi-lib');
 			$assets = \Joomla\CMS\Uri\Uri::root(true) . '/plugins/flexicontent_fields/fieldgroup/';
-			$document->addScript($assets . 'js/form.js', array('version' => 'auto'));
-			$document->addStyleSheet($assets . 'css/form.css', array('version' => 'auto'));
+			if (!defined('FLEXI_NO_SITE_ASSETS'))
+			{
+				$document->addScript($assets . 'js/form.js', array('version' => 'auto'));
+				$document->addStyleSheet($assets . 'css/form.css', array('version' => 'auto'));
+			}
 		}
 
 		$remove_button = $move2 = $togglers = $add_here = '';
 		if ($multiple)
 		{
 			flexicontent_html::loadFramework('sortable');
-			if ($max_values) \Joomla\CMS\Language\Text::script('FLEXI_FIELD_MAX_ALLOWED_VALUES_REACHED', true);
+			if (!defined('FLEXI_NO_SITE_ASSETS') && $max_values) \Joomla\CMS\Language\Text::script('FLEXI_FIELD_MAX_ALLOWED_VALUES_REACHED', true);
 
 			$children = array();
 			foreach ($grouped_fields as $child)
@@ -144,7 +147,7 @@ class plgFlexicontent_fieldsFieldgroup extends FCField
 				'fields' => $children,
 			), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT);
 			$id = (int) $field->id;
-			$document->getWebAssetManager()->addInlineScript("
+			if (!defined('FLEXI_NO_SITE_ASSETS')) $document->getWebAssetManager()->addInlineScript("
 				function addField{$id}(el, groupval_box, fieldval_box, params) {
 					return fcfield_group.repeater({$config})?.add(fieldval_box, params);
 				}

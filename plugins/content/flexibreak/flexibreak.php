@@ -179,11 +179,11 @@ class plgContentFlexiBreak extends \Joomla\CMS\Plugin\CMSPlugin
 		if ($display_method === 1 || $display_method === 0)
 		{
 
-			$wa->registerAndUseScript('plg_content_flexibreak.script', $plgbase.'.js');
+			if (!defined('FLEXI_NO_SITE_ASSETS')) $wa->registerAndUseScript('plg_content_flexibreak.script', $plgbase.'.js');
 		}
 
 		// Add CSS
-		$wa->registerAndUseStyle('plg_content_flexibreak.style', $plgbase.'.css');
+		if (!defined('FLEXI_NO_SITE_ASSETS')) $wa->registerAndUseStyle('plg_content_flexibreak.style', $plgbase.'.css');
 
 		// Clear article's text (and toc), so that we re-construct with appropriate containers
 		$row->text = '';

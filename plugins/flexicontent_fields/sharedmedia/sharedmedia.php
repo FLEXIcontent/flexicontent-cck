@@ -241,13 +241,16 @@ class plgFlexicontent_fieldsSharedmedia extends FCField
 		if ( $js_added === null )
 		{
 			$js_added = true;
-			\Joomla\CMS\Language\Text::script('PLG_FLEXICONTENT_FIELDS_SHAREDMEDIA_RESPONSE_PARSING_FAILED', false);
-			\Joomla\CMS\Language\Text::script('PLG_FLEXICONTENT_FIELDS_SHAREDMEDIA_SERVER_RESPONDED_WITH_ERROR', false);
-			\Joomla\CMS\Language\Text::script('PLG_FLEXICONTENT_FIELDS_SHAREDMEDIA_REASON', false);
-			\Joomla\CMS\Language\Text::script('PLG_FLEXICONTENT_FIELDS_SHAREDMEDIA_PREVIEW', false);
-			\Joomla\CMS\Language\Text::script('PLG_FLEXICONTENT_FIELDS_SHAREDMEDIA_URL_NOT_MEDIA', false);
+			if (!defined('FLEXI_NO_SITE_ASSETS'))
+			{
+				\Joomla\CMS\Language\Text::script('PLG_FLEXICONTENT_FIELDS_SHAREDMEDIA_RESPONSE_PARSING_FAILED', false);
+				\Joomla\CMS\Language\Text::script('PLG_FLEXICONTENT_FIELDS_SHAREDMEDIA_SERVER_RESPONDED_WITH_ERROR', false);
+				\Joomla\CMS\Language\Text::script('PLG_FLEXICONTENT_FIELDS_SHAREDMEDIA_REASON', false);
+				\Joomla\CMS\Language\Text::script('PLG_FLEXICONTENT_FIELDS_SHAREDMEDIA_PREVIEW', false);
+				\Joomla\CMS\Language\Text::script('PLG_FLEXICONTENT_FIELDS_SHAREDMEDIA_URL_NOT_MEDIA', false);
+			}
 			flexicontent_html::loadFramework('media-metadata');
-			$document->getWebAssetManager()->registerAndUseScript('plg_flexicontent_fields_sharedmedia.form', 'plugins/flexicontent_fields/sharedmedia/js/form.js', array('version' => FLEXI_VHASH));
+			if (!defined('FLEXI_NO_SITE_ASSETS')) $document->getWebAssetManager()->registerAndUseScript('plg_flexicontent_fields_sharedmedia.form', 'plugins/flexicontent_fields/sharedmedia/js/form.js', array('version' => FLEXI_VHASH));
 		}
 
 		// JS CODE to handle fetching media DATA
@@ -465,8 +468,11 @@ class plgFlexicontent_fieldsSharedmedia extends FCField
 		}
 
 		// Add field's CSS / JS
-		if ($js)  $document->getWebAssetManager()->addInlineScript($js);
-		if ($css) $document->getWebAssetManager()->addInlineStyle($css);
+		if (!defined('FLEXI_NO_SITE_ASSETS'))
+		{
+			if ($js)  $document->getWebAssetManager()->addInlineScript($js);
+			if ($css) $document->getWebAssetManager()->addInlineStyle($css);
+		}
 
 
 		// Do not convert the array to string if field is in a group
@@ -632,11 +638,14 @@ class plgFlexicontent_fieldsSharedmedia extends FCField
 			//$document->addScript('https://www.youtube.com/iframe_api');
 			//$document->addScript('https://cdn.plyr.io/3.6.2/plyr.js');
 			//$document->addStyleSheet('https://cdn.plyr.io/3.6.2/plyr.css');
-			$document->getWebAssetManager()->registerAndUseScript('plg_flexicontent_fields_sharedmedia.view', 'plugins/flexicontent_fields/sharedmedia/js/view.js', array('version' => FLEXI_VHASH));
+			if (!defined('FLEXI_NO_SITE_ASSETS')) $document->getWebAssetManager()->registerAndUseScript('plg_flexicontent_fields_sharedmedia.view', 'plugins/flexicontent_fields/sharedmedia/js/view.js', array('version' => FLEXI_VHASH));
 		}
 
-		if ($js)  $document->getWebAssetManager()->addInlineScript($js);
-		if ($css) $document->getWebAssetManager()->addInlineStyle($css);
+		if (!defined('FLEXI_NO_SITE_ASSETS'))
+		{
+			if ($js)  $document->getWebAssetManager()->addInlineScript($js);
+			if ($css) $document->getWebAssetManager()->addInlineStyle($css);
+		}
 
 		$unserialize_vals = true;
 		if ($unserialize_vals)

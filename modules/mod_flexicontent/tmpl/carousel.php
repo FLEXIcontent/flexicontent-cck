@@ -15,6 +15,13 @@
 // no direct access
 defined('_JEXEC') or die('Restricted access');
 
+// Keep the items readable without the interactive layout.
+if (defined('FLEXI_NO_SITE_ASSETS'))
+{
+	include __DIR__ . '/default.php';
+	return;
+}
+
 use Joomla\CMS\Factory;
 
 $wa = Factory::getApplication()->getDocument()->getWebAssetManager();

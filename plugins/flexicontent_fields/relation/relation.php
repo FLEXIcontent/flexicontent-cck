@@ -336,10 +336,13 @@ class plgFlexicontent_fieldsRelation extends FCField
 			flexicontent_html::loadFramework('flexi-lib');
 			flexicontent_html::loadFramework('select2');
 
-			Text::script('FLEXI_RIFLD_ERROR', false);
-			Text::script('FLEXI_RIFLD_NO_ITEMS', false);
-			Text::script('FLEXI_RIFLD_ADD_ITEM', false);
-			$document->getWebAssetManager()->registerAndUseScript('plg_flexicontent_fields_relation.form', 'plugins/flexicontent_fields/relation/js/form.js', array('version' => FLEXI_VHASH));
+			if (!defined('FLEXI_NO_SITE_ASSETS'))
+			{
+				Text::script('FLEXI_RIFLD_ERROR', false);
+				Text::script('FLEXI_RIFLD_NO_ITEMS', false);
+				Text::script('FLEXI_RIFLD_ADD_ITEM', false);
+				$document->getWebAssetManager()->registerAndUseScript('plg_flexicontent_fields_relation.form', 'plugins/flexicontent_fields/relation/js/form.js', array('version' => FLEXI_VHASH));
+			}
 		}
 
 		$per_val_js = '';
@@ -469,8 +472,11 @@ class plgFlexicontent_fieldsRelation extends FCField
 		$js .= "
 			var sessionToken" . $field->id . " = '" . \Joomla\CMS\Session\Session::getFormToken() . "';
 		";
-		if ($js) $document->getWebAssetManager()->addInlineScript($js);
-		if ($css) $document->getWebAssetManager()->addInlineStyle($css);
+		if (!defined('FLEXI_NO_SITE_ASSETS'))
+		{
+			if ($js) $document->getWebAssetManager()->addInlineScript($js);
+			if ($css) $document->getWebAssetManager()->addInlineStyle($css);
+		}
 
 
 		// Do not convert the array to string if field is in a group

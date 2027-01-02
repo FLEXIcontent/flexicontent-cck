@@ -263,7 +263,7 @@ class plgFlexicontent_fieldsDate extends FCField
 
 		if ($multiple || $disable_keyboardinput)
 		{
-			$document->addScript(\Joomla\CMS\Uri\Uri::root(true) . '/plugins/flexicontent_fields/date/js/form.js', array('version' => 'auto'));
+			if (!defined('FLEXI_NO_SITE_ASSETS')) $document->addScript(\Joomla\CMS\Uri\Uri::root(true) . '/plugins/flexicontent_fields/date/js/form.js', array('version' => 'auto'));
 		}
 
 		// Handle multiple records
@@ -403,8 +403,11 @@ class plgFlexicontent_fieldsDate extends FCField
 		}
 
 		// Add field's CSS / JS
-		if ($js)  $document->getWebAssetManager()->addInlineScript($js);
-		if ($css) $document->getWebAssetManager()->addInlineStyle($css);
+		if (!defined('FLEXI_NO_SITE_ASSETS'))
+		{
+			if ($js)  $document->getWebAssetManager()->addInlineScript($js);
+			if ($css) $document->getWebAssetManager()->addInlineStyle($css);
+		}
 
 
 		// Do not convert the array to string if field is in a group

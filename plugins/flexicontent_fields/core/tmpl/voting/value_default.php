@@ -6,6 +6,11 @@
 // List-only mode ($prop = 'display_reviews'): used by the 'getreviewslist' task of the component, to load the list of reviews on demand
 $rv_list_only = ($prop === 'display_reviews');
 $field->display_reviews = '';
+if (defined('FLEXI_NO_SITE_ASSETS'))
+{
+	$field->{$prop} = '';
+	return;
+}
 
 // The item and the other items of the page (lists), their data are loaded with the same queries
 $rv_ids = array((int) $item->id);

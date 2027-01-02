@@ -526,7 +526,7 @@ class FCField extends \Joomla\CMS\Plugin\CMSPlugin
 
 		if ($max)
 		{
-			\Joomla\CMS\Language\Text::script('FLEXI_FIELD_MAX_ALLOWED_VALUES_REACHED', true);
+			if (!defined('FLEXI_NO_SITE_ASSETS')) \Joomla\CMS\Language\Text::script('FLEXI_FIELD_MAX_ALLOWED_VALUES_REACHED', true);
 		}
 
 		$js = $sortable ? "FlexiForm.ready(() => FlexiFieldRepeater.attachOrdering($fieldId));" : '';

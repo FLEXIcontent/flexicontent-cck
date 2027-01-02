@@ -281,7 +281,7 @@ class plgFlexicontent_fieldsImage extends FCField
 					elem_container_prefix: '".$resize_cfg->element_class_prefix."'
 				}";
 
-			$document->getWebAssetManager()->addInlineScript("
+			if (!defined('FLEXI_NO_SITE_ASSETS')) $document->getWebAssetManager()->addInlineScript("
 			FlexiForm.ready(function()
 			{
 				fc_attachSingleSlider(".$thumb_size_slider_cfg.", ".$thumb_size_resizer.");
@@ -336,7 +336,7 @@ class plgFlexicontent_fieldsImage extends FCField
 				'kind' => 'image', 'fieldKey' => $field_name_js,
 				'defaults' => array('mediaurl' => $default_mediaurl ?? '', 'alt' => $default_alt ?? '', 'title' => $default_title ?? '', 'desc' => $default_desc ?? '', 'cust1' => $default_cust1 ?? '', 'cust2' => $default_cust2 ?? ''),
 			);
-			$document->addScript(\Joomla\CMS\Uri\Uri::root(true) . '/components/com_flexicontent/assets/js/media-repeater.js', array('version' => FLEXI_VHASH));
+			if (!defined('FLEXI_NO_SITE_ASSETS')) $document->addScript(\Joomla\CMS\Uri\Uri::root(true) . '/components/com_flexicontent/assets/js/media-repeater.js', array('version' => FLEXI_VHASH));
 			$js .= $this->buildValueRepeater($field, $elementid, $fieldname, $max_values, $add_ctrl_btns, $config, 'fcfield_media_rows');
 
 			$remove_button = '<button type="button" class="' . $btn_item_class . ' fcfield-delvalue ' . $font_icon_class . '" title="'.\Joomla\CMS\Language\Text::_( 'FLEXI_REMOVE_VALUE' ).'" onclick="deleteField'.$field->id.'(this);"></button>';
@@ -392,10 +392,13 @@ class plgFlexicontent_fieldsImage extends FCField
 		{
 			$js_added = true;
 
-			\Joomla\CMS\Language\Text::script("FLEXI_FIELD_IMAGE_CLEAR_MEDIA_URL_FIRST", true);
-			\Joomla\CMS\Language\Text::script("FLEXI_FIELD_IMAGE_ENTER_MEDIA_URL", true);
-			\Joomla\CMS\Language\Text::script("FLEXI_FIELD_MEDIA_URL", true);
-			\Joomla\CMS\Language\Text::script("FLEXI_ERROR", true);
+			if (!defined('FLEXI_NO_SITE_ASSETS'))
+			{
+				\Joomla\CMS\Language\Text::script("FLEXI_FIELD_IMAGE_CLEAR_MEDIA_URL_FIRST", true);
+				\Joomla\CMS\Language\Text::script("FLEXI_FIELD_IMAGE_ENTER_MEDIA_URL", true);
+				\Joomla\CMS\Language\Text::script("FLEXI_FIELD_MEDIA_URL", true);
+				\Joomla\CMS\Language\Text::script("FLEXI_ERROR", true);
+			}
 
 			flexicontent_html::loadFramework('flexi-lib');
 			require_once JPATH_SITE . '/components/com_flexicontent/helpers/html/fcuploader.php';
@@ -404,12 +407,15 @@ class plgFlexicontent_fieldsImage extends FCField
 			}
 			flexicontent_html::loadFramework('media-field-controls');
 			flexicontent_html::loadFramework('media-metadata');
-			$document->getWebAssetManager()->registerAndUseScript('plg_flexicontent_fields_image.form', 'plugins/flexicontent_fields/image/js/form.js', array('version' => FLEXI_VHASH));
+			if (!defined('FLEXI_NO_SITE_ASSETS')) $document->getWebAssetManager()->registerAndUseScript('plg_flexicontent_fields_image.form', 'plugins/flexicontent_fields/image/js/form.js', array('version' => FLEXI_VHASH));
 		}
 
 		// Add field's CSS / JS
-		if ($js)  $document->getWebAssetManager()->addInlineScript($js);
-		if ($css) $document->getWebAssetManager()->addInlineStyle($css);
+		if (!defined('FLEXI_NO_SITE_ASSETS'))
+		{
+			if ($js)  $document->getWebAssetManager()->addInlineScript($js);
+			if ($css) $document->getWebAssetManager()->addInlineStyle($css);
+		}
 
 
 		/**
@@ -968,7 +974,7 @@ class plgFlexicontent_fieldsImage extends FCField
 				$add_tooltips = ComponentHelper::getParams( 'com_flexicontent' )->get('add_tooltips', 1);
 				if ($add_tooltips)
 				{
-					HTMLHelper::_('bootstrap.tooltip');
+					if (!defined('FLEXI_NO_SITE_ASSETS')) HTMLHelper::_('bootstrap.tooltip');
 					$tooltips_loaded = true;
 				}
 			}

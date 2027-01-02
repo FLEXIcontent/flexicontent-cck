@@ -515,7 +515,7 @@ if ($show_map && !isset($addressint_view_js_added[$field->id]) && $map_api === '
 	// Load google-maps library
 	flexicontent_html::loadFramework('google-maps', '', $field->parameters);
 	if ($js !== "") {
-		\Joomla\CMS\Factory::getApplication()->getDocument()->getWebAssetManager()->addInlineScript($js);
+		if (!defined('FLEXI_NO_SITE_ASSETS')) \Joomla\CMS\Factory::getApplication()->getDocument()->getWebAssetManager()->addInlineScript($js);
 	}
 }
 
@@ -544,6 +544,6 @@ if (!empty($js_perValue))
 	});
 	';
 	if ($js !== "") {
-		\Joomla\CMS\Factory::getApplication()->getDocument()->getWebAssetManager()->addInlineScript($js);
+		if (!defined('FLEXI_NO_SITE_ASSETS')) \Joomla\CMS\Factory::getApplication()->getDocument()->getWebAssetManager()->addInlineScript($js);
 	}
 }

@@ -1646,7 +1646,7 @@ ob_start();
 
 if ($this->fields && $typeid) :
 
-	$this->document->addScriptDeclaration("
+	if (!defined('FLEXI_NO_SITE_ASSETS')) $this->document->addScriptDeclaration("
 		FlexiForm.ready(function(){
 			const type = document.getElementById('jform_type_id');
 			type?.addEventListener('change', () => FlexiForm.show(document.getElementById('fc-change-warning'), type.value !== '".$typeid."'));
@@ -1819,7 +1819,7 @@ if ($this->fields && $typeid) :
 				if (!$_shown_added)
 				{
 					$_shown_added = true;
-					Factory::getApplication()->getDocument()->getWebAssetManager()->useScript('showon');
+					if (!defined('FLEXI_NO_SITE_ASSETS')) Factory::getApplication()->getDocument()->getWebAssetManager()->useScript('showon');
 				}
 			}
 			?>

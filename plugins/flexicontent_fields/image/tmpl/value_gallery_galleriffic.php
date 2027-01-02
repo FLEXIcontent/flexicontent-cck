@@ -86,7 +86,7 @@ foreach ($values as $n => $value)
 			'.$img_legend.'
 		</a>
 		<a class="gf_fancybox" href="'.\Joomla\CMS\Uri\Uri::root(true).'/'.$srcl.'"' . $_data_src_fancybox_gf . ' data-title="' . htmlspecialchars($title_encoded, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . '" data-caption="' . htmlspecialchars($desc_encoded, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . '" ' . $group_str . '
-			onclick="if (gf_gallery_' . $uid . '.mSlider.isDragging) {event.preventDefault(); event.stopPropagation(); return false; }" style="display: none;">
+			' . (!defined('FLEXI_NO_SITE_ASSETS') ? 'onclick="if (gf_gallery_' . $uid . '.mSlider.isDragging) {event.preventDefault(); event.stopPropagation(); return false; }"' : '') . ' style="display: none;">
         </a>
 			' . ($display_title || $display_desc ? '
 				<div class="caption">
@@ -167,7 +167,7 @@ $(document).ready(function()
 })(jQuery);
 ";
 
-if ($js) \Joomla\CMS\Factory::getApplication()->getDocument()->getWebAssetManager()->addInlineScript($js);
+if (!defined('FLEXI_NO_SITE_ASSETS') && $js) \Joomla\CMS\Factory::getApplication()->getDocument()->getWebAssetManager()->addInlineScript($js);
 
 
 /**
@@ -248,7 +248,7 @@ if ($result !== _FC_RETURN_)
 	}
 
 	// Add container HTML
-	$field->{$prop} = '
+	$field->{$prop} = (defined('FLEXI_NO_SITE_ASSETS') ? '' : '
 
 	<style>
 		div#gf_thumbs_' . $uid . ' ul.thumbs li a img {
@@ -265,7 +265,7 @@ if ($result !== _FC_RETURN_)
 		}
 		' . (!$thumb_display ? 'div#gf_thumbs_' . $uid . ' ul.thumbs { display: none!important; }' : '') . '
 	</style>
-
+').'
 	<div id="gf_container_' . $uid . '" class="gf_container">
 
 			'. $navigation_top .'

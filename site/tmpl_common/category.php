@@ -4,7 +4,7 @@ defined( '_JEXEC' ) or die( 'Restricted access' );
 /** tooltip in front */
 $cparams = \Joomla\CMS\Component\ComponentHelper::getParams( 'com_flexicontent' );
 // Load tooltips JS
-if ($cparams->get('add_tooltips', 1)) \Joomla\CMS\HTML\HTMLHelper::_('bootstrap.popover', '.hasTooltip', array('trigger' => 'click hover'));
+if (!defined('FLEXI_NO_SITE_ASSETS') && $cparams->get('add_tooltips', 1)) \Joomla\CMS\HTML\HTMLHelper::_('bootstrap.popover', '.hasTooltip', array('trigger' => 'click hover'));
 
 $page_classes  = '';
 $page_classes .= $this->pageclass_sfx ? ' page'.$this->pageclass_sfx : '';
@@ -19,7 +19,7 @@ if ($menu) $page_classes .= ' menuitem'.$menu->id;
 <?php if (\Joomla\CMS\Factory::getApplication()->input->getInt('print', 0)) : ?>
 
 	<?php if ($this->params->get('print_behaviour', 'auto') == 'auto') : ?>
-		<script>FlexiForm.ready(function(){ window.print(); });</script>
+		<?php if (!defined('FLEXI_NO_SITE_ASSETS')) : ?><script>FlexiForm.ready(function(){ window.print(); });</script><?php endif; ?>
 	<?php	elseif ($this->params->get('print_behaviour') == 'button') : ?>
 		<input type='button' id='printBtn' name='printBtn' value='<?php echo \Joomla\CMS\Language\Text::_('Print');?>' class='btn btn-info' onclick='this.style.display="none"; window.print(); return false;'>
 	<?php endif; ?>
@@ -35,7 +35,7 @@ if ($menu) $page_classes .= ' menuitem'.$menu->id;
 
 	<?php if ( $_add_btn || $_print_btn || $_mail_btn || $_csv_btn || $_feed_btn ) : ?>
 	
-		<?php if ($this->params->get('btn_grp_dropdown')) : ?>
+		<?php if (!defined('FLEXI_NO_SITE_ASSETS') && $this->params->get('btn_grp_dropdown')) : ?>
 		
 		<div class="buttons btn-group">
 		  <button type="button" class="btn dropdown-toggle" data-toggle="dropdown">

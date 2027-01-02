@@ -90,6 +90,8 @@ class flexicontent_downloadlimit
 	 */
 	public static function getButtonAttrs($field, $fileId, $itemId)
 	{
+		if (defined('FLEXI_NO_SITE_ASSETS')) return '';
+
 		if (Factory::getApplication()->isClient('administrator') || !self::getSettings($field->parameters))
 		{
 			return '';

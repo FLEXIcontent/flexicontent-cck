@@ -70,7 +70,7 @@ if ( !isset(static::$js_added[$field->id][__FILE__]) )
 		});
 	});";
 
-	if ($js) \Joomla\CMS\Factory::getApplication()->getDocument()->getWebAssetManager()->addInlineScript($js);
+	if (!defined('FLEXI_NO_SITE_ASSETS') && $js) \Joomla\CMS\Factory::getApplication()->getDocument()->getWebAssetManager()->addInlineScript($js);
 
 	static::$js_added[$field->id][__FILE__] = true;
 }

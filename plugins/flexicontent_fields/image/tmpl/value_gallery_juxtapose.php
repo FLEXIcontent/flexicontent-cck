@@ -36,7 +36,7 @@ foreach ($values as $n => $value)
 // The gallery engine is native. Initialize explicitly so its HTML scanner does
 // not overwrite the vertical mode with data-makeresponsive (Juxtapose 1.2.2).
 $document = \Joomla\CMS\Factory::getApplication()->getDocument();
-$document->addScript(\Joomla\CMS\Uri\Uri::root(true) . '/components/com_flexicontent/assets/js/juxtapose.js');
+if (!defined('FLEXI_NO_SITE_ASSETS')) $document->addScript(\Joomla\CMS\Uri\Uri::root(true) . '/components/com_flexicontent/assets/js/juxtapose.js');
 
 /**
  * Include common layout code before finalize values
@@ -95,7 +95,7 @@ if ($result !== _FC_RETURN_)
 
 // A fixed version with the hash of its files: the browser refuses a file that the CDN serves with other content.
 // When the version is changed the hashes must be changed with it.
-if ( !isset(static::$js_added['juxtapose']) )
+if ( !isset(static::$js_added['juxtapose']) && !defined('FLEXI_NO_SITE_ASSETS') )
 {
 	static::$js_added['juxtapose'] = true;
 	$field->{$prop} .= '

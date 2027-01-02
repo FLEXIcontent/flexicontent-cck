@@ -36,7 +36,13 @@ foreach ($values as $value)
 
 	// Create field's display
 	// Use paremeters to decide if email should be cloaked and if we need a mailto: link
-	if ($format != 'feed' && $email_cloaking)
+	if ($format != 'feed' && $email_cloaking && defined('FLEXI_NO_SITE_ASSETS'))
+	{
+		// The cloaking of Joomla shows the address by a script. Character references need none and still hide it from simple robots.
+		$encode = fn($string) => mb_encode_numericentity((string) $string, array(0, 0x10FFFF, 0, 0xFFFFFFFF), 'UTF-8');
+		$html = $mailto_link ? '<a href="mailto:' . $encode($addr) . '" itemprop="email">' . $encode($text) . '</a>' : $encode($text);
+	}
+	elseif ($format != 'feed' && $email_cloaking)
 	{
 		$html = \Joomla\CMS\HTML\HTMLHelper::_('email.cloak', $addr, $mailto_link, $text, $text_is_email);
 	}

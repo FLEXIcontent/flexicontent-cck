@@ -114,7 +114,7 @@ foreach ($values as $n => $value)
 	}
 	$group_str = $group_name ? 'rel="['.$group_name.']"' : '';
 	$field->{$prop}[] =
-		'<li><a href="javascript:;" class="fc_image_thumb">
+		'<li><a href="' . (defined('FLEXI_NO_SITE_ASSETS') ? $_attr(\Joomla\CMS\Uri\Uri::root(true) . '/' . $srcl) : 'javascript:;') . '" class="fc_image_thumb">
 			'.$img_legend_custom.'
 		</a></li>';
 }
@@ -175,7 +175,7 @@ if (!isset(static::$js_added[$field->id][__FILE__][$item->id]))
 	$carousel_speed        = (int) $field->parameters->get( $PPFX_ . 'carousel_speed', 600 );
 
 
-	\Joomla\CMS\Factory::getApplication()->getDocument()->getWebAssetManager()->addInlineScript('
+	if (!defined('FLEXI_NO_SITE_ASSETS')) \Joomla\CMS\Factory::getApplication()->getDocument()->getWebAssetManager()->addInlineScript('
 	jQuery(document).ready(function()
 	{
 		var elastislide_options_'.$uid.' = {
@@ -203,7 +203,7 @@ if (!isset(static::$js_added[$field->id][__FILE__][$item->id]))
 	});
 	');
 
-	\Joomla\CMS\Factory::getApplication()->getDocument()->addCustomTag('
+	if (!defined('FLEXI_NO_SITE_ASSETS')) \Joomla\CMS\Factory::getApplication()->getDocument()->addCustomTag('
 	<script id="img-wrapper-tmpl_'.$uid.'" type="text/x-jquery-tmpl">
 		<div class="rg-image-wrapper">
 			{{if itemsCount > 1}}
@@ -242,7 +242,7 @@ if ($result !== _FC_RETURN_)
 	// Add container HTML
 	// (note: we will use large image thumbnail as preview, JS will size them done)
 	$uid = 'es_'.$field_name_js."_fcitem".$item->id;
-	$field->{$prop} = '
+	$field->{$prop} = (defined('FLEXI_NO_SITE_ASSETS') ? '' : '
 	<style>
 		div#rg-gallery_'.$uid.'.rg-gallery > .rg-image-wrapper { height: ' . $slideshow_thumb_height . 'px; }
 
@@ -255,7 +255,7 @@ if ($result !== _FC_RETURN_)
 			width:' . $carousel_thumb_width . 'px !important;
 		}
 	</style>
-
+').'
 	<div id="rg-gallery_'.$uid.'" class="rg-gallery' . ($carousel_position === 1 ? ' rg-bottom' : '') . '" >
 		<div class="rg-thumbs">
 			<!-- Elastislide Carousel Thumbnail Viewer -->

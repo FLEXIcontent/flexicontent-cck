@@ -909,7 +909,7 @@ if ( !isset(static::$js_added['swiper_glightbox'][__FILE__]) )
 FCJS;
 
 	if ($js !== "") {
-		\Joomla\CMS\Factory::getApplication()->getDocument()->getWebAssetManager()->addInlineScript($js);
+		if (!defined('FLEXI_NO_SITE_ASSETS')) \Joomla\CMS\Factory::getApplication()->getDocument()->getWebAssetManager()->addInlineScript($js);
 	}
 
 	static::$js_added['swiper_glightbox'][__FILE__] = array();
@@ -945,7 +945,7 @@ if ($result !== _FC_RETURN_)
 		</div>';
 	}
 
-	$field->{$prop} = '
+	$field->{$prop} = (defined('FLEXI_NO_SITE_ASSETS') ? '' : '
 	<style>
 		#' . $uid . ' { width: 100%; max-width: 100%; min-width: 0; overflow: hidden; }
 		#flexicontent .flexi .flexi.element:has(> .flexi.value > #' . $uid . '),
@@ -1002,7 +1002,7 @@ if ($result !== _FC_RETURN_)
 		#' . $uid . ' .fc_swiper_main.swiper-vertical .swiper-button-prev { top: 10px; transform: translateX(-50%) rotate(90deg); }
 		#' . $uid . ' .fc_swiper_main.swiper-vertical .swiper-button-next { top: auto; bottom: 10px; transform: translateX(-50%) rotate(90deg); }' : '') . '
 	</style>
-
+').'
 	<div id="' . $uid . '" class="fc_swiper_container fc_swiper_thumbs_' . fc_swiper_attr($thumb_position) . '"
 		data-speed="' . (int) $speed . '"
 		data-loop="' . ($loop ? 1 : 0) . '"
