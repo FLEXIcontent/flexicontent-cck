@@ -291,6 +291,7 @@ jobs:
           php -d error_reporting=-1 tests/old-default-heights-update.php
           php -d error_reporting=-1 tests/thumbnail-replacement.php
           php -d error_reporting=-1 tests/thumbnail-parallel.php
+          php -d error_reporting=-1 tests/thumbnail-refresh-limit.php
           php -d error_reporting=-1 tests/layout-output-encoding.php
           php -d error_reporting=-1 tests/module-lists-and-builder-css.php
           php -d error_reporting=-1 tests/css-rules-in-less.php

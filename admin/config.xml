@@ -2710,6 +2710,7 @@
 				<option value="0">FLEXI_NO</option>
 				<option value="1">FLEXI_YES</option>
 			</field>
+			<field name="thumb_refresh_limit" type="number" default="0" min="0" step="0.5" filter="float" label="FLEXI_THUMB_REFRESH_LIMIT" description="FLEXI_THUMB_REFRESH_LIMIT_DESC" />
 
 		<field name="" type="separator" default="FLEXI_FILES_CONF" level="tabset_close" box_type="1" remove_boxes="2" />
 	</fieldset>

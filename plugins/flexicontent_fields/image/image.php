@@ -42,6 +42,12 @@ class plgFlexicontent_fieldsImage extends FCField
 	// Tailles pour lesquelles une variante .webp est générée (pas 'b' = backend)
 	static $webp_sizes = array('l', 'm', 's');
 
+	// Set by the display code right before it calls rebuildThumbs(): that one call follows the 'thumb_refresh_limit' of the component
+	private static $limit_next_refresh = false;
+
+	// Seconds that this request has spent, under that limit, on thumbnails that were only older than their original
+	private static $refresh_spent = 0.0;
+
 	static $display_to_thumb_size = array(
 		'display_backend_src' => 'b', 'display_small_src' => 's', 'display_medium_src' => 'm', 'display_large_src' => 'l', 'display_original_src' => 'o',
 		'display_backend_thumb' => 'b', 'display_small_thumb' => 's', 'display_medium_thumb' => 'm', 'display_large_thumb' => 'l', 'display_original_thumb' => 'o',
@@ -770,6 +776,7 @@ class plgFlexicontent_fieldsImage extends FCField
 				}
 
 				// Try to check / rebuild thumbnails
+				self::$limit_next_refresh = true;
 				if (plgFlexicontent_fieldsImage::rebuildThumbs($field, $value, $item))
 				{
 					$usable_values[$index] = serialize($value);
@@ -828,6 +835,7 @@ class plgFlexicontent_fieldsImage extends FCField
 				$image_DF['urllink']      = '';
 
 				// Create thumbnails for default image
+				self::$limit_next_refresh = true;
 				if ($this->rebuildThumbs($field, $image_DF, $item, true))
 				{
 					$values = array(serialize($image_DF));
@@ -2558,6 +2566,12 @@ class plgFlexicontent_fieldsImage extends FCField
 	function rebuildThumbs(&$field, &$value, &$item, $useDefaultImage = false)
 	{
 		static $images_processed = array();
+		static $images_waiting = array();
+
+		// A page view may leave thumbnails that are only older than their original to a later view. Every other caller renews them at once
+		$limited = self::$limit_next_refresh;
+		self::$limit_next_refresh = false;
+		$renewing = null;
 
 		// Execute once
 		static $initialized = null;
@@ -2602,7 +2616,7 @@ class plgFlexicontent_fieldsImage extends FCField
 		if ($file_path === '') return false;
 
 		// Return cached data, avoiding rechecking/recreating image thumbnails multiple times
-		if (isset($images_processed[$field_index][$file_path]))
+		if (isset($images_processed[$field_index][$file_path]) && ($limited || !isset($images_waiting[$field_index][$file_path])))
 		{
 			return $images_processed[$field_index][$file_path];
 		}
@@ -2676,6 +2690,38 @@ class plgFlexicontent_fieldsImage extends FCField
 
 			$outdated = $thumbnail_exists && self::isThumbnailOutdated($path, $original_time);
 
+			$param_w = $field->parameters->get('w_' . $size, self::$default_widths[$size]);
+			$param_h = $field->parameters->get('h_' . $size, self::$default_heights[$size]);
+			$crop = $field->parameters->get('method_' . $size);
+			$usewm = $field->parameters->get('use_watermark_' . $size);
+			$copyorg = $field->parameters->get('copy_original_' . $size, 1);
+			$copy_original = ($copyorg==2) || ($origsize_w == $param_w && $origsize_h == $param_h && !$usewm && $copyorg==1);
+
+			$geometry = [$crop, $origsize_w, $origsize_h, $param_w, $param_h];
+			$fits = self::thumbnailFits($filesize, $geometry);
+
+			// The thumbnail has the right size and is only older than its original: a page view renews such thumbnails until the
+			// time limit of the component is used up, such sizes of an image together or not at all. A later view continues with the rest
+			$waiting = false;
+			if ($outdated && $fits && $limited)
+			{
+				if ($renewing === null)
+				{
+					$refresh_limit = (float) ComponentHelper::getParams('com_flexicontent')->get('thumb_refresh_limit', 0);
+					$renewing = $refresh_limit <= 0 || self::$refresh_spent < $refresh_limit;
+				}
+				// A WebP variant that the field asks for and that is missing is made at once, like a missing thumbnail: its thumbnail does not wait
+				$webp_missing = !$renewing && !$check_small && (int) $field->parameters->get('generate_webp', 0) && in_array($size, static::$webp_sizes)
+					&& !is_file(Path::clean($dest_path . DS . $size . '_' . $extra_prefix . preg_replace('/\.[^.]+$/', '', $filename)) . '.webp');
+				if (!$renewing && !$webp_missing)
+				{
+					// The thumbnail is shown as it is. Its WebP variant waits with it: it is not made again from the old picture
+					$waiting = true;
+					$outdated = false;
+					$images_waiting[$field_index][$file_path] = true;
+				}
+			}
+
 			if ($thumbnail_exists && $check_small && !$outdated)
 			{
 				continue;
@@ -2686,7 +2732,7 @@ class plgFlexicontent_fieldsImage extends FCField
 			// 1. le thumbnail classique est déjà présent sur disque (sinon create_thumb s'en chargera)
 			// 2. generate_webp est activé dans les paramètres du champ
 			// 3. la taille fait partie des tailles WebP gérées (s, m, l)
-			if ($thumbnail_exists && !$check_small && !$outdated
+			if ($thumbnail_exists && !$check_small && !$outdated && !$waiting
 				&& (int) $field->parameters->get('generate_webp', 0)
 				&& in_array($size, static::$webp_sizes))
 			{
@@ -2696,17 +2742,9 @@ class plgFlexicontent_fieldsImage extends FCField
 				$this->generateWebpVariant($path, $dest_no_ext, $webp_quality);
 			}
 
-			$param_w = $field->parameters->get('w_' . $size, self::$default_widths[$size]);
-			$param_h = $field->parameters->get('h_' . $size, self::$default_heights[$size]);
-			$crop = $field->parameters->get('method_' . $size);
-			$usewm = $field->parameters->get('use_watermark_' . $size);
-			$copyorg = $field->parameters->get('copy_original_' . $size, 1);
-			$copy_original = ($copyorg==2) || ($origsize_w == $param_w && $origsize_h == $param_h && !$usewm && $copyorg==1);
-
-			$geometry = [$crop, $origsize_w, $origsize_h, $param_w, $param_h];
-			$fits = self::thumbnailFits($filesize, $geometry);
 			if (!$fits || $outdated)
 			{
+				$started = $renewing && $fits ? microtime(true) : 0;
 				$build = function () use (&$field, $filename, $size, $src_path, $dest_path, $copy_original, $check_small, $extra_prefix) {
 					return $this->create_thumb($field, $filename, $size, $src_path, $dest_path, $copy_original,
 						$check_small ? '' : $extra_prefix);
@@ -2722,7 +2760,18 @@ class plgFlexicontent_fieldsImage extends FCField
 					$value['size_w_' . $size] = $filesize[0];
 					$value['size_h_' . $size] = $filesize[1];
 				}
+
+				// A renewal that failed is tried again by every view: its time is not counted, or it would keep the images after it waiting for ever
+				if ($started && $was_thumbed)
+				{
+					self::$refresh_spent += microtime(true) - $started;
+				}
 			}
+		}
+
+		if (!$limited)
+		{
+			unset($images_waiting[$field_index][$file_path]);
 		}
 
 		return ($images_processed[$field_index][$file_path] = $thumbres);
