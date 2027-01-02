@@ -13,6 +13,9 @@ namespace {
     use Joomla\CMS\Factory;
     use Joomla\Database\DatabaseInterface;
 
+    define('_JEXEC', 1);
+    define('FLEXI_CACHE', 0);
+    require_once dirname(__DIR__) . '/site/classes/helpers/db.php';
     define('JPATH_SITE', '');
     define('DS', '/');
     const ITEMS = 230;

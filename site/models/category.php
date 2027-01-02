@@ -3245,8 +3245,7 @@ class FlexicontentModelCategory extends \Joomla\CMS\MVC\Model\BaseDatabaseModel 
 			//. ' GROUP BY alpha'
 			. ' ORDER BY alpha ASC'
 			;
-		$this->_db->setQuery($query);
-		$alpha = $this->_db->loadColumn();
+		$alpha = flexicontent_db::navigationColumn($this->_db, $query);
 
 		if ( $print_logging_info ) @$fc_run_times['execute_alphaindex_query'] += round(1000000 * 10 * (microtime(true) - $start_microtime)) / 10;
 

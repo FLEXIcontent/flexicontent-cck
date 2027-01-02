@@ -11,6 +11,65 @@ use Joomla\CMS\Table\Table;
  */
 class flexicontent_db
 {
+	/** Cache only deterministic, unfiltered guest lists. The page cache is independent. */
+	public static function navigationColumn($db, $query, $limit = 0)
+	{
+		$load = static function () use ($db, $query, $limit) {
+			return $db->setQuery($query, 0, $limit)->loadColumn();
+		};
+
+		global $fc_catview;
+		if (!FLEXI_CACHE || !empty($fc_catview['filters_where']) || !empty($fc_catview['search'])
+			|| preg_match('/\bRAND\s*\(/i', $query))
+		{
+			return $load();
+		}
+
+		$params = \Joomla\CMS\Component\ComponentHelper::getParams('com_flexicontent');
+		$app = \Joomla\CMS\Factory::getApplication();
+		if (!$params->get('cache_guest_navigation', 0) || $app->getIdentity()->id)
+		{
+			return $load();
+		}
+
+		$minutes = (int) $params->get('guest_navigation_minutes', 0);
+		if ($minutes < 1)
+		{
+			$minutes = (int) $app->get('cachetime', 15);
+		}
+		if ($minutes < 1) return $load();
+
+		$group = $limit ? 'com_flexicontent_items' : 'com_flexicontent_filters';
+		$cache = \Joomla\CMS\Factory::getContainer()->get(\Joomla\CMS\Cache\CacheControllerFactoryInterface::class)
+			->createCacheController('callback', ['defaultgroup' => $group]);
+		$cache->setCaching(true);
+		$cache->setLifeTime($minutes);
+		$key = hash('sha256', 'fcnav2:' . $minutes . ':' . $limit . ':' . $query);
+
+		// Scheduled changes have no save event. Check the next transition only on
+		// a miss. A site-wide deadline also covers child and multi-category lists.
+		$build = static function () use ($db, $load, $minutes) {
+			$now = time();
+			// The category includes an item through the last second of publish_down.
+			$sql = 'SELECT LEAST('
+				. ' COALESCE(MIN(IF(publish_up > UTC_TIMESTAMP(), TIMESTAMPDIFF(SECOND, UTC_TIMESTAMP(), publish_up), NULL)), ' . ($minutes * 60) . '),'
+				. ' COALESCE(MIN(IF(publish_down >= UTC_TIMESTAMP(), TIMESTAMPDIFF(SECOND, UTC_TIMESTAMP(), publish_down) + 1, NULL)), ' . ($minutes * 60) . ')'
+				. ') FROM #__flexicontent_items_tmp'
+				. ' WHERE publish_up > UTC_TIMESTAMP() OR publish_down >= UTC_TIMESTAMP()';
+			$seconds = (int) $db->setQuery($sql)->loadResult();
+			return [$now + min($seconds, $minutes * 60), $load()];
+		};
+
+		[$expires, $rows] = $cache->get($build, [], $key);
+		if ($expires <= time())
+		{
+			$cache->remove($key);
+			return $load();
+		}
+
+		return $rows;
+	}
+
 	/** A module can narrow the menu's types. A visitor selection can narrow them further. */
 	public static function searchTypes(array $types, array $scope, array $requested)
 	{

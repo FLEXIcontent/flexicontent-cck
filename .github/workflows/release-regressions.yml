@@ -217,6 +217,7 @@ jobs:
           php -d error_reporting=-1 tests/falang-import-button.php
           php -d error_reporting=-1 tests/required-custom-fields.php
           php -d error_reporting=-1 tests/php-warning-guards.php
+          php -d error_reporting=-1 tests/navigation-cache.php
           php -d error_reporting=-1 tests/review-text-access.php
           php -d error_reporting=-1 tests/filter-empty-value.php
           php -d error_reporting=-1 tests/search-labels.php
