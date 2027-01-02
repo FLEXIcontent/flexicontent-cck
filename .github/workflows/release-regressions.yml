@@ -207,6 +207,7 @@ jobs:
           php -d error_reporting=-1 tests/items-ordering-filter-message.php
           php -d error_reporting=-1 tests/previous-next-order.php
           php -d error_reporting=-1 tests/configuration-permission-rules.php
+          php -d error_reporting=-1 tests/php-rule-permission-on-demand.php
           php -d error_reporting=-1 tests/list-totals.php
           php -d error_reporting=-1 tests/request-page-limits.php
           php -d error_reporting=-1 tests/csv-parser.php
