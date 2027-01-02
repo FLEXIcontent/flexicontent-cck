@@ -185,6 +185,7 @@ jobs:
           php -d error_reporting=-1 tests/estorage-launcher.php
           php -d error_reporting=-1 tests/multiple-choice-index.php
           php -d error_reporting=-1 tests/cache-invalidation.php
+          php -d error_reporting=-1 tests/featured-cache-once.php
           php -d error_reporting=-1 tests/category-tree-cache.php
           php -d error_reporting=-1 tests/filter-counts-letter.php
           php -d error_reporting=-1 tests/category-publication-cache.php

@@ -6633,8 +6633,8 @@ class ParentClassItem extends FCModelAdmin
 
 			if ($cleanCache)
 			{
+				// Joomla uses the application cache path and accepts only the group argument.
 				$this->cleanCache(null, 0);
-				$this->cleanCache(null, 1);
 			}
 		}
 
