@@ -562,7 +562,7 @@ class FlexicontentViewFileselement extends FlexicontentViewBaseRecords
 			),
 			'value',
 			'text',
-			null,
+			flexicontent_upload::getNewFileAccess(null, $fieldid ? $field : null),
 			$elementid,
 			$translate = true
 		);

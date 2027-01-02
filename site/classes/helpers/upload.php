@@ -50,6 +50,18 @@ class flexicontent_upload
 	}
 
 	/**
+	 * Access level for the record of a new file: the submitted level, or if none was submitted (e.g. CSV import), the
+	 * "Access of new files" of the File / Media file field that the file is added to. Public without such a field.
+	 */
+	public static function getNewFileAccess($submitted = null, $field = null)
+	{
+		$access = is_scalar($submitted) && trim((string) $submitted) !== '' ? $submitted
+			: ($field && isset($field->parameters) ? $field->parameters->get('iform_access_default', 1) : 1);
+
+		return (int) flexicontent_html::dataFilter((int) $access, 11, 'ACCESSLEVEL', 0);  // An unknown level becomes public
+	}
+
+	/**
 	 * Whether an image field in DB mode names this file, in an item or in a version of an item. Such a field stores the
 	 * name of the file, not the id of its record.
 	 */

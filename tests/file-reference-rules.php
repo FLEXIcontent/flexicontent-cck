@@ -357,6 +357,7 @@ namespace {
     }
 
     final class flexicontent_html { public static function dataFilter($value, $maxlength = 0, $type = 'STRING', $decode = 0) { return is_string($value) ? trim($value) : $value; } }
+    final class flexicontent_upload { public static function getNewFileAccess($submitted = null, $field = null) { return (int) ($submitted ?: 1); } }
     final class flexicontent_db {
         public static function unserialize_array($v, $force_array = false, $force_value = true) {
             if (is_array($v)) return $v;
