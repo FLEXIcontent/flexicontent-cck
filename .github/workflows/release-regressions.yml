@@ -107,6 +107,7 @@ jobs:
           php -d error_reporting=-1 tests/featured-articles-redirect.php
           php -d error_reporting=-1 tests/category-parent-state-notice.php
           php -d error_reporting=-1 tests/category-cache.php
+          php -d error_reporting=-1 tests/grid-placeholder.php
           php -d error_reporting=-1 tests/category-lists.php
           php -d error_reporting=-1 tests/category-drag-order.php
           php -d error_reporting=-1 tests/max-length-characters.php
