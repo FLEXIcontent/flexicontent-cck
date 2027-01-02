@@ -56,7 +56,7 @@ $db->pdo->exec("INSERT INTO flexicontent_fields_item_relations VALUES (6, 1, '70
 eval('use Joomla\Database\DatabaseInterface; class FlexicontentFields {
     public static function getPropertySupport(...$x) { return (object) ["supportadvsearch" => 1, "supportadvfilter" => 1, "supportfilter" => 1]; }
     public static function createFilterValueMatchSQL(&$filter, &$value, ...$x) { return " AND _v_ IN (\'" . implode("\',\'", $value) . "\')"; }
-    ' . source_method('site/classes/flexicontent.fields.php', 'static function getFilteredSearch(') . source_method('site/classes/flexicontent.fields.php', 'static function getFiltered(') . '}');
+    ' . source_method('site/classes/flexicontent.fields.php', 'static function getFilteredSearch(') . source_method('site/classes/flexicontent.fields.php', 'static function indexedDateAgeColumn(') . source_method('site/classes/flexicontent.fields.php', 'static function searchCalendarValueFormat(') . source_method('site/classes/flexicontent.fields.php', 'static function getFiltered(') . '}');
 $filter = static function ($all, $more = []) { return (object) ($more + ['id' => 5, 'name' => 'f', 'field_type' => 'checkbox', 'iscore' => 0, 'isindexed' => 1, 'parameters' => new Params(['filter_values_require_all' => $all])]); };
 $ids = static function ($method, $filter, $value) { $r = FlexicontentFields::$method($filter, $value, false); sort($r); return $r; };
 foreach (['getFilteredSearch', 'getFiltered'] as $method) {

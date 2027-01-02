@@ -382,7 +382,7 @@
 				<option value="month">FLEXI_MONTH</option>
 				<option value="day">FLEXI_DAY</option>
 			</field>
-			<field name="filter_as_age_s" type="radio" default="0" label="Filter as Age" description="Display filter as age" class="btn-group btn-group-yesno">
+			<field name="filter_as_age_s" type="radio" default="0" label="Filter as Age" description="Display filter as age. The date pickers do not use this: a visitor picks dates there, not ages" class="btn-group btn-group-yesno">
 				<option value="0">FLEXI_NO</option>
 				<option value="1">FLEXI_YES</option>
 			</field>
