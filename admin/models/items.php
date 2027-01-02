@@ -124,6 +124,7 @@ class FlexicontentModelItems extends FCModelAdminList
 	 * @var array
 	 */
 	var $_extra_cols = null;
+	private $extraValuesLoaded = false;
 
 	/**
 	 * Extra (custom) filters to display
@@ -493,12 +494,17 @@ class FlexicontentModelItems extends FCModelAdminList
 	 * @access public
 	 * @return object
 	 */
-	function getExtraCols()
+	function getExtraCols($load_values = true)
 	{
 		$user   = \Joomla\CMS\Factory::getApplication()->getIdentity();
 
 		// Check if extra columns already calculated
-		if ( $this->_extra_cols !== null) return $this->_extra_cols;
+		if ($this->_extra_cols !== null)
+		{
+			if ($load_values && !$this->extraValuesLoaded) $this->getExtraColValues();
+			return $this->_extra_cols;
+		}
+		$this->extraValuesLoaded = false;
 		$this->_extra_cols = array();
 
 		// Get the extra fields from COMPONENT then override by type setting if TYPE FILTER is active
@@ -564,7 +570,11 @@ class FlexicontentModelItems extends FCModelAdminList
 		}
 
 		$this->_extra_cols = $_fields_with_access;
-		$this->getExtraColValues();
+		// The items view loads all field values with FlexicontentFields::getFields(), skip this statement there
+		if ($load_values)
+		{
+			$this->getExtraColValues();
+		}
 		return $this->_extra_cols;
 	}
 
@@ -736,13 +746,14 @@ class FlexicontentModelItems extends FCModelAdminList
 	 */
 	function getExtraColValues()
 	{
-		if ( $this->_extra_cols==null) $this->getExtraCols();
+		if ($this->_extra_cols === null) $this->getExtraCols(false);
 
 		if ( empty($this->_extra_cols) ) return;
 		if ( empty($this->_data) ) return;
 
 		$item_ids = array();
 		foreach($this->_data as $item) $item_ids[] = $item->id;
+		$this->extraValuesLoaded = true;
 		$field_ids = array_keys($this->_extra_cols);
 
 		$query = 'SELECT field_id, value, item_id, valueorder, suborder'

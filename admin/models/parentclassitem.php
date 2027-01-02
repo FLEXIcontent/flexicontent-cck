@@ -2863,8 +2863,7 @@ class ParentClassItem extends FCModelAdmin
 			}
 
 
-			// Update Joomla Featured FLAG
-			$this->featured(array($item->id), $item->featured);
+			$this->syncFeaturedOnSave($item, $isNew || (int) $old_item->featured !== (int) $item->featured);
 
 
 			// ***
@@ -6534,6 +6533,33 @@ class ParentClassItem extends FCModelAdmin
 		}
 
 		return true;
+	}
+
+
+	/**
+	 * Skip a redundant rewrite only if the article, listing and front page agree.
+	 * Keep the same cache invalidation when no rows need changing.
+	 */
+	protected function syncFeaturedOnSave($item, $changed)
+	{
+		if (!$changed)
+		{
+			$id = (int) $item->id;
+			$flag = (int) $item->featured;
+			$sql = 'SELECT 1 FROM #__' . $this->records_dbtbl . ' AS a'
+				. ' JOIN #__flexicontent_items_tmp AS i ON i.id = a.id'
+				. ' LEFT JOIN #__content_frontpage AS f ON f.content_id = a.id'
+				. ' WHERE a.id = ' . $id . ' AND a.featured = ' . $flag . ' AND i.featured = ' . $flag
+				. ($flag ? ' AND f.content_id IS NOT NULL' : ' AND f.content_id IS NULL');
+			if ($this->_db->setQuery($sql)->loadResult())
+			{
+				$this->cleanCache(null, 0);
+				$this->cleanCache(null, 1);
+				return;
+			}
+		}
+
+		$this->featured(array($item->id), $item->featured);
 	}
 
 

@@ -276,8 +276,16 @@ class FlexicontentViewCategories extends FlexicontentViewBaseRecords
 
 		$lists = array();
 
-		$lists['copyid'] = flexicontent_cats::buildcatselect($categories, 'copycid', '', 2, 'class="use_select2_lib"', false, true, $actions_allowed=array('core.edit'));
-		$lists['destid'] = flexicontent_cats::buildcatselect($categories, 'destcid[]', '', false, 'class="use_select2_lib" size="10" multiple="true"', false, true, $actions_allowed=array('core.edit'));
+		// Only the copy-parameters popup (layout=params) prints these two trees
+		if ($layout === 'params' || is_dir(JPATH_ADMINISTRATOR . '/templates/' . $app->getTemplate() . '/html/com_flexicontent/categories'))
+		{
+			$lists['copyid'] = flexicontent_cats::buildcatselect($categories, 'copycid', '', 2, 'class="use_select2_lib"', false, true, array('core.edit'));
+			$lists['destid'] = flexicontent_cats::buildcatselect($categories, 'destcid[]', '', false, 'class="use_select2_lib" size="10" multiple="true"', false, true, array('core.edit'));
+		}
+		else
+		{
+			$lists['copyid'] = $lists['destid'] = '';
+		}
 
 
 

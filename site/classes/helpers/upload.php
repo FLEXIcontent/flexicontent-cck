@@ -514,9 +514,30 @@ class flexicontent_upload
 		if (file_exists( $base_Dir . $name . '.' . $ext ))
 		{
 			$unique_num = 1;
-			while( file_exists( $base_Dir . $name . '-' . $unique_num . '.' . $ext ) )
+			while( $unique_num <= 20 && file_exists( $base_Dir . $name . '-' . $unique_num . '.' . $ext ) )
 			{
 				$unique_num++;
+			}
+
+			// Bound the scan even if a large media folder only has a few duplicates.
+			if ($unique_num > 20)
+			{
+				$taken   = array();
+				$prefix  = $name . '-';
+				$pattern = '/^' . preg_quote($prefix, '/') . '([1-9][0-9]*)' . preg_quote('.' . $ext, '/') . '$/';
+				if ($dh = @opendir($base_Dir))
+				{
+					for ($read = 0; $read < 4096 && ($entry = readdir($dh)) !== false; $read++)
+					{
+						if (strncmp($entry, $prefix, strlen($prefix)) === 0 && preg_match($pattern, $entry, $m)) $taken[(int) $m[1]] = true;
+					}
+					closedir($dh);
+				}
+				// Lowest free number as before; file_exists() confirms it
+				while (isset($taken[$unique_num]) || file_exists( $base_Dir . $name . '-' . $unique_num . '.' . $ext ))
+				{
+					$unique_num++;
+				}
 			}
 
 			// Create new filename out of the name and ext parts adding the unique number to it

@@ -1038,6 +1038,8 @@ HTML_PATTERN;
 	static function BuildIcons($rows, $default_text = null)
 	{
 		$NA = '-';
+		// Mime icons do not change during a request: one check per extension
+		static $icon_exists = array();
 
 		for ($i=0, $n=count($rows); $i < $n; $i++)
 		{
@@ -1105,8 +1107,11 @@ HTML_PATTERN;
 
 				// Non-image document
 				default:
-					$icon = JPATH_SITE.DS.'components'.DS.'com_flexicontent'.DS.'assets'.DS.'images'.DS.'mime-icon-16'.DS.$ext.'.png';
-					$rows[$i]->icon = file_exists($icon)
+					if (!isset($icon_exists[$ext]))
+					{
+						$icon_exists[$ext] = file_exists(JPATH_SITE.DS.'components'.DS.'com_flexicontent'.DS.'assets'.DS.'images'.DS.'mime-icon-16'.DS.$ext.'.png');
+					}
+					$rows[$i]->icon = $icon_exists[$ext]
 						? 'components/com_flexicontent/assets/images/mime-icon-16/'.$ext.'.png'
 						: 'components/com_flexicontent/assets/images/mime-icon-16/unknown.png';
 					break;
