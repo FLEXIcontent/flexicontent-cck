@@ -49,11 +49,15 @@ foreach (array(
 
 // The id query: the selected items keep their own order, everything else goes through stableOrderBy(),
 // and the choice no longer depends on the totals
-$from = strpos($source, '$items_query 	= ');
+$from = strpos($source, '$idOrder = ');
 $query = substr($source, $from, strpos($source, ';', $from) - $from);
 if (strpos($query, "' ORDER BY FIELD(i.id, '. \$items .')' : self::stableOrderBy(\$orderby)") === false)
 {
 	throw new RuntimeException('The item id query does not use stableOrderBy()');
+}
+if (strpos($source, '. $idOrder;') === false || strpos($source, '$idFrom, $idOrder, $offset_items') === false)
+{
+	throw new RuntimeException('The item id queries must share the same order');
 }
 if (preg_match('/\$totals\s*!==\s*null[^\n]*i\.id\'/', $query))
 {

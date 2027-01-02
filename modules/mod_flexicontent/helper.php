@@ -743,6 +743,11 @@ return $html;
 		$isflexi_itemview = $is_content_ext && ($view == 'item' || $view == 'article') && $id;
 		$active_item_id   = $id;
 
+		// When no extra fields need rendering, load the values for the different
+		// categories together. The skip filter has already loaded its own values.
+		$preloaded = !$skiponempty_fields && !($use_fields && $fields) && !($use_fields_feat && $fields_feat)
+			&& self::loadCategoryFields($filtered_rows_arr);
+
 		$lists_arr = array();
 		foreach ($filtered_rows_arr as $catid => $filtered_rows)
 		{
@@ -763,8 +768,10 @@ return $html;
 				// Batch-load field values (no rendering) so that the per-row
 				// getFieldDisplay() calls further below do not each trigger a
 				// separate single-item getFields() (~11 queries per item).
-				// ... unless the 'skip on empty fields' filter above has already loaded them
-				FlexicontentFields::getFields($rows, 'module', null, false, true, count($skiponempty_fields) > 0);
+				if (!$preloaded)
+				{
+					FlexicontentFields::getFields($rows, 'module', null, false, true, count($skiponempty_fields) > 0);
+				}
 			}
 
 			$lists = array();
@@ -1217,6 +1224,91 @@ return $html;
 	}
 
 
+	/**
+	 * Preload a single batch of distinct objects. Keep separate loads for shared
+	 * items (mutable tags and categories), version previews and larger lists.
+	 */
+	private static function loadCategoryFields($groups)
+	{
+		if (count($groups) < 2) return false;
+
+		$items = [];
+		foreach ($groups as $group)
+		{
+			foreach ($group as $item)
+			{
+				if (isset($items[$item->id]) || !empty($item->version_id) || count($items) >= 500) return false;
+				$items[$item->id] = $item;
+			}
+		}
+
+		if (!$items) return false;
+		$items = array_values($items);
+		FlexicontentFields::getFields($items, 'module', null);
+		return true;
+	}
+
+
+	// Apply the same eligibility rule before limits and totals in both query paths.
+	private static function categoryCondition($perCategory, $mainOnly)
+	{
+		return 'c.published = 1' . ($perCategory && $mainOnly ? ' AND i.catid = c.id' : '');
+	}
+
+
+	private static function useCategoryRanking($db)
+	{
+		if (!method_exists($db, 'isMariaDb')) return false;
+
+		$version = $db->getVersion();
+		if (!$db->isMariaDb()) return version_compare($version, '8.0.0', '>=');
+
+		// On MariaDB 11.4, 11.8 and 13.0, ranking all matches was slower on large lists
+		// than the existing limited queries. Keep ranking on the MariaDB 10 series only.
+		return version_compare($version, '10.2.0', '>=') && version_compare($version, '11.0', '<');
+	}
+
+
+	/**
+	 * Rank each published category assignment independently. A shared item can
+	 * occupy a place in several lists. Preserve the configured order and empty lists.
+	 */
+	private static function categoryPageIds($db, $categories, $from, $order, $offset, $count, &$totals, $repeats = true)
+	{
+		$ids = array_fill_keys($categories, []);
+		$condition = ' AND c.id IN (' . implode(',', array_map('intval', $categories)) . ')';
+		$ranked = 'SELECT i.id, c.id AS fc_category'
+			. ', ROW_NUMBER() OVER (PARTITION BY c.id' . $order . ') AS fc_position'
+			. ($totals !== null ? ', COUNT(*) OVER (PARTITION BY c.id) AS fc_list_total' : '')
+			. str_replace('__CID_WHERE__', $condition, $from)
+			// An assignment is unique. Group only if another join can repeat it: grouping a long list is slow on MariaDB 11
+			. ($repeats ? ' GROUP BY i.id, c.id' : '');
+
+		$query = 'SELECT * FROM (' . $ranked . ') AS fc_ranked'
+			. ($count ? ' WHERE fc_position BETWEEN ' . ($offset + 1) . ' AND ' . ($offset + $count) : ' WHERE fc_position = 1');
+
+		if ($totals !== null)
+		{
+			foreach ($categories as $id) $totals[$id] = 0;
+
+			// If the offset is past the end, take the total from the first row.
+			if ($count && $offset)
+			{
+				$query .= ' OR (fc_position = 1 AND fc_list_total <= ' . $offset . ')';
+			}
+		}
+
+		$rows = $db->setQuery($query . ' ORDER BY fc_category, fc_position')->loadObjectList();
+		foreach ($rows as $row)
+		{
+			if ($totals !== null) $totals[$row->fc_category] = $row->fc_list_total;
+			if ($count && $row->fc_position > $offset) $ids[$row->fc_category][] = $row->id;
+		}
+
+		return $ids;
+	}
+
+
 	public static function getItems($params, $ordering, &$totals=null, $canDisplayVoting=true)
 	{
 		global $dump, $globalcats;
@@ -1404,7 +1496,7 @@ return $html;
 		// *** Filter by publication state, (except for item state which is a special scope, below)
 		// ***
 
-		$categoryCondition = 'c.published = 1';
+		$categoryCondition = self::categoryCondition($apply_config_per_category, (int) $params->get('main_category_only', 0));
 		$where  = ' WHERE i.catid IN (' . flexicontent_security::viewableCategoryIdList($user, true, (bool) $show_noauth) . ')';
 		$where .= FLEXI_J16GE ? '' : ' AND i.sectionid = ' . FLEXI_SECTION;
 
@@ -1760,7 +1852,6 @@ return $html;
 				// Applying configuration per category
 				else
 				{
-					// The items retrieval query will be executed ... once per EVERY category
 					foreach ($catids_arr as $catid)
 					{
 						$multiquery_cats[$catid] = ' AND c.id = '.$catid;
@@ -1829,7 +1920,6 @@ return $html;
 				// Applying configuration per category
 				else
 				{
-					// The items retrieval query will be executed ... once per EVERY category
 					foreach ($catids_arr as $catid)
 					{
 						$multiquery_cats[$catid] = ' AND c.id = ' . $catid;
@@ -2714,12 +2804,8 @@ return $html;
 				. $categoryJoin . ' WHERE rel.itemid = i.id AND ' . $categoryCondition . ')'
 			: ' AND ' . $categoryCondition);
 
-		$items_query 	= 'SELECT '
-			. ' i.id '
-			. (in_array('commented', $ordering) ? $select_comments : '')
-			. (in_array('rated', $ordering) ? $select_rated : '')
-			. ($totals !== null ? ', COUNT(*) OVER() AS fc_list_total' : '')
-			. ' FROM #__flexicontent_items_tmp AS i'
+		$idOrder = (!$behaviour_items && $method_items == 3 && $items_use_order ? ' ORDER BY FIELD(i.id, '. $items .')' : self::stableOrderBy($orderby));
+		$idFrom = ' FROM #__flexicontent_items_tmp AS i'
 			. ' JOIN #__flexicontent_items_ext AS ie on ie.item_id = i.id'
 			. ' JOIN #__flexicontent_types AS ty on ie.type_id = ty.id'
 			. ($single ? '' : ' JOIN #__flexicontent_cats_item_relations AS rel ON rel.itemid = i.id' . $categoryJoin)
@@ -2732,10 +2818,7 @@ return $html;
 			. $orderby_join
 			. $join_field_filters
 			. $idWhere .' '. ($apply_config_per_category ? '__CID_WHERE__' : '')
-			. $where_field_filters
-			. ($single ? '' : ' GROUP BY i.id')
-			. (!$behaviour_items && $method_items == 3 && $items_use_order ? ' ORDER BY FIELD(i.id, '. $items .')' : self::stableOrderBy($orderby))
-			;
+			. $where_field_filters;
 
 
 		/**
@@ -2789,7 +2872,7 @@ return $html;
 
 
 		/**
-		 * Execute query once OR per category
+		 * Fetch the item IDs and load the selected items in batches
 		 */
 
 		if (!isset($multiquery_cats))
@@ -2797,41 +2880,49 @@ return $html;
 			$multiquery_cats = array(0 => '');
 		}
 
-		// The same item can appear in multiple categories. Load its details once, then
-		// clone before applying each category's link choice and layout preparation.
-		$idsByCategory = [];
-		$unique = [];
-		foreach ($multiquery_cats as $catid => $cat_where)
+		// Keep the individual queries for random order, joined sort keys and older databases.
+		$_microtime = microtime(1);
+		if (count($multiquery_cats) > 1 && $count >= 0 && !$orderby_join
+			&& trim($idOrder) !== '' && stripos($idOrder, 'RAND(') === false
+			&& !array_intersect(['rated', 'commented', 'field'], $ordering)
+			&& self::useCategoryRanking($db))
 		{
-			$_microtime = microtime(1);
+			$idsByCategory = self::categoryPageIds($db, array_keys($multiquery_cats), $idFrom, $idOrder, $offset_items, $count, $totals,
+				$joinaccess || $join_favs || $join_date || $join_field_filters);
+		}
+		else
+		{
+			$items_query = 'SELECT i.id'
+				. (in_array('commented', $ordering) ? $select_comments : '')
+				. (in_array('rated', $ordering) ? $select_rated : '')
+				. ($totals !== null ? ', COUNT(*) OVER() AS fc_list_total' : '')
+				. $idFrom
+				. ($single ? '' : ' GROUP BY i.id')
+				. $idOrder;
 
-			// Get content list per given category
-			$per_cat_query = str_replace('__CID_WHERE__', $cat_where, $items_query);
-			//require_once(JPATH_SITE.DS.'components'.DS.'com_flexicontent'.DS.'librairies'.DS.'SqlFormatter'.DS.'SqlFormatter.php');
-			//echo str_replace('PPP_', '#__', SqlFormatter::format(str_replace('#__', 'PPP_', $query)))."<br/>";
-			$db->setQuery($per_cat_query, $offset_items, $count ? $count : 1);
-
-			$rows    = $db->loadObjectList();
-			$content = array();
-
-			if ($count)
+			$idsByCategory = [];
+			foreach ($multiquery_cats as $catid => $cat_where)
 			{
-				foreach ($rows as $row) $content[] = $row->id;
-			}
+				$per_cat_query = str_replace('__CID_WHERE__', $cat_where, $items_query);
+				$db->setQuery($per_cat_query, $offset_items, $count ? $count : 1);
+				$rows = $db->loadObjectList();
+				$idsByCategory[$catid] = $count ? array_column($rows, 'id') : [];
 
-			// Total of found items: every row of the list carries it
-			if ($totals !== null)
-			{
-				$totals[$catid] = $rows
-					? $rows[0]->fc_list_total
+				if ($totals !== null)
+				{
 					// No row to read it from: only an offset after the last item still needs the total
-					: ($offset_items ? $db->setQuery('SELECT COUNT(*) FROM (' . $per_cat_query . ') AS fc_list')->loadResult() : 0);
+					$totals[$catid] = $rows
+						? $rows[0]->fc_list_total
+						: ($offset_items ? $db->setQuery('SELECT COUNT(*) FROM (' . $per_cat_query . ') AS fc_list')->loadResult() : 0);
+				}
 			}
+		}
+		@ $mod_fc_run_times['query_items'] += microtime(1) - $_microtime;
 
-			@ $mod_fc_run_times['query_items'] += microtime(1) - $_microtime;
-
-			// Check for no content found for given category
-			$idsByCategory[$catid] = $content;
+		// Load shared items once, then clone before applying each category's link choice.
+		$unique = [];
+		foreach ($idsByCategory as $content)
+		{
 			foreach ($content as $id) $unique[$id] = (int) $id;
 		}
 
