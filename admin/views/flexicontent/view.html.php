@@ -55,6 +55,19 @@ class FlexicontentViewFlexicontent extends \Joomla\CMS\MVC\View\HtmlView
 		// Get model
 		$model = $this->getModel('flexicontent');
 
+		if ($this->getLayout() === 'imageindex')
+		{
+			$app = \Joomla\CMS\Factory::getApplication();
+			if (!$app->isClient('administrator') || !$app->getIdentity()->authorise('core.admin', 'com_flexicontent'))
+			{
+				throw new \RuntimeException(\Joomla\CMS\Language\Text::_('JERROR_ALERTNOAUTHOR'), 403);
+			}
+			require_once JPATH_ADMINISTRATOR . '/components/com_flexicontent/helpers/imageusageindex.php';
+			$this->imageIndexStatus = FlexicontentImageUsageIndex::status(\Joomla\CMS\Factory::getContainer()->get(\Joomla\Database\DatabaseInterface::class));
+			\Joomla\CMS\Toolbar\ToolbarHelper::title(\Joomla\CMS\Language\Text::_('FLEXI_IMAGE_INDEX_TITLE'), 'database');
+			return parent::display($tpl);
+		}
+
 		// The optional task that moves the DB tables to InnoDB has its own page
 		if ($this->getLayout() === 'dbengine')
 		{

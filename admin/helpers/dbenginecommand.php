@@ -45,7 +45,9 @@ class FlexicontentDbEngineCommand extends AbstractCommand
 			. " to wait while a table is being converted.\n"
 			. "The command converts one table after the other and verifies each one (row count, checksum of the key columns,"
 			. " FULLTEXT indexes). It can be stopped and started again: tables that are already InnoDB are skipped.\n"
-			. "To go back, restore the backup, or run these two statements together for a table:"
+			. "To go back, restore the backup or convert each table separately. Before converting the field values"
+			. " table, remove any optional image usage indexes in File Manager > Maintenance > Image usage indexes.\n"
+			. "Replace the table name and run both statements in the same database session."
 			. " SET SESSION sql_mode = ''; ALTER TABLE `<table>` ENGINE=MyISAM;
 "
 			. "(the tables hold zero dates, which the database server otherwise refuses when it copies a table)"
