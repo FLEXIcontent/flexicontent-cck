@@ -551,6 +551,9 @@ class com_flexicontentInstallerScript
 		if ($type == 'update')
 		{
 			$this->_adoptProPluginSettings($parent->getParent()->getPath('source'));
+
+			// The option for the icon font has a new name
+			$this->_adoptIconSetting();
 		}
 
 		// Delete files of earlier versions that are no longer part of the package
@@ -2608,6 +2611,32 @@ class com_flexicontentInstallerScript
 		{
 			unset($params->{$name});
 		}
+
+		$db->setQuery('UPDATE #__extensions SET params = ' . $db->quote(json_encode($params)) . $where)->execute();
+	}
+
+
+	/*
+	 * The option 'loadfw_icomoon_css' was replaced by 'loadfw_icons', whose default is to load Font Awesome. Keep the choice
+	 * of the site, otherwise one that had no icon font gets the stylesheet on every page of the frontend.
+	 *
+	 * Old values: 1 = load icomoon.css, 2 = do not load it. Any other value was not loaded either.
+	 * New values: 1 = load Font Awesome, that has the icon-* classes of icomoon too, 2 = no icon font, 3 = SVG (is new).
+	 *
+	 * Runs once: a value that was saved with the new name is not changed.
+	 */
+	private function _adoptIconSetting()
+	{
+		$db     = \Joomla\CMS\Factory::getContainer()->get(\Joomla\Database\DatabaseInterface::class);
+		$where  = ' WHERE type = ' . $db->quote('component') . ' AND element = ' . $db->quote('com_flexicontent');
+		$params = json_decode((string) $db->setQuery('SELECT params FROM #__extensions' . $where)->loadResult());
+
+		if (!is_object($params) || !property_exists($params, 'loadfw_icomoon_css') || property_exists($params, 'loadfw_icons'))
+		{
+			return;
+		}
+
+		$params->loadfw_icons = (int) $params->loadfw_icomoon_css === 1 ? '1' : '2';
 
 		$db->setQuery('UPDATE #__extensions SET params = ' . $db->quote(json_encode($params)) . $where)->execute();
 	}
