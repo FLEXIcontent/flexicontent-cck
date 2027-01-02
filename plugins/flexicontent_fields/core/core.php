@@ -180,13 +180,13 @@ class plgFlexicontent_fieldsCore extends FCField
 			{
 				$field = $_field;
 			}
-			elseif (!empty($item->fields))
+			elseif (!empty($item->fields[$_field]))
 			{
 				$field = $item->fields[$_field];
 			}
 			else
 			{
-				// Item with no type ?
+				// Item with no type, or the field is not assigned to the type of this item (list of items of different types)
 				continue;
 			}
 

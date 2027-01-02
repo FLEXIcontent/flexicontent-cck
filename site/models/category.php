@@ -535,6 +535,57 @@ class FlexicontentModelCategory extends \Joomla\CMS\MVC\Model\BaseDatabaseModel 
 	}
 
 	/**
+	 * Check if the loaded list is a TAGS layout with locked filters that has no items to show: an unpublished tag,
+	 * a tag without items of the locked filter value, or a page after the last one.
+	 * An empty result of a text search, alpha index or of a non-locked filter is a normal page, not a missing one
+	 *
+	 * @return boolean
+	 */
+	public function isEmptyLockedTagList()
+	{
+		if ($this->_layout !== 'tags' || (int) $this->getState('limit') <= 0 || count($this->getData()))
+		{
+			return false;
+		}
+
+		$locked_ids = $this->_params->get('use_persistent_filters')
+			? array_filter(array_map('intval', (array) $this->_params->get('persistent_filters', array())))
+			: array();
+
+		if (!$locked_ids)
+		{
+			return false;
+		}
+
+		// Text search, as it was used by the list
+		global $fc_catview;
+		$input = \Joomla\CMS\Factory::getApplication()->input;
+
+		if (!empty($fc_catview['search']) || strlen($input->get('letter', '', 'string')))
+		{
+			return false;
+		}
+
+		foreach (array_keys($input->getArray()) as $name)
+		{
+			if (!preg_match('/^filter_([0-9]+)$/', $name, $matches) || in_array((int) $matches[1], $locked_ids, true))
+			{
+				continue;
+			}
+
+			$value = $input->get($name, '', 'raw');
+
+			if (is_array($value) ? array_filter($value) : strlen((string) $value))
+			{
+				return false;
+			}
+		}
+
+		return true;
+	}
+
+
+	/**
 	 * Total nr of Categories
 	 *
 	 * @access public

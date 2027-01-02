@@ -152,6 +152,13 @@ class FlexicontentViewCategory extends \Joomla\CMS\MVC\View\HtmlView
 			? $model->getPeers($bundled) : array();
 		$items   = $this->get('Data');
 		$total   = $this->get('Total');
+
+		// No page for a tag that has nothing to list under a menu item with locked filters
+		if ($model->isEmptyLockedTagList())
+		{
+			throw new Exception(\Joomla\CMS\Language\Text::_('JERROR_LAYOUT_PAGE_NOT_FOUND'), 404);
+		}
+
 		$filters = !$print ? $this->get('Filters') : array();
 		$comments= !$print && $params->get('show_comments_count', 0)  ?  $this->get('CommentsInfo')  :  null;
 		$alpha   = !$print && $params->get('show_alpha', 1)  ?  $this->get('Alphaindex')  :  array();  // This is somewhat expensive so calculate it only if required
@@ -432,8 +439,18 @@ class FlexicontentViewCategory extends \Joomla\CMS\MVC\View\HtmlView
 			$filters_count = 0;
 			$canonical_filters = '';
 
+			// Filters locked by configuration, their value in the URL is ignored by the list, so it must not be in the canonical URL
+			$locked_filter_ids = $params->get('use_persistent_filters')
+				? array_filter(array_map('intval', (array) $params->get('persistent_filters', array())))
+				: array();
+
 			foreach($jinput->get->get->getArray() as $i => $v)
 			{
+				if ($locked_filter_ids && preg_match('/^filter_([0-9]+)$/', $i, $matches) && in_array((int) $matches[1], $locked_filter_ids, true))
+				{
+					continue;
+				}
+
 				if (substr($i, 0, 6) !== "filter"
 					|| ($i === 'filter' && !$params->get('frontend_text_search', 1))
 					|| (preg_match('/^filter_[0-9]+$/', $i) && !$params->get('frontend_field_filters', 1)))
@@ -480,8 +497,16 @@ class FlexicontentViewCategory extends \Joomla\CMS\MVC\View\HtmlView
 			$word_combination = $jinput->get('p', null, 'CMD');
 			$canonical_filters .= !empty($word_combination) ? '&p=' . $word_combination : '';
 
+			// A tags menu item with locked filters has its own list per tag, so its URL is the canonical one, not the URL of the default tags menu item
+			$canonical_itemid = $locked_filter_ids && $layout === 'tags' && $menu
+				&& ($menu->query['option'] ?? '') === 'com_flexicontent'
+				&& ($menu->query['view'] ?? '') === 'category'
+				&& ($menu->query['layout'] ?? '') === 'tags'
+					? (int) $menu->id
+					: 0;
+
 			$ucanonical = \Joomla\CMS\Router\Route::_(
-				FlexicontentHelperRoute::getCategoryRoute($category->slug, 0, $layout_vars)
+				FlexicontentHelperRoute::getCategoryRoute($category->slug, $canonical_itemid, $layout_vars)
 				. $canonical_filters . ($start ? "&start=".$start : '')
 			);
 
