@@ -511,7 +511,11 @@ abstract class FCModelAdmin extends \Joomla\CMS\MVC\Model\AdminModel
 
 		// Get current user
 		$user	= \Joomla\CMS\Factory::getApplication()->getIdentity();
-		$uid	= $user->get('id');
+		$uid	= (int) $user->get('id');
+
+		// A guest has no user ID to lock the record with (e.g. a guest who pressed 'Apply' in a submission form and continues editing):
+		// no lock, the table would refuse a missing ID with an error page
+		if (!$uid) return true;
 
 		// Lets get table record and checkout the it
 		$tbl = $this->getTable();

@@ -167,6 +167,7 @@ jobs:
           php -d error_reporting=-1 tests/kept-field-values.php
           php -d error_reporting=-1 tests/site-item-permissions-field.php
           php -d error_reporting=-1 tests/guest-item-actions.php
+          php -d error_reporting=-1 tests/guest-edit-no-lock.php
           php -d error_reporting=-1 tests/item-actions-buttons.php
           php -d error_reporting=-1 tests/task-paths-moved-site.php
           php -d error_reporting=-1 tests/estorage-launcher.php
