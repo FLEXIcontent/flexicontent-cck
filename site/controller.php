@@ -168,6 +168,106 @@ class FlexicontentController extends \Joomla\CMS\MVC\Controller\BaseController
 
 
 	/**
+	 * Is the given request variable a tracking name of an advertising, mailing or social service ?
+	 * Scripts in the browser read these names, no view of this component reads them
+	 *
+	 * @param   string  $name  The name of the request variable
+	 *
+	 * @return  bool
+	 */
+	private static function isTrackingVar($name)
+	{
+		static $names = array(
+			'gclid' => 1, 'gclsrc' => 1, 'dclid' => 1, 'gbraid' => 1, 'wbraid' => 1, 'gad_source' => 1, 'gad_campaignid' => 1, 'srsltid' => 1,
+			'fbclid' => 1, 'msclkid' => 1, 'li_fat_id' => 1, 'ttclid' => 1, 'twclid' => 1, 'yclid' => 1, 'mc_cid' => 1, 'mc_eid' => 1,
+		);
+
+		$name = (string) $name;
+
+		return isset($names[$name]) || strncmp($name, 'utm_', 4) === 0;
+	}
+
+
+	/**
+	 * Display the view with a read-only use of the view cache: the stored copy of the page is displayed if there is one,
+	 * otherwise the page is created and it is NOT stored. Nothing is locked either.
+	 * The steps and the cache id are the ones of the display task of the parent class (Joomla's view cache controller makes the id).
+	 *
+	 * @param   array  $safeurlparams  The request variables that are a part of the cache id
+	 *
+	 * @return  bool   False if the view cache is not in use, nothing was done. True if the view was displayed
+	 */
+	private function _displayWithoutStoring($safeurlparams)
+	{
+		$app      = \Joomla\CMS\Factory::getApplication();
+		$document = $app->getDocument();
+		$viewType = $document->getType();
+
+		if ($viewType === 'feed' || $app->get('caching') < 1)
+		{
+			return false;
+		}
+
+		$view = $this->getView(
+			$this->input->get('view', $this->default_view), $viewType, '',
+			array('base_path' => $this->basePath, 'layout' => $this->input->get('layout', 'default', 'string'))
+		);
+
+		$this->prepareViewModel($view);
+
+		if ($view instanceof \Joomla\CMS\Document\DocumentAwareInterface)
+		{
+			$view->setDocument($document);
+		}
+		else
+		{
+			$view->document = $document;
+		}
+
+		// Register the names of the cache id for the time of the lookup, and for the rest of the request if the stored copy is displayed
+		$registered_before = $app->registeredurlparams;
+		$registered        = !empty($registered_before) ? clone $registered_before : new \stdClass();
+
+		foreach ($safeurlparams as $_varname => $_type)
+		{
+			$registered->$_varname = $_type;
+		}
+
+		$app->registeredurlparams = $registered;
+
+		try
+		{
+			$cache = \Joomla\CMS\Factory::getContainer()->get(\Joomla\CMS\Cache\CacheControllerFactoryInterface::class)
+				->createCacheController('view', array('defaultgroup' => $this->input->get('option')));
+
+			// The id is made by Joomla's own (protected) method, so that it is always the id that the display task reads and stores
+			$makeId = new \ReflectionMethod($cache, '_makeId');
+			$data   = $cache->cache->get($makeId->invoke($cache, $view, 'display'));
+		}
+		catch (\Throwable $e)
+		{
+			// Sites logging com_flexicontent warnings can diagnose a failed lookup.
+			\Joomla\CMS\Log\Log::add('Tracking links: the view cache could not be read, the page is created. ' . $e->getMessage(), \Joomla\CMS\Log\Log::WARNING, 'com_flexicontent');
+			$data = false;
+		}
+
+		if ($data !== false)
+		{
+			// The same as a hit of Joomla's view cache controller
+			echo \Joomla\CMS\Cache\Cache::getWorkarounds(unserialize(trim($data)));
+
+			return true;
+		}
+
+		// No stored copy: create the page as a request without the view cache does
+		$app->registeredurlparams = $registered_before;
+		$view->display();
+
+		return true;
+	}
+
+
+	/**
 	 * Display the view
 	 */
 	function display($cachable = null, $urlparams = false)
@@ -289,6 +389,9 @@ class FlexicontentController extends \Joomla\CMS\MVC\Controller\BaseController
 		}
 
 
+		// A link with tracking names (utm_*, gclid, fbclid, ...) that may display the stored copy of the page, see (3) and the end of this method
+		$tracking_link = false;
+
 		// CASE: urlparams were explicitely given
 		if (!empty($urlparams)) $safeurlparams = & $urlparams;
 
@@ -332,6 +435,9 @@ class FlexicontentController extends \Joomla\CMS\MVC\Controller\BaseController
 			 * but it is not a part of the cache id: display such a request without the cache.
 			 * Variables that exist only as cookies do not count, these are not URL variables
 			 * (__fc_user_id__ is always replaced below with the id of the current user)
+			 *
+			 * Exception, only with the component option 'Tracking links: use the stored page' (default: No): a tracking name in the URL.
+			 * It is not a part of the cache id either, and what such a request creates is never stored
 			 */
 			if ($cachable)
 			{
@@ -341,6 +447,13 @@ class FlexicontentController extends \Joomla\CMS\MVC\Controller\BaseController
 				{
 					if (!isset($safeurlparams[$_varname]) && !isset($_cookie_only[$_varname]) && $_varname !== '__fc_user_id__')
 					{
+						if (isset($_GET[$_varname]) && !isset($_POST[$_varname]) && self::isTrackingVar($_varname)
+							&& \Joomla\CMS\Component\ComponentHelper::getParams('com_flexicontent')->get('cache_tracking_links', 0))
+						{
+							$tracking_link = true;
+							continue;
+						}
+
 						$cachable = false;
 						break;
 					}
@@ -400,6 +513,21 @@ class FlexicontentController extends \Joomla\CMS\MVC\Controller\BaseController
 		$this->input->set('browser_cachable', $browser_cachable);
 
 		//echo "cacheable: ".(int)$cachable." - " . print_r($safeurlparams, true) ."<br/>";
+
+		/**
+		 * A tracking link asks for the same page as the link without the tracking names: display the stored copy of that page if there is one.
+		 * The page that a tracking link creates is never stored, because it may hold the tracking values of one visitor
+		 */
+		if ($tracking_link)
+		{
+			if ($cachable && !$landingCategory && $this->_displayWithoutStoring($safeurlparams))
+			{
+				return;
+			}
+
+			$cachable = false;
+		}
+
 		if (!$landingCategory)
 		{
 			parent::display($cachable, $safeurlparams);
