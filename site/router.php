@@ -267,8 +267,7 @@ class FlexicontentRouter implements RouterInterface
 					$shortUrls = FlexicontentCategoryLanding::shortChildUrls($menuCategory);
 					if ($shortUrls || $landingId)
 					{
-						$db = Factory::getContainer()->get(\Joomla\Database\DatabaseInterface::class);
-						$item = $db->setQuery('SELECT alias, language FROM #__content WHERE id=' . $itemId . ' AND catid=' . $menuCategory)->loadObject();
+						$item = $this->_getMainCategoryItem($itemId, $menuCategory);
 						if ($item && $landingId && \Joomla\CMS\Language\Multilanguage::isEnabled())
 						{
 							$landingId = FlexicontentCategoryLanding::translatedId($menuCategory, $item->language);
@@ -1557,6 +1556,61 @@ class FlexicontentRouter implements RouterInterface
 		}
 
 		return $record_id;
+	}
+
+
+	/**
+	 * Alias and language of an item, only if the given category is its main category
+	 *
+	 * A list page links every item of its list, so a page view reads the rows of that list in one query
+	 * instead of one query per link. The values always come from the database: the item rows of the page
+	 * can hold the category they are displayed in, and an alias that is not the stored one.
+	 * A row is kept until the request ends for every item that was asked for, also when the item does not exist.
+	 */
+	private function _getMainCategoryItem($itemId, $menuCategory)
+	{
+		global $fc_list_items;
+		static $rows = array();
+
+		$db = Factory::getContainer()->get(\Joomla\Database\DatabaseInterface::class);
+
+		// A request that saves can change an item after its first link, and CLI has no page: ask for every link.
+		// The same once 5000 rows are kept (e.g. a sitemap that links a whole site in one request): no more rows are kept
+		if (!in_array(strtoupper($_SERVER['REQUEST_METHOD'] ?? ''), array('GET', 'HEAD'), true)
+			|| (!isset($rows[$itemId]) && count($rows) >= 5000))
+		{
+			return $db->setQuery('SELECT alias, language FROM #__content WHERE id=' . $itemId . ' AND catid=' . $menuCategory)->loadObject();
+		}
+
+		if (!isset($rows[$itemId]))
+		{
+			$ids = array($itemId => $itemId);
+			if (is_array($fc_list_items) && isset($fc_list_items[$itemId]))
+			{
+				foreach ($fc_list_items as $id => $unused)
+				{
+					if (count($ids) >= 500)
+					{
+						break;
+					}
+					if ((int) $id > 0 && !isset($rows[(int) $id]))
+					{
+						$ids[(int) $id] = (int) $id;
+					}
+				}
+			}
+
+			// The id is read as an expression: as before, the result has no key column of #__content,
+			// so an extension that translates query results leaves the stored alias as it is
+			$found = $db->setQuery('SELECT id + 0 AS item_id, catid, alias, language FROM #__content WHERE id IN (' . implode(',', $ids) . ')')
+				->loadObjectList('item_id');
+			foreach ($ids as $id)
+			{
+				$rows[$id] = $found[$id] ?? false;
+			}
+		}
+
+		return $rows[$itemId] && (int) $rows[$itemId]->catid === $menuCategory ? $rows[$itemId] : null;
 	}
 
 
